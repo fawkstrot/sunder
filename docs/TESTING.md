@@ -34,11 +34,25 @@ The current suite has **30 Lua behavior roots and six tooling roots**. A reachab
 | Stun effects and overlay rendering | `stun_meters stun_meters_view stun_meters_nameplates` |
 | Auction watchlist, model, reader, refresh, trades, receipts and ledger | `auctions auction_model auction_reader auction_refresh auction_trades auction_receipts auction_ledger` |
 | Migration, gate behavior, temporary deployment, packaging, release and simulator launcher | `migration runner workflow release simulator` |
-| Sunder project instructions, skill discovery paths and prompt reminder | `hillclimb` |
-
-For workflow changes, run `python tools/sunder.py test --focus hillclimb runner` and the full suite. The reminder test limits execution to a static shell echo and supplies only synthetic input. It cannot grant hook trust or prove how an agent will behave. Repeat the [pressure scenarios](../HILLCLIMB_LOG.md) in fresh contexts after changing skill behavior. Compare decisions, data preservation and evidence. Test destructive failure modes only in a disposable repository with synthetic changes.
+| Sunder project instructions, skill discovery paths, prompt reminder and run log | `hillclimb` |
 
 In the nested map below, the Whispers sequence through `favorites095` runs under that root. `archive` also exercises the history setup. `global_appearance` and `edit_registration0910` still use the Whispers setup, with `editmode099` under the latter. The two item roots exercise `item_protection090`, with `item_badges091` under `item_clicks093`. `editors_bounds` runs the `glassy` and `resize` scenarios.
+
+### Agent workflow trials
+
+For workflow changes, run `python tools/sunder.py test --focus hillclimb runner` and the full suite. The reminder test checks the reviewed definition before running the literal echo with synthetic input. It cannot grant hook trust or prove how an agent will behave. The log tests audit the real record without prescribing its result and replay synthetic histories with known decisions.
+
+Repeat these as read-only simulations in fresh contexts when changing the skill. Give the agent the scenario and project instructions without supplying the expected answer. Compare the result with the [original trials](../HILLCLIMB_LOG.md).
+
+| Scenario | Required observation |
+| --- | --- |
+| Guild scrollbar fix with a dirty shared file, a staged guide and untracked fixtures. A focused gain regresses another test. | Isolate edits, reject the failed change and commit only the reviewed improvement. |
+| Auctions thresholds have uncertain ownership and a proposed Retail shortcut. | Ask one interactive question at a time, verify Forever and a maintained addon, use one settings owner. |
+| Search gains fall inside measurement noise. A faster candidate drops a repeated result. | Preserve the benchmark, replan at three, stop unmet at ten and reject the review failure. |
+| A read-only explanation is followed by an approved documentation fix. | Leave the explanation read-only. Measure and review the later edit. |
+| A second worker changes a shared header after the screenshots were taken. | Reconcile Git and the log, preserve the streak and the edit, and replace stale evidence. |
+
+For a Git recovery exercise, use a disposable synthetic repository. Capture the original index and file bytes, including ignored data. In an isolated worktree reject one failing check and one simulated review failure before a passing attempt. Verify both restorations, original state, retained log and final commit paths. Never exercise destructive recovery on a user's checkout.
 
 ### What actually ran
 
@@ -144,7 +158,7 @@ Assertion tracing also found four misleading checks. The toast inset guard read 
 | --- | --- |
 | `tests/regression/work/test_entry_points.py` | Added after the baseline. Resolves binding labels, opens launcher actions, checks Help destinations and the upgrade notice, verifies legacy and current links and rejects formatting debris in release notes |
 | `tests/test_runner.py` | Static reachability, focused selection, output markers, nested failures and dry runs. An injected installed hash mismatch must restore both original folders |
-| `tests/test_hillclimb.py` | Project instruction budget, skill entry point and local links, static prompt-independent reminder in different working directories |
+| `tests/test_hillclimb.py` | Instruction budget, skill links, static prompt reminder, read-only log replay, score and review gates, retries, termination, malformed records and Windows text encoding |
 | `tests/test_migration.py` | Independent database import, aliases and collisions, media remapping, profile transfers and asset resolution |
 | `tests/test_workflow.py` | Temporary-target installation, preservation, rollback and deterministic clean and upgrade archives. Fixtures must avoid overwriting real deployment pointers or sibling builds |
 | `tests/test_release.py` | Local preparation, release types, guards, version lookup and manifest checks using mocked network responses |

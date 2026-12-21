@@ -21,6 +21,10 @@ Each of the following ten checks earns one point only when demonstrated. Keep al
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 10 | PASS | - | BASELINE | No project loop, hook or checker. All 35 roots passed in both checkouts. The optional Blizzard comparison passed in the main checkout and skipped in isolation. |
 | 1 | 8 / 10 | PASS | PASS | KEPT | Independent review approved checks 1–8. Guide, skill, hook and five new agent trials passed. Two isolated Git runs preserved unrelated work. |
+| 2 | 8 / 10 | FAIL | REJECT | REVERTED | Review disproved check 9. The parser mistook unrelated benchmark rows for decisions and counted hidden examples. Restore the last keep and identify the table by its schema. |
+| 3 | 8 / 10 | FAIL | REJECT | REVERTED | A nested Markdown example still produced a false target. Restore the last keep and isolate the decision table from non-record text. |
+| 4 | 8 / 10 | FAIL | REJECT | REVERTED | A benchmark status was mistaken for an iteration. Replan after three reversions and separate the schema for decisions from evidence tables. |
+| 5 | 10 / 10 | PASS | PASS | KEPT | Whole-table parsing resolved the three saved cases. All 15 workflow tests, full suite, package comparisons and independent reviews passed. |
 
 ### Baseline observations
 
@@ -35,3 +39,38 @@ A short mandatory entry point plus one shared skill should make the same decisio
 - Five fresh simulations met cases 3–7. Guild rejected a regressing gain. Auctions requested one interactive decision and identified the shared registry. Search rejected missing results and applied both stopping rules. The docs trial kept the explanation read-only. Header resumption preserved the streak, invalidated stale review and divided work. Two further trials confirmed worker boundaries and pending review.
 - In a disposable Git repository two runs produced the same scoped commit. A failed gate and a simulated reviewer rejection restored the 1/3 baseline. Only the accepted 3/3 change and log were committed. Source HEAD, index, patches and all fixture bytes matched before and after, including ignored data.
 - The focused `hillclimb runner` checks, all 36 roots, dry run and both ZIP comparisons passed. See [validation details](docs/CONTEXT.md). No installation or publication.
+
+### Experiment 2
+
+Starting from `523e71c`, replaying the record should catch invalid gains and prevent a resumed run from losing its streak. The hook probe also found that four invalid definitions passed the original reminder test.
+
+- The focused test first failed on the missing checker. Subsequent probes exposed a Windows encoding failure, an example row counted as a real gain, detached records, duplicate titles and a benchmark table mistaken for history. Regression cases now distinguish all of them.
+- Independent in-memory probes exercised 7,128 decision combinations and 975 boundary cases. The real record, the disposable Git log, decimal gains, failed measurements, review blockers, pending review, replanning and both terminal states were checked. Nine workflow tests passed on Windows and Ubuntu under WSL.
+- The literal command ignored synthetic input in 12 shell runs. The tightened test rejected a reversed instruction, an additional event, invalid timeout, truncated context and shell substitution before any shell call. Trust remains the user's choice.
+- The skill validator, focused and full CLI checks, dry run, link checks and ZIP comparisons passed. The generated archives matched experiment 1. No gameplay, installation or publication was involved.
+- Both reviewers rejected the candidate despite the passing suite. An unrelated benchmark path such as `addon/Sunder` failed validation. An indented or commented example could falsely reach the target. The provisional ninth point was withdrawn. Preserved the reproducer and patch, verified file hashes and restored the six tracked trial files to `523e71c`. Moved the new checker out of the trial. Only this log remained changed.
+
+### Experiment 3
+
+The restored baseline passed 36/36 roots. Open the decision table only at its explicit header, keep other tables separate and reject hidden or damaged decision records. Reuse the verified scoring rules, tests and reminder safeguards from the rejected experiment.
+
+- The expanded tests first reproduced eight failures on the archived parser. The revised checker accepted the preserved benchmark input and the real log with a one-attempt streak. Additional evidence tables include ratios, file paths and `PASS` as a benchmark value. Tests cover indented, fenced and commented examples, broken headers and detached outcomes.
+- A fresh coordinator replayed a simulated interrupted run. The approved score remained 1/3 across three flat trials and a pending higher score. Resolving that review as rejected produced a streak of four, with the original score preserved.
+- All 11 workflow tests passed on Windows and Ubuntu WSL. The full Windows suite passed 36/36 roots. Skill validation, dry run and both ZIP comparisons passed. The user chose local fast-forward after approval so future branches inherit the workflow. No push.
+- Both fresh reviewers rejected the candidate. A marker followed by a language label or indented four spaces could end an example early. The hidden table then appeared to reach its target. Saved the reproducer and candidate, verified all reviewed hashes, restored the seven owned tracked files, and retained only this log in the working diff.
+
+### Experiment 4
+
+The restored baseline passed 36/36 roots. Use the exact six-column table for decisions and require a complete closing fence before returning to visible records. Reject misplaced decision rows without confusing ordinary benchmark tables with the run.
+
+- The expanded tests exposed 11 failures against the archived third attempt. The saved benchmark from experiment 2 now replays correctly, and the fenced run from experiment 3 cannot add a spurious target. An independent probe covered 756 fence variants. A further five failing examples showed that two adjacent comment or HTML blocks could still expose sample records. The checker now rejects ambiguous block endings. Independent follow-up covered 300 adjacent blocks and 56 valid controls.
+- All 14 workflow tests passed on Windows and Ubuntu WSL. During a Windows process stall the first subprocess timed out. The same tests passed again after recovery with the original timeouts and assertions. Replaying the real log before this candidate returned 8/10 with two consecutive reversions.
+- Two reviewers approved the workflow and handoff. The third supplied a valid six-column benchmark containing `PENDING` in its expected result. That single word triggered an incorrect rejection. After reproducing it, saved the evidence, verified hashes and restored only the seven trial files and the new checker. Kept the log and the 8/10 result.
+
+### Experiment 5
+
+After the third reversion the checker reported `REPLAN` at 8/10. Reread the record and confirmed 36/36 roots at the last keep. All three failures came from interpreting individual lines without enough context. Classify each contiguous table first. Use the whole decision format to identify misplaced records inside benchmark data.
+
+- Four new examples failed against the previous approach. All three archived inputs now give the expected result. Legitimate benchmarks preserve the score, and hidden runs cannot add a target.
+- All 15 workflow tests passed on Windows and Ubuntu WSL. A separate comparison accepted 1,968 measurements, rejected 192 misplaced decisions and matched 2,400 randomized histories plus 2,400 altered verdicts. Two agents independently checked the earlier failure cases, score rules, table boundaries and hidden examples.
+- The validator, focused checks, 36/36 test roots, 154 manifest resources, Forever dry run, local links and both ZIP comparisons passed. The trial lacked the optional Blizzard reference, which was available in the original checkout. No shipped file changed. Three independent reviewers approved the complete workflow, checker and local handoff. The verified score reached 10/10. The project reminder still requires the user's own trust decision.

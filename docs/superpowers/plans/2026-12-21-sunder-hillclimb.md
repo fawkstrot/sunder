@@ -26,7 +26,7 @@ Check fresh and resumed sessions, untrusted hooks, private prompt text, a dirty 
 
 ### Task 2: Check iteration decisions across sessions
 
-- [ ] In `tests/test_hillclimb.py`, drive the checker against the real log and temporary tables for flat scores, regressions, failed review, changing targets, streaks, recovery and termination. Confirm the missing checker fails.
-- [ ] Add `.agents/skills/sunder-hillclimb/scripts/check_log.py`. Read the Markdown log, verify successive decisions and report the last accepted score and next action. Never write files or operate Git. Link usage from the implementation reference.
-- [ ] Rerun focused and full tests. Validate clean and upgrade packages and the deployment dry run. Recheck the skill, guides and whole change with independent reviewers.
-- [ ] Record the score and evidence, commit the verified improvement, and check out the local task branch in the still-clean original checkout. Recheck discovery, tests and status there.
+- [x] In `tests/test_hillclimb.py`, drive the checker against the real log and temporary tables for flat scores, regressions, failed review, changing targets, streaks, recovery and termination. Confirm the missing checker fails.
+- [x] Add `.agents/skills/sunder-hillclimb/scripts/check_log.py`. Read the Markdown log, verify successive decisions and report the last accepted score and next action. Never write files or operate Git. Link usage from the implementation reference.
+- [x] Rerun focused and full tests. Validate clean and upgrade packages and the deployment dry run. Recheck the skill, guides and whole change with independent reviewers.
+- [x] Record the score and evidence, commit the verified improvement and fast-forward the clean local `master` as authorized. Recheck discovery, tests and status there. Leave the remote untouched.
