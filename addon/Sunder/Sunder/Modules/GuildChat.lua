@@ -17,19 +17,33 @@ local function native(frame,method,global,...)
   if frame[method] then frame[method](frame,...);return true end
   if _G[global] then _G[global](frame,...);return true end
 end
+local function savedSubscription(frame)
+  if not GetChatWindowMessages then
+    if frame.ContainsMessageGroup then return frame:ContainsMessageGroup("GUILD") end
+    return not not (frame.IsEventRegistered and frame:IsEventRegistered("CHAT_MSG_GUILD"))
+  end
+  local found=false
+  for _,group in ipairs({GetChatWindowMessages(frame:GetID())}) do
+    if group~="GUILD" then return nil end -- A mixed slot is not ours to repair.
+    found=true
+  end
+  return found
+end
 Core.defaults.profile.guildChat={enabled=true,rosterShown=true,publicNotes=true,offline=false,sort="rank",remember=true}
 Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",editKey="Sunder_GuildChat",settings="guild",nativeTitle="Guild Chat",nativeGroups={GUILD=true},info=true,infoAction=function(g)g:ToggleGuildInfo()end,infoSelected=function(g)return g.infoMode=="guild"end,
-  title=function()return "Guild Chat"end,caption=function()return guildName()end,
+  title=function()return "Guild Chat"end,caption=function()return guildName()end,inputChannel=function()return "GUILD"end,
+  canReuseSavedFrame=function(frame)return savedSubscription(frame)~=nil end,
   subtitle=function()return GetGuildRosterMOTD and text(GetGuildRosterMOTD()) or C_GuildInfo and C_GuildInfo.GetMOTD and text(C_GuildInfo.GetMOTD()) or ""end,
   state=state,profile=profile,scope=guildKey,historyKey="guildRoomHistory",historyTypes={"GUILD"}})
 
 
 -- Unread is session-only and driven by incoming guild events, never history replay.
-function G:UpdateUnread()
+function G:UpdateUnread(skipTitleLayout)
   Core.Components.WindowManager:RefreshMinimizedTabs()
   local h=self.room;if not h then return end
   if h.unreadBadge then
-    Core.Components.WindowManager:StyleUnreadIndicator(h.unreadBadge,self.unread or 0,h:InterfaceAccent())
+    local widthChanged=Core.Components.WindowManager:StyleUnreadIndicator(h.unreadBadge,self.unread or 0)
+    if widthChanged and not skipTitleLayout then self:LayoutRoomChrome() end
   end
 end
 function G:AcknowledgeMessages()
@@ -41,13 +55,47 @@ function G:OnGuildMessage(sender,guid)
   if accessible(guid) and own and guid==own then return end
   local h=self.room
   if h and h.hub:IsShown() and not h.minimized and not h.collapseAnimation then self:AcknowledgeMessages();return end
-  self.unread=math.min(9999,(self.unread or 0)+1);self:UpdateUnread()
+  local previous=self.unread or 0
+  self.unread=math.min(9999,previous+1);self:UpdateUnread()
+  if h and h.unreadBadge and self.unread>previous then Core.Components.WindowManager:PulseUnreadIndicator(h.unreadBadge)end
 end
 function G:CollapseToward(edge)
   Core.Components.WindowManager:CollapseToward(self:EnsureRoom(),edge)
 end
 function G:Report(message)Core:GetModule("Config"):Print(message)end
 function G:IsRoom(frame)return self.frame==frame and profile().enabled end
+function G:RecordClosedMessage(body,sender,lineID,guid)
+  local settings=profile()
+  if self.frame or not settings.enabled or not settings.remember then return end
+  local key=guildKey()
+  local info=ChatTypeInfo and ChatTypeInfo.GUILD
+  body,sender=text(body),text(sender)
+  if not key or not info or body=="" or sender=="" then return end
+
+  local label="["..sender.."]"
+  if GetPlayerLink then label=GetPlayerLink(sender,label,number(lineID),"GUILD") end
+  -- Keep the message body separate from the format string, including literal percent signs.
+  local value=label..": "..body
+  if CHAT_GUILD_GET then value=CHAT_GUILD_GET:format(label)..body end
+  local limit=512*1024
+  if #value>limit then return end
+  local saved=Core.db.char.guildRoomHistory
+  if not saved or saved.key~=key then saved={key=key,lines={}};Core.db.char.guildRoomHistory=saved end
+  local lines=saved.lines
+  local player=UnitGUID and UnitGUID("player")
+  guid=accessible(guid) and guid or nil
+  local wm=Core.Components.WindowManager
+  lines[#lines+1]={value,info.r,info.g,info.b,typeID=info.id,receivedAt=GetServerTime(),
+    own=guid~=nil and guid==player,sender=sender,classFile=wm.RememberSender and wm:RememberSender(sender,guid)}
+  local bytes=0
+  for index=#lines,1,-1 do
+    bytes=bytes+#lines[index][1]
+    if #lines-index>=200 or bytes>limit then
+      for _=1,index do table.remove(lines,1) end
+      break
+    end
+  end
+end
 function G:RefreshRoster()
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   local generation=self.rosterGeneration
@@ -130,30 +178,78 @@ function G:OpenWhisper(member)
   if not member or not member.online or InCombatLockdown() or self.currentGuild~=guildKey() or member.guildKey~=self.currentGuild then return end
   theme():OpenSavedFavorite({key=member.key,target=member.name})
 end
+function G:EnsureGuildReceiver(frame)
+  local saved=savedSubscription(frame)
+  if saved==nil then return false end
+  if InCombatLockdown() and frame:IsProtected() then self.pendingReceiverRepair=true;return false end
+  self.pendingReceiverRepair=nil
+  if not saved then
+    if frame.ContainsMessageGroup and frame:ContainsMessageGroup("GUILD") and AddChatWindowMessages then
+      -- The in-memory list still has Guild. Restore only its persisted entry.
+      AddChatWindowMessages(frame:GetID(),"GUILD")
+    elseif not native(frame,"AddMessageGroup","ChatFrame_AddMessageGroup","GUILD") then
+      return false
+    end
+  end
+  if frame.IsEventRegistered and not frame:IsEventRegistered("CHAT_MSG_GUILD") then
+    if frame.RegisterForMessages and frame.ContainsMessageGroup and not frame:ContainsMessageGroup("GUILD") then
+      -- The cache has Guild, so reload it without appending another saved group.
+      frame:RegisterForMessages("GUILD")
+    else
+      frame:RegisterEvent("CHAT_MSG_GUILD")
+    end
+  end
+  return not frame.IsEventRegistered or frame:IsEventRegistered("CHAT_MSG_GUILD")
+end
+function G:IsReceiveRoomOpen()
+  local h=self.room
+  return profile().enabled and self.frame and h and (h.hub:IsShown() or h.tabMinimized)
+end
+function G:ScheduleReceiverRepair()
+  if self.receiverRepairScheduled or not self:IsReceiveRoomOpen() then return end
+  local frame=self.frame
+  self.receiverRepairScheduled=true
+  -- Native UPDATE_CHAT_WINDOWS reloads subscriptions from cache. Run after it.
+  C_Timer.After(0,function()
+    self.receiverRepairScheduled=nil
+    if self.frame==frame and self:IsReceiveRoomOpen() then self:EnsureGuildReceiver(frame) end
+  end)
+end
+function G:FilterMessage(frame,event)
+  local source=self.frame
+  if event~="CHAT_MSG_GUILD" or frame~=_G.ChatFrame1 or not self:IsReceiveRoomOpen()
+    or source==frame or self.configuredFrame~=source
+    or not (source.IsEventRegistered and source:IsEventRegistered(event)) then return false end
+  local window=Core:GetModule("UIManager"):GetChatWindow(source)
+  local renderer=window and window.slidingMessageFrame
+  return renderer and renderer.roomLabelOwner==self and renderer:IsShown() or false
+end
 function G:ConfigureFrame(frame,created)
   local firstConfiguration=self.configuredFrame~=frame
   if self.closedSlots then self.closedSlots[frame]=nil end
   self.frame=frame;self.currentGuild=guildKey()
   if created then
-    if not native(frame,"RemoveAllMessageGroups","ChatFrame_RemoveAllMessageGroups") or
-      not native(frame,"AddMessageGroup","ChatFrame_AddMessageGroup","GUILD") then
+    if not native(frame,"RemoveAllMessageGroups","ChatFrame_RemoveAllMessageGroups") then
       self.frame=nil;if FCF_Close then FCF_Close(frame)end;self:Report("This client cannot create a dedicated guild chat window.");return false
     end
     native(frame,"RemoveAllChannels","ChatFrame_RemoveAllChannels")
-    frame.chatType="GUILD"
     if frame.isDocked then FCF_UnDockFrame(frame)end
     frame:ClearAllPoints();frame:SetPoint("CENTER",UIParent,"CENTER",80,70);frame:SetSize(760,380)
     if FCF_SavePositionAndDimensions then FCF_SavePositionAndDimensions(frame)end
   end
+  if not self:EnsureGuildReceiver(frame) then
+    self.frame=nil
+    if created and FCF_Close then FCF_Close(frame)end
+    self:Report("Guild Chat could not subscribe its native window to Guild messages.")
+    return false
+  end
+  frame.chatType="GUILD"
   frame:SetClampedToScreen(true)
   local ui=Core:GetModule("UIManager")
   local window=ui:GetChatWindow(frame) or ui:CreateChatWindow(frame,false)
   ui:CreateChatEditBox(window)
   local input=window.editBox
-  if input and self.configuredFrame~=frame then
-    if input.SetChatType then input:SetChatType("GUILD")elseif input.SetAttribute then input:SetAttribute("chatType","GUILD")end
-    if input.SetStickyType then input:SetStickyType("GUILD")elseif input.SetAttribute then input:SetAttribute("stickyType","GUILD")end
-  end
+  if self.configuredFrame~=frame then self:ApplyInputChannel(input)end
   self.configuredFrame=frame
   -- The native slot may have rendered its login MOTD before Guild claimed it.
   if firstConfiguration and window.slidingMessageFrame.ReloadMessagesFromChatFrame then window.slidingMessageFrame:ReloadMessagesFromChatFrame()end
@@ -167,25 +263,27 @@ function G:ConfigureFrame(frame,created)
   self:RestoreHistory()
   return true
 end
-function G:Open()
+function G:Open(passive)
   if not profile().enabled then self:Report("Enable Guild Chat in Sunder's Chat settings first.");return end
-  if not guildKey() then self:Report("Join a guild to open its Guild Chat room.");return end
+  if not guildKey() then if not passive then self:Report("Join a guild to open its Guild Chat room.")end;return end
   local frame=self.frame or self:SavedFrame();local created=false
   if InCombatLockdown() and (not frame or frame:IsProtected()) then self.pendingOpen=true;self:Report("Guild Chat will open after combat.");return end
   if not frame then
-    if not FCF_OpenNewWindow then self:Report("Native chat window creation is unavailable.");return end
-    frame=FCF_OpenNewWindow(TITLE,true);created=true
-    if not frame then self:Report("All native chat slots are in use. Close an unused chat tab and try again.");return end
+    frame=self:OpenNativeRoom()
+    if not frame then return end
+    created=true
   end
   if not self:ConfigureFrame(frame,created)then return end
   if frame.isDocked then FCF_UnDockFrame(frame)end
   frame:Show();state().open=true
   local h=self:EnsureRoom();h.windowManuallyClosed=false
+  if h.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(h)end
   if h.minimized then h:SetMinimized(false,true)end
   h.hub:Show();h.hubContent:Show();self:AcknowledgeMessages()
   Core:GetModule("UIManager"):RefreshChatFrameLayout(frame)
-  Core:GetModule("UIManager"):SelectMessageInput(frame)
+  if not passive then Core:GetModule("UIManager"):SelectMessageInput(frame)end
   self:ScheduleRoster(true)
+  return h.hub:IsShown()
 end
 function G:OnWindowClosed(frame)
   if self.frame~=frame then return end
@@ -215,15 +313,23 @@ end
 function G:IsStartupNotice(value)return startupNotice(text(value))end
 function G:OnEnable()
   local events=CreateFrame("Frame");self.events=events
-  for _,event in ipairs({"CHAT_MSG_GUILD","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
+  for _,event in ipairs({"CHAT_MSG_GUILD","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","UPDATE_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
   events:SetScript("OnEvent",function(_,event,unit,...)
-    if event=="CHAT_MSG_GUILD" then local sender=select(1,...);local guid=select(11,...);self:OnGuildMessage(sender,guid);return end
+    if event=="CHAT_MSG_GUILD" then
+      local sender,_,_,_,_,_,_,_,_,lineID,guid=...
+      self:RecordClosedMessage(unit,sender,lineID,guid)
+      self:OnGuildMessage(sender,guid)
+      return
+    end
+    if event=="UPDATE_CHAT_WINDOWS" then self:ScheduleReceiverRepair();return end
+    if event=="PLAYER_ENTERING_WORLD" then self:ScheduleReceiverRepair()end
     if event=="PLAYER_LOGOUT" then self:SaveHistory();return end
     if event=="PLAYER_REGEN_DISABLED"then if self.RefreshGuildInfo then self:RefreshGuildInfo()end;return end
     if event=="PLAYER_REGEN_ENABLED" then
       if self.pendingRestore then self.pendingRestore=nil;self:RestoreWindow()end
       if self.pendingOpen then self.pendingOpen=nil;self:Open()end
       if self.pendingLayout and self.frame then self.pendingLayout=nil;Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
+      if self.pendingReceiverRepair then self:ScheduleReceiverRepair()end
       if self.RefreshGuildInfo then self:RefreshGuildInfo()end
       return
     end
@@ -240,6 +346,9 @@ function G:OnEnable()
     if event=="GUILD_MOTD" and self.room then self.room:LayoutHub()end
     self:ScheduleRoster(false)
   end)
+  local util=_G.ChatFrameUtil
+  local addFilter=util and util.AddMessageEventFilter or _G.ChatFrame_AddMessageEventFilter
+  if addFilter then addFilter("CHAT_MSG_GUILD",function(frame,event)return self:FilterMessage(frame,event)end)end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function()
     if self.frame then self:LayoutRoomChrome();Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
   end)
@@ -253,23 +362,21 @@ end
 Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=function()
   local function refresh()if G.frame then Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame);G:FilterRoster()end end
   return {type="group",args={
-    intro={type="description",order=0,name="A native guild chat room with a live, rank-sorted roster. Player names use class colors; guild rank and public notes are subdued. Officer notes and officer chat are never included."},
-    open={type="execute",name="Open Guild Chat room",order=1,func=function()G:Open()end},
-    enabled={type="toggle",name="Enable Guild Chat room",order=2,get=function()return profile().enabled end,set=function(_,v)
+    intro={type="description",order=0,name="Select a member to see their rank and public note. Double-click to start a whisper. Officer notes and officer chat stay private."},
+    open=G:RoomOpenOption(2),
+    enabled={type="toggle",name="Enable Guild Chat",order=1,get=function()return profile().enabled end,set=function(_,v)
       profile().enabled=v
       if G.frame then
         if not v then G:CloseRoom();G.frame:Hide();if G.panel then G.panel:Hide();G.column:Hide();G.surface:Hide()end end
         Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame)
       end
     end},
-    collapse={type="select",name="Collapse toward",order=2.5,values={TOP="Top - restore downward",BOTTOM="Bottom - restore upward"},get=function()return G:EnsureRoom():HubSettings().minimizeEdge or "TOP"end,set=function(_,v)
-      local h=G:EnsureRoom();if h.finishCollapse then h.finishCollapse()end;if h.minimized then h:SetMinimized(false,true)end;h:HubSettings().minimizeEdge=v
-    end},
+    collapse=G:CollapseOption(2.5),
     roster={type="toggle",name="Show member roster",order=3,get=function()return profile().rosterShown end,set=function(_,v)profile().rosterShown=v;refresh()end},
-    notes={type="toggle",name="Show public notes beside rank",order=4,get=function()return profile().publicNotes end,set=function(_,v)profile().publicNotes=v;refresh()end},
+    notes={type="toggle",name="Show public notes on member cards",order=4,get=function()return profile().publicNotes end,set=function(_,v)profile().publicNotes=v;refresh()end},
     offline={type="toggle",name="Include offline members",order=5,get=function()return profile().offline end,set=function(_,v)profile().offline=v;refresh()end},
     sort={type="select",name="Member order",order=7,values={rank="Guild rank, then name",name="Player name"},get=function()return profile().sort end,set=function(_,v)profile().sort=v;refresh()end},
     remember={type="toggle",name="Remember recent guild messages",order=8,get=function()return profile().remember end,set=function(_,v)profile().remember=v;if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil end end},
-    help={type="description",order=9,name="Open with /sunder guild or Control-click the minimap button. The room uses one native chat slot and leaves your other chat filters alone. Its header shares Whispers chrome: drag the grip or title anytime; minimize, maximize and restore from the header. Drag the lower-right corner to resize, or use Unlock Sunder windows / Ellesmere Edit UI. Expanded size is capped for readable lines on ultrawide screens. The roster shares the 150 px people-column width and shrinks only in narrow windows. Short windows compact it; Show members restores enough height. Click a member for their detail card, favorite, Whisper and Invite actions; double-click still opens a whisper without sending. Use Guild Info for the overview and roster filters to narrow the list. Roster updates are event-driven and only visible rows create controls. The room reopens a recent local snapshot for your guild and realm. Open /sunder history for earlier conversations, including Guild messages received with the room closed. No offline guild message retrieval is available."},
+    help={type="description",order=9,name="Ctrl-click the minimap button or use /sunder guild to open the room. Drag the title to move it and the lower-right corner to resize. Use /sunder history to find earlier messages received on this character."},
   }}
 end})

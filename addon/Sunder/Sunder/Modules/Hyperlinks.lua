@@ -2,6 +2,8 @@ local Core, Constants = unpack(select(2, ...))
 local Hyperlinks = Core:GetModule("Hyperlinks")
 
 local OpenNews = Constants.ACTIONS.OpenNews
+local NEWS_LINK = "addon:Sunder:opennews"
+local OLD_NEWS_LINK = "garrmission:Sunder:opennews"
 local L = function (text) return Core:Localize(text) end
 
 local HYPERLINK_CLICK = Constants.EVENTS.HYPERLINK_CLICK
@@ -126,15 +128,18 @@ function Hyperlinks:OnInitialize()
   }
 end
 
+function Hyperlinks:NewsLink()
+  local links = _G.LinkUtil
+  local native = links and type(links.IsLinkHandlerRegistered) == "function" and links.IsLinkHandlerRegistered("addon")
+  return "|cFFFFFF00|H"..(native and NEWS_LINK or OLD_NEWS_LINK).."|h["..L("See what's new").."]|h|r"
+end
+
 function Hyperlinks:OnEnable()
-  -- Custom hyperlink for [See what's new]
+  -- Older notices may still be present in retained chat. Leave unrelated
+  -- links to the game, including real missions and other addons' actions.
   _G.hooksecurefunc("SetItemRef", function(link)
-    local linkType, addon, param1 = strsplit(":", link)
-    if linkType == "garrmission" and addon == "Sunder" then
-      if param1 == "opennews" then
-        Core:Dispatch(OpenNews())
-      end
-    end
+    if _G.canaccessvalue and not _G.canaccessvalue(link) then return end
+    if link == NEWS_LINK or link == OLD_NEWS_LINK then Core:Dispatch(OpenNews()) end
   end)
 
   Core:Subscribe(HYPERLINK_CLICK, function (payload)

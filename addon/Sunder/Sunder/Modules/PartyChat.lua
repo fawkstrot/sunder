@@ -31,16 +31,17 @@ local function caption()
 end
 Core.defaults.profile.partyChat={enabled=true,autoOpen=true,followRaid=true,rosterShown=true,remember=true}
 Core.Components.InstallRosterRoom(P,{id="party",frameName="SunderPartyRoom",editKey="Sunder_PartyChat",settings="party",showSearch=function(p)return p.raid end,nativeTitle="Party Chat",info=true,infoActionID="Archive",infoTooltip="Previous groups",infoAction=function(p)p:ToggleHistory()end,infoSelected=function(p)return p.historyMode end,nativeGroups={PARTY=true,PARTY_LEADER=true,RAID=true,RAID_LEADER=true,RAID_WARNING=true,INSTANCE_CHAT=true,INSTANCE_CHAT_LEADER=true},title=title,caption=caption,subtitle=subtitle,
-  state=state,profile=cfg,scope=function()return P.sessionKey end,historyKey="partyRoomHistory",
+  state=state,profile=cfg,scope=function()return P.sessionKey end,historyKey="partyRoomHistory",inputChannel=function(p)return p.channel end,
   historyTypes={"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"}})
 function P:IsRoom(frame)return cfg().enabled and frame~=nil and frame==self.frame end
 function P:CanSend()return self.grouped and not self.historyMode and not self.pendingConfigure and self.configuredType==self.channel end
 function P:Report(message)Core:GetModule("Config"):Print(message)end
 function P:CollapseToward(edge)Core.Components.WindowManager:CollapseToward(self:EnsureRoom(),edge)end
-function P:UpdateUnread()
+function P:UpdateUnread(skipTitleLayout)
   Core.Components.WindowManager:RefreshMinimizedTabs()
   local h=self.room;if not h or not h.unreadBadge then return end
-  Core.Components.WindowManager:StyleUnreadIndicator(h.unreadBadge,self.unread or 0,h:InterfaceAccent())
+  local widthChanged=Core.Components.WindowManager:StyleUnreadIndicator(h.unreadBadge,self.unread or 0)
+  if widthChanged and not skipTitleLayout then self:LayoutRoomChrome() end
 end
 function P:AcknowledgeMessages()self.unread=0;self:UpdateUnread()end
 function P:IsMemberFavorite(member)return member and theme():IsPersonFavorite(member.key)end
@@ -146,7 +147,7 @@ function P:RefreshRoster()
   if self.frame then
     if InCombatLockdown() and self.configuredType~=self.channel then self.pendingConfigure=true
     elseif self.configuredType~=self.channel then self:ConfigureFrame(self.frame,false)end
-    if not self:CanSend() and _G.SELECTED_CHAT_FRAME==self.frame and _G.ChatFrame1 then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)end
+    if not self:CanSend() then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)end
   end
   self:FilterRoster(false)
   if (new or self.openOnPolicyUpgrade) and active and cfg().autoOpen and cfg().enabled then self.openOnPolicyUpgrade=nil;self:Open(true)end
@@ -157,7 +158,7 @@ function P:ScheduleRoster()
   C_Timer.After(.1,function()
     self.rosterScheduled=nil;self:RefreshRoster()
     if not self.waitingForRoster and self.pendingRestore and not InCombatLockdown()then self.pendingRestore=nil;self:RestoreWindow()end
-    if not self.waitingForRoster and self.pendingOpen and not InCombatLockdown()then local automatic=self.pendingAutomatic;self.pendingOpen=nil;self:Open(automatic)end
+    if not self.waitingForRoster and self.pendingOpen and not InCombatLockdown()then self:ResumeOpen()end
   end)
 end
 function P:ConfigureFrame(frame,created)
@@ -182,10 +183,7 @@ function P:ConfigureFrame(frame,created)
   local ui=Core:GetModule("UIManager");local window=ui:GetChatWindow(frame) or ui:CreateChatWindow(frame,false)
   ui:CreateChatEditBox(window)
   local input=window.editBox
-  if input and self.configuredType~=self.channel then
-    if input.SetChatType then input:SetChatType(self.channel)else input:SetAttribute("chatType",self.channel)end
-    if input.SetStickyType then input:SetStickyType(self.channel)else input:SetAttribute("stickyType",self.channel)end
-  end
+  if self.configuredType~=self.channel then self:ApplyInputChannel(input)end
   frame.chatType=self.channel;self.configuredType=self.channel;self.pendingConfigure=nil
   state().frameID=frame:GetID()
   self:RestoreHistory();ui:RefreshChatFrameLayout(frame)
@@ -211,24 +209,51 @@ function P:RestoreWindow()
   if self.waitingForRoster or InCombatLockdown()then self.pendingRestore=true;return end
   return restoreWindow(self)
 end
-function P:Open(automatic)
-  if not cfg().enabled or automatic==true and not self.grouped then return end
+function P:ResumeOpen()
+  local automatic,passive,history=self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen
+  self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=nil,nil,nil,nil
+  if automatic and not cfg().autoOpen then return end
+  self:Open(automatic,passive,history)
+end
+function P:Open(automatic,passive,history)
+  if not cfg().enabled then
+    if not automatic and not passive then self:Report("Enable Party Chat in Sunder’s Chat settings first.") end
+    return
+  end
+  if automatic==true and not self.grouped then return end
   if not self.groupInitialized then self:RefreshRoster()end
-  if self.waitingForRoster then self.pendingOpen=true;self.pendingAutomatic=automatic;return end
+  if self.waitingForRoster or InCombatLockdown() then
+    -- Joining automatically must not replace an explicit archive request.
+    if not automatic or not self.pendingOpen then
+      self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=true,automatic,passive,history
+    end
+    if not automatic and InCombatLockdown() then self:Report("Party Chat will open after combat.") end
+    return
+  end
   local minimized=false
   if automatic then if self.room then minimized=not not self.room.minimized else minimized=not not state().minimized end end
   local frame=self.frame or self:SavedFrame()
-  if InCombatLockdown()then self.pendingOpen=true;self.pendingAutomatic=automatic;if not automatic then self:Report("Party Chat will open after combat.")end;return end
   local created=false
-  if not frame and FCF_OpenNewWindow then frame=FCF_OpenNewWindow("Party Chat",true);created=true end
-  if not frame then self:Report("No native chat slot is available for Party Chat.");return end
+  if not frame then
+    frame=self:OpenNativeRoom()
+    if not frame then return end
+    created=true
+  end
   if not self:ConfigureFrame(frame,created)then return end;frame:Show()
-  local h=self:EnsureRoom();h.windowManuallyClosed=false;h.hub:Show()
-  if automatic then h:SetMinimized(minimized,true)elseif h.minimized then h:SetMinimized(false,true)end
-  if not h.minimized then h.hubContent:Show();self:AcknowledgeMessages()end
+  local h=self:EnsureRoom();h.windowManuallyClosed=false
+  if not automatic and h.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(h)end
+  h.hub:Show()
+  if history then self:ToggleHistory(true)
+  elseif automatic then h:SetMinimized(minimized,true)
+  elseif h.minimized then h:SetMinimized(false,true)end
+  if not h.minimized then
+    h.hubContent:Show()
+    if not self.historyMode then self:AcknowledgeMessages() end
+  end
   h:LayoutHub()
-  if not automatic and self:CanSend()then Core:GetModule("UIManager"):SelectMessageInput(frame)end
+  if not automatic and not passive and self:CanSend()then Core:GetModule("UIManager"):SelectMessageInput(frame)end
   self:SaveRoomState()
+  return h.hub:IsShown()
 end
 function P:FilterMessage(frame,event)
   if frame==self.frame and cfg().enabled then return not self.grouped or not self:AcceptEvent(event)end
@@ -258,7 +283,9 @@ function P:OnGroupMessage(event,guid)
   if safe(guid) and guid and own and guid==own then return end
   local h=self.room
   if h and h.hub:IsShown() and not self.historyMode and not h.minimized and not h.collapseAnimation then self:AcknowledgeMessages();return end
-  self.unread=math.min(9999,(self.unread or 0)+1);self:UpdateUnread()
+  local previous=self.unread or 0
+  self.unread=math.min(9999,previous+1);self:UpdateUnread()
+  if h and h.unreadBadge and self.unread>previous then Core.Components.WindowManager:PulseUnreadIndicator(h.unreadBadge)end
 end
 function P:AcceptEvent(event)
   if self.channel=="INSTANCE_CHAT"then return event=="CHAT_MSG_INSTANCE_CHAT" or event=="CHAT_MSG_INSTANCE_CHAT_LEADER"end
@@ -283,7 +310,7 @@ function P:OnEnable()
     if event=="GROUP_LEFT"then self.leftSinceRefresh=true end
     if event=="PLAYER_REGEN_ENABLED"then
       if self.pendingRestore then self.pendingRestore=nil;self:RestoreWindow()end
-      if self.pendingOpen then local automatic=self.pendingAutomatic;self.pendingOpen=nil;self:Open(automatic)end
+      if self.pendingOpen then self:ResumeOpen()end
       if self.pendingConfigure and self.frame then self:ConfigureFrame(self.frame,false)end
       if self.pendingLayout and self.frame then self.pendingLayout=nil;Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
     end
@@ -304,12 +331,12 @@ function P:OnEnable()
 end
 Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=function()
   return {type="group",args={
-    intro={type="description",order=0,name="A shared party/raid room with compact members, class/level, leader and role information. Previous groups remain available with member previews and read-only chat logs. Header unread counts have no toasters."},
-    open={type="execute",name="Open Party Chat",order=1,func=function()P:Open()end},
-    history={type="execute",name="Previous groups",order=1.5,func=function()P:Open();P:ToggleHistory(true)end},
-    enabled={type="toggle",name="Enable Party Chat",order=2,get=function()return cfg().enabled end,set=function(_,v)cfg().enabled=v;if not v and P.room then P:CloseRoom();if P.frame then P.frame:Hide()end end end},
+    intro={type="description",order=0,name="One room follows your party, raid or instance group. Browse previous groups to read saved messages and see who was there."},
+    open=P:RoomOpenOption(2),
+    history=P:RoomOpenOption(2.5,"Previous groups",function()return P:Open(false,true,true)end),
+    enabled={type="toggle",name="Enable Party Chat",order=1,get=function()return cfg().enabled end,set=function(_,v)cfg().enabled=v;if not v and P.room then P:CloseRoom();if P.frame then P.frame:Hide()end end end},
     clearHistory={type="execute",name="Clear group room histories",order=7.1,
-      confirm="Clear all saved group rooms and their current transcript for this character? The separate conversation log is managed through /sunder history.",
+      confirm=true,confirmText="Clear all saved group rooms and their current transcript for this character? The separate conversation log is managed through /sunder history.",
       func=function()
         P.historyGeneration=(P.historyGeneration or 0)+1
         P.restoringHistory=nil
@@ -322,7 +349,7 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
     automatic={type="toggle",name="Open manually only",desc="Turn off automatic opening when joining a party. Window geometry and minimized state are still remembered.",order=3,get=function()return not cfg().autoOpen end,set=function(_,v)cfg().autoOpen=not v;cfg().autoOpenConfigured=true;if not v and P.grouped then P:Open(true)end end},
     raids={type="toggle",name="Follow the group into raids",order=4,get=function()return cfg().followRaid end,set=function(_,v)cfg().followRaid=v;P:ScheduleRoster()end},
     roster={type="toggle",name="Show members",order=5,get=function()return cfg().rosterShown end,set=function(_,v)cfg().rosterShown=v;if P.room then P.room:LayoutHub()end end},
-    collapse={type="select",name="Collapse toward",order=6,values={TOP="Top - restore downward",BOTTOM="Bottom - restore upward"},get=function()return P:EnsureRoom():HubSettings().minimizeEdge or "TOP"end,set=function(_,v)local h=P:EnsureRoom();if h.finishCollapse then h.finishCollapse()end;if h.minimized then h:SetMinimized(false,true)end;h:HubSettings().minimizeEdge=v end},
+    collapse=P:CollapseOption(6),
     remember={type="toggle",name="Save group conversations",order=7,get=function()return cfg().remember end,set=function(_,v)P.rosterRecordingReset=true;cfg().remember=v;if not v then P.historyGeneration=(P.historyGeneration or 0)+1;P.restoringHistory=nil end end},
   }}
 end})

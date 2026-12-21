@@ -10,15 +10,15 @@ function F:EquipmentSetsAvailable()
     and (not C_EquipmentSet.CanUseEquipmentSets or C_EquipmentSet.CanUseEquipmentSets())
 end
 function F:FishingSetChoices(role)
-  local values = {["none"]="Choose an equipment set"}
+  local values = {["none"]="Choose a set"}
   if self:EquipmentSetsAvailable() then
     for _, id in ipairs(C_EquipmentSet.GetEquipmentSetIDs()) do
       local name = C_EquipmentSet.GetEquipmentSetInfo(id)
       if name then values[tostring(id)] = name end
     end
-  else values.none="Equipment sets unavailable on this client" end
+  else values.none="Unavailable" end
   local selected = gear()[role]
-  if selected ~= nil and not values[tostring(selected)] then values[tostring(selected)]="Missing equipment set — choose another" end
+  if selected ~= nil and not values[tostring(selected)] then values[tostring(selected)]="Missing set" end
   return values
 end
 function F:GetFishingSet(role) return gear()[role] ~= nil and tostring(gear()[role]) or "none" end
@@ -35,7 +35,7 @@ end
 function F:SelectedFishingSets()
   if not self:EquipmentSetsAvailable() then return nil, "Equipment sets are unavailable on this client. Manual Fishing Mode still works." end
   local g = gear()
-  if g.fishingSet == nil or g.normalSet == nil then return nil, "Choose both Fishing equipment set and Normal equipment set below." end
+  if g.fishingSet == nil or g.normalSet == nil then return nil, "Choose both sets below." end
   if g.fishingSet == g.normalSet then return nil, "Choose two different equipment sets." end
   local fishing = C_EquipmentSet.GetEquipmentSetInfo(g.fishingSet)
   local normal = C_EquipmentSet.GetEquipmentSetInfo(g.normalSet)
@@ -79,7 +79,8 @@ function F:OpenFishingEquipmentManager()
   if PaperDollFrame and PaperDollFrame.EquipmentManagerPane and GetPaperDollSideBarFrame and PaperDollFrame_SetSidebar then
     for i = 1, #(PAPERDOLL_SIDEBARS or {}) do
       if GetPaperDollSideBarFrame(i) == PaperDollFrame.EquipmentManagerPane then
-        PaperDollFrame_SetSidebar(PaperDollSidebarTabs, i); return
+        PaperDollFrame_SetSidebar(PaperDollSidebarTabs, i)
+        return PaperDollFrame.EquipmentManagerPane:IsVisible()
       end
     end
   end

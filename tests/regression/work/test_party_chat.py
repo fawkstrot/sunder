@@ -1,4 +1,4 @@
-exec(open('work/test_guild_chat.py',encoding='utf-8').read())
+from work.party_fixture import lua, root
 lua.execute("""
 Party={};local previous=Core.GetModule
 function Core:GetModule(name,...)if name=="PartyChat"then return Party end;return previous(self,name,...)end
@@ -34,12 +34,58 @@ Core.db.profile.partyChat=clone(Core.defaults.profile.partyChat);local cfg=Core.
 assert(cfg.autoOpen,"automatic opening is not the default")
 cfg.autoOpen=false;cfg.autoOpenConfigured=true;Core.db.char.partyChat={};combat=false
 Party:OnEnable();drain();assert(not Party.grouped and partyOpens==0 and not cfg.autoOpen)
-Core.features.partyChat.buildOptions().args.collapse.get()
-assert(not Party.room.hub:IsShown() and partyOpens==0,"viewing settings opened a manual room")
+local settings=Core.features.partyChat.buildOptions().args
+assert(settings.collapse.get()=="TOP" and not Party.room and partyOpens==0,"viewing settings built a manual room")
+settings.collapse.set(nil,"BOTTOM")
+assert(not Party.room and settings.collapse.get()=="BOTTOM")
+settings.collapse.set(nil,"TOP")
+assert(settings.clearHistory.confirm==true and settings.clearHistory.confirmText:find("character"))
+cfg.enabled=false
+assert(settings.open.disabled() and settings.history.disabled(), "disabled room still offers open actions")
+settings.history.func()
+assert(not Party.room and not Party.pendingOpen, "disabled history attempted to create a room")
+cfg.enabled=true
+assert(not settings.open.disabled() and not settings.history.disabled())
+local previousNext=FCF_GetNextOpenChatWindowIndex
+for slot=1,2 do
+ FCF_GetNextOpenChatWindowIndex=function()return slot end
+ settings.history.func()
+ Party:Open()
+ assert(not Party.frame and partyOpens==0,"opening a room would overwrite General or Combat Log")
+end
+FCF_GetNextOpenChatWindowIndex=previousNext
 Party:Open();drain()
 local frame=Party.frame;local h=Party.room;local window=ui:GetChatWindow(frame)
 assert(frame and h.hub:IsShown() and not Party:CanSend() and not window.editBox:IsShown())
+do
+  local previousMenu=MenuUtil
+  local fonts=Core:GetModule("Fonts")
+  local previousCreate=fonts.CreateContextMenu
+  local actions={}
+  local menu={CreateTitle=function() end}
+  function menu:CreateButton(label,callback)actions[label]=callback;return self end
+  MenuUtil={CreateContextMenu=function(owner,build) build(owner,menu) end}
+  function fonts:CreateContextMenu(...) MenuUtil.CreateContextMenu(...) end
+  h:WorkspaceMenu(h.hub)
+  local maximize=assert(actions["Maximize window"])
+  h:HubSettings().movementLocked=true
+  actions={};h:WorkspaceMenu(h.hub)
+  assert(not actions["Maximize window"] and not actions["Close window"],"locked menu offered geometry changes")
+  maximize();assert(not h.maximized,"stale menu bypassed the lock")
+  assert(actions["Collapse window"] and actions["Party Chat settings"])
+  h:HubSettings().movementLocked=false
+  fonts.CreateContextMenu=previousCreate;MenuUtil=previousMenu
+end
 assert(not ui:SelectMessageInput(frame),"solo room accepted message input")
+local input=window.editBox;input.chatFrame=frame
+local function assertRoomInput(expected)
+  local previousType,previousSticky=input.inputType,input.stickyType
+  input:SetChatType("SAY");input:SetStickyType("YELL")
+  ui:ApplyMessageInputDestination(frame,input)
+  assert(input.inputType==expected and input.stickyType==(expected=="SAY" and "YELL" or expected))
+  input:SetChatType(previousType);input:SetStickyType(previousSticky)
+end
+assertRoomInput("SAY")
 assert(h.hubActionButtons.CollapseTop and h.hubActionButtons.CollapseBottom and h.roomResize and h.hubActionButtons.Archive)
 assert(Core.Components.WindowManager:GetChatRoom(frame)==Party and Core.Components.WindowManager:GetChatRoom(G.frame)==G)
 Party:CloseRoom();cfg.autoOpen=true
@@ -48,14 +94,38 @@ partyActive=true;Party:RefreshRoster();drain()
 assert(Party.grouped and Party.totalCount==3 and Party.onlineCount==2 and Party:CanSend())
 assert(Party.room.hub:IsShown() and partyOpens==1 and SELECTED_CHAT_FRAME==selected,"automatic opening stole editor ownership or created another native slot")
 assert(window.editBox.inputType=="PARTY" and Party.conversationLabel:GetText():find("The Deadmines",1,true))
+assertRoomInput("PARTY")
 assert(Party.filtered[1].name=="Local Hero" and Party.filtered[2].rank=="Tank")
+do
+ local level,class,add=UnitLevel,UnitClass,rawget(GameTooltip,"AddLine")
+ local function hover(lvl,job,expected)
+  UnitLevel=function()return lvl end
+  UnitClass=function()return job end
+  Party:RefreshRoster()
+  local lines={}
+  function GameTooltip:AddLine(line)lines[#lines+1]=line end
+  local row=Party.rows[1]
+  row:GetScript("OnEnter")(row)
+  assert(lines[3]==(expected or "Online") and not table.concat(lines):find("Unknown"),"invalid Party member detail")
+  row:GetScript("OnLeave")(row)
+ end
+ hover(-1,"Mage","Mage");hover(35,nil,"35");hover(-1,nil,nil)
+ UnitLevel,UnitClass,GameTooltip.AddLine=level,class,add
+ Party:RefreshRoster()
+end
 assert(frame.groups.PARTY_LEADER and frame.groups.RAID_LEADER and frame.groups.INSTANCE_CHAT_LEADER)
 frame.groups.PARTY_LEADER=nil;Party:ConfigureFrame(frame,false);assert(frame.groups.PARTY_LEADER,"saved slot not repaired")
 assert(frame.groups.PARTY and frame.groups.RAID and not frame.groups.GUILD and not frame.groups.SAY and not frame.channels.General)
+local manager=Core.Components.WindowManager
+local pulse=manager.PulseUnreadIndicator
+local pulses=0
+manager.PulseUnreadIndicator=function(_,button)assert(button==h.unreadBadge);pulses=pulses+1 end
 Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");assert(Party.unread==0)
-h:SetMinimized(true,true);Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");assert(Party.unread==1)
-Party:OnGroupMessage("CHAT_MSG_PARTY","LocalGUID");Party:OnGroupMessage("CHAT_MSG_RAID","Other");assert(Party.unread==1)
+h:SetMinimized(true,true);Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");assert(Party.unread==1 and pulses==1)
+Party:OnGroupMessage("CHAT_MSG_PARTY","LocalGUID");Party:OnGroupMessage("CHAT_MSG_RAID","Other");assert(Party.unread==1 and pulses==1)
 h.hubActionButtons.Roster:GetScript("OnClick")();drain();for i=1,30 do local tick=h.hub:GetScript("OnUpdate");if tick then tick(h.hub,.02)end end;assert(not h.minimized and cfg.rosterShown and Party.unread==0)
+assert(pulses==1,"Party replay or acknowledgement pulsed unread")
+manager.PulseUnreadIndicator=pulse
 Party:ToggleMemberFavorite(Party.members[2]);assert(W:IsPersonFavorite("party tank"))
 W:SetPersonFavorite("party tank","Party Tank",false);assert(not Party:IsMemberFavorite(Party.members[2]))
 Party.frame.history={{text="Prior group message",typeID=50}};Party:SaveHistory()
@@ -68,10 +138,12 @@ partyRaid=true
 for i=1,40 do units["raid"..i]={name="Raid Member "..i,guid="RaidGUID"..i,role="DAMAGER",leader=i==1}end
 Party:RefreshRoster();drain()
 assert(Party.sessionKey==session and Party.room:WorkspaceName()=="Raid Chat" and Party.configuredType=="RAID")
+assertRoomInput("RAID")
 assert(Party.totalCount==40 and #Party.rows<40,"raid roster is not virtualized")
 assert(partyFilters.CHAT_MSG_PARTY(frame,"CHAT_MSG_PARTY") and not partyFilters.CHAT_MSG_RAID(frame,"CHAT_MSG_RAID"))
 assert(partyFilters.CHAT_MSG_PARTY(ChatFrame1,"CHAT_MSG_PARTY"),"open room leaked group chat to General")
 instanceParty=true;Party:RefreshRoster();assert(window.editBox.inputType=="INSTANCE_CHAT")
+assertRoomInput("INSTANCE_CHAT")
 instanceParty=false;partyRaid=false;partyActive=false
 Party:RefreshRoster();drain();assert(not Party:CanSend() and not window.editBox:IsShown() and Party.totalCount==0)
 assert(Party.conversationLabel:GetText()=="Previous group" and #Core.db.char.partyRoomHistory.lines==1, "left caption="..tostring(Party.conversationLabel:GetText()).." history="..#Core.db.char.partyRoomHistory.lines)
@@ -260,7 +332,32 @@ Core.Components.CreateReadOnlyTranscript=function(parent)
  function f:Render()end
  return f
 end
-Party:ToggleHistory(true)
+-- Opening Previous groups never selects the live editor or reads live messages.
+local options=Core.features.partyChat.buildOptions().args
+local selectInput=ui.SelectMessageInput
+ui.SelectMessageInput=function()error("archive selected the live editor")end
+local h,editor=Party.room,ui:GetChatWindow(Party.frame).editBox
+local cfg=Core.db.profile.partyChat
+local roster,automatic,originalDraft=cfg.rosterShown,cfg.autoOpen,editor:GetText()
+editor:SetText("Unsent party draft")
+Party:CloseRoom()
+combat=true
+options.automatic.set(nil,false)
+assert(Party.pendingOpen and not h.hub:IsShown())
+options.automatic.set(nil,true)
+combat=false;Party:ResumeOpen()
+assert(not Party.pendingOpen and not h.hub:IsShown(),"manual-only mode resumed a stale automatic join")
+combat=true;Party:Open(false,true)
+options.automatic.set(nil,false);options.automatic.set(nil,true)
+combat=false;Party:ResumeOpen()
+assert(h.hub:IsShown() and not Party.historyMode and editor:GetText()=="Unsent party draft","explicit manual open was lost")
+h:SetMinimized(true,true)
+combat=true;Party.unread=5;Party:UpdateUnread();options.history.func()
+options.automatic.set(nil,false);options.automatic.set(nil,true)
+assert(Party.pendingOpen and h.minimized and not Party.historyMode and Party.unread==5, "history mutated the room during combat")
+combat=false;Party:ResumeOpen()
+assert(Party.historyMode and not h.minimized and Party.unread==5,"combat deferral lost the archive request or read the live channel")
+cfg.autoOpen=automatic
 assert(Party.historyPanel.transcript.points.BOTTOMRIGHT.x==0 and Party.historyPanel.transcript.points.BOTTOMRIGHT.y==0)
 assert(Party.historyPanel:IsShown() and not Party.column:IsShown() and not Party:CanSend())
 assert(not Party.panel:IsShown() and not Party.conversationLabel:IsShown() and not Party.motdLabel:IsShown(),"live labels bleed through archive")
@@ -275,7 +372,45 @@ for _,pad in ipairs({0,19})do
  assert(Party.historyPanel.list.points.TOPLEFT.x==0 and Party.historyPanel.rows[1].name.points.TOPLEFT.x==pad)
 end
 Core.db.profile.bodyPadding=oldPad
-Party:ToggleHistory(false)
+local function archiveStillUnread(count)
+ assert(Party.historyMode and Party.historyPanel:IsShown() and not h.minimized and h.hub:IsShown() and not Party:CanSend())
+ assert(Party.unread==count and h.unreadBadge:GetText()==tostring(count),"archive expansion marked live chat read")
+ assert(editor:GetText()=="Unsent party draft" and cfg.rosterShown==roster and cfg.autoOpen==automatic)
+end
+local function click(button)button:GetScript("OnClick")(button,"LeftButton")end
+archiveStillUnread(5)
+local expanded=h.hub:GetHeight()
+h:SetMinimized(true,true)
+local collapsed=h.hub:GetHeight()
+Party:LayoutWindow(ui:GetChatWindow(Party.frame))
+assert(h.minimized and h.hub:GetHeight()==collapsed and Party.unread==5,"archive refresh resized a collapsed Party window")
+h:SetMinimized(false,true)
+assert(h.hub:GetHeight()==expanded,"archive restore changed expanded geometry")
+archiveStillUnread(5)
+h:SetMinimized(true,true);Party:CloseRoom()
+assert(not h.hub:IsShown() and Party.unread==5)
+Party:Open(false,true);archiveStillUnread(5)
+click(Party.historyPanel.back)
+assert(Party.unread==0,"Back to live chat did not acknowledge displayed messages")
+for _,open in ipairs({function()options.history.func()end,function()click(h.hubActionButtons.Archive)end}) do
+ h:SetMinimized(true,true);Party:OnGroupMessage("CHAT_MSG_PARTY","OtherGUID")
+ open();archiveStillUnread(1)
+ Party:OnGroupMessage("CHAT_MSG_PARTY","OtherGUID");archiveStillUnread(2)
+ h:SetMinimized(true,true);click(h.hubActionButtons.Archive);archiveStillUnread(2)
+ click(h.hubActionButtons.Archive)
+ assert(not Party.historyMode and Party.unread==0,"visible return to live chat left the unread badge stale")
+end
+-- An already expanded room and a hidden archive must both preserve unread.
+Party.unread=3;Party:UpdateUnread();combat=true;options.history.func()
+assert(Party.pendingOpen and not Party.historyMode and Party.unread==3)
+combat=false;Party:ResumeOpen();archiveStillUnread(3)
+options.history.func();archiveStillUnread(3)
+Party:CloseRoom();Party:ToggleHistory(false)
+assert(not h.hub:IsShown() and Party.unread==3,"hidden history exit acknowledged unseen messages")
+Party:Open(false,true)
+assert(Party.unread==0 and editor:GetText()=="Unsent party draft")
+editor:SetText(originalDraft or "")
+ui.SelectMessageInput=selectInput
 assert(not Party.historyPanel:IsShown() and Party.column:IsShown() and Party:CanSend())
 local savedArchive=Core.db.char.partyRoomArchive
 Core.features.partyChat.buildOptions().args.remember.set(nil,false)
@@ -304,12 +439,68 @@ SendChatMessage=function()error("practice attempted to send chat")end
 C_Timer.NewTimer=function(delay,callback)
  return {delay=delay,fn=callback,Cancel=function(self)self.cancelled=true end}
 end
+-- Default Forever layout at 1600x1000. The live Whispers root already
+-- occupies x=530..1070. Selecting a chapter must never move or hide it.
+local screenWidth,screenHeight=UIParent:GetWidth(),UIParent:GetHeight()
+UIParent:SetSize(1600,1000)
+local previousSpecial=UISpecialFrames
+UISpecialFrames={}
+local liveLeft=rawget(W.hub,"GetLeft")
+local liveWidth=W.hub:GetWidth()
+local shown=W.hub:IsShown()
+W.hub:Show()
+W.hub:SetWidth(540)
+function W.hub:GetLeft()return 530 end
 practice:Toggle()
 local r=practice.owner
 assert(practice.active and practice.timer and r.kind=="Whispers")
+local function leftOf(frame)
+ local point,_,relative,x=frame:GetPoint()
+ local left=relative:find("LEFT") and 0 or relative:find("RIGHT") and UIParent:GetWidth() or UIParent:GetWidth()/2
+ return left+x-(point:find("LEFT") and 0 or point:find("RIGHT") and frame:GetWidth() or frame:GetWidth()/2)
+end
+local left=leftOf(r.room.hub)
+assert(left>=0 and left+r.room.hub:GetWidth()<=1600 and (left>=1070 or left+r.room.hub:GetWidth()<=530),
+ "practice covers live Whispers despite free space beside it")
+assert(W.hub:IsShown() and W.hub:GetWidth()==540,"practice changed the live room")
+local function readable(frame)
+ local surface=frame.windowSurface
+ assert(surface.fade.paint.a==1 and not surface.fade.paint.fade and surface.header.rgba[4]==1,
+   "a live window can bleed through the practice window")
+end
+readable(r.room.hub)
+assert(W.hub.windowSurface.fade.paint.a<1,"private backing changed live Whispers")
+local controls=practice.controls
+local function chapterIs(name)
+ for _,button in ipairs(controls.chapters) do
+   assert((button.indicator.rgba[4]>0)==(button:GetText()==name),"active practice chapter is unclear")
+ end
+end
+assert(controls.upcoming and controls.upcoming:GetText():find("Elowen",1,true),
+ "upcoming event exposes an internal operation instead of the person we will select")
+chapterIs("All")
+assert(leftOf(controls)>=0 and leftOf(controls)+controls:GetWidth()<=530,"panel is separated from the practice room")
+assert(controls.draftHint:IsVisible() and not controls.draft:IsShown(),"there is no indication that a person needs selecting")
+practice:Stop()
+function W.hub:GetLeft()return 16 end
+practice:Open()
+assert(leftOf(controls)>=556 and leftOf(r.room.hub)>=556,
+ "a fresh practice session covered Whispers after it moved to the left")
+W.hub.GetLeft=liveLeft
+W.hub:SetWidth(liveWidth)
+W.hub:SetShown(shown)
+UIParent:SetSize(screenWidth,screenHeight)
 local stale=practice.timer
 now=GetTime()+0.5
 practice:Pause(true);assert(stale.cancelled and not practice.timer)
+assert(practice.controls.pause:GetText()=="Resume" and practice.controls.status:GetText():find("Paused"))
+local tip=rawget(GameTooltip,"AddLine")
+local activeTip
+function GameTooltip:AddLine(line)activeTip=line end
+controls.pause:GetScript("OnEnter")()
+assert(activeTip=="Resume","hovering Resume still says Pause")
+controls.pause:GetScript("OnLeave")()
+GameTooltip.AddLine=tip
 assert(math.abs(practice.remaining-0.5)<.001,"pause lost the remaining quiet interval")
 now=GetTime()+10;practice:Pause(false)
 assert(math.abs(practice.timer.delay-0.5)<.001)
@@ -317,16 +508,54 @@ practice:Pause(true)
 stale.fn();assert(practice.index==1)
 practice:Step();assert(r.selectedMember=="Elowen" and not practice.timer)
 local editor=practice.controls.draft
+assert(editor:IsVisible() and not controls.draftHint:IsShown())
 editor:SetText("Unsent practice draft");editor:GetScript("OnTextChanged")(editor)
+assert(practice:Open() and practice.paused and practice.index==2 and editor:GetText()=="Unsent practice draft",
+ "reopening practice from Overview restarted playback or cleared a draft")
 practice:Pause(false);local timer=practice.timer;timer.fn();assert(practice.index==3)
+local function tooltip(button)
+ local lines={}
+ function GameTooltip:AddLine(line)lines[#lines+1]=line end
+ button:GetScript("OnEnter")(button)
+ button:GetScript("OnLeave")(button)
+ GameTooltip.AddLine=tip
+ return table.concat(lines," ")
+end
+local badge=r.room.unreadBadge
 while practice.index<#practice.events do
  practice:Step()
  if practice.lastEvent=="message" and r.kind=="Whispers" and practice.index==5 then
    assert(r.selectedMember=="Elowen" and r.records.Mira.unread==1 and r.room.minimizedWhispers[1].person==r.records.Mira)
+   local hint=tooltip(badge)
+   assert(badge:GetText()=="1" and hint:find("1 unread") and hint:find("Mira") and not hint:find("No message toasters"),
+     "practice badge tooltip contradicts the unread sample")
+   badge:GetScript("OnClick")(badge)
+   assert(r.selectedMember=="Mira" and r.records.Mira.unread==0 and #r.room.minimizedWhispers==0 and badge:GetText()=="0",
+     "practice badge left the unread message and notification behind")
+   r:ShowMemberCard(r.records.Elowen)
+   practice:Apply({0,"message","Mira","Try the notification too."})
    r.room:OpenMinimizedWhisper(r.room.minimizedWhispers[1]);assert(r.selectedMember=="Mira" and r.records.Mira.unread==0)
    editor:SetText("Local reply");editor:GetScript("OnTextChanged")(editor);editor:GetScript("OnEnterPressed")(editor)
    assert(r.records.Mira.lines[#r.records.Mira.lines].own)
    r:ShowMemberCard(r.records.Elowen);assert(editor:GetText()=="Unsent practice draft")
+ elseif practice.lastEvent=="message" and practice.index==7 then
+   assert(r.room.minimized and r.records.Elowen.unread==1)
+   practice:Apply({0,"message","Mira","Pick this sample."})
+   r.room:OpenMinimizedWhisper(r.room.minimizedWhispers[1])
+   assert(not r.room.minimized and r.selectedMember=="Mira" and r.records.Elowen.unread==1,
+     "restoring a different sample acknowledged the previous selection")
+   assert(#r.room.minimizedWhispers==1 and r.room.minimizedWhispers[1].person==r.records.Elowen)
+   r.room:SetMinimized(true,true)
+   badge:GetScript("OnClick")(badge)
+   assert(not r.room.minimized and r.selectedMember=="Elowen" and badge:GetText()=="0" and #r.room.minimizedWhispers==0,
+     "collapsed badge did not reveal the intended sample")
+ elseif practice.lastEvent=="detach" then
+   readable(practice.detached)
+   assert(practice.detached.title:GetHeight()==22 and practice.detached.title.points.LEFT.y==0)
+   local header=practice.detached.header
+   header:GetScript("OnDragStart")(header,"LeftButton");assert(practice.detached.windowMoveTarget==practice.detached)
+   header:GetScript("OnDragStop")(header,"LeftButton");assert(not practice.detached.windowMoveTarget)
+   assert(practice.detachedTranscript.points.TOPLEFT.y==-28)
  elseif practice.lastEvent=="archive" then assert(r.historyMode and r.historyPanel:IsShown())
  elseif practice.lastEvent=="message" and r.historyMode then
    assert(#r.log==2 and #r.archives[1].lines==2 and r.historyPanel.transcript.lines==r:HistoryTimeline(r.archives[1]) and #r.historyPanel.transcript.lines==5)
@@ -338,8 +567,83 @@ assert(not practice.timer and practice.controls.step.disabled)
 -- A real incoming group event still belongs to the real controller during practice.
 Party.room.minimized=true;Party:OnGroupMessage("CHAT_MSG_PARTY","OtherGUID")
 assert(Party.unread==realUnread+1)
-practice:Start("Groups");local interrupted=practice.timer;practice:Toggle();interrupted.fn()
+controls.chapters[3]:GetScript("OnClick")()
+assert(practice.chapter=="Groups" and practice.index==1)
+chapterIs("Groups")
+local groupRow=r.rows[1]
+assert(groupRow:IsVisible() and groupRow.member.name=="Elowen")
+local groupHint=tooltip(groupRow)
+assert(groupHint:find("practice") and not groupHint:find("Double%-click to whisper"),
+ "practice roster advertises sending a real whisper")
+local originalMenu=MenuUtil
+local actions={}
+local menu={CreateTitle=function()end,CreateButton=function(_,name,fn)actions[name]=fn end}
+MenuUtil={CreateContextMenu=function(owner,build)build(owner,menu)end}
+groupRow:GetScript("OnClick")(groupRow,"RightButton")
+MenuUtil=originalMenu
+assert(not actions["Open whisper"] and actions["Select sample"],"sample roster exposes a misleading action")
+local selectSample=actions["Select sample"]
+selectSample()
+assert(r.selectedMember=="Elowen" and not r.room.minimized)
+local interrupted=practice.timer;practice:Toggle();interrupted.fn()
 assert(not practice.active and not practice.timer and not r.room.hub:IsShown() and #r.archives==0)
+-- Reopen after a resolution change with no free side. Restricted geometry
+-- must not block practice, and Escape must dismiss the whole session.
+UIParent:SetSize(416,720)
+W.hub:Show()
+function W.hub:GetLeft()return secret end
+assert(practice:Open() and practice.timer,"Overview failed to launch a new session")
+selectSample()
+assert(not r.selectedMember and not controls.draft:IsShown(),"an obsolete menu selected a different session's Elowen")
+assert(leftOf(controls)>=0 and leftOf(controls)+controls:GetWidth()<=416,"compact playback controls are off-screen")
+assert(leftOf(r.room.hub)>=0 and leftOf(r.room.hub)+r.room.hub:GetWidth()<=416,"practice room exceeds the viewport")
+readable(r.room.hub)
+for _,button in ipairs({controls.step,controls.pause,controls.replay,controls.exit,unpack(controls.chapters)}) do
+ assert(button:GetFontString():GetStringWidth()<=button:GetWidth()-6,"compact practice label is clipped")
+end
+controls.live:GetScript("OnClick")()
+assert(controls.inspection:IsVisible() and not controls.upcoming:IsShown() and controls.inspection:GetText():find("Whispers"))
+controls.live:GetScript("OnClick")()
+assert(not controls.inspection:IsShown() and controls.upcoming:IsVisible())
+practice:Step()
+editor.focus=true
+editor:GetScript("OnEscapePressed")(editor)
+assert(not editor:HasFocus() and practice.active,"Escape inside the draft must only clear focus")
+practice:Pause(false)
+local pending=practice.timer
+assert(#UISpecialFrames==1 and _G[UISpecialFrames[1]]==controls,"Escape cannot close the practice panel")
+controls:GetScript("OnDragStart")(controls,"LeftButton")
+assert(controls.moving)
+controls:Hide()
+pending.fn()
+assert(pending.cancelled and not practice.active and not r.room.hub:IsShown(),"hidden practice kept playing")
+assert(not controls.moving and not controls.windowMoveTarget,"hidden practice kept dragging")
+-- A narrow custom lower bound and the maximum padding must leave room
+-- for chapter labels. Large dock fonts must not spill outside the row.
+local cfg=Core.db.profile
+local savedPadding,savedWidth,savedFont=cfg.bodyPadding,cfg.windowMinWidth,cfg.tabFontSize
+cfg.bodyPadding,cfg.windowMinWidth=32,280
+for _,dimensions in ipairs({{336,13},{620,32}}) do
+ UIParent:SetSize(dimensions[1],840);cfg.tabFontSize=dimensions[2]
+ practice:Start("Groups")
+ controls.live:GetScript("OnClick")()
+ assert(controls.inspection:GetStringHeight()<=controls.inspection:GetHeight(),"live UI snapshot clips in a compact panel")
+ controls.live:GetScript("OnClick")()
+ for _,button in ipairs(controls.chapters) do
+   local label=button:GetFontString()
+   assert(label:GetStringWidth()<=button:GetWidth()-6 and select(2,label:GetFont())<=button:GetHeight(),
+     "padding or font size clipped a practice chapter")
+ end
+ while practice.index<#practice.events do practice:Step() end
+ local statusRoom=controls:GetWidth()-controls.title:GetWidth()-controls.live:GetWidth()-24
+ assert(controls.status:GetStringWidth()<=statusRoom,"the completion status clips in a compact panel")
+ practice:Stop()
+end
+cfg.bodyPadding,cfg.windowMinWidth,cfg.tabFontSize=savedPadding,savedWidth,savedFont
+W.hub.GetLeft=liveLeft
+W.hub:SetShown(shown)
+UIParent:SetSize(screenWidth,screenHeight)
+UISpecialFrames=previousSpecial
 assert(equal(Core.db.char,char),"sample state leaked into character data")
 assert(equal(Core.db.profile,profile),"practice changed real settings")
 assert(W.selected==realSelected and Party.frame==realFrame and Party:HistoryRecords()==realArchive and Party.unread==realUnread+1)
@@ -442,15 +746,11 @@ lua.execute("""
 Party:ToggleHistory(true)
 local h=Party.room
 assert(not Party.historyPanel.insetFill,"archive installed a second solid body")
-for _,value in ipairs({0,9})do
- local old=Core.db.profile.tabMessageSpacing;Core.db.profile.tabMessageSpacing=value
- Party:LayoutHistory();h:ApplyHubAppearance();Party:LayoutHistory()
- local surface=h.roomStructure
- assert(surface.bodyTop==h:HeaderHeight()+value and surface.sidebar:GetWidth()==129)
- assert(surface.fade.paint.fade and surface.fade.points.TOPLEFT.x==130,"archive refresh lost shared surface geometry")
- assert(surface.fade.points.TOPLEFT.y==-36,"archive toolbar entered transcript fade")
- Core.db.profile.tabMessageSpacing=old
-end
+Party:LayoutHistory();h:ApplyHubAppearance();Party:LayoutHistory()
+local surface=h.roomStructure
+assert(surface.bodyTop==28 and surface.sidebar:GetWidth()==129)
+assert(surface.fade.paint.fade and surface.fade.points.TOPLEFT.x==130,"archive refresh lost shared surface geometry")
+assert(surface.fade.points.TOPLEFT.y==-36,"archive toolbar entered transcript fade")
 Party:ToggleHistory(false)
 """)
 
@@ -463,6 +763,9 @@ local ui=Core:GetModule("UIManager");local main=ui.container
 ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(610,340)
 local W=Core:GetModule("Whispers");local G=Core:GetModule("GuildChat")
 local guild,party=G.room,Party.room
+assert(not party.unreadBadge.icon and party.unreadBadge.points.LEFT.relative==party.hubChrome)
+assert(party.unreadBadge.points.LEFT.x==party.hubMark.points.LEFT.x+party.hubMark:GetWidth()+3)
+assert(party.hubTitle.points.LEFT.x==party.unreadBadge.points.LEFT.x+party.unreadBadge:GetWidth()+3)
 local savedMinWidth,savedMinHeight=Core.db.profile.windowMinWidth,Core.db.profile.windowMinHeight
 Core.db.profile.windowMinWidth,Core.db.profile.windowMinHeight=1000,800
 for _,host in ipairs({W,guild,party})do
@@ -546,6 +849,16 @@ assert(guild.hub:GetWidth()==width and guild.hub:GetHeight()==height,"restore lo
 assert(G.unread==0 and not guild.minimizedTab:IsShown())
 wm:SetTabMinimized(W,false);W.selected=oldSelected
 assert(W.minimizedWhisperTray.anchorWindow==W.hub,"restored toasters retained the General anchor")
+local originalClaim=ui.SelectMessageInput
+local claimed=false
+ui.SelectMessageInput=function()claimed=true end
+Party.waitingForRoster=true
+Party:Open(false,true)
+assert(Party.pendingOpen and party.tabMinimized)
+Party.waitingForRoster=false
+Party:ResumeOpen()
+assert(party.hub:IsShown() and not party.tabMinimized and not party.minimized and not claimed)
+ui.SelectMessageInput=originalClaim
 Party:CloseRoom();assert(not party.tabMinimized and not party.minimizedTab:IsShown())
 assert(not wm.minimizedStrip:IsShown() and not wm.minimizedStrip:GetScript("OnUpdate"))
 local extra=W:CreateWorkspace("Tab cleanup");wm:SetTabMinimized(extra,true);W:RemoveWorkspace(extra.hostId)

@@ -1,85 +1,205 @@
 """Sunder local checks, tests, reproducible packaging and backed-up deployment."""
 from __future__ import annotations
-import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
+import argparse, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, time, zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 ADDON=ROOT/'addon/Sunder'
 COMPAT=ROOT/'compat/ROTBOTForever'
 DEFAULT_ADDONS=Path(r'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns')
-def version():
-    return re.search(r'^## Version: (.+)$',(ADDON/'Sunder.toc').read_text(encoding='utf-8'),re.M)[1].strip()
-def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
-def files(root):return sorted(p for p in root.rglob('*') if p.is_file() and '__pycache__' not in p.parts and 'tests' not in p.relative_to(root).parts)
+def version(addon=None):
+    data = addon[Path("Sunder.toc")] if addon is not None else (ADDON / "Sunder.toc").read_bytes()
+    return re.search(r"^## Version: (.+)$", data.decode("utf-8-sig"), re.M)[1].strip()
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def files(root):
+    if not root.is_dir():
+        raise FileNotFoundError(root)
+    return sorted(p for p in root.rglob("*") if p.is_file()
+                  and not {"__pycache__", "tests"}.intersection(p.relative_to(root).parts))
+
+
+def snapshot():
+    """Stage the small installable trees in memory for this invocation only."""
+    return {root.name: {p.relative_to(root): p.read_bytes() for p in files(root)}
+            for root in (ADDON, COMPAT)}
+
+
 def check():
+    if not __debug__:
+        raise RuntimeError("Run without Python optimization so validation assertions are active.")
     import xml.etree.ElementTree as ET
     from lupa.lua51 import LuaRuntime
-    lua=LuaRuntime();compile_lua=lua.eval('function(s,n) local f,e=loadstring(s,n);assert(f,e) end')
-    for p in ADDON.rglob('*.lua'):compile_lua(p.read_text(encoding='utf-8-sig'),str(p))
-    visited=set()
-    def resource(path):
-        assert path.is_file(),f'Missing manifest resource: {path}'
-        if path in visited:return
-        visited.add(path)
-        if path.suffix.lower()=='.xml':
-            for node in ET.parse(path).iter():
-                if node.get('file'):resource(path.parent/node.get('file').replace(chr(92),'/'))
-    toc=(ADDON/'Sunder.toc').read_text(encoding='utf-8')
-    for line in toc.splitlines():
-        if line.strip() and not line.startswith('#'):resource(ADDON/line.strip().replace(chr(92),'/'))
-    # WoW automatically loads Bindings.xml through its binding parser; TOC loading
-    # sends Binding elements to the ordinary UI parser and emits XML warnings.
-    assert not any(line.strip().lower()=='bindings.xml' for line in toc.splitlines()),'Bindings.xml must not be loaded as ordinary UI XML'
-    bindings=ET.parse(ADDON/'Bindings.xml').getroot()
-    assert bindings.tag=='Bindings'
-    headers=[node.get('header') for node in bindings if node.get('header')]
-    assert len(headers)==len(set(headers)),'Binding headers must be declared once'
-    assert {'SUNDER_PROTECT_ITEM','ROTBOT_FOREVER_PROTECT_ITEM'} <= {node.get('name') for node in bindings}
-    assert '## SavedVariables: SunderDB' in toc
-    assert (ADDON/'Sunder/Migration.lua') in visited
-    assert not any(line.strip() and not line.startswith('#') for line in (COMPAT/'ROTBOTForever.toc').read_text().splitlines()),'Legacy loader must contain metadata only'
     from PIL import Image
-    for name,size in [('SunderIcon',256),('SunderMinimap',64),('SunderSettings',512)]:
-        p=ADDON/'Media/Brand'/f'{name}.tga'
-        with Image.open(p) as im:
-            assert im.size==(size,size) and im.mode=='RGBA'
-        assert p.read_bytes()[2]==2,'WoW textures must be uncompressed true-color TGA'
-    # UTF-8 smart punctuation misread as Windows-1252 starts with these pairs.
-    # Lua accepts the resulting text, so compilation alone cannot catch it.
-    damaged_text = re.compile(r'[\u0080-\u009f\ufffd]|\u00e2[\u20ac\u201a]')
-    for path in files(ADDON):
-        if path.suffix.lower() not in {'.lua', '.toc', '.xml', '.md', '.txt'}:
+
+    source = snapshot()
+    addon = source["Sunder"]
+    loader = source["ROTBOTForever"]
+    assert set(loader) == {Path("ROTBOTForever.toc")}, "Legacy loader must contain only its TOC"
+    metadata = loader[Path("ROTBOTForever.toc")].decode("utf-8-sig")
+    assert all(not line.strip() or line.startswith("#") for line in metadata.splitlines()), \
+        "Legacy loader must contain metadata only"
+
+    visited = set()
+
+    def resource(path):
+        assert path in addon, f"Missing manifest resource: {path}"
+        if path in visited:
+            return
+        visited.add(path)
+        if path.suffix.lower() == ".xml":
+            for node in ET.fromstring(addon[path]).iter():
+                if node.get("file"):
+                    resource(path.parent / node.get("file").replace("\\", "/"))
+
+    toc = addon[Path("Sunder.toc")].decode("utf-8-sig")
+    for line in toc.splitlines():
+        if line.strip() and not line.startswith("#"):
+            # WoW loads Bindings.xml with its own parser, outside normal UI XML.
+            assert line.strip().lower() != "bindings.xml", "Bindings.xml must not appear in the TOC"
+            resource(Path(line.strip().replace("\\", "/")))
+    bindings = ET.fromstring(addon[Path("Bindings.xml")])
+    assert bindings.tag == "Bindings"
+    headers = [node.get("header") for node in bindings if node.get("header")]
+    assert len(headers) == len(set(headers)), "Binding headers must be declared once"
+    assert {"SUNDER_PROTECT_ITEM", "ROTBOT_FOREVER_PROTECT_ITEM"} <= {node.get("name") for node in bindings}
+    assert "## SavedVariables: SunderDB" in toc
+    assert Path("Sunder/Migration.lua") in visited
+
+    for name, size in [("SunderIcon", 256), ("SunderMinimap", 64), ("SunderSettings", 512)]:
+        data = addon[Path("Media/Brand") / f"{name}.tga"]
+        with Image.open(io.BytesIO(data)) as im:
+            assert im.size == (size, size) and im.mode == "RGBA"
+        assert data[2] == 2, "WoW textures must be uncompressed true-color TGA"
+
+    lua = LuaRuntime()
+    compile_lua = lua.eval("function(s,n) local f,e=loadstring(s,n);assert(f,e) end")
+    # UTF-8 punctuation misread as Windows-1252. Lua still compiles it.
+    damage = re.compile(r"[\u0080-\u009f\ufffd]|\u00e2[\u20ac\u201a]")
+    legacy_names = {"Migration.lua", "Config.lua", "ItemProtection.lua", "ProfileTransfer.lua"}
+    for path, data in addon.items():
+        suffix = path.suffix.lower()
+        if suffix not in {".lua", ".toc", ".xml", ".md", ".txt"}:
             continue
-        for number, line in enumerate(path.read_text(encoding='utf-8-sig').split('\n'), 1):
-            if damaged_text.search(line):
-                raise ValueError(f'Damaged text encoding in {path.relative_to(ADDON)}:{number}')
-    allowed={'Migration.lua','Config.lua','ItemProtection.lua','ProfileTransfer.lua','Bindings.xml','Sunder.toc'}
-    for p in (ADDON/'Sunder').rglob('*.lua'):
-        if p.name not in allowed:assert not re.search(r'rotbot|runestone',p.read_text(encoding='utf-8'),re.I),f'Unexpected legacy branding: {p}'
-    print(f'Check passed: Lua 5.1 syntax, {len(visited)} manifest resources, loader and branded textures.')
-def tests():
-    check()
-    env=dict(os.environ,SUNDER_ADDON_ROOT=str(ADDON),PYTHONDONTWRITEBYTECODE='1',PYTHONIOENCODING='utf-8')
-    cases=['work/test_nameplates.py','work/test_fonts.py','work/test_fishing.py','work/test_guild_chat.py','work/test_party_chat.py','work/test_global_appearance.py','work/test_archive.py','work/test_chat_spacing097.py','work/test_bank_sort098.py','work/test_edit_registration0910.py','work/test_settings094.py','work/test_item_clicks093.py','work/sunder-tests/test_editors_bounds.py']
-    for case in cases:
-        result=subprocess.run([sys.executable,'-c',"import os,runpy,sys;runpy.run_path(sys.argv[1],init_globals={'os':os},run_name='__main__')",case],cwd=ROOT/'tests/regression',env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8')
-        if result.returncode:
-            print(result.stdout);raise RuntimeError(f'Regression failed: {case}')
-        print(f'PASS {case}')
-    for case in ('test_migration.py','test_workflow.py','test_release.py'):
-        subprocess.run([sys.executable,str(ROOT/'tests'/case)],cwd=ROOT,env=env,check=True)
+        text = data.decode("utf-8-sig")
+        damaged = damage.search(text)
+        if damaged:
+            number = 1 + text.count("\n", 0, damaged.start())
+            raise ValueError(f"Damaged text encoding in {path}:{number}")
+        if suffix == ".lua":
+            compile_lua(text, str(path))
+            if path.parts[0] == "Sunder":
+                assert path in visited, f"First-party Lua missing from the manifest: {path}"
+                if path.name not in legacy_names:
+                    assert not re.search(r"rotbot|runestone", text, re.I), f"Unexpected legacy branding: {path}"
+    print(f"Check passed: Lua 5.1 syntax, {len(visited)} manifest resources, loader and branded textures.")
+    return source
+
+
+# These are entry points. Nested historical scenarios share their parent's Lua
+# state and must stay in that process. Schedule the longest chain first.
+REGRESSIONS = (
+    'work/test_favorites095.py', 'work/test_guild_chat.py', 'work/test_party_chat.py',
+    'work/test_chat_spacing097.py', 'work/test_nameplates.py', 'work/test_fonts.py',
+    'work/test_fishing.py', 'work/test_chat_input.py', 'work/test_global_appearance.py',
+    'work/test_archive.py', 'work/test_message_search.py', 'work/test_bank_sort098.py',
+    'work/test_edit_registration0910.py', 'work/test_settings094.py', 'work/test_item_clicks093.py',
+    'work/sunder-tests/test_editors_bounds.py', 'work/test_auction_model.py', 'work/test_auction_reader.py',
+    'work/test_auction_ledger.py', 'work/test_auction_refresh.py', 'work/test_auction_trades.py',
+    'work/test_auction_receipts.py', 'work/test_auctions.py', 'work/test_stun_meters.py',
+    'work/test_stun_meters_view.py', 'work/test_stun_meters_nameplates.py',
+    'work/test_chat_window_opacity.py', 'work/test_group_access.py', 'work/test_entry_points.py',
+    'work/test_sunder_platform.py',
+)
+TOOLING = ('test_migration.py', 'test_workflow.py', 'test_release.py', 'test_simulator.py', 'test_runner.py')
+DEFAULT_JOBS = min(4, os.cpu_count() or 1)
+
+
+def select_tests(focus):
+    cases = TOOLING + REGRESSIONS
+    if not focus:
+        return cases
+    selected = set()
+    for name in focus:
+        matches = []
+        for case in cases:
+            path = Path(case)
+            if name in (case, path.name, path.stem, path.stem.removeprefix('test_')):
+                matches.append(case)
+        if len(matches) != 1:
+            raise ValueError(f'Unknown or ambiguous test {name!r}. Use test --list for available roots.')
+        selected.add(matches[0])
+    return tuple(case for case in cases if case in selected)
+
+
+def run_test(case):
+    start = time.perf_counter()
+    env = dict(os.environ, SUNDER_ADDON_ROOT=str(ADDON), PYTHONDONTWRITEBYTECODE='1', PYTHONIOENCODING='utf-8')
+    if case in REGRESSIONS:
+        cwd = ROOT / 'tests/regression'
+        command = [sys.executable, '-c',
+                   "import os,runpy,sys;runpy.run_path(sys.argv[1],init_globals={'os':os},run_name='__main__')", case]
+    else:
+        cwd = ROOT
+        command = [sys.executable, str(ROOT / 'tests' / case)]
+    result = subprocess.run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, encoding='utf-8', errors='replace')
+    return result, time.perf_counter() - start
+
+
+def tests(cases=None, jobs=DEFAULT_JOBS):
+    start = time.perf_counter()
+    source = check()
+    if cases is None:
+        cases = select_tests(None)
+    failures = []
+    workers = min(jobs, len(cases))
+    print(f'Running {len(cases)} roots with {workers} worker(s).', flush=True)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        # map keeps output stable and waits for all roots, even after a failure.
+        for case, (result, elapsed) in zip(cases, pool.map(run_test, cases)):
+            status = 'FAIL' if result.returncode else 'PASS'
+            print(f'{status} {case} ({elapsed:.2f}s)', flush=True)
+            if result.returncode:
+                failures.append(case)
+                print(result.stdout, flush=True)
+            else:
+                for line in result.stdout.splitlines():
+                    if line.startswith(('PASS optional ', 'SKIP ')):
+                        print(f'  {line}', flush=True)
+    print(f'{len(cases) - len(failures)}/{len(cases)} roots passed in {time.perf_counter() - start:.2f}s.')
+    if failures:
+        raise RuntimeError('Failed tests: ' + ', '.join(failures))
+    return source
+
+
+def file_hashes(tree):
+    return {path.as_posix(): hashlib.sha256(data).hexdigest() for path, data in tree.items()}
+
+
 def package():
-    check();out=ROOT/'dist';out.mkdir(exist_ok=True)
-    for suffix,roots in [('',[(ADDON,'Sunder')]),('-upgrade',[(ADDON,'Sunder'),(COMPAT,'ROTBOTForever')])]:
-        dest=out/f'Sunder-{version()}{suffix}.zip'
-        with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-            for root,name in roots:
-                for p in files(root):
-                    info=zipfile.ZipInfo(f'{name}/{p.relative_to(root).as_posix()}',date_time=(2026,1,1,0,0,0))
-                    info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16
-                    z.writestr(info,p.read_bytes())
-        print(f'Packaged {dest.name}  SHA256 {digest(dest)}')
-    manifest={str(p.relative_to(ADDON)).replace(chr(92),'/'):digest(p) for p in files(ADDON)}
-    (out/'Sunder-files.sha256.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
+    source = check()
+    release = version(source["Sunder"])
+    out = ROOT / "dist"
+    out.mkdir(exist_ok=True)
+    for suffix, roots in [("", ("Sunder",)), ("-upgrade", _NAMES)]:
+        dest = out / f"Sunder-{release}{suffix}.zip"
+        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for name in roots:
+                for path, data in source[name].items():
+                    info = zipfile.ZipInfo(f"{name}/{path.as_posix()}", date_time=(2026, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.external_attr = 0o100644 << 16
+                    z.writestr(info, data)
+        print(f"Packaged {dest.name}  SHA256 {digest(dest)}")
+    manifest = file_hashes(source["Sunder"])
+    (out / "Sunder-files.sha256.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
 def addon_path(value):
     root=Path(value).expanduser().resolve()
     if not root.is_dir() or root.name.lower()!='addons':raise ValueError('Select the existing Interface/AddOns directory.')
@@ -89,36 +209,57 @@ def safe_child(root,name):
     if name not in _NAMES:raise ValueError('Unexpected addon directory')
     p=root/name
     if p.is_symlink() or p.resolve().parent!=root.resolve():raise ValueError('Addon target escaped the selected directory')
+    if p.exists() and not p.is_dir():raise ValueError(f'Addon target is not a directory: {p}')
     return p
-def deploy(root,dry=False,run_tests=True):
-    if run_tests:tests()
-    root=addon_path(root)
-    for name in _NAMES:safe_child(root,name)
-    if dry:
-        print(f'Would deploy {ADDON} to {root}/Sunder and replace ROTBOTForever with its data-only loader. SavedVariables stay untouched.');return
-    stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    backup=ROOT/'.local/backups'/stamp;backup.mkdir(parents=True)
-    state={'addons':str(root),'version':version(),'folders':{}}
+def deploy(root, dry=False):
+    source = check() if dry else tests()
+    root = addon_path(root)
     for name in _NAMES:
-        target=safe_child(root,name);state['folders'][name]=target.exists()
-        if target.exists():shutil.copytree(target,backup/name)
-    (backup/'deployment.json').write_text(json.dumps(state,indent=2)+'\n',encoding='utf-8')
+        safe_child(root, name)
+    if dry:
+        print(f"Would deploy {ADDON} to {root / 'Sunder'} and replace ROTBOTForever with its data-only loader. "
+              "SavedVariables stay untouched. Installation will run the complete suite.")
+        return
+    # No persistent test cache. Never replace installed files with edits made
+    # while the suite ran. Install only the original, checked byte sequences.
+    if source != snapshot():
+        raise RuntimeError("Source changed while testing. Run deploy again with a stable working tree.")
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    backup = ROOT / ".local/backups" / stamp
+    backup.mkdir(parents=True)
+    state = {"addons": str(root), "version": version(source["Sunder"]), "folders": {}}
+    for name in _NAMES:
+        target = safe_child(root, name)
+        state["folders"][name] = target.exists()
+        if target.exists():
+            shutil.copytree(target, backup / name)
+    (backup / "deployment.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     try:
-        with tempfile.TemporaryDirectory(prefix='sunder-deploy-',dir=ROOT/'.local') as temp:
-            stage=Path(temp)
-            for source,name in [(ADDON,'Sunder'),(COMPAT,'ROTBOTForever')]:shutil.copytree(source,stage/name)
-            for name in _NAMES:
-                target=safe_child(root,name)
-                if target.exists():shutil.rmtree(target)
-                shutil.copytree(stage/name,target)
-        for source,name in [(ADDON,'Sunder'),(COMPAT,'ROTBOTForever')]:
-            target=safe_child(root,name)
-            assert len(files(source))==len(files(target))
-            for p in files(source):assert digest(p)==digest(target/p.relative_to(source))
+        for name in _NAMES:
+            target = safe_child(root, name)
+            if target.exists():
+                shutil.rmtree(target)
+            target.mkdir()
+            created = {target}
+            for path, data in source[name].items():
+                dest = target / path
+                if dest.parent not in created:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    created.add(dest.parent)
+                dest.write_bytes(data)
+        for name in _NAMES:
+            target = safe_child(root, name)
+            installed = {p.relative_to(target).as_posix(): digest(p) for p in files(target)}
+            if installed != file_hashes(source[name]):
+                raise RuntimeError(f"Installed {name} failed hash verification")
     except Exception:
-        restore(backup,root);raise
-    (ROOT/'.local/last-deploy.json').write_text(json.dumps({'backup':str(backup),'addons':str(root)},indent=2),encoding='utf-8')
-    print(f'Deployed Sunder {version()}; all installed files verified. Backup: {backup.name}. SavedVariables untouched.')
+        restore(backup, root)
+        raise
+    receipt = {"backup": str(backup), "addons": str(root)}
+    (ROOT / ".local/last-deploy.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+    print(f"Deployed Sunder {state['version']}; all installed files verified. Backup: {backup.name}. SavedVariables untouched.")
+
+
 def restore(backup,root=None):
     backup=Path(backup).resolve();base=(ROOT/'.local/backups').resolve()
     if backup.parent!=base:raise ValueError('Rollback must name a backup created by this repository.')
@@ -130,12 +271,20 @@ def restore(backup,root=None):
     print('Restored addon folders from deployment backup; SavedVariables untouched.')
 def main():
     parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest='command',required=True)
-    for command in ('check','test','package'):sub.add_parser(command)
+    for command in ('check','package'):sub.add_parser(command)
+    t=sub.add_parser('test')
+    t.add_argument('--focus',action='extend',nargs='+',metavar='NAME',help='Run exact root names, e.g. fonts guild_chat.')
+    t.add_argument('--jobs',type=int,choices=range(1,9),default=DEFAULT_JOBS,help='Concurrent test processes (default up to 4).')
+    t.add_argument('--list',action='store_true',help='List test roots without running them.')
     d=sub.add_parser('deploy');d.add_argument('--addons',default=str(DEFAULT_ADDONS));d.add_argument('--dry-run',action='store_true')
     r=sub.add_parser('rollback');r.add_argument('--backup');r.add_argument('--addons')
     args=parser.parse_args()
     if args.command=='check':check()
-    elif args.command=='test':tests()
+    elif args.command=='test':
+        try:cases=select_tests(args.focus)
+        except ValueError as error:t.error(str(error))
+        if args.list:print(*cases,sep='\n')
+        else:tests(cases,args.jobs)
     elif args.command=='package':package()
     elif args.command=='deploy':deploy(args.addons,args.dry_run)
     else:

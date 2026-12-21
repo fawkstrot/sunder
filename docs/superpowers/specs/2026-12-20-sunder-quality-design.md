@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Players should find the same controls, with reliable labels and predictable consequences, whether they use standalone Sunder or Ellesmere. Developers should see what ran, how long it took and which current behavior each test protects. The initial full CLI run took 49.1 seconds here. The existing test, dry run and install sequence pays that cost three times.
+Players should find the same controls, with reliable labels and predictable consequences, whether they use standalone Sunder or Ellesmere. Developers should see what ran, how long it took and which current behavior each test protects. Before implementation, the full CLI run took 49.1 seconds here and the test, dry run and install sequence paid that cost three times. See the [completed plan](../plans/2026-12-20-sunder-quality.md) and [measured results](../../TESTING.md).
 
 ## Approaches
 

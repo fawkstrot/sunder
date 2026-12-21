@@ -398,22 +398,54 @@ function TP:WhisperReplyStyle(frame,typeID,outgoing,text,lineID)
   local color=cfg.replyColor or {0.70,0.73,0.78}
   return color[1],color[2],color[3]
 end
+function TP:RememberBattleNetSender(lineID,accountID,guid)
+  if canaccessvalue and (not canaccessvalue(lineID) or not canaccessvalue(accountID)) then return end
+  if type(lineID)~="number" or lineID<=0 then return end
+  self.battleNetSenders=self.battleNetSenders or {}
+  self.battleNetSenderOrder=self.battleNetSenderOrder or {}
+  if self.battleNetSenders[lineID] then return end
+
+  local whispers=Core:GetModule("Whispers")
+  local name=whispers:BattleNetCharacterName(accountID,guid)
+  self.battleNetSenders[lineID]={accountID=accountID,name=name}
+  table.insert(self.battleNetSenderOrder,lineID)
+  if #self.battleNetSenderOrder>256 then
+    self.battleNetSenders[table.remove(self.battleNetSenderOrder,1)]=nil
+  end
+end
+
+function TP:BattleNetReceiptName(sender,lineID)
+  if canaccessvalue and (not canaccessvalue(sender) or not canaccessvalue(lineID)) then return end
+  if type(sender)~="string" or not self.battleNetSenders then return end
+  local payload=sender:match("|HBNplayer:(.-)|h")
+  local id=payload and (payload:match("^[^:]*:(%d+):") or payload:match("^[^:]*:(%d+)$"))
+  if lineID==nil and payload then lineID=tonumber(payload:match("^[^:]*:%d+:(%d+):")) end
+  if type(lineID)~="number" then return end
+  local observed=self.battleNetSenders[lineID]
+  if not observed or not observed.name then return end
+  if tonumber(id)==observed.accountID then return observed.name end
+end
+
 function TP:OnEnable()
   local util=_G.ChatFrameUtil
   local add=util and util.AddMessageEventFilter or _G.ChatFrame_AddMessageEventFilter
   if not add or self.senderFilter then return end
   self.senderFilter=function(_,event,...)
+    if event=="CHAT_MSG_BN_WHISPER" then
+      self:RememberBattleNetSender(select(11,...),select(13,...),select(12,...))
+      return
+    end
     local sender=select(2,...)
     if event=="CHAT_MSG_WHISPER_INFORM" then sender=nil end
     self:RememberChatSender(select(11,...),select(12,...),sender)
   end
-  for _,kind in ipairs({"WHISPER","WHISPER_INFORM","SAY","YELL","EMOTE","TEXT_EMOTE","GUILD","OFFICER","PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER","CHANNEL"})do
+  for _,kind in ipairs({"WHISPER","WHISPER_INFORM","BN_WHISPER","SAY","YELL","EMOTE","TEXT_EMOTE","GUILD","OFFICER","PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER","CHANNEL"})do
     add("CHAT_MSG_"..kind,self.senderFilter)
   end
 end
 
 -- Presentation only: native/history text and player/item hyperlink payloads stay intact.
-function TP:CompactMessageLabels(text,frame,typeID,own)
+function TP:CompactMessageLabels(text,frame,typeID,own,lineID,metadata)
   if type(text)~="string" or not frame or canaccessvalue and (not canaccessvalue(text) or not canaccessvalue(typeID))then return text end
   local function escape(value)return (value:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])","%%%1"))end
   local function split(format)
@@ -435,6 +467,17 @@ function TP:CompactMessageLabels(text,frame,typeID,own)
     local sender,body=split(format)
     if not sender then return text end
     if outgoing then return body end
+    if frame.chatType=="BN_WHISPER" then
+      local character=metadata and metadata.battleNetCharacter or self:BattleNetReceiptName(sender,lineID)
+      if (not canaccessvalue or canaccessvalue(character)) and type(character)=="string" and character~="" and not character:find("|",1,true) then
+        local count
+        sender,count=sender:gsub("(|HBNplayer:.-|h).-|h",function(open)
+          return open..character.."|h"
+        end,1)
+        -- Saved BN hyperlinks are deliberately stripped on serialization.
+        if count==0 then sender=character end
+      end
+    end
     -- Remove display brackets only; clickable identity and class color survive.
     sender=sender:gsub("|h%[","|h"):gsub("%]|h","|h"):gsub("^%[(.-)%]$","%1")
     return sender..": "..body
@@ -481,7 +524,7 @@ end
 function TP:ProcessText(text, frame, receivedAt, typeID, lineID, own, grouped, metadata)
   -- Retail can supply protected text. Pass it directly to the native FontString without parsing it.
   if canaccessvalue and not canaccessvalue(text) then return text, text end
-  local processedText = self:ColorPersonNames(self:CompactMessageLabels(text,frame,typeID,own),metadata)
+  local processedText = self:ColorPersonNames(self:CompactMessageLabels(text,frame,typeID,own,lineID,metadata),metadata)
   if frame and (frame.chatType=="WHISPER" or frame.chatType=="BN_WHISPER") and self:WhisperReplyStyle(frame,typeID,own,text,lineID) and Core.db.profile.whispers.replyMarker then
     processedText="› "..processedText
   end

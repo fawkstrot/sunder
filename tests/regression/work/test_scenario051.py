@@ -1,5 +1,8 @@
 exec(open('work/test_simulation050.py',encoding='utf-8').read())
-lua.execute('''
+
+
+def run_timed_scenario():
+    lua.execute('''
 local scenarioBase=math.max(GetTime(),100000)+1000;cfg.previewConversations=10;now=scenarioBase;W:StartMessageSimulation()
 local sim=W.previewSimulation;local start=now
 assert(#W.previewConversations==1 and #sim.events==120)
@@ -46,4 +49,7 @@ W:PlaySimulationEvent({at=0,person=c,text='See you at the inn!',outgoing=false})
 assert(soundsPlayed==sounds+1)
 W:ClearPreviewData();assert(not W.previewSamples)
 ''')
-print('Full scenario checks passed: 10 staggered arrivals, 120 coherent lines, 60 incoming/60 outgoing, three idle timeouts and revivals, visible countdown while faded, Favorites and detached routing, minimized unread updates, pin/unpin timeout behavior, stop button and incoming-only sound.')
+    print('Full scenario checks passed: 10 staggered arrivals, 120 coherent lines, 60 incoming/60 outgoing, three idle timeouts and revivals, visible countdown while faded, Favorites and detached routing, minimized unread updates, pin/unpin timeout behavior, stop button and incoming-only sound.')
+
+
+run_timed_scenario()

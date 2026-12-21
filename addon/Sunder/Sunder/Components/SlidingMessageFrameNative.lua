@@ -153,9 +153,9 @@ function SlidingMessageFrameMixin:ConfigureScrollback(chatFrame)
   end
 end
 
--- Alpha-zero native children still receive clicks. Retire only the stock
--- scrolling controls; Combat Log filters and native event receipt stay alive.
-function SlidingMessageFrameMixin:DisableNativeScrollInput(chatFrame)
+-- Alpha-zero native children still receive clicks. The replacement owns
+-- paging and blank-area selection; native event receipt and filters stay alive.
+function SlidingMessageFrameMixin:RetireReplacedNativeChatInput(chatFrame)
   local function disable(control)
     if not control then return end
     if control.SetMouseClickEnabled then control:SetMouseClickEnabled(false)end
@@ -169,6 +169,7 @@ function SlidingMessageFrameMixin:DisableNativeScrollInput(chatFrame)
     if bar.Track then disable(bar.Track.Thumb)end
   end
   disable(chatFrame.ScrollToBottomButton)
+  disable(chatFrame.clickAnywhereButton)
 end
 function SlidingMessageFrameMixin:BridgeNativePaging(chatFrame)
   for method,direction in pairs({PageUp=-1,PageDown=1})do
@@ -181,7 +182,7 @@ function SlidingMessageFrameMixin:BridgeNativePaging(chatFrame)
   end
 end
 function SlidingMessageFrameMixin:ConfigureNativeLayout(chatFrame)
-  self:DisableNativeScrollInput(chatFrame)
+  self:RetireReplacedNativeChatInput(chatFrame)
   self:BridgeNativePaging(chatFrame)
   _G[chatFrame:GetName().."ButtonFrame"]:Hide()
 
@@ -294,6 +295,7 @@ function SlidingMessageFrameMixin:InitializeScrollFrame()
 
   -- The wheel steps one message at a time; Shift pans within a message taller than the view.
   self:SetScript("OnMouseWheel", function (_, delta)
+    Core.Components.WindowManager:AcknowledgeChatOpacity(self)
     self:CancelDynamicEditBoxLayout(true)
     if not self:ScrollTranscriptWheel(delta) then
       if IsShiftKeyDown() then
@@ -324,17 +326,28 @@ function SlidingMessageFrameMixin:HookNativeMessages(chatFrame, chatFrameWasShow
   self:SecureHook(chatFrame, "AddMessage", function (...)
     local inserted=self.historyBuffer and self.historyBuffer:GetEntryAtIndex(1)
     local receipt=getReceivedAt(inserted) or GetServerTime()
-    if not self.state.isCombatLog then Utils.trackReceipt(chatFrame,select(2,...),receipt) end
+    local person
+    local typeID=select(6,...)
+    local bn=ChatTypeInfo and ChatTypeInfo.BN_WHISPER
+    if bn and (not canaccessvalue or canaccessvalue(typeID)) and typeID==bn.id then
+      local tp=Core:GetModule("TextProcessing")
+      local character=tp.BattleNetReceiptName and tp:BattleNetReceiptName(select(2,...),select(8,...))
+      if character then person={battleNetCharacter=character} end
+    end
+    if not self.state.isCombatLog then Utils.trackReceipt(chatFrame,select(2,...),receipt,nil,person) end
     local queued = self:AddMessageAt(receipt, ...)
     local tab = queued and not self.state.isCombatLog and _G[chatFrame:GetName().."Tab"]
     if tab and tab.AddUnreadMessage then tab:AddUnreadMessage() end
-    local room=Core.Components.WindowManager:GetChatRoom(chatFrame)
+    local wm = Core.Components.WindowManager
+    local room=wm:GetChatRoom(chatFrame)
     if queued and room and room.OnNativeMessage then room:OnNativeMessage(chatFrame) end
     local whispers = Core:GetModule("Whispers", true)
     if queued and whispers and whispers.OnNativeMessage then
       local args=self.state.incomingMessages[#self.state.incomingMessages]
+      if person then args.battleNetCharacter=person.battleNetCharacter end
       whispers:OnNativeMessage(chatFrame, select(6, ...), args)
     end
+    if queued and not self.state.isCombatLog then wm:OnLiveChatMessage(chatFrame, select(6, ...)) end
   end)
 
   hookMessage(self, chatFrame, "Clear", function ()
@@ -460,7 +473,7 @@ function SlidingMessageFrameMixin:SubscribeToEvents()
           self:SetTyping(editBox and editBox.sunderEntryVisible)
         end
 
-        if key == "chatAlwaysVisible" then
+        if key == "chatAlwaysVisible" or key == "chatOpacity" then
           self:UpdateAlwaysVisible()
         end
 
@@ -485,7 +498,6 @@ function SlidingMessageFrameMixin:SubscribeToEvents()
           key == "font" or
           key == "messageFontSize" or
           (mainSizeChanged and (key == "frameWidth" or not self:IsShown())) or
-          key == "tabMessageSpacing" or
           key == "textLeftPadding" or
           key == "bodyPadding" or
           key == "messageLeading" or

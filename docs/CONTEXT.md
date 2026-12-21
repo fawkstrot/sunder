@@ -1,8 +1,349 @@
+# Local development checkpoint — 2026-12-21
+
+The `codex/sunder-quality` checkpoint brings together the addon, saved-data compatibility, test harness, simulator, documentation and project Superpowers skills. The [Windows audio experiment](../experiments/WowSoundTrigger/README.md) is a separate source project. Neither that project nor the skills ship with Sunder. Generated packages, local references, backups and private game data stay outside Git.
+
+- **Current behavior.** See the [player guide](../README.md), [settings map](INTERFACE_REVIEW.md), [window guide](WINDOW_MANAGEMENT.md) and [test map](TESTING.md). The December 21 pass reconciled commands, host paths, room controls, search scope, history, migration and simulator instructions with the reviewed implementation. It made no further gameplay or addon code changes.
+- **Automated checks.** All 35 test roots and 154 manifest resources passed in the Windows checkout, including the optional Blizzard source comparison. An isolated export of the 488 indexed files also passed all 35 roots without local machine state. Only the optional reference comparison skipped there. The standalone Windows experiment built under .NET 10 with zero warnings and errors and passed its synthetic matcher self-test. No audio device or keyboard input was used.
+- **Distribution.** Deploy dry run passed. The clean ZIP contained 255 files and the upgrade ZIP contained 256. Integrity and contents matched the respective source snapshot in both the working copy and the isolated export. Git normalizes text line endings, so raw archive hashes can differ between those two inputs. These local builds include [Unreleased changes](../addon/Sunder/CHANGELOG.md) and retain the working TOC version. The [latest recorded upload](RELEASING.md#upload-history) is still 0.10.0-alpha.4 from `3d5bf75`. There was no new release or upload.
+- **Installation.** The December 20 Forever installation remains in place. A read-only hash comparison matched every runtime file and the data-only loader. The only differences were the refreshed `README.md`, `CHANGELOG.md`, `WHISPERS.md` and `DEVELOPMENT.md` in the source and new packages. No installation, reload or SavedVariables change was made for this checkpoint.
+- **Live validation.** The December 20 simulator results and outstanding in-client checks below still apply. No new in-game observations were made.
+
+## How to read older entries
+
+The entries below describe the builds and observations on their dates. Newer entries and the current feature guides supersede older command names, settings paths, test counts and release status.
+
+# Sunder settings, feature usability and test quality — 2026-12-20
+
+The [interface review](INTERFACE_REVIEW.md) maps both hosts and links the Forever and addon references. The [test map](TESTING.md) covers every regression entry, shared setup and tooling check. See the [approved design](superpowers/specs/2026-12-20-sunder-quality-design.md) and [plan](superpowers/plans/2026-12-20-sunder-quality.md). This was local, unreleased work on 0.10.0-alpha.4. The review included prior user changes and new modules.
+
+- Standalone and Ellesmere now share Home actions, command descriptions, explicit paths, dynamic group preparation and scoped resets. Preserve profile identity and drop stale callbacks on reset, edit-slot reuse or a group change. Use the shared native window label and group list for display. Binding headers, hidden aliases and update links have player-facing names.
+- Shared shell and menu controls now cover settings, compact search, history, chat practice and rooms. Review found selection and visibility defects when changing layouts, stale row actions and redundant layouts. A 600-contact fixture and isolated narrow, large-type and interaction checks exercise the corrected behavior. Room creation rejects reserved native slots. Item Protection keeps its strict lock policy. Auctions rechecks the market, ranks current results and retains the last complete scan time after an interruption.
+- Independent review found five more issues. The same Battle.net pane can be read or closed after presence loss if its original and current target are accessible and unchanged. The fallback never claims an editor. A restricted original target, reused slot or account conflict still fails closed. A further independent probe exposed a fresh click after a contradiction followed by an outage. The live record now retains the conflict until the original full BattleTag is verified again or the record is replaced. Incoming and outgoing events also check the last known account ID before restoring verification. A contradictory event remains blocked for the lifetime of the record. The independent reviewer reran the failed receipt case and approved local delivery after confirming all six findings were resolved. Party member tooltips now use the shared level and class formatter. Manual-only mode cancels queued automatic openings. Profile transfer includes a renamed main Whispers title. Both hosts dismiss settings after opening Auctions or the Equipment Manager, with simulated widget checks before and after.
+- Validation runs independent roots with bounded workers. Focused runs are available during development. Dry runs check the source and target. Actual installs rerun the full gate and compare source snapshots. Test-only library files are excluded from both distributions while their checks still run.
+- Automated validation on Windows passed all 35 roots and 154 manifest resources. The final end-to-end median was 8.25 seconds across three full runs, compared with 49.1 seconds before the cleanup. All 67 regression scripts reached assertions. All 30 behavior roots detected their selected fault in separate in-memory probes. The audit distinguishes exercised functions, data files, excerpts and simulator-only checks.
+- In the isolated Forever simulator 0.1.41 under WSL, 11 of 11 named tests passed. Startup, dungeon, Auctions, Stun Meters, chat opacity and Whitelist completed with no additional Lua errors against a new Blizzard-only run. The Blizzard SocialToast errors remain. Separate control runs reproduced the native gamepad menu and Ellesmere LibSpecialization errors without Sunder. The [interface review](INTERFACE_REVIEW.md) records the limits of these results and the checks in standalone settings and EllesmereUIOptions 10.2.2. The 18-screen local gallery uses synthetic data.
+- Final Forever dry run took 0.80 seconds. The approved installation took 9.50 seconds including another 35 of 35 tests. Independent SHA-256 checks matched the original 260 files and legacy loader to backup `20261220T215815966340Z`. The two intermediate builds are preserved in `20261220T221536114668Z` and `20261220T222724977074Z`. The final installation matches all 255 Sunder files and one metadata-only loader. SavedVariables were untouched. The unused mover dialog was removed and four library tests stay in development.
+- Built local `Sunder-0.10.0-alpha.4.zip` (255 files) and `Sunder-0.10.0-alpha.4-upgrade.zip` (256 files). Verified ZIP integrity, file lists, hashes and the distribution manifest. The first extra run against those delivery files exposed two test paths that expected checkout-only resources next to the shipped addon. With those paths corrected, the CLI runner passed all 30 behavior roots separately against the installation and the extracted clean ZIP, including the optional Blizzard source comparison. The LibStub check rejects even a one-byte difference before running its upstream tests. Implementation changes stayed unstaged alongside existing work until the December 21 checkpoint. Nothing was published.
+- Real Forever observations remain pending. After a safe `/reload`, inspect bindings and menu text, narrow and scaled windows, native chat focus and wrapping, Edit UI save and discard, and actual group and activity events with and without Ellesmere. Simulator clicks, synthetic inventory and Lua mocks cannot establish protected client behavior or universal item disposal protection. No gameplay, live messages or auction transactions were initiated.
+
+# Reset timestamps and hourly dungeon warnings — 2026-12-20
+
+The Whitelist party acknowledgement now addresses the requester and tells them to log off. GroupResetReport records server time when Sunder calls Reset All Instances and holds named results through the stable reconnect check. [Blizzard's November 20 Forever hotfix](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-18-2026/2403040/14) sets five resets and entries per dungeon per hour. [Sunder's warnings](WHITELIST.md#hourly-warnings-on-forever) estimate this from confirmed resets observed by the current local character. Keep separate rolling histories for each requester GUID and dungeon. Four observations give a near-limit warning. Five or more show how long the tracked count may remain at the limit. Warnings never deny a request. Completed observations survive a reload. Pending work stays session-only.
+
+- Automated validation passed for 154 manifest resources, Lua 5.1, all 27 regressions, migration, workflow, release and simulator tooling. Focused tests include delayed connection across midnight, stable return, simultaneous results, repeated and failed notices, independent players, expiry during logout and history bounds. The isolated Windows Forever simulator ran five synthetic requests and verified the exact reply, call-time timestamp and warning thresholds with no extra Lua errors against the Blizzard-only baseline. Known baseline SocialToast errors remain.
+- Forever dry run and deployment passed. Backup `20261220T194134140102Z`. All 260 installed Sunder files matched the workspace. The installed GroupAccess regression, 120 reconnect timing replays and 500 synthetic mixed player and dungeon attempts passed. All 311 warnings in the mixed test matched the separate rolling-hour calculation. Both local 0.10.0-alpha.4 ZIPs were rebuilt and verified. SavedVariables untouched. Nothing published.
+- Actual Forever observation remains pending after a safe `/reload`. Check that the returning requester sees the original reset clock and compare the estimates with actual dungeon access during ordinary play. No live messages or resets were sent. The addon cannot observe the requester's full entry history.
+
+# Party reset acknowledgement and reconnect report — 2026-12-20
+
+The countdown has been removed. An authorized request receives one party acknowledgement addressed to the requester. GroupAccess waits up to 60 seconds for explicit offline status and local leadership and can reset immediately on the connection or leadership event. The four-second capture window starts when the reset runs. Keep the observed results for a return within five minutes. Post one summary after the same requester has been online continuously for three seconds and capture is complete. An interrupted reconnect restarts the chat delay and preserves the report without resetting again.
+
+- Automated validation passed with 27 Lua regressions plus migration, workflow, release and simulator tooling. The isolated Windows Forever Whitelist scenario confirmed a single reply, early logout, one intercepted reset, a brief reconnect and one named result on stable return. No extra Lua errors against the Blizzard-only baseline. Additional synthetic replays covered 12 command and name combinations and 120 timing cases including immediate return, multiple notices, repeated reconnects and the edge of the return window.
+- The Forever dry run and deployment passed. Backup `20261220T181804227666Z`. All 259 installed Sunder files matched the source, and the installed Lua passed the 12 command and 120 timing replays. SavedVariables untouched. Rebuilt both local 0.10.0-alpha.4 ZIPs.
+- Live observation remains pending after a safe `/reload`. Confirm the actual requester receives the named party result after loading. The delay allows time for chat to initialize. The addon has no delivery receipt. No live reset or chat message was sent during validation.
+
+# Forever whitelist aliases, Tab and party resets — 2026-12-20
+
+The user still needed a realm suffix and saw no response to either spelling of the reset command. The installed Lua treated a saved `-Forever` entry and a bare regional name as different grants. Whitelist now resolves the full regional name with its surname, folds the two old Forever aliases into one entry on first access and preserves independent grants. Other explicit realms stay separate. GroupAccess handles a case-insensitive whole party message, checks the sender GUID and full roster identity, and explains rejected requests locally. Authorized players get party feedback for gameplay prerequisites.
+
+Both settings hosts now share a bounded suggestion list and Tab handler. The client whisper query is optional. Saved character contacts, archived recipient names, current party units, friends and available rosters also provide candidates. Choosing a suggestion fills the field. Only confirmation adds or selects a character.
+
+- Automated checks passed for Lua 5.1, 153 manifest resources, all 27 regressions, migration, workflow, release and simulator tooling. The previous installation completed 0 of 12 synthetic command sequences with a saved suffix and bare roster. The updated source completed all 12 across ordinary and leader messages, two capitalizations and three sender forms. The Ellesmere input passed five typed prefixes, Tab, Accept and reselecting the same grant with either name form.
+- The isolated Windows Forever simulator passed the [Whitelist scenario](SIMULATOR.md) with no additional Lua errors against the Blizzard-only baseline. Checked the standalone popup visually in a simulator screenshot. Its two name rows were readable above the panel. The simulation used Sunder's Ellesmere adapter with stand-in plugin widgets, an open Combat Log, one synthetic chat query, a manual clock and intercepted chat and reset calls. The baseline SocialToast errors and separate dungeon slot issue remain.
+- Forever dry run and deployment passed. Backup `20261220T180745488806Z`. All 259 installed Sunder files match the workspace. Replayed all 12 reset cases and five prefix checks against the installed Lua successfully. The local contact check matched only the requested identity in archive and people metadata. SavedVariables were unchanged. Rebuilt both local 0.10.0-alpha.4 ZIPs without publishing.
+- Live verification remains pending after a safe `/reload`. Check the native Ellesmere panel, actual invite acceptance, countdown delivery, leader transfer, disconnect, server reset notices and the returning player's party report. No live messages, invites or resets were sent.
+
+# Whitelist name entry and completion — 2026-12-20
+
+The user could type a friend's name but saw no result on Accept. The previous validator required a nonempty realm for every name. The Forever regional-name fixture reproduced the rejection with an empty realm. Whitelist now keeps the full regional character name, tolerates the native empty realm suffix, and retains distinct explicit realms. Confirming selects the name, reports added or selected in chat and leaves existing grants intact. The Ellesmere field retains invalid input for correction. Both hosts bind a dedicated character input to native whisper-style suggestions supplemented by the bounded character cache. Choosing a suggestion or leaving an unfinished field does not save a new entry.
+
+- Automated checks passed for regional name validation and grant matching, the Ellesmere Accept and Enter paths, native completion callbacks with synthetic candidates, and the standalone AceGUI edit box. The full CLI suite passed with 27 regression scripts, migration, workflow, release and simulator checks.
+- The dry run and deployment passed, with installed hashes verified and backup `20261220T173446607019Z`. SavedVariables untouched. The same synthetic regional name rejected by the previous installation was accepted by the installed Lua after deployment. Rebuilt and verified both local 0.10.0-alpha.4 ZIPs.
+- Live testing pending after a safe reload. Check Forever suggestions for a friend with a surname, click Accept twice with different names and verify the menu and permission states. No live messages, invites or resets were sent.
+
+# Whitelist character picker — 2026-12-20
+
+The user's Ellesmere screenshot showed `nil` on a fresh list. The picker now displays “No characters yet” while empty and disabled, or “Select a character” when saved entries exist without a selection. The label is excluded from both hosts' menus and saved grants. Removing a character leaves the others unselected.
+
+- The settings regression reproduced the previous `nil` label and passed after the fix. It covers empty and saved lists, selection, stale clicks, removal and disabled actions. A separate Lua 5.1 check ran the installed Ellesmere label resolver and bundled AceGUI dropdown setter across a simulated reload. Both returned the intended labels. All 27 CLI regressions, migration, workflow, release and simulator checks passed.
+- The Forever dry run and deployment passed. Installed hashes verified, backup `20261220T172403076801Z`, SavedVariables untouched. Rebuilt both local 0.10.0-alpha.4 ZIPs.
+- Live visual confirmation remains pending in both settings hosts after a safe `/reload`. No gameplay or permission changes were made.
+
+# Whitelist and group access — 2026-12-20
+
+Added [Whitelist](WHITELIST.md) for per-character, realm-qualified permissions. Invite acceptance and party reset requests start off independently. GroupAccess operates separately from the Party Chat room. The five-second countdown allows up to another minute for requester disconnect and leadership. The same party and requester GUID are required. Capture native reset results for four seconds and report once on return within five minutes.
+
+- Automated validation passed for Lua 5.1, 152 manifest resources, 27 regression scripts including GroupAccess, migration, workflow, release and simulator checks. Rebuilt both 0.10.0-alpha.4 ZIPs. No publication.
+- Forever dry run and deployment passed with verified installed hashes. Backup `20261220T171506269975Z`. SavedVariables untouched.
+- Live verification pending after a safe `/reload`. Check both settings hosts, invite acceptance and prompt dismissal, native offline status and leadership transfer, party countdown, reset API availability, actual localized system messages and reconnect report. No live invites, resets or chat sends were performed.
+
+# Battle.net character presentation — 2026-12-18
+
+The user reported a friend's Battle.net whisper displayed under the account name while they were playing a known WoW character. Read-only inspection of the last saved database confirmed separate account and direct-character transcript keys, and the installed Whispers, TextProcessing and WhisperTabs code matched the starting source. The live log did not contain a matching Sunder error. The previous code inspected only the primary game presence, could not parse a native account-name token in a BNplayer hyperlink, and dropped native line metadata when rebuilding a renderer. The correction checks the friend's game sessions, uses the receipt GUID and full player name when available, displays identified characters without the BN prefix, and retains observed names alongside the unchanged native line through rebuild, save and replay. Native account replies and durable BattleTag keys remain independently verified. Existing account and character transcripts are still separate; changing their grouping requires a contact-level presentation model that preserves receipt identity across character swaps.
+
+- Automated fixtures cover desktop-app primary presence, unique and ambiguous WoW sessions, exact and unmatched receipt GUIDs, surnames, tokenized links, and receipt-name retention. Actual in-game exchange and visual confirmation remain pending.
+- The final dry run and deployment each passed all 26 regression entry points, migration, workflow, release and simulator-launcher checks. A packaging reproducibility check during an earlier edit failed because source changed between the two package calls; it passed on both final runs against the settled source.
+- Installed to WoW Forever with verified hashes and backup `20261218T201308626222Z`. SavedVariables were untouched. Both local distribution ZIPs were rebuilt at 0.10.0-alpha.4. A safe `/reload` and a real incoming Battle.net whisper from the online character are still needed to verify behavior in play.
+
+# Fishing lure support - 2026-12-12
+
+Auto-apply lures is opt-in under Fishing or `/sunder fish lure on`. The existing fishing key applies a missing lure on one press and casts on the next. Best available ranks six bag items by bonus. A specific choice is exclusive. The countdown and low-stock chat warning are independently configurable. See [Fishing](FISHING.md#auto-apply-lures) for the item list, controls and live checklist.
+
+- Automated checks passed for the focused Lua fixture, 26 CLI regression scripts, migration, workflow, release and simulator tests, and the Forever deploy dry run. Both ZIPs were rebuilt under the existing alpha.4 version. CRC and source-byte verification passed for 252 clean and 253 upgrade entries. The four vendored LibStub tests are excluded by the packager.
+- Installation remains pending. The workspace permission policy rejected escalation for deployment to Program Files. The installed copy lacks FishingLures.lua. No publication or release tag was created.
+- Codex retry on December 12 passed the dry run and deployment tests. Windows denied access to Sunder/Bindings.xml during deployment and rollback (WinError 5). All 255 Sunder files and the single companion file matched backup `20261212T220736315280Z` by relative path and SHA-256 afterward.
+- In-game checks remain pending for the secure lure macro, native enchant timing, one item per press, visible countdown, both settings hosts and combat transitions.
+
+# Duplicate history search results - 2026-12-09
+
+Reproduced two Party pairs and one incoming whisper pair with a read-only replay of existing saved history. Each query returned two rows on the previous installation and one with the correction. The journal and archives render different envelopes. Forever also saved a trailing hyphen for an empty realm in the journal peer key. All history now matches these dated copies one-for-one while retaining distinct realms, senders, directions, bodies and repeats. Focused fixtures use synthetic messages.
+
+Standard tests and deploy dry run passed. The Forever installation was hash-verified with backup `20261209T183014663444Z` and both distribution ZIPs were rebuilt. In-game search after reload remains unobserved.
+
+# Whisper dispatch and failure reporting — 2026-12-09
+
+On Forever 1.60.1.71346 the previous installation failed the synthetic alias-reassignment regression. Opening a draft for account 42 and changing the short alias to account 99 before submission dispatched to 99. The updated path prefers the verified native account target. The focused regression passes, including token expiration, native resolution failure, same-name character and Battle.net dispatch, and visible failure feedback. The generated Forever API exposes an undeliverable event without a message ID. General.log was empty at inspection. The reported friend's non-receipt and the separate blocked-action warning have no confirmed cause. Two-client delivery and native failure-event presentation still require live observation.
+
+The standard suite, deploy dry run and backed-up deployment passed. Installed hashes verified and the focused dispatch regression passed again against the installed files. Backup `20261209T162256002328Z`. Both distribution ZIPs were rebuilt. FrameXML.log contained three older Questie loader errors dated November 26 and no entry tying the reported action to a whisper.
+
+# Whisper replies — 2026-12-08
+
+The user reported a missed reply on Forever 1.60.1.71346. General.log was empty at inspection. The published native send routine still resolves Battle.net names to account IDs. The previous installation reproduced a rejected reply when a verified active pane lost access to its account profile. A dimmed visible whisper could also lose the selected input destination. Live input now accepts a matching current-connection account ID verified through the profile or receipt event. Reconnect invalidates the ID and archived identities still require the full tag. Input availability uses window visibility independently of opacity. The debug report now includes session-only pre-send channel and outgoing whisper event timing.
+
+- Focused mocked dispatch, reconnect safeguards, absent metadata and 5% opacity checks passed. The standard suite, dry run and deployment tests passed. Installed files hash-verified with backup `20261209T053001915309Z`. Both ZIPs were rebuilt.
+- Actual delivery to the friend's client remains unverified. For a recurrence collect the two reply diagnostics before reload and compare with recipient observation.
+
+# Whispers identity audit — 2026-12-05
+
+The installed Forever build is 1.60.1.71309. Verified that its published SendText matches the earlier native excerpt used in the regression. Saved key inspection found 37 character entries and one full BattleTag entry. No message bodies or account identifiers were included in the report.
+
+- Native replies and archive matching share a target comparator. Battle.net labels identify the channel, and tooltips and the picker expose the full tag. Selected panes guard unavailable or conflicting recipients. Replay checks identity between chunks. Token cleanup scans friends at most once per save. General can receive a copy when WoW reports no dedicated pane.
+- The focused archive test and all 26 standard fixtures passed, including matching character names, duplicate short tags, alt changes, native dispatch to synthetic transports, mismatched IDs, interrupted replay and bounded roster scans. Workflow, migration, release and simulator-launcher checks passed.
+- Dry run and backed-up installation passed. Installed files hash-verified with backup 20261205T220230562445Z. Both local ZIPs rebuilt. SavedVariables were untouched.
+- Pending live exchange through both channels after reload, including native reply, reconnect, row readability and remote receipt. See the identity matrix in WHISPER_HISTORY.md.
+
+# Live addon error warning — 2026-12-04
+
+A live WoW Forever log sample showed 1,024 Sunder errors from one date-divider width calculation. Of those, 1,023 came through live row layout and one through a layout refresh. The divider FontString inherited restricted geometry from chat rows and returned a secret number to `math.min`. Shared divider and pinned-date labels now measure on a detached FontString. An inaccessible width uses the bounded label width. There were also five TradeSkillMaster secret-string errors in the sample, with no matching stack trace.
+
+- The focused renderer regression reproduced the `math.min` failure against the installed build and passed with detached measurement. It covers restricted visible and detached measurements, the width fallback, row height, narrow bounds, pinning and pooled reuse.
+- All 26 standard behavior fixtures and the migration, workflow, release and simulator-launcher checks passed. The deployment dry run and installation-time tests passed. WoW Forever files hash-verified with backup `20261205T041609541272Z`. SavedVariables were untouched and both distribution ZIPs were rebuilt.
+- Native verification is pending after a safe reload. Check for new Sunder errors after live chat, scrollback and resizing. The log does not establish whether the renderer crash explains Battle.net delivery in either direction.
+
+# Battle.net whisper recipients — 2026-12-04
+
+The user reported receiving Battle.net whispers while the sender saw a delivery error, and reported their own replies did not reach that friend. The locally installed Forever build is 1.60.1.71139. Its FrameXML editor resolves the account name through Battle.net autocomplete before sending. Sunder rejected native account tokens in live conversations and passed numeric account IDs when reopening saved ones. Both paths now hand the native editor a usable account target. Restored conversations match by full BattleTag and retain their saved history if the current native target cannot be resolved. The earlier 1.60.1.70959 FrameXML uses the same native send contract. Blizzard's recent Forever notes list an ignore-list fix and do not document this delivery symptom. [Forever hotfixes](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-3-2026/2403040)
+
+- The focused regression reproduced the checkpoint opening failure against the previous local installation. It exercises live token input, numeric compatibility, inappropriate target rejection, saved identity, existing-pane reuse, and archive reopening with a mock of the native resolver. All 26 standard behavior fixtures and the migration, workflow, release, and simulator-launcher tests passed.
+- The deployment dry run and installation-time tests passed. The installed files hash-verified on WoW Forever with backup `20261205T004116072555Z`. SavedVariables were untouched. Rebuilt the clean and manual-upgrade ZIPs at the existing version.
+- Live verification is pending after a safe reload. Exchange a short message in each direction and note the exact error on the client that displays it. The sender-side delivery error remains unexplained by the Sunder recipient fix.
+
+# Chat window opacity and settings navigation — 2026-11-28
+
+General, detached chat, Whispers and its groups, Guild, and Party now use shared whole-window opacity. The user chose immediate idle dimming, hover and typing restoration during combat, and message wake until explicit interaction. Defaults are 5% in combat, 35% idle, and 100% normal. Combat Log keeps its own display in the dock and detached. Incoming lines outside combat wake only their destination. Replay and local message echoes leave attention alone. The existing message-fade and timed-hide preferences apply again for windows with idle dimming turned off.
+
+Both settings hosts expose **Window opacity**, also available through `/sunder opacity`. Ellesmere uses dedicated Chat windows, Whispers, and Chat appearance sidebar entries with named pages and visible subsection buttons. Standalone settings use the same controls under Sunder Chat. Whispers Groups lists named groups directly. Rename, sort, and deletion live in each group's title menu. Native fading, Combat Log, whisper history, and samples have their own settings destinations. Help & about owns commands, shortcuts, and compatibility.
+
+- The standard suite passed 26 behavior fixtures and the migration, packaging, release, and simulator-launcher checks. Opacity coverage includes accepted live messages, input acknowledgement, profile transfer, per-character overrides, and pooled or hidden roots. The settings fixtures exercise both hosts' navigation and resets.
+- The isolated Forever scenario verified combat entry and exit, hover, message wake through native AddMessage, independent window settings, and the docked and detached Combat Log exemption. The final run added zero Lua errors over the no-addons baseline. The standalone screenshot showed named rows and default slider values. Evidence is under `.local/wow-ui-sim/runs/20261128T185957186066Z-linux-smoke-chat_opacity/` and `.local/wow-ui-sim/runs/20261128T185905370152Z-linux-screenshot-chat_opacity/`.
+- The deployment dry run and installation-time suite passed. The installed Forever files hash-verified, with backup `20261128T190138819371Z`. SavedVariables were untouched. Both local ZIPs were rebuilt and the packaged files matched the installation.
+- Real-client observation is pending after a safe reload. Exercise combat with the pointer over and away from several windows, type in their editors, acknowledge a received message by click or wheel, and compare the settings in the active host. Keep this separate from synthetic combat and the fake Ellesmere fixture.
+
+# General transcript live follow — 2026-11-27
+
+The user reported recurring stacked rows at the bottom of General, often during dungeons, with wheel-down restoring the transcript. The screenshot establishes the visible failure. The live debug report showed General selected in the dock, but its detail section sampled ChatFrame5 and did not record General's offsets or row bounds.
+
+- The shared renderer keeps the first active slide deadline across arrivals and settles immediately when a burst exceeds the 60-unit animation reserve or has an unmeasurable row. It assigns the final anchor before revealing a new row, keeps the slider anchored during animation, and preserves readback while the pinned message is retained. An evicted row's reused frame never inherits its old readback offset. Read-only transcripts explicitly place rows through the same row API.
+- The standard suite and deployment dry run passed. The focused fixture exercises actual renderer and easing queues, staging, wrapping, pool reuse, restricted rows, readback and the wheel path. It reproduced the unplaced-row and live-follow defects on the prior renderer.
+- The isolated Forever comparison fed General synthetic lines through the native AddMessage hook, including timed bursts, wrapping, recycling and readback. Before the change, the newest row was below the viewport on all 24 burst ticks and displacement reached 1,784.90 UI units while the logical state reported latest. After the change, the newest row stayed inside and adjacent rows did not intersect on all 24 burst ticks. Ordinary one-line slides stayed within 60 units, and six active retargets kept their original deadlines. Wheel-down restored latest after deliberate readback. The debug command reported General's geometry without changing its state or including synthetic message bodies. There were zero additional Lua errors against the baseline. Evidence is under `.local/wow-ui-sim/runs/general-flow-before-e7ks0tj7/` and `.local/wow-ui-sim/runs/general-flow-after-debug-vx9s2pai/`.
+- The deployment-time suite passed and the WoW Forever install hash-verified with backup `20261128T050037930588Z`. Comparing the shipped addon with the backup showed only this task's renderer, diagnostic and changelog changes. SavedVariables were untouched. Both local ZIPs were rebuilt at the existing version.
+- Native observation remains pending after a safe reload and a real dungeon or similarly busy chat session. The isolated comparison reproduced live-follow lag during bursts. It did not reproduce the persistent overlap in the screenshot. The expanded `/sunder debug 3` report always includes General's offsets, queue depth and last six row bounds without any message text. Capture it if the symptom recurs before wheel-down or reload.
+
+# Stun Meters enemy nameplates and early breaks — 2026-11-27
+
+Added optional compact nameplate rows driven by the same native crowd-control aura groups as the movable target and focus stacks. **Other enemies** routes the target and tracked focus to their main stacks and shows bars under other exposed enemy nameplates. **All visible enemies** includes their plates too. The nameplate feature starts off. Public, attackable nameplate bases own only passive Sunder children. The 24-holder pool retires recycled tokens, yields between new allocations, and stops when disabled. The isolated preview now includes a separate synthetic enemy when a nameplate mode is selected.
+
+- Focused regressions exercise late nameplate discovery, source filtering, public target/focus routing, release and reuse, forbidden/friendly plates, bounded allocation and opt-out. The duration fixture verifies a combat refresh and an early break before the previous expiration, preserving other active effects.
+- An isolated native-widget probe showed Cheap Shot with 12 seconds left and Kidney Shot with 15. At the same held simulation time, removing Cheap Shot cleared only that row. The probe used seeded player auras because the pinned simulator cannot inject hostile world auras. Evidence is under `.local/wow-ui-sim/runs/stun-meters-early-break-iny8qofp/`.
+- The isolated Forever smoke passed with zero additional Lua errors. It checked the synthetic plate anchor, spacing, readable countdowns and on/off reuse. The final screenshot shows target, focus and a training enemy with two compact rows. Evidence is under `.local/wow-ui-sim/runs/20261128T034928165555Z-linux-smoke-stun_meters/` and `.local/wow-ui-sim/runs/20261128T034928169266Z-linux-screenshot-stun_meters/`.
+- The final dry run and deployment-time suite passed. The WoW Forever files hash-verified with backup `20261128T035046313411Z`. SavedVariables were untouched. Both local ZIPs were rebuilt.
+- Live verification is pending after a safe reload. Confirm a visible off-target enemy shows its bars, targeting it routes the countdown to the main stack, an early break clears the affected row, and plate recycling leaves no stale bars. Compare placement with native cast bars and any active nameplate styling.
+
+# Stun Meters cast-bar styling — 2026-11-27
+
+The user chose a framed player cast-bar look, amber and blue source fills, a bright drain edge, and readable tenths. The new default uses Blizzard’s beveled frame artwork with the Sunder countdown and source layout. At the default 24-unit height, the spell and short context fit inside the rim on one line. Taller framed rows allow a detail line. The right timer has a dark well. Display settings retain the original Compact preset and a spark toggle. Existing palette, sizing and label preferences follow their profile values.
+
+- The standard and focused checks cover both presets, row reuse, source colors, timing geometry and passive input. The preview positions the spark from public remaining time. Live native buttons delegate timer formatting to Blizzard and anchor the spark to the native fill texture during construction.
+- The isolated Forever smoke run passed with zero additional Lua errors against a fresh baseline. It verified narrow rows with large fonts, changing styles on a pooled row, and spark and countdown preferences. The screenshot showed amber Kidney Shot, blue Frost Nova and a separate Sap stack, with each preview spark aligned to its fill. The seeded native widget displayed tenths through Blizzard's duration binding. Evidence is under `.local/wow-ui-sim/runs/20261128T032620273129Z-linux-smoke-stun_meters/`, `.local/wow-ui-sim/runs/20261128T032620282255Z-linux-screenshot-stun_meters/` and `.local/wow-ui-sim/runs/stun-meters-style-native-a5xigqw4/`.
+- The deployment dry run and actual installation reran the standard suite. Installed files hash-verified with backup `20261128T032804196275Z`. SavedVariables were untouched. Both local packages were rebuilt.
+- Native combat fill and spark motion still need checking after a safe reload because the pinned simulator does not animate opaque status-bar fills.
+
+# Stun Meters live startup repair — 2026-11-27
+
+The user could move Stun Meters but saw no bars after landing a stun. The live path used `ManagedAuraContainer`, an alias accepted by the pinned simulator. The shipped Forever UI constructs the custom template as `AuraContainer`. Sunder now uses that frame type, creates a renderable initial rect, configures the groups before binding the unit, and enables the display when its parent is visible. Tracking settings surface native startup failures.
+
+- The focused view regression rejects the simulator-only alias and checks geometry, group setup, unit binding and event-enable order. It reproduced the old constructor failure and passed with the fix. The standard deployment dry run passed.
+- The isolated Forever smoke run passed with zero additional Lua errors. An isolated native-widget screenshot showed Cheap Shot and Kidney Shot rows with icons, labels and countdowns. The probe seeded synthetic player debuffs. The simulator does not animate native status-bar fills from duration objects. Live hostile-target application and draining fills still need a combat check after reload. Evidence is in `.local/wow-ui-sim/runs/20261128T031218468643Z-linux-smoke-stun_meters/` and `.local/wow-ui-sim/runs/stun-meters-native-probe-av57vh4n/`.
+- The actual deployment reran the suite and hash-verified the installed files. Backup `20261128T031400568220Z`. SavedVariables were untouched. Both local ZIPs were rebuilt.
+
+# Stun Meters — 2026-11-27
+
+Added an opt-in Sunder module for actual crowd-control countdowns on the current target, with a separate optional focus stack. It covers client-classified effects across all classes and includes 65 known spell families for rank-aware filtering and readable fallback. The default palette groups the player’s effects in amber and other sources in blue. Both settings hosts expose source and unit scope, ordering, size, growth, colors, labels, position lock and a synthetic preview. Friendly targets are included by default and can be excluded. WoW Forever’s native aura widgets own protected timing and labels. Bars reflect applied duration after diminishing returns. Its native PvP DR event supplies no general query for future target tiers or reset deadlines.
+
+- Automated validation passed on the final source, including 24 standard behavior fixtures and the deployment dry run. The focused tests cover actual aura duration and expiration, refresh and removal, source and rank filters, target and focus changes, settings registration and profile transfer, preview isolation, held movement, screen bounds and idle cleanup. An earlier dry run raced an edit during hash verification of its temporary fixture. The fixture rolled back and the final-source dry run passed.
+- Isolated Forever simulator smoke passed with zero additional Lua errors against a fresh Blizzard-only baseline. It mounted the real native target container, switched between split and single source groups, confirmed friendly-target and enemies-only eligibility, and allocated native widgets for seeded auras. The synthetic preview verified overlap, timing, source filtering, focus, and both growth directions. The pinned simulator skips server crowd-control classification and cannot seed hostile auras directly. Native button visibility remained protected. Evidence is under `.local/wow-ui-sim/runs/20261127T230725875956Z-linux-smoke-stun_meters/`.
+- The isolated screenshot shows amber Kidney Shot, blue Frost Nova and a separate Sap focus stack. Image evidence is under `.local/wow-ui-sim/runs/20261127T230757352413Z-linux-screenshot-stun_meters/`.
+- The actual local deployment reran the standard suite and hash-verified the WoW Forever installation with backup `20261127T230825657502Z`. SavedVariables were untouched. The clean and manual-upgrade ZIPs were rebuilt at the existing alpha version.
+- Live acceptance is pending after a safe reload. Compare actual PvE and PvP countdowns with native debuffs, including a shortened stun, an early break, another player's cast and a fast target/focus swap. [Stun Meters guide](STUN_METERS.md)
+
+# Timestamp-only General rows — 2026-11-27
+
+The user showed General with normal chat interspersed with timestamp-only rows. The installed Ellesmere Chat source documents empty `CHAT_MSG_SYSTEM` payloads from WoW Forever and filters them. A synthetic reproduction through Sunder's pre-fix live and backfill queues rendered the same bare timestamp. The replacement renderer now skips accessible empty, whitespace-only, and color-formatting-only inputs before it queues them. Native history and receipt indexing stay intact. Readable lines, links and inline images, dark RGB values, and protected text keep their original payloads.
+
+- The standard suite passed. The shared ingress regression checks both queues, update scheduling, and preserved plain text, links, inline images, literal escapes, restricted values, RGB and receipt/line metadata. The isolated simulator injected blank and nonempty system input through General's native AddMessage hook and checked the Sunder queues. Evidence is under `.local/blank-chat-preview/`.
+- Deployment dry run and installation checks passed. WoW Forever files hash-verified with backup `20261127T224204981250Z`. SavedVariables were untouched and both local packages were rebuilt.
+- Native verification is pending after a safe reload. General should continue to display ordinary system and player messages, and blank events should no longer leave timestamps in the transcript.
+
+# Compact title counter order and pulse — 2026-11-27
+
+Room headers and eligible native tabs show the existing icon, the unread number, then the window name. The counter fits its displayed digits with three UI units of spacing on either side. Room header actions and inline Whispers tabs repack when the count width changes. Zero stays dim and new unread arrivals use one smooth 1.6-second gold pulse. The shared pulse remains event-driven and stops on hide or acknowledgement.
+
+- The standard suite passed, including room and native icon order, hidden-icon spacing, the counter resizing through `99+`, and bounded pulse timing. The isolated Whispers preview verified the icon/count/name order, dim zero, and gold count. Screenshot and log are in `.local/title-count-spacing/`.
+- Deployment dry run and installation checks passed. WoW Forever files hash-verified with backup `20261127T221355217164Z`. SavedVariables were untouched and both local packages were rebuilt.
+- Live inspection is pending after a safe reload. Compare zero and several digits next to the title icon in Whispers and a roster room. Check a narrow inline header and watch a live arrival settle to steady gold.
+
+# Title-bar movement and unread counts — 2026-11-27
+
+Removed the dotted move grip from the shared chat shells. Drag the ordinary title bar or General's title tab to move its window. Secondary docked tabs keep their reorder and detach behavior. The fixed title layout now starts Whispers, Guild, and Party with an icon-free unread number before the existing glyph and name. Optional native tab counts also lead their titles. Zero is muted, unread uses Damage Done gold, and an actual unread arrival can run one short non-looping pulse. Whispers keeps its conversation picker on the number and separates real and sample counts. Guild and Party retain their acknowledge and expand behavior. The left slot measures the current title font against `99+` so new digits do not shift a room's title.
+
+- The standard suite and deployment dry run passed. Regressions cover held title movement, native tab behavior, locks, live and sample counter ownership, first-message routing through deferred placement, compact count bounds and cap, and a bounded pulse that clears on hide or acknowledgement.
+- The targeted simulator check rendered the left-aligned count with no move grip, verified the dim and gold colors, and initialized the native pulse. The synthetic gold count is visible in `.local/title-unread-preview/`. Opening the full sample workspace timed out in the simulator on both the installed build and its prior backup. The automated sample counter and layout regressions passed.
+- The backed-up deployment reran the suite and verified every installed WoW Forever file. Backup `20261127T085105711869Z`. SavedVariables were untouched and both local packages were rebuilt.
+- Live inspection is pending after a safe reload. Drag the title and empty header on General, a room, and a detached window. Check the position lock, secondary tab drag, and collapsed counter clicks. Observe an actual incoming unread message and verify one gold pulse and steady unread text afterward.
+
+# Unified title centering, rail, and actions — 2026-11-27
+
+The body backing continues through the full masked title, including under its translucent lower rail. The atlas begins inside the three-unit bronze rim inset. Titles, count labels, grips, and buttons share the centerline of the 28-unit outer header. The current body starts at the lower edge and retains its content insets. WindowManager paints 19-unit native Blizzard bronze plates and their hover state behind warm Sunder action glyphs, with the same narrow-window packing, selected, and disabled behavior across window types. The earlier settings schema is retained.
+
+- The standard suite passed. The native and room geometry fixtures cover the shared centerline, special count and overflow placement, and the direct 28-unit body boundary. The paint fixture covers the mask and backing under partial and zero opacity, compact plate width beside a count, hover, disabled feedback, and the return to neutral style.
+- The isolated WoW Forever simulator preview showed the centered Whispers title and the native button plates at partial opacity. It checked the painted backing boundary, underlying native atlas and rim inset, and the 14-unit action center. Simulator evidence is in `.local/title-chrome-preview/`.
+- The deployment dry run and installation suite passed. WoW Forever files hash-verified, with backup `20261127T083400637802Z`. SavedVariables were untouched and both local packages were rebuilt.
+- Live inspection is pending after a safe reload. Compare the visible seam against a brighter world backdrop and check General, an undocked Combat Log, a roster room, and Whispers at a narrow size.
+
+# Removed title-bar customization controls — 2026-11-26
+
+Removed the remaining title-bar color, opacity, separator, typography, alignment, icon, preset, and Whispers header controls from the shared settings tree used by both AceConfig and Ellesmere. The title still meets the body at its fixed 28-unit edge. The whole-window frame selector, body padding, separate Whispers conversation-strip options, and tab behavior controls remain available. Shared minimum dimensions now live in Chat windows → General → Frame. Legacy appearance settings are retained in saved profiles.
+
+- The standard regression suite and dry run passed. The settings fixture checks the assembled tree for retired title controls and covers continued access to the window minima, frame style, content padding, and tab behavior. The spacing fixture checks the 28-unit body boundary and different content insets.
+- Deployment reran the suite and hash-verified the WoW Forever installation. Backup `20261126T214440734717Z`. SavedVariables were untouched and both local ZIPs were rebuilt.
+- Live review is pending after a safe reload. Open Appearance in the active settings host and verify the removed controls are absent.
+
+# Shared chat title and shaded seam — 2026-11-26
+
+WindowManager supplies a fixed 28-unit title across General, detached native chat and Combat Log, Whispers, Guild, Party, message search, and practice windows. Its 22-unit control row aligns above a 6-unit lower edge. The old configurable title geometry and blank gap are retired. Aged bronze uses the same Blizzard quest header atlas as the installed Ellesmere Forever Damage Done preset. Custom-colored and neutral titles use a shared shaded separator. Header opacity stays independent of the transcript, and large title labels fit the fixed row without changing the saved font preference.
+
+- The standard suite and deployment dry run passed. Coverage includes fixed title and transcript bounds, lower Combat Log filter offsets, collapse and restore, oversized title text, atlas selection, and independent opacity. The isolated WSL preview showed the native band on General and Whispers at 65% title opacity with no Sunder Lua errors. Evidence is under `.local/bronze-style-preview/`.
+- The installation reran the suite and hash-verified both deployed folders. Backup `20261126T212856345587Z`. SavedVariables were untouched. Both distribution ZIPs were rebuilt locally.
+- Live verification is pending after a safe reload. Compare the bronze title edge and translucency against Damage Done, including with a partially transparent background, and inspect both collapse directions and detached Combat Log.
+
+# Visible Auctions scan results — 2026-11-23
+
+The previous Auctions panel reported a successful scan while hiding individual results behind a dropdown. The default Scan results tab now shows coverage, unavailable quotes, ranked commodity rows, live ask tiers and quantities, and baseline progress. It selects the highest-ranked result until the player chooses a row. Relist recommendations require three prior observations. A below-vendor lot can qualify from a complete scan when the client's NPC payout exceeds the executable cost and the trade meets the configured limits. The trade log directs that purchase to a vendor exit and records its confirmed proceeds without adding a relist trial.
+
+- Focused Auctions model and controller fixtures and the standard suite passed. The isolated WSL Auctions scenario opened the settings and trade log, then ranked a synthetic relist candidate above first-scan rows, with no added Lua errors against the fresh Blizzard-only baseline. The screenshot showed the summary, selected trade, and several price rows in the initial frame. Evidence is under `.local/wow-ui-sim/runs/20261124T021157347703Z-linux-smoke-auctions/` and `.local/wow-ui-sim/runs/20261124T021157347206Z-linux-screenshot-auctions/`.
+- Deployment dry run and deployment-time suite passed. The installed files hash-verified with backup `20261124T021337275545Z`. SavedVariables were untouched and both local ZIPs were rebuilt.
+- Live verification is pending after reload. Confirm that a faction-house scan paints prices and quantities directly, distinguishes available deals from history collection, and opens a fresh native quote from the selected result.
+
+# Automatic Auctions watchlist and journal — 2026-11-23
+
+Auctions defaults on. The visible watchlist starts at recognized faction capitals and refreshes a minute after each completed scan. An explicit faction confirmation starts it at other qualifying auctioneers. The loop yields to native dialogs, auction drafts and throttling, and stops when the watchlist or house closes. A Sunder buy handoff requests a native quote even when the prior scan is stale, and stages the recommended quantity when its quote is current.
+
+The journal verifies player-confirmed commodity purchases against native item, quantity, quote and wallet events. It binds matching owned listings by auction ID and uses native confirmation and normal mailbox collection to account for verified proceeds and returned stock. Partial sales remain distinct from returned units. A collected receipt with ambiguous attribution retains its details for manual review. Neither the background loop nor the ledger performs transactions or collects mail.
+
+- Standard suite passed, including dedicated refresh, transaction observer, receipt reconciliation and controller fixtures. The isolated WSL Auctions smoke opened the default-enabled settings and both tabs with no additional Lua errors over the fresh Blizzard-only baseline. Evidence is under `.local/wow-ui-sim/runs/20261124T015931178272Z-linux-smoke-auctions/`.
+- Deployment dry run and deployment-time suite passed. The installed files hash-verified with backup `20261124T020233027002Z`. SavedVariables were untouched and both local ZIPs were rebuilt.
+- Live verification is pending after the player's safe reload. Leave the watchlist open at a faction capital, observe repeated refreshes and native-dialog yielding, then verify one player-confirmed purchase and listing followed by a normal mailbox collection.
+
+# Optional Auctions pilot — 2026-11-23
+
+Auctions is an opt-in feature inside the Sunder addon. It scans up to 16 watched WoW Forever commodities after the player confirms a faction-house scan. Complete quotes are scored against earlier depth observations with budget, inventory, deposit and downside limits. The native Buy handoff reopens the selected commodity, and Prepare in Sell tab stages carried stock for player confirmation. The character-local journal records actual purchase, posting, cumulative paid sales, returned stock and liquidation. Completed comparable outcomes adjust suggested quantities. Paper checks track supply at the proposed buy price without inferring sales.
+
+- Standard regression suite, deployment dry run and deployment-time suite passed. Four focused Auctions fixtures cover quote pacing, cancellation and handoffs, pricing and risk, paid receipt accounting, and the Watchlist and Trade log workflow. The isolated WSL Auctions scenario validated the registered settings and opened both tabs with no additional errors relative to the fresh Blizzard-only baseline. Evidence is under `.local/wow-ui-sim/runs/20261124T012403538087Z-linux-smoke-auctions/`.
+- Installed files hash-verified on WoW Forever with backup `20261124T012543775267Z`. SavedVariables were untouched. Clean and upgrade ZIPs rebuilt locally.
+- Live review is pending after a safe reload. At a faction auctioneer, enable Auctions, scan and recheck a watched commodity, inspect native Buy and Sell staging, and compare an explicitly recorded small trial against its own paid mail. Verify on the actual client before evaluating profitability.
+
+# Settings menu repair — 2026-11-23
+
+The live WoW Forever log showed AceConfigRegistry rejecting the entire Sunder options tree because Nameplates select controls without descriptions supplied a boolean. The same log recorded a Friendly display size readout indexing its former parent after the option was moved into a tab. Omit absent descriptions and let the size readout retain the option's values callback. Both errors reproduced in focused regressions before the repairs.
+
+- Focused regressions, standard suite, final dry run and deployment-time suite passed. The isolated Linux simulator opened Nameplates with no additional Lua errors relative to its Blizzard-only baseline. The earlier Windows screenshot attempt timed out before producing an image.
+- Installed files hash-verified on WoW Forever with backup `20261123T183210409269Z`. SavedVariables were untouched. Both local packages rebuilt.
+- Live confirmation is pending after reload. Open general settings, Chat windows and Nameplates > Friendly display through the available settings host. Both bulk window commands remain available.
+
+# Bulk chat window commands and documentation audit — 2026-11-23
+
+The Sunder minimap menu and Chat Windows settings can show all available chat windows or apply General's size across unlocked windows. The bulk size policy shares the open-detached predicate with Ellesmere, converts native body height to outer size and saves expanded dimensions for collapsed and closed rooms. Both commands defer during combat. Showing all uses passive room opening, including Party startup retries, so opening multiple windows does not select an Enter target.
+
+Audited the post-alpha.4 workspace changes against the command reference, product guides, release status and current simulator workflow. Updated README, window and Whispers behavior, simulator references in the Nameplates guide, the durable documentation workflow and the Unreleased changelog. Prior dated validation remains historical.
+
+- Standard suite, dry run and deployment-time suite passed. Added bulk geometry, eligibility, combat queue, passive room opening and deferred Party regressions. A focused Lua check exercised both new minimap callbacks, the layout lock and Settings. Whitespace check passed.
+- Installed files hash-verified on WoW Forever with backup `20261123T181545163278Z`. SavedVariables were untouched. Clean and manual-upgrade packages rebuilt locally.
+- Live WoW Forever observation is pending after a safe reload. Check both menu commands, retained position locks and anchors, detached Combat Log geometry, collapsed expansion size and current Enter destination.
+
+# Whispers presence sections — 2026-11-23
+
+The main Whispers people list groups All, Unread and Favorites by Online, Offline and Unknown status. Compact caret headers toggle rows for the session. Known-offline names use the shared dimming style on selected and unselected rows. Same-realm friend and roster names match qualified or unqualified targets, and Battle.net friends resolve through the live account ID or archived BattleTag. Section toggles preserve selection, unread messages and native input.
+
+- Standard suite, dry run and deployment-time suite passed. The presence fixture verifies realm-safe lookup, Battle.net account and tag resolution, offline dimming after selection refresh, section collapse and scroll height, explicit reveal and event-driven movement between sections.
+- Installed files hash-verified on WoW Forever with backup `20261123T175919699584Z`. SavedVariables were untouched. Clean and manual-upgrade packages rebuilt locally.
+- Live WoW Forever observation is pending. After reload, check a known contact going offline and online, selected-name dimming, caret layout and how collapsed sections behave with unread messages.
+
+# Character-first Battle.net whisper labels — 2026-11-22
+
+The dedicated Whispers transcript uses the sender's WoW character when the Battle.net account reports one online at receipt. The bounded session cache matches the native line and account. The original link payload, saved text and reply recipient remain intact. Missing or unavailable presence and older history use the original Battle.net label.
+
+- Standard suite, deployment dry run and focused whisper regression passed. The focused regression exercises native event arguments, account matching, character changes after receipt, fallback and preservation of links and text.
+- Installed on WoW Forever after a passing deployment test rerun. Installed files hash-verified, with backup `20261122T201256719091Z`. SavedVariables were untouched. Clean and manual-upgrade packages rebuilt locally.
+- Live WoW Forever observation is pending. After reload, receive a Battle.net whisper from an online WoW character, inspect the sender link and reply to the same account. Repeat with presence unavailable to confirm the fallback.
+
+# Message search window — 2026-11-21
+
+Chat header magnifiers open a shared Sunder-styled search window. Look up messages in the selected window or conversation, or use All history. Results are newest-first, paged and read-only with dates, sources, match highlights and copy actions. Searching yields in batches, cancels stale work and preserves archives and native chat input.
+
+- Standard regression suite and deployment dry run passed, including engine indexing, quoted phrases, recycled windows, paging, scoped history, copy, and header routing.
+- Deployed to WoW Forever after the full deploy test rerun. Installed hashes verified. Backup `20261121T230535138951Z`. SavedVariables were untouched. Clean and manual-upgrade packages built successfully.
+- Isolated Forever simulator passed with no additional errors against its fresh baseline. Synthetic quoted-phrase search returned 38 matches across two pages. The 660 × 500 preview shows the populated window and Whispers magnifier. The 360 × 340 smoke check verified wrapping, paging and footer separation. Evidence is in `.local/wow-ui-sim/runs/20261121T230411347267Z-linux-search-screenshot/` and `.local/wow-ui-sim/runs/20261121T230411337992Z-linux-search-smoke/`.
+- Live WoW Forever review remains pending after reload. Check header discoverability, scope labels and result wrapping in normal and narrow windows.
+
+# Guild receipt and General fallback — 2026-11-21
+
+User observed Guild lines in General while the dedicated room was empty. The local native chat cache confirmed the mapped room was open with an empty message-group list. Guild restores the subscription in place and checks it again after native settings refresh. General hides Guild duplicates only while the room is open and its registered receiver and renderer are ready. Mixed native windows remain untouched.
+
+- Standard suite and deployment dry run passed. Guild cases cover empty mapped cache recovery, native event repair without duplicate group entries, preserved history, collapsed and tab-minimized routing, combat deferral, General fallback and unrelated-tab delivery.
+- Deployed to WoW Forever after a passing deployment test rerun. Installed hashes verified. Backup `20261121T225245341788Z`. SavedVariables were untouched. Clean and manual-upgrade packages built successfully.
+- Live verification is pending after `/reload`. Observe the next incoming Guild line with the room open, then close the room and confirm General can display later Guild lines.
+
+# Explicit chat destinations — 2026-11-21
+
+Enter follows the explicitly chosen live window, resetting the Guild or current Party channel and the selected Whisper's native character/Battle.net recipient. Startup, incoming messages and native last-active changes do not select an Enter destination. General is the fallback for an unavailable selection and hosts the slash-entry shortcut. Session key overrides follow configured keys and leave the native send path and saved bindings in place.
+
+- Automated validation passed in the standard suite and deployment dry run. Coverage includes the real binding XML and native activation fixture, stale last-active fallback, multiple configured keys, combat-deferred rebinding, focused text, slash routing, room resets, native reply ownership and character/Battle.net recipients.
+- Installed on WoW Forever after a passing deployment test rerun. Installed file hashes verified. Backup `20261121T222308388838Z`. SavedVariables were untouched. Clean and manual-upgrade ZIPs built successfully.
+- Pending live verification after `/reload`. Confirm Enter on startup, after clicking two different Whispers, after changing a room's channel, and after closing a selected room. Press slash with a room selected and confirm it opens General, then close the General editor and confirm Enter returns to the selected room.
+
+# Dedicated room Enter routing — 2026-11-20
+
+Guild Chat restores Guild on editor focus. Party Chat restores the current Party, Raid or Instance channel. The shared room policy resets the current and sticky channel without touching drafts. Read-only Party input and non-room editors retain their existing behavior.
+
+- Automated validation passed in the standard dry-run deployment, including repeated Guild channel changes, draft preservation, General input isolation, Party/Raid/Instance selection and the solo guard.
+- Installed on WoW Forever from the current workspace after the deployment reran the full suite. All installed files passed hash verification. Backup `20261121T074657245317Z`. SavedVariables were untouched. Local clean and manual-upgrade packages built successfully.
+- Live verification is pending after a safe `/reload`. Select each room, press Enter after changing channels, and check the editor prefix. Repeat without reselecting the room.
+
 # Current release - 2026-11-19
 
 User authorized publishing the current development alpha to CurseForge. Alpha.4 was accepted as file 9703400 for Forever 1.60.1; prior uploaded alpha.3 and its immutable tag remain unchanged. Scope includes the documented Fishing, typography, nameplate, window and keyboard/history fixes. GitHub stays a draft prerelease. Automated release validation and upload receipts follow below. Existing native-verification limits remain; no game control or new live verification is claimed.
 
-# Current handoff — 2026-11-16
+# Historical handoff — 2026-11-16
 
 - Source: this repository, branch `master`; production source is `addon/Sunder/`.
 - Release candidate: **0.10.0-alpha.1 / v0.10.0-alpha.1**. User authorized committing all project work and uploading to CurseForge as **Alpha**, keeping GitHub as a **draft prerelease**. The prior immutable `v0.9.11` is unchanged.
@@ -995,3 +1336,163 @@ Alpha.4 preparation passed: full standard suite (13 behavior entry points, migra
 2026-11-19: CurseForge accepted **0.10.0-alpha.4** as **Alpha** for WoW Forever **1.60.1**, file **9703400**, from tagged commit **3d5bf75**. [Rehearsal](https://github.com/fawkstrot/sunder/actions/runs/44581365008), both branch/tag CI runs and [upload](https://github.com/fawkstrot/sunder/actions/runs/44581574216) succeeded. Clean and upgrade draft assets match tagged source byte-for-byte. Clean ZIP SHA256: `0eb73977a0ec9413a2845cea207bac2c077db022c47e1976d0ed4900024766f8`. GitHub remains a draft prerelease; CurseForge public approval/visibility is unconfirmed. Do not upload this version again.
 
 Release completed without game input or SavedVariables changes. Installed local preview was not redeployed for the release metadata bump. Native checks listed in the alpha.4 notes remain pending. Release receipt documentation is a follow-up commit; the published tag remains immutable.
+
+## 2026-11-19 Isolated simulator development workflow
+
+User authorized installing wow-ui-sim as a development workflow for direct Lua error inspection and safe interactive scenarios. Installed official Forever Windows v0.1.41 portable ZIP under ignored .local/wow-ui-sim, verified GitHub asset SHA-256, and synced 4,493 Blizzard UI files from installed 1.60.1.70959 into simulator cache. Explicit mismatch allowance addresses simulator expectation 1.60.1.70707. User reported initial version and window-size error dialogs; both launcher causes corrected, failed helper processes closed without touching WoW.
+
+Added tools/simulator.py setup/sync/baseline/smoke/screenshot/gui/status, tools/Open Sunder Simulator.cmd and tests/simulator startup/dungeon scenarios. All runs use exclusive repository addon discovery, no SavedVariables imports, fresh private session WTF and isolated logs/results. Startup opens Sunder Nameplates settings and passes relative to no-addons baseline; two SocialToast reports/four occurrences persist in Blizzard-only startup (missing GetEvictionTimeRemaining). Dungeon preference/health/combat assertions pass but run FAILS on additional RosterRoom.lua:445 RefreshLayout missing-method reports. Do not dismiss these or claim native reproduction; follow-up renderer/native-slot diagnosis required.
+
+Screenshot saved/inspected and actual GUI window observed with Sunder settings. Layering/layout differences remain simulator limitations; no in-game visual approval. Interactive process launched for the user; .local/wow-ui-sim/latest-gui.json records PID/run logs. No production Lua modification, game control, deployment, publication or real account data changes. Added workflow unit tests and docs/SIMULATOR.md, linked development/README and durable isolation guidance. Final validation follows.
+
+Simulator setup validation completed: standard tools/sunder.py test passed (13 Lua behavior entry points, migration/workflow checks, eight release tests, four launcher isolation/diagnostic tests and 134 manifest resources). Final screenshot command completed successfully after Unicode fix. Startup baseline comparison passed with no added errors, not a clean simulator pass. Dungeon comparison correctly failed on additional RosterRoom RefreshLayout errors; raw diagnostics preserved in .local/wow-ui-sim/runs/20261119T180907459429Z-smoke-dungeon. GUI verified through a window-only screenshot with Sunder settings visible. No real-client interaction, production edits, deployment or publication. Whitespace check passed.
+
+## 2026-11-19 Simulator lag investigation
+
+User reported additional errors and severe GUI lag. Observed simulator clipping/layering, approximately 3.6 GiB working set, and no recurring error flood. Sequential isolated 15-second idle measurements at 1600×1000: no-addons 94.6% of one CPU core, Sunder 96.0%. Separate verbose profiling showed texture preload work dominating last-300-tick means: baseline 12.11 of 13.11 ms; Sunder 12.55 of 13.91 ms. Idle reported FPS ~60 and 54–60 respectively; this does not establish click latency or fully explain the user's larger-window lag. Official v0.1.41 source retained in ignored references.
+
+Traced dungeon failure to PartyChat ConfigureFrame receiving ChatFrame2 with nativeCombatLog=true, whose native adapter lacks ordinary RefreshLayout. This identifies the wrong renderer/slot path, not native-client reproduction. No production guard or workaround added. Source lua_server_windows.rs confirms live wow-cli IPC is unsupported on Windows; startup/headless scripting remains available. Updated SIMULATOR.md and development guidance to limit reliance on interactive simulation. Raw experiments retained under .local/wow-ui-sim/performance. Closed all owned simulator processes, leaving WoW untouched. Documentation-only investigation; no full suite rerun, deployment, publication or real-data changes.
+
+## 2026-11-19 WSL and upstream named-test workflow
+
+User explicitly authorized proceeding with Linux/WSL and asked what our startup scripts/test workflow do. Installed Ubuntu 26.04 under WSL2 with non-root sunderdev and official checksum-verified Forever v0.1.41 Linux package; synced 4,493 UI files. Initial newly-installed Ubuntu 24.04 could not satisfy glibc2.43/ICU78 and was removed after replacement; no prior distro existed. Added cross-platform binary/setup handling, --wsl delegation, tests action staging a disposable addon copy with upstream tests directory, named summary parsing and inspect action gated to the latest sole Linux server. Double-click launcher now uses WSL. Tests remain outside production/package sources.
+
+Official run-tests now reports four cases: three pass, Party Chat fails on ChatFrame2 reuse, consistently Windows/Linux. Preserve failure. Linux baseline has SocialToast errors; startup smoke has no additional errors. Live wow-cli query and connected screenshot succeeded. Screenshot still shows clipping/layering; EGL initialization warnings and a five-second 159%-of-one-core/1.72GiB RSS sample prevent any lag-resolution claim. GUI closed after checks. docs/SIMULATOR.md explains smoke scripts versus named runner versus mock harness/native checks, runtime dependencies and retained evidence. No production changes, installed-WoW deployment, gameplay input or real SavedVariables changes. Standard suite passed with six launcher tests; final targeted verification follows.
+
+Final WSL workflow validation: full standard suite passed (13 Lua behavior entry points, migration/workflow checks, eight release tests, six launcher tests and 134 manifest resources). Live inspect succeeded while the owned GUI ran and correctly refused after it closed. Named simulator suite remains 3/4 on both platforms with the Party slot failure retained. Whitespace check passed. No installed-client deployment or production changes.
+
+## 2026-11-19 Center-origin normal-grip resize
+
+User reports real-client normal corner resizing sometimes grows from the center, including center-screen placements, and explicitly requires preserving screen clamping. Initial screen-edge hypothesis/change was withdrawn before deployment. Installed ResizeHandle matched repository source. Read installed Ellesmere EUI_UnlockMode_Anchors.lua NotifyElementResized (normal-mode OnSizeChanged) and EUI_UnlockMode_Positions.lua ApplyCenterPosition: the hook reapplies loadPosition's saved CENTER/CENTER even for ownsPosition registrations. Sunder pins TOPLEFT at grip start but previously reported the old saved CENTER until release, allowing Ellesmere to overwrite the resize anchor after SetSize. This matches position-dependent center-origin growth outside Edit UI.
+
+Shared resize target now carries session-only resize ownership, cleared on every finish path. Ellesmere registration reports the live anchor during resizing and defers explicit position replay until it ends. Saved position behavior resumes on release. No clamp flags, limits or screen-edge policy changed; no edits to Ellesmere files. Integration regression uses actual Sunder registration and shared grip with the installed callback contract, tests held/intermediate/reverse geometry for saved center/edge anchors and three scales, deferred replay, release/hide cleanup and normal restore. Standard full suite passed. Real-client reproduction/fix observation remains user-reported/pending; no gameplay control. Deployment results follow.
+
+Resize integration validation completed: full standard, dry-run and deployment-time suites passed, including the held-anchor integration regression, 13 behavior entry points, migration/workflow checks, eight release tests and six launcher tests. Installed Forever files hash-verified; backup 20261119T223025359279Z. SavedVariables untouched. No clamp-policy changes or game interaction. User safe reload and real centered-window resize observation remain pending. No commit or publication.
+
+## 2026-11-23 Nameplate distance and visibility overrides
+
+Extended /sunder nameplates with independent opt-in overrides for supported native ranges, visibility, fade, scale, overlap, normal/raid graphics quality and camera zoom. Each override can be released individually. General range uses the lower of the client default and 45 yards, and the player/object ranges use their respective defaults. Checked the installed Ellesmere Nameplates CVar writes and yield overlapping controls when that module is loaded. Existing friendly preferences remain on their original switch.
+
+Automated checks: standard test and deployment dry run passed, including 15 Lua behavior entry points, 136 manifest resources, migration and temporary-target workflow, eight release tests and six simulator launcher tests. The nameplate regression covers independent opt-in, range bounds, equivalent numeric readback, combat deferral, restoration, and external/Ellesmere ownership. Whitespace check passed.
+
+Native observation: pending safe reload and in-game checks for effective plate cutoff, fade, terrain and camera/raid graphics. No gameplay input.
+
+Installed deployment: deployment-time suite passed and the WoW Forever AddOns install was hash-verified. Backup 20261123T154043513601Z. SavedVariables untouched. Clean and manual-upgrade 0.10.0-alpha.4 ZIPs rebuilt locally. Deployment used the current workspace, including existing in-progress addon changes. No commit or publication.
+
+## 2026-11-23 Nameplate slider and source follow-up
+
+Replaced numeric inputs with bounded sliders and per-value override toggles, grouped into distance, visibility, fade/scale, world/camera and friendly display tabs. Both settings hosts use the same controls. Live rows show the native value, a known provider or an unknown origin, and the recorded inherited value while Sunder holds a lease. Ellesmere-managed native settings can be explicitly overridden; competing writes still cause a yield. No Ellesmere files or profile settings were edited.
+
+Automated checks: the standard test suite passed, including the updated Nameplates regression for slider bounds, displayed values, enabling/releasing an Ellesmere override, and yielding on a later write. Whitespace check passed.
+
+Native observation: pending real-client visual checks of both settings hosts, slider behavior and effective distance. No gameplay or reload was triggered.
+
+Installed deployment: dry run and deployment-time full suite passed. Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261123T154841065072Z. SavedVariables untouched. Both local ZIPs were rebuilt. Deployment used the current workspace, including existing in-progress addon changes. No commit or publication.
+
+## 2026-11-23 Forever CVar range research
+
+Compared Blizzard's current Forever camera/graphics controls and generated CVar API schema, Ketho's Forever CVar dump, Blizzard beta vertical-check notes, installed Ellesmere source, and RavenTome's November 8 live observations. CVar metadata exposes access flags and defaults but no limits. Published live observations support a useful 10–45 yard general slider, with conflicting reports on the effect of requests above 45. Removed inferred maximums and replaced unsupported numeric intervals with available client-default presets. The documented zero vertical preset is available only for a writable CVar. Added the client-documented selected-target distance-check switch. Preserved old preference records while releasing their inapplicable leases.
+
+Automated coverage includes new slider bounds, client-default presets, runtime lock handling, older preset migration behavior, and a simulated normalized/clamped write whose lease remains restorable. CVar readback remains distinct from rendered behavior. No input was sent to the running WoW client. A controlled native cutoff measurement remains pending.
+
+Validation completed: full standard, dry-run and deployment-time suites passed, with 15 behavior entry points, 136 resources, workflow/migration, eight release tests and six simulator launcher tests. Whitespace check passed. Installed Forever files hash-verified, backup 20261123T155815598823Z. Both local ZIPs rebuilt from the current workspace. SavedVariables untouched, no game input, no publication. Native cutoff and settings observations remain pending.
+
+# Standalone WoW Sound Trigger prototype — 2026-11-23
+
+The independent Windows x64 utility lives in `experiments/WowSoundTrigger/`. Its single-file build is in `.local/wow-sound-trigger/`. It matches a user-supplied WAV against default playback audio and can optionally send Space to the selected foreground process. Usage and build commands are in the utility README.
+
+- Automated validation passed for the utility Release build, the published executable's synthetic matcher self-test and the standard Sunder suite. The suite used a temporary deployment fixture.
+- The executable was built locally outside the addon. No installation into WoW or publication was performed.
+- Live playback capture, matching the intended cue and key delivery in WoW remain unverified.
+Startup follow-up: corrected the cooldown control initialization order, rebuilt the executable, reran the matcher self-test, and verified that the published build opens the WoW Sound Trigger window.
+Capture follow-up: reproduced the FishBite start failure on an empty WASAPI packet, skipped empty packets before conversion, and verified the published executable can load FishBite.wav and start and stop capture on the default output. The matcher self-test and window launch passed. Live bite recognition and key delivery remain unverified.
+Capture diagnostics follow-up: added the output device name, live signal meter and best cue score. Playback of FishBite.wav through the default SteelSeries Sonar Gaming endpoint produced a 0.987 score in the local runtime check. The single-file build passed the same playback check and opened its window. WoW playback routing and the live bite score remain unverified.
+Volume trigger follow-up: the user confirmed the live meter sees the bite but WAV correlation peaks near 0.09. Added optional volume-spike triggering with a separate meter-scale threshold, quiet rearm and the existing cooldown. Release publish, window launch and the reference WAV playback check passed. The live volume threshold and key delivery remain unverified. The utility remains outside the addon installation and packages.
+Trigger visibility follow-up: both modes display the Space trigger count and last trigger time regardless of the send setting. The status reports would send, sent or skipped. Published playback check and window launch passed. Live gameplay triggering remains unverified.
+Trigger diagnosis follow-up: added an opt-in CSV of measured levels, thresholds, rearm/cooldown state and trigger decisions. Volume mode starts armed so its first qualifying sample does not require a quiet lead-in. Publish, reference playback check and window launch passed. A live diagnostic CSV for a missed bite remains pending.
+Standalone delayed Space follow-up: added an optional configurable second press after a qualifying cue, with detection-only preview, stop cancellation, foreground checks and CSV decisions. The published build opened and passed the reference playback check. Delayed key delivery in WoW has not been verified. No addon deployment or publication.
+Standalone no-bite timeout: added an optional 30-second wait tied to the delayed recast sequence. The first cast remains manual. A confirmed bite cancels the wait, a timeout attempts one recast, and the next wait begins after the recast. A skipped press pauses the loop. Published startup and reference playback passed; live WoW timeout and recast behavior remain unverified. No addon deployment or publication.
+Standalone recast timing follow-up: added a validated minimum and maximum delay for the post-bite recast, with a fresh inclusive millisecond draw per qualifying bite. Defaults are 1,200–1,800 ms, Volume spike mode and 72/100. The published build opened and passed the reference playback check. In-game timing remains unverified. No addon deployment or publication.
+Standalone timeout follow-up: the no-bite timeout is editable from 1–300 seconds and defaults to 35. The optional 60-second fallback is enabled by default when the delayed second press is enabled. The earlier active deadline attempts one recast and then starts a new wait. The published build opened and passed the reference playback check. In-game retry timing remains unverified.
+
+## 2026-11-24 Guild room recall while closed
+
+User reported a guild message visible in Ellesmere but missing from Sunder after reopening its Guild room. The room recall previously saved only from the dedicated native frame. The full Sunder conversation journal already listens independently. Inspected Ellesmere's installed chat history source and confirmed it captures formatted chat through its own display bridge.
+
+Sunder now adds readable GUILD events to bounded room recall when the native room frame is absent and recording is enabled. The listener does not open a room, alter General subscriptions, or involve officer messages. The native path stays responsible while a room frame is allocated. Existing replay shows the retained message on reopen.
+
+Automated checks: full suite and whitespace check passed. The Guild regression covers closed-room capture, opt-out, restricted text, receipt time, replay once, and native ownership while open.
+
+Native observation: pending a safe reload and a Guild message received while the room is closed. No native game input or real conversation inspection.
+
+Installed deployment: dry-run and deployment-time full suites passed. Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261124T211150402563Z. SavedVariables untouched. Both local ZIPs rebuilt from the current workspace, including existing in-progress addon changes.
+
+## 2026-11-24 Sent whisper selection and flat presence
+
+A confirmed outgoing character or Battle.net whisper now selects and reveals its existing destination after native slot placement. The latest pending selection is checked against the current record before acting, and protected selection waits until combat ends. The recipient becomes the next chat input destination where allowed, without reopening the editor or replacing drafts. Native inline mode remains under Blizzard routing.
+
+Removed Whispers presence sections. Available friend, Battle.net, guild and group status remains event-driven. Confirmed-online names keep full opacity and offline and unconfirmed names use shared dimming without moving rows. Existing favorite and pin priority remains global within each filter. Blizzard's public friend and unit APIs do not provide a general arbitrary-recipient presence lookup. No automated lookup was added.
+
+Native observation: pending a safe reload and manual sends from General to fresh and existing character/Battle.net destinations. No gameplay input performed.
+
+Automated checks: standard, dry-run and deployment-time full suites passed. Regression covers a first send before placement, visual selection and next editor ownership without focus or draft loss, and presence refresh with stable row offsets. Whitespace check passed.
+
+Installation: Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261124T223412273338Z. SavedVariables untouched. Both local ZIPs rebuilt from the current workspace, including existing in-progress addon changes.
+
+## 2026-11-24 Invisible native chat mouse target
+
+The user's in-game frame stack showed ChatFrame5ClickAnywhereButton at the cursor inside the dead zone. The installed Ellesmere cursor frame also appears in the stack but explicitly disables mouse input. Blizzard's Forever XML makes the native chat button span the whole frame, registers left and right clicks and can re-show it on chat style or last-active editor changes. Sunder already retired stock scrolling input but left this child active under the alpha-zero native presentation. Retired click, motion and wheel input on that child through the shared replacement setup and refresh path. Visible transcript selection and native filters still have their own input paths.
+
+Native observation: user frame-stack evidence before the fix. The post-fix camera movement and targeting check remains pending after safe reload. No client input sent.
+
+Automated checks: full standard, dry-run and deployment-time suites passed. The regression verifies click, motion and wheel retirement on the full-frame child alongside native controls, including after a native show. Whitespace check passed.
+
+Installed deployment: Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261125T044200069280Z. SavedVariables untouched. Clean and upgrade ZIPs rebuilt from the current workspace, including existing in-progress addon changes.
+
+## 2026-11-25 Shared sizing and custom window groups
+
+The previous bulk command copied General only and inflated every destination to the largest minimum. Reviewed Ellesmere's per-setting Apply to All interaction. Sunder now offers width, height and combined copy from an actual room menu or a native chat tab menu. The minimap and Chat Windows settings use General. The command snapshots the source, leaves it in place, skips position-locked destinations and clamps each remaining destination independently. Native detached dimensions include their header. Collapsed, tabbed and closed rooms keep presentation state, and affected maximized rooms return to their original anchor.
+
+Native observation: pending a safe reload. Check a shared gap change, a width below 400 at normal font size, copying each dimension from multiple menus, and deleting a custom group with history. The user also confirmed the prior invisible native chat mouse-target fix in game.
+
+Implementation details: shared gap updates move the native viewport and scroll rail together, keep the Whispers sidebar seam fixed and apply to Party read-only views. Compact room actions fit before raising minimums, and Whispers settings no longer enforce a separate 420px width floor. The two vertical position settings were mislabeled as the gap and now have distinct labels. Confirming custom-group deletion rehomes live, archived and deferred conversations, retires the shell, preserves drafts and unregisters its old edit element. Built-in windows never offer group deletion.
+
+Automated checks: standard suite, dry run, deployment-time suite and whitespace passed. Fixtures cover synchronous gap and rail updates, unchanged readback and sidebar seam, 380px Guild and 370px inline Whispers, per-destination minimums, current source size and combat snapshot, width-only and height-only copies, detached header conversion, protected built-ins and custom-group history rehome.
+
+Installed deployment: Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261125T182303284038Z. SavedVariables untouched. Clean and manual-upgrade packages rebuilt from the current workspace, including existing in-progress addon changes.
+
+## 2026-11-26 Aged bronze chat frame
+
+The user chose the same compact frame across chat windows and Follow Ellesmere with a Sunder override. The reference screenshot shows the slim textured frame on the damage meter and a heavier bronze frame on the minimap. The installed Ellesmere source selects native Blizzard artwork per module. Its public RenderedLook returns the shared active look when its supported modules agree. Sunder uses that signal and has a neutral fallback for mixed or unavailable looks.
+
+WindowManager's shared surface owns the original bronze rim, shallow bevel, angled corners and warm default header. The preset keeps existing geometry, opacity and custom colors. Aged bronze can also be selected by itself. The options, native shells, Whispers, roster rooms, message search, and detached practice panel all use the shared style update.
+
+Native observation: reference screenshot supplied by the user. No gameplay or reload performed. The new live appearance after reload remains pending.
+
+Automated checks: focused surface and full standard, dry-run and deployment-time suites passed. Covered optional rendered-look inheritance, fallback and overrides, shared paint cache, bounds, opacity and clipping. Whitespace check passed. An initial temporary-target hash check ran while the shared paint file was still being edited. The final-source checks passed.
+
+Simulator: the full preview scenario timed out. A simpler isolated screenshot rendered WindowManager's bronze surface on a synthetic Guild panel at .local/bronze-style-preview/preview.png. The simulator logged its known Blizzard SocialToast errors. This confirms the rim rendered in the simulator on that panel. It leaves native chat-room visuals and Ellesmere detection pending.
+
+Installed deployment: Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261126T202234759086Z. SavedVariables untouched. Both local ZIPs rebuilt from the current workspace, including existing in-progress addon changes.
+
+## 2026-11-26 Forever frame detection in mixed Ellesmere setups
+
+The user reloaded and supplied a screenshot showing visibly bronze Ellesmere damage meter/minimap frames alongside neutral Sunder outlines. Screenshot samples matched Sunder's neutral border colors, and the installed integration file matched the prior build by hash. The previous rule accepted only a suite-wide Forever response, which Ellesmere does not return when modules have different looks.
+
+Follow Ellesmere now recognizes the rendered Forever style on the damage meter or minimap when the suite report is mixed or unavailable. It uses the options API when loaded or those modules' guarded session getters without forcing the options addon to load. The check reruns after world entry and relevant addon loads. The bronze bevel has more contrast for visibility over varied terrain. Sunder's explicit override and opacity rules still apply.
+
+Native observation: user screenshot confirmed the prior release still looked neutral. No live client input or settings inspection occurred. Post-fix appearance remains pending after reload.
+
+Automated checks: full standard, dry-run and deployment-time suites passed. The fixture checks mixed-provider fallback before options load, late options loading, coherent looks, and an unavailable provider. The isolated simulator using a synthetic mixed provider rendered bronze on the actual General and Whispers shells in .local/bronze-style-preview/preview.png. The simulator still reports its existing Blizzard SocialToast errors.
+
+Installed deployment: Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261126T204159594935Z. SavedVariables untouched. Both local ZIPs rebuilt from the current workspace.
+
+## 2026-11-26 Bronze backing chamfers
+
+The live screenshot shows the bronze rim active, with rectangular header and body paint visible outside its angled corners. WindowManager now clips the header, sidebar, body, separator, and each lazily created fade texture with one shared, six-pixel nine-sliced alpha mask. The fixed corner shape follows the surface during resize, collapse, and editor overflow. The neutral style releases the mask. The gap, custom opacity and mouse ownership remain independent.
+
+Native observation: supplied screenshot confirms the unmasked backing defect before the fix. No gameplay input or reload was performed. The installed result still requires observing the same windows in-game.
+
+Automated checks: full standard, dry-run and deployment-time suites passed on final source. Verified shared attachment and removal during resize, collapse and style reuse, including fade parts created after initial paint. The shipped TGA has four transparent corners, partial alpha on the diagonals and an opaque center. Whitespace check passed. The isolated simulator attached the mask, but its single affine mask mapping stretches the corner asset across the pane rather than applying the requested fixed slices. Its screenshot cannot verify native rendering.
+
+Installed deployment: Deployed Sunder 0.10.0-alpha.4; all installed files verified. Backup: 20261126T205603928096Z. SavedVariables untouched. Both local ZIPs rebuilt from the current workspace.

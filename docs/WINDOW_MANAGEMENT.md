@@ -1,12 +1,20 @@
 # Shared window management
 
+## Settings, rooms and utility windows
+
+- `Features.lua` defines both settings trees. `Config:OpenSettings` and the Ellesmere Edit UI links resolve the same destination. The minimap's **Chat windows** submenu offers bulk visibility, size and layout editing. The command reads **Finish editing layout** while editing.
+- `RosterRoom:RoomOpenOption` and `CollapseOption` expose room actions and saved collapse direction without constructing a window on page load. `OpenNativeRoom` checks the next slot before the native allocator clears filters. A proposed General or Combat Log slot is left alone.
+- `WindowManager:AddRoomMenuActions` uses the owning room's position lock and current size state. Person rows reserve the unread count on the name line. The second line can use the full width up to the pin and star. A pressed control must still belong to the same person when released.
+- `WindowManager:PresentDialogBacking` keeps the native border and controls while improving text contrast over chat. Reusable AceConfig frames hide the fill when returned to the pool. Retained Sunder utility windows can receive a permanent Ellesmere skin.
+
 WindowManager owns surfaces, action feedback, semantic window commands, native and room header action placement, movement drivers, normal resize affordances, collapse/restore and room maximize/restore. Adapters retain native chat frames, editor ownership and persistence hooks.
 
 | Capability | Main native chat | Detached native chat | Whispers/groups | Guild / Party room |
 | --- | --- | --- | --- | --- |
-| Title/grip drag and position lock | Yes | Yes | Yes | Yes |
+| Drag the title bar and lock position | Yes | Yes | Yes | Yes |
 | Normal corner resize | Yes | Yes | Yes | Yes |
 | Shared backing, fade and outline | Yes | Yes | Yes | Yes |
+| Automatic window opacity | General dock | Except Combat Log | Per window | Per room |
 | Settings | Chat windows | Only when mapped | Whispers | Matching room settings |
 | Return to main | Already docked | Yes | Conversation destination menu | Own room |
 | Collapse up/down | Both directions to native tabs | Omitted | Yes | Yes |
@@ -15,7 +23,7 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 
 ## Commands and visual meanings
 
-Semantic IDs choose a stable icon and default tooltip through `windowActions` and `CreateWindowAction`. Callbacks supply behavior. `LayoutHeaderActions` places supported controls in the same order from the right: close, settings, lock, maximize, collapse up, collapse down, menu, then type-specific controls. Locking hides Close and reclaims its space immediately. The roster-room menu follows the same close policy. Settings, unlock, collapse and conversation controls stay available. Guild and Party add roster; Party also provides Previous groups; Whispers people-list conversation actions stay in person menus rather than a redundant header toolbar.
+Semantic IDs choose a stable icon and default tooltip through `windowActions` and `CreateWindowAction`. Callbacks supply behavior. `LayoutHeaderActions` places supported controls in the same order from the right: close, settings, lock, maximize, minimize to General, collapse up, collapse down, menu, then type-specific controls. Locking hides Close and reclaims its space immediately. The roster-room menu follows the same close policy. Settings, unlock, collapse and conversation controls stay available. Guild and Party add roster; Party also provides Previous groups; Whispers people-list conversation actions stay in person menus rather than a redundant header toolbar.
 
 - Square: maximize; overlapping squares: restore size.
 - Three lines: window/conversation menu.
@@ -23,11 +31,46 @@ Semantic IDs choose a stable icon and default tooltip through `windowActions` an
 - Arrow into tabbed frame: return native chat to General/main.
 - Chevron up/down: collapse toward that edge; while collapsed, only one chevron remains and it points in the opening direction.
 - Filled padlock: position locked; outline open padlock: movable.
-- Chat bubble/count: unread messages. Zero is neutral blue-gray; unread uses the shared accent.
+- The number between the icon and window name shows unread messages. Zero is dim. New unread messages give the gold number one slow pulse.
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
 
+## Bulk window commands
+
+Right-click the Sunder minimap button or open **Sunder Chat → Chat windows → General → Frame**. In Ellesmere, start at **Chat windows**.
+
+- **Show all windows** expands General, restores minimized rooms and named Whispers groups, opens enabled Whispers and Party Chat, and opens enabled Guild Chat when you belong to a guild. It also reveals open native detached windows. Docked tabs stay in General, and unused native slots stay closed. The command opens windows without claiming Enter.
+- **Apply this size to all windows** copies width, height, or both from the room whose window menu you open. Right-click a General or detached native chat tab for the same action. The minimap menu uses General as the source. In **General → Frame**, **Apply General's size to all windows** copies both dimensions to unlocked windows.
+- The source stays as it is. Each unlocked destination applies its own minimum, so one room that needs more space cannot widen the others. Sunder reports if any windows needed their minimum or were skipped because they are locked. Native detached heights include their headers. Collapsed and closed rooms save the new expanded size without opening. Maximized destinations return to their usual anchor and take the copied size.
+
+Both commands wait until combat ends. A size copy uses the source dimensions shown in the menu when you choose the command. The minimap menu also carries the layout lock toggle. The `/sunder lock` command still toggles layout editing directly.
+
+## Window opacity
+
+Open **Sunder Chat > Window opacity** or type `/sunder opacity`. Combat dimming starts enabled at **5%**. Out of combat, windows idle at **35%** as soon as the pointer leaves. Normal opacity defaults to **100%**. The three sliders affect the entire window, including its title, text and controls. Background color and transparency still apply to the backing separately.
+
+- Hovering or typing restores normal opacity, including during combat. You can disable the hover option.
+- A new incoming message outside combat restores its window until you click, scroll or type there. Passing the pointer over it keeps the message waiting for interaction. You can disable message wake.
+- Customize idle dimming for General, Whispers, Guild, Party/Raid, named Whispers groups and eligible detached chats. Docked tabs share General's setting. Combat Log is exempt, including when selected in the General dock.
+- Turning idle dimming off for a window leaves combat dimming available. Existing timed visibility and transcript fade preferences apply again where supported.
+
+The sliders and built-in window choices follow the active profile. Named Whispers groups and individual detached conversations keep their choices with the current character.
+
+## Shared frame style
+
+In **Appearance > Frames & colors > Window frame**, select **Follow Ellesmere**, **Aged bronze**, or **Sunder neutral**. Follow Ellesmere uses Aged bronze for the Forever look. In a mixed setup, it follows Forever trim on the damage meter or minimap. Pick Aged bronze directly to use it standalone or use Sunder neutral for the original frame.
+
+Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Title actions use the native bronze normal and hover plates with warm Sunder glyphs. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
+
+Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use Sunder's shaded seam. Sunder settings expose the whole-window frame style and content padding. The title bar has no dedicated sliders, color pickers, icon overrides or presets. Titles cap displayed text at 18 UI units to fit the fixed row. Narrow room headers compact their action spacing before raising the window minimum.
+
 ## Interaction and work bounds
+
+Drag the title or unused title-bar space to move an unlocked window. Drag General's title to move the main window. Other docked tabs retain their reorder and detach behavior. The counter opens the conversation picker in Whispers and clears unread in an expanded roster room. It expands a collapsed room when clicked.
+
+Click a chat tab, conversation, or transcript to select its editor for the next Enter. Live Whispers restore their exact recipient and Guild and Party restore their own channel. Enter opens General when there is no available selection. The slash shortcut opens General for commands and keeps any previous room selection for the next Enter. Existing key assignments are honored for both actions.
+
+Only the visible chat presentation handles transcript clicks. Sunder retires the stock full-window click target on native frames it replaces, so a parked chat window cannot block world mouse input.
 
 Actions retain selected feedback across hover/style refresh, stay dim when disabled, and clear hover/pressed offsets when hidden. Resize grips use a 24 px hit area with 16 px artwork. Resize geometry updates immediately; history/text reflow is coalesced. Movement and transition drivers stop on completion/hide and do no idle per-frame work. Room maximize preserves original geometry; manual resize exits maximized state. Title double-click maximizes/restores, while Rename is a menu action.
 
@@ -36,7 +79,7 @@ Shared tests cover both room hosts, original dimensions after maximize, both col
 
 ## Surface/counter ownership correction - 2026-11-12
 
-PresentRoomSurface and UpdateRoomSurfaceGeometry own background height/visibility/opacity during every room transition. PresentWindowBody delegates there even for adapters without people lists; per-list code only handles list content. Toggle actions refresh their selected state and tooltip after invocation. LayoutUnreadIndicator fixes icon/label anchors (4 px icon inset, label at 22 px, right inset 4 px, centered count) for both header types. StyleTitleIcon supplies neutral idle tint/opacity for native tabs and room marks; selection remains indicated by text/underline, with hover emphasis on native tabs. Auto ordinary/Guild chat title glyph is the common chat bubble; explicit tab overrides and native conversation identity are preserved.
+PresentRoomSurface and UpdateRoomSurfaceGeometry own background height, visibility, and opacity during every room transition. PresentWindowBody delegates there even for adapters without people lists. Toggle actions refresh their selected state and tooltip after invocation. LayoutTitleLead places the compact numeric count between the existing title glyph and name. LayoutUnreadIndicator measures the displayed digits up to `99+` and keeps the full row-height click target.
 
 Collapse presentation is geometric, with alpha fixed at 1 until completion. WindowManager clips native content and preview bodies only during transitions; the active people ScrollFrame retains its changing viewport (including filter-row inset), and preview parents remain shown. Completion hides collapsed bodies, removes temporary clipping and stops OnUpdate. Do not fade backing out ahead of the moving border.
 
@@ -146,23 +189,26 @@ The isolated chat practice room uses the RosterRoom shell, roster rows, geometry
 
 SlidingMessageFrameLayout:UpdateViewportHeight owns both the visible transcript clip and the mouse-wheel bounds. The renderer has extra height for incoming-line animation. Inset the bottom of its wheel target and clipped mouse-enabled viewport by that overflow on every height or readback change. Neighboring windows must receive input immediately beyond the visible transcript.
 
+At the latest message, successive arrivals share the active slide's original deadline. If the displacement exceeds the animation space or includes a row with restricted height, the transcript settles at the latest message immediately. The renderer places hidden new rows before revealing them and leaves the slider anchored throughout the animation. When reading older messages, new arrivals hold the current row and offset until that message is evicted. Scrolling down to the latest message resumes live follow.
+
 WindowManager registers the resize grip on its owning root and checks the full rail hit area against that grip in a common scale. Only a rail crossing the corner is shortened. SlidingMessageFrameLayout bases live scrollbar travel and thumb size on the readback viewport at both ends of history. The text viewport can still reclaim the return-to-latest row when the newest message is visible.
 
 ConversationLog receives chat events independently of native window visibility. Closing or minimizing a window, browsing a group archive, or displaying one channel in two tabs does not change recording. ChatCopy pages the chronological log, while PartyHistory pages large group transcripts through ReadOnlyTranscript. TextProcessing formats native receipt times for visible rows and older local dates. Native windows reopen a recent snapshot. The entire retained chronology is available from /sunder history.
 
-ApplySurface adopts an existing corner grip when the surface is first created. Native detached docks create controls before registering the body. Anchoring to the surface lets editor overflow move the grip and lets the shared rail reserve clearance at the actual visible bottom.
+ApplySurface adopts an existing corner grip when the surface is first created. Native detached docks create controls before registering the body. The grip follows the visible surface, and the shared rail reserves clearance at its lower edge. Native editors grow within those bounds. Neither closing the editor nor adding an animation buffer moves the grip.
 
 TranscriptDates in MessageLine.lua owns calendar labels, one-hour gap detection, divider artwork and pinned date presentation. MessageLine includes divider height in both native anchor chains and measured row height. SlidingMessageFrame assigns boundaries in chronological order and derives the pinned date from the top visible measured message. ReadOnlyTranscript uses the same row component and updates its pinned date from the actual vertical scroll offset, including thumb dragging. Filters remain above the viewport. Pinned labels pass mouse input through. Rows with restricted, unmeasurable geometry suppress the pin rather than assigning an unverified top-visible date.
 
 Date labels and pinned dates use 78% of the message font size (minimum 9 px) and a muted gray-blue color, shared through TranscriptDates.
+TranscriptDates measures label width on a detached font string. If native measurement is restricted, the label uses its bounded layout width so the renderer can continue.
 
 WindowManager owns the Archive header capability and original archive-box icon. RosterRoom descriptors select it with infoActionID; Guild retains its distinct Info action. PersonClass/PersonColor/FormatPersonName own known-name class lookup and formatting, honoring the current class palette and keeping unknown names neutral. TextProcessing applies that presentation to structured player links and sender headers without changing native hyperlink payloads or message bodies. RosterRoom/WhisperTabs preserve sender/class tokens alongside receipt metadata; Utils carries them through native backfill and subsequent saves. PartyHistory owns roster observations and the cached merged timeline; ReadOnlyTranscript owns hover details for those entries and clears callbacks on pooled reuse.
 
 ## Shared design geometry and alternate views
 
-WindowManager:HeaderGap reads the existing tabMessageSpacing setting for every window, including custom-styled Whispers. Native ApplyNativeSurface starts backing below that gap; SlidingMessageFrame uses the same value for text geometry. CombatLogBar positions below-header filters after the gap and preserves native above-header positioning and user offsets. Spacing changes invalidate native surface caches and refresh room layouts.
+WindowManager supplies the fixed title geometry and the shared surface owns its lower seam. CombatLogBar keeps its native above- or below-header filter placement and explicit offset. The transcript and scroll rail begin at their existing content inset under the title or any separately visible toolbar.
 
-Shared minimum width/height live under Appearance → Headers & icons, defaulting to 360 × 220 px. MinimumWindowSize/ClampWindowSize combine these preferences with readable typography, header action width and view content requirements. ResizeHandle applies them during held drags for both grips and edit overlays. Native restore/layout, room restore/maximize, Config dimensions and Ellesmere callbacks use the same policy. Config:RefreshWindowSizeOptions keeps AceConfig’s numeric range bounds current; callbacks are not valid range bounds in the bundled registry. Global changes defer during combat; collapsed animation geometry is exempt.
+Shared minimum width and height live under Chat windows → General → Frame, defaulting to 360 × 220 px. MinimumWindowSize/ClampWindowSize combine these preferences with readable typography, header action width and view content requirements. ResizeHandle applies them during held drags for both grips and edit overlays. Native restore/layout, room restore/maximize, Config dimensions and Ellesmere callbacks use the same policy. Config:RefreshWindowSizeOptions keeps AceConfig’s numeric range bounds current. Global changes defer during combat and collapsed animation geometry is exempt.
 
 PeopleSidebarWidth now targets 130 px, with PEOPLE_TRANSCRIPT_RESERVE naming the separate 220 px transcript-width reserve. RosterExpandedHeight owns the minimum space needed to show expanded roster controls. Equal pixel values with other purposes are unrelated.
 
@@ -182,7 +228,7 @@ Detached editor containment (2026-11-17): native detached roots declare contains
 
 ## Transcript keyboard navigation and search
 
-WindowManager:RegisterTranscriptKeys owns one event-driven keyboard router shared by native renderers and read-only transcripts. Page Up/Down pages the visible transcript under the pointer (then remembers that target until hidden); input fields and combat retain their keys. Ctrl+F in that context opens the existing AceGUI search shell in all-saved mode; /sunder search opens it without a transcript target. Search results page separately from the live transcript. No idle OnUpdate driver is installed.
+WindowManager:RegisterTranscriptKeys owns one event-driven keyboard router shared by native renderers and read-only transcripts. Page Up/Down pages the visible transcript under the pointer (then remembers that target until hidden); input fields and combat retain their keys. Ctrl+F in that context opens Sunder's shared **All history** search. `/sunder search` opens the same view without a transcript target. Search results page separately from the live transcript. No idle OnUpdate driver is installed.
 
 SlidingMessageFrameLayout:RevealScrollHistory is the common reveal/fade-cancellation path for wheel and rail pointer navigation. A scrollbar offset change must not leave retained rows hidden by their fade timers. Passive tracks remain noninteractive when all content fits.
 

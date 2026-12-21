@@ -32,7 +32,7 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
     updateDate()
   end
 
-  local function appendRow(index, line, top, pad)
+  local function appendRow(index, line, top)
     local tp = Core:GetModule("TextProcessing")
     local row = pool:Acquire()
     row.sourceFrame, row.sourceText = source, line[1]
@@ -43,13 +43,7 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
     row.sunderDateLabel=Core.Components.TranscriptDates:Boundary(line.receivedAt,index>1 and lines[index-1].receivedAt or nil,index==1,source)
     row:UpdateFrame()
     tops[index] = top
-    if row.sunderHeight then
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -top)
-    else
-      row.text:ClearAllPoints()
-      row.text:SetPoint("TOPLEFT", child, "TOPLEFT", pad, -top - row.sunderTextPadding-(row.sunderDateHeight or 0))
-    end
+    row:SetChainAnchor(child, "TOPLEFT", "TOPLEFT", -top)
     local height = row.sunderHeight or 18
     row:SetBackgroundCoverage(1)
     row:SetScript("OnMouseDown", nil)
@@ -92,7 +86,7 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
       local pad = manager:BodyPadding()
       local top = pad
       for index, line in ipairs(lines) do
-        local height = appendRow(index, line, top, pad)
+        local height = appendRow(index, line, top)
         if index == anchor then offset = top + math.min(within, math.max(0, height - 1)) end
         top = top + height
       end

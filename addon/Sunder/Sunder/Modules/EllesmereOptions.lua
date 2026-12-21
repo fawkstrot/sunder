@@ -29,10 +29,11 @@ local function getRoot()
 end
 
 -- Same ordering as AceConfigDialog: by order (default 100), negative orders last, then by name.
-local function sortedArgs(group, nameOf)
+local function sortedArgs(group)
   local list = {}
   for key, option in pairs(group.args or {}) do
-    list[#list + 1] = {key = key, option = option, name = nameOf(option, key)}
+    local name = type(option.name) == "string" and option.name or key
+    list[#list + 1] = {key = key, option = option, name = name}
   end
   table.sort(list, function (left, right)
     local leftOrder, rightOrder = left.option.order or 100, right.option.order or 100
@@ -41,6 +42,12 @@ local function sortedArgs(group, nameOf)
     return leftOrder < rightOrder
   end)
   return list
+end
+
+local function childOf(chain, path, entry)
+  local nodes, keys = {unpack(chain)}, {unpack(path)}
+  nodes[#nodes + 1], keys[#keys + 1] = entry.option, entry.key
+  return nodes, keys
 end
 
 -- A chain is the list of nodes from the root group down to one option; path holds their keys.
@@ -78,37 +85,75 @@ end
 
 local function isFlagged(chain, path, name)
   for depth = 1, #chain do
-    local subChain, subPath = {}, {}
-    for index = 1, depth do subChain[index] = chain[index] end
-    for index = 1, depth - 1 do subPath[index] = path[index] end
-    if chain[depth][name] ~= nil and resolve(chain[depth][name], makeInfo(subChain, subPath)) then return true end
+    if chain[depth][name] ~= nil then
+      local subChain, subPath = {unpack(chain, 1, depth)}, {unpack(path, 1, depth - 1)}
+      if resolve(chain[depth][name], makeInfo(subChain, subPath)) then return true end
+    end
   end
   return false
 end
 
-local function textOf(chain, path, name)
-  local value = field(chain, path, name)
+-- EUI refreshes values on a cached page itself. Keep checks only for
+-- properties it cannot update in place, such as visibility and list entries.
+local function watch(ctx, changed)
+  ctx.layout[#ctx.layout + 1] = changed
+end
+
+local function layoutChanged(layout)
+  for _, changed in ipairs(layout) do if changed() then return true end end
+  return false
+end
+
+local function rowFlag(ctx, chain, path, name)
+  local value = isFlagged(chain, path, name)
+  if chain[#chain][name] ~= nil then
+    watch(ctx, function () return value ~= isFlagged(chain, path, name) end)
+  end
+  return value
+end
+
+local function textOf(chain, path, name, ctx)
+  -- Names and descriptions are literal strings, even if the handler
+  -- happens to expose a method of that name (such as AceDB's Reset).
+  local value = chain[#chain][name]
+  if type(value) == "function" then
+    value = value(makeInfo(chain, path))
+    if ctx and not (chain[#chain].arg == "liveDescription" and value ~= "" and _G.EllesmereUI.RegisterWidgetRefresh) then
+      watch(ctx, function () return value ~= textOf(chain, path, name) end)
+    end
+  end
   return type(value) == "string" and value or ""
 end
 
 local confirmDialog = "SUNDER_ELLESMERE_CONFIRM"
 
--- Runs a change after the option's confirm prompt, when it has one.
-local function confirmThen(chain, path, action, ...)
-  local confirm = inherited(chain, "confirm")
-  local text = confirm and resolve(confirm, makeInfo(chain, path), ...)
-  if not text then
-    action()
-    return
-  end
-  if type(text) ~= "string" then
-    text = chain[#chain].confirmText or textOf(chain, path, "name")
-  end
+local function showConfirmation(text, action)
   StaticPopupDialogs[confirmDialog] = StaticPopupDialogs[confirmDialog] or {
     text = "%s", button1 = _G.YES, button2 = _G.NO, timeout = 0, whileDead = true, hideOnEscape = true,
     OnAccept = function (_, data) data() end,
   }
   StaticPopup_Show(confirmDialog, text, nil, action)
+end
+
+local function activeModule(api, key)
+  if type(api.GetPluginModuleKey) ~= "function" or type(api.GetActiveModule) ~= "function" then return false end
+  local ok, active = pcall(api.GetActiveModule, api)
+  if not ok or not active then return false end
+  local found, module = pcall(api.GetPluginModuleKey, PLUGIN_ID, key)
+  return found and module == active
+end
+
+function Ellesmere:DismissOptions(path)
+  local api = _G.EllesmereUI
+  if not api or type(api.IsShown) ~= "function" or type(api.Hide) ~= "function" then return end
+  local module, page = self:GetOptionsDestination(path)
+  if not activeModule(api, module) then return end
+  if type(api.GetActivePage) == "function" then
+    local ok, current = pcall(api.GetActivePage, api)
+    if not ok or current ~= page then return end
+  end
+  local ok, shown = pcall(api.IsShown, api)
+  if ok and shown then pcall(api.Hide, api) end
 end
 
 -- Rebuilds are deferred so a setter never tears down the widget that is calling it.
@@ -121,32 +166,47 @@ function Ellesmere:ScheduleOptionsRefresh(force)
     local forced = self.optionsRefreshForce
     self.optionsRefreshForce = false
     local EllesmereUI = _G.EllesmereUI
-    if not (EllesmereUI and EllesmereUI.GetPluginModuleKey and EllesmereUI.GetActiveModule) then return end
-    local active = EllesmereUI:GetActiveModule()
-    for _, key in ipairs(self.optionModuleKeys or {}) do
-      local fullKey = EllesmereUI.GetPluginModuleKey(PLUGIN_ID, key)
-      if fullKey and fullKey == active then
-        EllesmereUI:RefreshPage(forced)
-      elseif fullKey and forced and EllesmereUI.InvalidateModulePageCache then
-        EllesmereUI:InvalidateModulePageCache(fullKey)
-      end
-    end
+    if not EllesmereUI or type(EllesmereUI.RefreshPage) ~= "function" then return end
+    local layout = self.optionLayout
+    if not layout or not activeModule(EllesmereUI, layout.key) then return end
+    local rebuild = forced and layoutChanged(layout)
+    -- Even RefreshPage(false) rebuilds static pages with no widget callbacks.
+    if rebuild or layout.refresh then EllesmereUI:RefreshPage(rebuild) end
   end)
 end
 
-local function applyChange(self, chain, path, method, ...)
-  local value = INHERITED[method] and inherited(chain, method) or nil
-  if value == nil or value == false then return end
-  resolve(value, makeInfo(chain, path), ...)
-  local discrete = DISCRETE_TYPES[chain[#chain].type]
+local function commitChange(self, value, info, ...)
+  resolve(value, info, ...)
+  if info.type == "execute" and (info.arg == "navigation" or info.arg == "openWindow") then return end
+  local discrete = DISCRETE_TYPES[info.type]
   if discrete then
-    -- Keeps Sunder's own panel in step; its change callback rebuilds this page for new hidden and disabled states.
+    -- Keep the standalone panel in sync and check the visible page's layout.
     local registry = Core.Libs.AceConfigRegistry
     registry:NotifyChange(APP)
   else
     -- Sliders and color pickers call this continuously, so they only re-read values in place.
     self:ScheduleOptionsRefresh(false)
   end
+end
+
+local function applyChange(self, chain, path, method, ...)
+  local value = inherited(chain, method)
+  if not value or isFlagged(chain, path, "disabled") or isFlagged(chain, path, "hidden") then return end
+  local info = makeInfo(chain, path)
+  local confirm = inherited(chain, "confirm")
+  local text = confirm and resolve(confirm, info, ...)
+  if not text then return commitChange(self, value, info, ...) end
+  if type(text) ~= "string" then
+    text = info.option.confirmText or textOf(chain, path, "name")
+  end
+  -- AceConfig passes the original info and arguments to the accepted action.
+  local args, count, profile = {...}, select("#", ...), Core.db.profile
+  showConfirmation(text, function ()
+    local target = profile
+    profile = nil
+    if target ~= Core.db.profile or isFlagged(chain, path, "disabled") or isFlagged(chain, path, "hidden") then return end
+    commitChange(self, value, info, unpack(args, 1, count))
+  end)
 end
 
 -- The search pre-build pass hands out stand-in frames that cannot parent real ones.
@@ -215,7 +275,7 @@ end
 
 local DESCRIPTION_SIZES = {small = 12, medium = 14, large = 16}
 
-local function descriptionRow(ctx, text, fontSize)
+local function descriptionRow(ctx, text, fontSize, liveText)
   if text == "" or text == " " then return ctx.y - (text == " " and 12 or 0) end
   if ctx.prebuild then return ctx.y - 30 end
   local width = ctx.parent:GetWidth() - ctx.pad * 2
@@ -227,13 +287,21 @@ local function descriptionRow(ctx, text, fontSize)
   label:SetWidth(width - 40)
   label:SetText(text)
   local height = label:GetStringHeight() + 16
+  local EllesmereUI = _G.EllesmereUI
+  if liveText and EllesmereUI and EllesmereUI.RegisterWidgetRefresh then
+    ctx.layout.refresh = true
+    height = math.max(height, (DESCRIPTION_SIZES[fontSize] or 13) * 3 + 16)
+    EllesmereUI.RegisterWidgetRefresh(function () label:SetText(liveText()) end)
+  end
   frame:SetHeight(height)
   return ctx.y - height - ROW_GAP, frame
 end
 
--- Clicking another button never takes focus from a text box, so like AceConfig's own input an Accept button
--- commits the text; Enter and leaving the box commit it too.
-local function inputRow(ctx, text, multiline, getText, commit)
+-- A write-only input such as AceDB's New profile is an action. Enter or
+-- Accept commits it, while a normal editable setting can also save on blur.
+local function inputRow(ctx, text, option, getText, commit)
+  local multiline = option.multiline
+  local characterInput = Core.CharacterInput and option.dialogControl == Core.CharacterInput
   local height = multiline and (math.max(3, tonumber(multiline) or 4) * 14 + 82) or 50
   if ctx.prebuild then return ctx.y - height end
   local width = ctx.parent:GetWidth() - ctx.pad * 2
@@ -243,18 +311,28 @@ local function inputRow(ctx, text, multiline, getText, commit)
   local label = makeLabel(frame, 14)
   label:SetText(text)
 
-  local accept = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  accept:SetSize(90, 22)
-  accept:SetText(_G.ACCEPT or "Accept")
-  if Ellesmere.skin then pcall(Ellesmere.skin.Button, accept) end
+  local api = _G.EllesmereUI
+  local styled = type(api.MakeStyledButton) == "function" and api.WB_COLOURS
+  local accept = CreateFrame("Button", nil, frame, not styled and "UIPanelButtonTemplate" or nil)
+  accept:SetSize(90, 26)
+  local stacked = multiline or width < 500
+  if stacked then
+    label:SetPoint("TOPLEFT", 20, -8)
+    label:SetWidth(width - 40)
+    accept:SetPoint("BOTTOMRIGHT", -20, 8)
+  else
+    label:SetPoint("LEFT", 20, 0)
+    label:SetWidth(width - 400)
+    accept:SetPoint("RIGHT", -20, 0)
+  end
+  local labelHeight = label:GetStringHeight()
 
   local editBox
   if multiline then
-    label:SetPoint("TOPLEFT", 20, -8)
-    accept:SetPoint("BOTTOMRIGHT", -20, 8)
+    height = height + math.max(0, labelHeight - 16)
     local container = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    container:SetPoint("TOPLEFT", 20, -30)
-    container:SetPoint("BOTTOMRIGHT", -20, 38)
+    container:SetPoint("TOPLEFT", 20, -labelHeight - 16)
+    container:SetPoint("BOTTOMRIGHT", -20, 42)
     local scroll = CreateFrame("ScrollFrame", nil, container, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 6, -6)
     scroll:SetPoint("BOTTOMRIGHT", -26, 6)
@@ -268,31 +346,61 @@ local function inputRow(ctx, text, multiline, getText, commit)
     container:SetScript("OnMouseDown", function () editBox:SetFocus() end)
     if Ellesmere.skin then
       pcall(Ellesmere.skin.Panel, container, {inset = true})
+    elseif api.PanelPP and api.PanelPP.CreateBorder then
+      local background = container:CreateTexture(nil, "BACKGROUND")
+      background:SetAllPoints()
+      background:SetColorTexture(0, 0, 0, .25)
+      api.PanelPP.CreateBorder(container, 1, 1, 1, .3)
     end
     Core.Components.WindowManager:BindWidgetScrollRail(scroll,scroll.ScrollBar,editBox)
   else
-    label:SetPoint("LEFT", 20, 0)
-    accept:SetPoint("RIGHT", -20, 0)
     editBox = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
-    editBox:SetSize(240, 24)
+    editBox:SetSize(math.max(40, math.min(240, width - 142)), 24)
     editBox:SetPoint("RIGHT", accept, "LEFT", -12, 0)
-    label:SetWidth(math.max(80, width - 416))
-    height = math.max(height, label:GetStringHeight() + 16)
-    frame:SetHeight(height)
+    height = math.max(height, labelHeight + (stacked and 50 or 16))
     if Ellesmere.skin then pcall(Ellesmere.skin.EditBox, editBox) end
   end
+  frame:SetHeight(height)
   editBox:SetAutoFocus(false)
-  editBox:SetText(getText() or "")
+  local initial = getText() or ""
+  local expected, profile, revision = initial, Core.db.profile, Core.optionEditRevision
+  local function retired()
+    return profile ~= Core.db.profile or revision ~= Core.optionEditRevision
+  end
+  editBox:SetText(initial)
+  if option.get ~= false then
+    watch(ctx, function () return retired() or initial ~= (getText() or "") end)
+  end
   -- Accept also clears focus, so remember the text it just submitted instead of reporting a rejection twice.
   local submitted
   local function submit()
     local value = editBox:GetText()
-    if value == (getText() or "") or value == submitted then return end
+    if characterInput then
+      if value == "" then return end
+      local problem = commit(value)
+      if problem then
+        label:SetText("|cffffaa66"..problem.."|r")
+      else
+        editBox:SetText("")
+      end
+      return
+    end
+    -- Releasing a pooled row clears its focus. A late blur, Enter or Accept
+    -- must not write the old contents over a reset or a different profile.
+    local current = getText() or ""
+    if option.get ~= false and (retired() or expected ~= current) then
+      expected, submitted = current, nil
+      editBox:SetText(current)
+      return
+    end
+    if value == current or value == submitted then return end
     submitted = value
     commit(value)
+    expected = getText() or ""
   end
   editBox:HookScript("OnTextChanged", function (_, userInput)
     if userInput then submitted = nil end
+    if characterInput then label:SetText(text) end
   end)
   if not multiline then
     editBox:SetScript("OnEnterPressed", function (box) submit(); box:ClearFocus() end)
@@ -301,15 +409,24 @@ local function inputRow(ctx, text, multiline, getText, commit)
     box:SetText(getText() or "")
     box:ClearFocus()
   end)
-  editBox:HookScript("OnEditFocusLost", submit)
-  accept:SetScript("OnClick", function ()
+  -- Choosing a suggestion or leaving a partially typed name must never add it.
+  if characterInput then Core:BindCharacterInput(editBox)
+  elseif option.get ~= false then editBox:HookScript("OnEditFocusLost", submit) end
+  local function onAccept()
     submit()
     editBox:ClearFocus()
-  end)
+  end
+  if styled then
+    api.MakeStyledButton(accept, _G.ACCEPT or "Accept", 13, api.WB_COLOURS, onAccept)
+  else
+    accept:SetText(_G.ACCEPT or "Accept")
+    accept:SetScript("OnClick", onAccept)
+    if Ellesmere.skin then pcall(Ellesmere.skin.Button, accept) end
+  end
   return ctx.y - height - ROW_GAP, frame
 end
 
-local function valuesOf(chain, path)
+local function valuesOf(chain, path, ctx)
   local option = chain[#chain]
   local values = resolve(option.values, makeInfo(chain, path)) or {}
   local labels = {}
@@ -318,17 +435,38 @@ local function valuesOf(chain, path)
     labels[key] = option.dialogControl == "LSM30_Font" and key or label
   end
   local sorting = option.sorting and resolve(option.sorting, makeInfo(chain, path))
-  if type(sorting) == "table" then return labels, sorting end
-  local order = {}
-  for key in pairs(labels) do order[#order + 1] = key end
-  table.sort(order, function (left, right) return tostring(labels[left]) < tostring(labels[right]) end)
+  local order = sorting
+  if type(order) ~= "table" then
+    order = {}
+    for key in pairs(labels) do order[#order + 1] = key end
+    table.sort(order, function (left, right) return tostring(labels[left]) < tostring(labels[right]) end)
+  end
+  if ctx and (type(option.values) ~= "table" or type(option.sorting) == "function") then
+    watch(ctx, function ()
+      local current, keys = valuesOf(chain, path)
+      if #keys ~= #order or current[""] ~= labels[""] then return true end
+      for index, key in ipairs(keys) do
+        if key ~= order[index] or current[key] ~= labels[key] then return true end
+      end
+    end)
+  end
   return labels, order
 end
 
 -- Setters for discrete choices run behind the option's confirm prompt, like AceConfigDialog.
-local function confirmedSetter(self, chain, path)
-  return function (value)
-    confirmThen(chain, path, function () applyChange(self, chain, path, "set", value) end, value)
+local function setter(self, chain, path)
+  return function (value) applyChange(self, chain, path, "set", value) end
+end
+
+-- EUI reserves keys beginning with "---" for dividers and "_noLoc" for
+-- metadata. Prefix every profile key so even a literal prefix is reversible.
+local function profileDropdown(labels, order, get, set)
+  local choices, keys = {_noLoc = true}, {}
+  local prefix = "profile:"
+  for name, label in pairs(labels) do choices[prefix..name] = label end
+  for index, name in ipairs(order) do keys[index] = prefix..name end
+  return choices, keys, function () return prefix..get() end, function (key)
+    if key ~= prefix and type(choices[key]) == "string" then set(key:sub(#prefix + 1)) end
   end
 end
 
@@ -337,10 +475,10 @@ local renderGroup
 local function renderOption(self, ctx, chain, path)
   local option = chain[#chain]
   local W = ctx.widgets
-  local name = textOf(chain, path, "name")
-  local tooltip = textOf(chain, path, "desc")
+  local name = textOf(chain, path, "name", ctx)
+  local tooltip = textOf(chain, path, "desc", ctx)
   tooltip = tooltip ~= "" and tooltip or nil
-  local disabled = isFlagged(chain, path, "disabled")
+  local disabled = rowFlag(ctx, chain, path, "disabled")
   local kind = option.type
   local frame, height
 
@@ -348,15 +486,13 @@ local function renderOption(self, ctx, chain, path)
     -- Unnamed rows of descriptions (a command beside what it does) read as one line.
     if name == "" and option.inline then
       local texts, onlyDescriptions = {}, true
-      for _, entry in ipairs(sortedArgs(option, function (child, key) return child.name or key end)) do
+      for _, entry in ipairs(sortedArgs(option)) do
         if entry.option.type ~= "description" then
           onlyDescriptions = false
           break
         end
-        local childChain, childPath = {unpack(chain)}, {unpack(path)}
-        childChain[#childChain + 1] = entry.option
-        childPath[#childPath + 1] = entry.key
-        texts[#texts + 1] = textOf(childChain, childPath, "name")
+        local childChain, childPath = childOf(chain, path, entry)
+        texts[#texts + 1] = textOf(childChain, childPath, "name", ctx)
       end
       if onlyDescriptions and #texts > 1 then
         ctx.y = descriptionRow(ctx, table.concat(texts, "  "), "medium")
@@ -383,34 +519,52 @@ local function renderOption(self, ctx, chain, path)
       ctx.y=ctx.y-imageHeight-16
     end
     local y
-    y, frame = descriptionRow(ctx, name, option.fontSize)
+    local liveText = option.arg == "liveDescription" and function () return textOf(chain, path, "name") end
+    y, frame = descriptionRow(ctx, name, option.fontSize, liveText)
     ctx.y = y
     dim(ctx, frame, disabled)
     return
   elseif kind == "toggle" then
+    ctx.layout.refresh = true
     frame, height = W:Toggle(ctx.parent, name, ctx.y,
       function () return field(chain, path, "get") and true or false end,
-      confirmedSetter(self, chain, path),
+      setter(self, chain, path),
       tooltip)
   elseif kind == "range" then
-    local minimum = option.softMin or option.min or 0
-    local maximum = option.softMax or option.max or 100
-    frame, height = W:Slider(ctx.parent, name, ctx.y, minimum, maximum, option.step or option.bigStep or 1,
-      function () return field(chain, path, "get") end,
-      function (value) applyChange(self, chain, path, "set", value) end,
+    ctx.layout.refresh = true
+    -- Ellesmere clamps the editable number and the track to the same range.
+    local minimum = option.min or option.softMin or 0
+    local maximum = option.max or option.softMax or 100
+    watch(ctx, function ()
+      return minimum ~= (option.min or option.softMin or 0) or maximum ~= (option.max or option.softMax or 100)
+    end)
+    local scale = option.isPercent and 100 or 1
+    local step = (option.step or option.bigStep or 1) * scale
+    if option.isPercent then name = name.." (%)" end
+    frame, height = W:Slider(ctx.parent, name, ctx.y, minimum * scale, maximum * scale, step,
+      function () return (field(chain, path, "get") or minimum) * scale end,
+      function (value) applyChange(self, chain, path, "set", value / scale) end,
       tooltip)
   elseif kind == "select" then
-    local labels, order = valuesOf(chain, path)
-    frame, height = W:Dropdown(ctx.parent, name, ctx.y, labels,
-      function () return field(chain, path, "get") end,
-      confirmedSetter(self, chain, path),
-      order, tooltip)
+    ctx.layout.refresh = true
+    local labels, order = valuesOf(chain, path, ctx)
+    local get = function () return field(chain, path, "get") end
+    local set = setter(self, chain, path)
+    -- These menus contain data. EUI's dropdown otherwise translates even
+    -- player-created names that happen to match its own catalog entries.
+    if path[1] == "profile" then
+      labels, order, get, set = profileDropdown(labels, order, get, set)
+    elseif path[1] == "whitelist" or option.dialogControl == "LSM30_Font" then
+      labels._noLoc = labels._noLoc or true
+    end
+    frame, height = W:Dropdown(ctx.parent, name, ctx.y, labels, get, set, order, tooltip)
     if not ctx.prebuild then containDropdownText(frame) end
   elseif kind == "multiselect" then
     frame, height = W:SectionHeader(ctx.parent, name, ctx.y, tooltip)
     ctx.y = ctx.y - height
     dim(ctx, frame, disabled)
-    local labels, order = valuesOf(chain, path)
+    local labels, order = valuesOf(chain, path, ctx)
+    if #order > 0 then ctx.layout.refresh = true end
     for _, key in ipairs(order) do
       local row, rowHeight = W:Checkbox(ctx.parent, tostring(labels[key]), ctx.y,
         function () return field(chain, path, "get", key) and true or false end,
@@ -421,24 +575,25 @@ local function renderOption(self, ctx, chain, path)
     end
     return
   elseif kind == "color" then
+    ctx.layout.refresh = true
     frame, height = W:ColorPicker(ctx.parent, name, ctx.y,
       function () return field(chain, path, "get") end,
       function (r, g, b, a) applyChange(self, chain, path, "set", r, g, b, a) end,
       option.hasAlpha)
   elseif kind == "execute" then
     frame, height = W:Button(ctx.parent, name, ctx.y, function ()
-      confirmThen(chain, path, function () applyChange(self, chain, path, "func") end)
+      applyChange(self, chain, path, "func")
     end)
     if not ctx.prebuild then height = fitActionRow(frame) or height end
   elseif kind == "input" then
     local y
-    y, frame = inputRow(ctx, name, option.multiline,
+    y, frame = inputRow(ctx, name, option,
       function () local value = field(chain, path, "get"); return type(value) == "string" and value or "" end,
       function (value)
         local valid = field(chain, path, "validate", value)
         if type(valid) == "string" then
           Core:GetModule("Config"):Print(valid)
-          return
+          return valid
         end
         if valid ~= false then applyChange(self, chain, path, "set", value) end
       end)
@@ -454,160 +609,148 @@ local function renderOption(self, ctx, chain, path)
   dim(ctx, frame, disabled)
 end
 
+-- Pair Home links when EUI can index both buttons independently. Leave
+-- room for the native 20px inset on each side.
+local function homeButton(self, chain, path, width)
+  return {
+    type = "button", text = textOf(chain, path, "name"), width = width,
+    disabled = function () return isFlagged(chain, path, "disabled") end,
+    onClick = function () applyChange(self, chain, path, "func") end,
+  }
+end
+
 renderGroup = function (self, ctx, chain, path)
   local group = chain[#chain]
-  local function nameOf(option, key)
-    local value = option.name
-    return type(value) == "string" and value or key
+  local args = group.args
+  watch(ctx, function () return args ~= group.args end)
+  local buttonWidth, leftChain, leftPath
+  if path[1] == "home" and type(ctx.widgets.DualRow) == "function" then
+    local available = ctx.prebuild and 320 or math.floor(ctx.parent:GetWidth() / 2) - ctx.pad - 40
+    if available >= 280 then buttonWidth = math.min(320, available) end
   end
-  for _, entry in ipairs(sortedArgs(group, nameOf)) do
+  local function flush()
+    if leftChain then renderOption(self, ctx, leftChain, leftPath) end
+    leftChain, leftPath = nil, nil
+  end
+  for _, entry in ipairs(sortedArgs(group)) do
     local option = entry.option
     if not option.dialogHidden then
-      local childChain, childPath = {}, {}
-      for index, node in ipairs(chain) do childChain[index] = node end
-      for index, key in ipairs(path) do childPath[index] = key end
-      childChain[#childChain + 1] = option
-      childPath[#childPath + 1] = entry.key
-      if not isFlagged(childChain, childPath, "hidden") then
-        renderOption(self, ctx, childChain, childPath)
+      local childChain, childPath = childOf(chain, path, entry)
+      if not rowFlag(ctx, childChain, childPath, "hidden") then
+        if buttonWidth and option.type == "execute" and option.arg == "openWindow" then
+          if leftChain then
+            local frame, height = ctx.widgets:DualRow(ctx.parent, ctx.y,
+              homeButton(self, leftChain, leftPath, buttonWidth), homeButton(self, childChain, childPath, buttonWidth))
+            if not ctx.prebuild then Core:GetModule("Fonts"):StyleTree(frame) end
+            ctx.y = ctx.y - height
+            leftChain, leftPath = nil, nil
+          else
+            leftChain, leftPath = childChain, childPath
+          end
+        else
+          flush()
+          renderOption(self, ctx, childChain, childPath)
+        end
       end
     end
   end
+  flush()
 end
 
--- Options are usually keyed by the profile setting they change; these save under another setting.
-local SETTING_ALIASES = {
-  editBoxAnchorPosition = "editBoxAnchor",
-  editBoxAnchorYOfs = "editBoxAnchor",
-  frameAnchor = "positionAnchor",
-  frameXOfs = "positionAnchor",
-  frameYOfs = "positionAnchor",
-  combatLogVisible = "combatLogHidden",
-  fadeEasing = "chatFadeEasing",
-  fadeInDuration = "chatFadeInDuration",
-  fadeOutDuration = "chatFadeOutDuration",
-  slideInDuration = "chatSlideInDuration",
-  slideInEasing = "chatSlideInEasing",
-}
-
-local function collectSettings(group, settings)
-  for key, option in pairs(group.args or {}) do
-    if option.type == "group" then
-      collectSettings(option, settings)
-    else
-      local setting = SETTING_ALIASES[key] or key
-      if Core.defaults.profile[setting] ~= nil then settings[setting] = true end
+local function getPages(group)
+  local pages = {}
+  if group.childGroups == "tab" or group.childGroups == "tree" then
+    for _, child in ipairs(sortedArgs(group)) do
+      local option = child.option
+      if option.type == "group" and not option.inline and not option.dialogHidden and option.hidden ~= true then
+        pages[#pages + 1] = child
+      end
     end
   end
-  return settings
+  return pages
 end
 
-local function copyValue(value)
-  if type(value) ~= "table" then return value end
-  local copy = {}
-  for key, entry in pairs(value) do copy[key] = copyValue(entry) end
-  return copy
-end
-
--- EllesmereUI confirms a reset and reloads the UI afterwards, so restoring the saved defaults is enough.
-local function resetSettings(settings)
-  for setting in pairs(settings) do
-    Core.db.profile[setting] = copyValue(Core.defaults.profile[setting])
+local function getOptionChain(root, path)
+  local chain = {root}
+  local node = root
+  for _, key in ipairs(path) do
+    node = node.args and node.args[key]
+    if not node then return end
+    chain[#chain + 1] = node
   end
+  return chain
 end
 
--- Every top-level Sunder settings group becomes one EllesmereUI module with a single scrolling page.
+function Ellesmere:GetOptionsDestination(path)
+  for length = #path, 1, -1 do
+    local route = self.optionRoutes and self.optionRoutes[table.concat(path, "/", 1, length)]
+    if route then return route.module, route.page end
+  end
+  return path[1]
+end
+
 function Ellesmere:BuildOptionModules(root)
   local modules = {}
-  self.optionModuleKeys = {}
-  local function nameOf(option, key) return type(option.name) == "string" and option.name or key end
-  for _, entry in ipairs(sortedArgs(root, nameOf)) do
-    local group = entry.option
-    if group.type == "group" and not group.dialogHidden then
-      local title = nameOf(group, entry.key)
-      -- EllesmereUI prefixes titles that match its own sections, such as Profiles.
-      if entry.key == "profile" then title = "Sunder profiles" end
-      local key = entry.key
-      local pages, pageKeys = {title}, {}
-      if group.childGroups == "tab" or group.childGroups == "tree" then
-        pages = {}
-        for _, child in ipairs(sortedArgs(group, nameOf)) do
-          if child.option.type == "group" and not child.option.inline and not child.option.hidden then
-            local pageName = nameOf(child.option, child.key)
-            pages[#pages + 1] = pageName
-            pageKeys[pageName] = child.key
-          end
+  self.optionRoutes = {}
+
+  local function addModule(key, title, group, basePath, entries)
+    local pages, paths, layouts = {}, {}, {}
+    local function addPage(name, path)
+      pages[#pages + 1], paths[name] = name, path
+      self.optionRoutes[table.concat(path, "/")] = {module = key, page = name}
+    end
+    for _, entry in ipairs(entries) do
+      local path = {unpack(basePath)}
+      path[#path + 1] = entry.key
+      addPage(entry.name, path)
+    end
+    if #pages == 0 then addPage(title, basePath) end
+    self.optionRoutes[table.concat(basePath, "/")] = {module = key, page = pages[1]}
+
+    modules[#modules + 1] = {
+      key = key,
+      title = title,
+      description = type(group.desc) == "string" and group.desc or nil,
+      pages = pages,
+      buildPage = function (pageName, parent, yOffset)
+        local path = {unpack(paths[pageName] or basePath)}
+        local chain = getOptionChain(getRoot(), path)
+        if not chain then return 0 end
+        local api = _G.EllesmereUI
+        local ctx = {parent = parent, y = yOffset, widgets = api.Widgets, layout = {key = key},
+          pad = api.CONTENT_PAD or 45, prebuild = api.IsSearchPrebuild and api.IsSearchPrebuild()}
+        renderGroup(self, ctx, chain, path)
+        if not ctx.prebuild then
+          layouts[pageName], self.optionLayout = ctx.layout, ctx.layout
         end
-        if #pages == 0 then pages = {title} end
+        return math.abs(ctx.y - yOffset) + 20
+      end,
+      onPageCacheRestore = function (pageName)
+        local layout = layouts[pageName]
+        self.optionLayout = layout
+        if layout and layoutChanged(layout) then self:ScheduleOptionsRefresh(true) end
+      end,
+    }
+  end
+
+  for _, entry in ipairs(sortedArgs(root)) do
+    local key, group = entry.key, entry.option
+    if group.type == "group" and not group.dialogHidden then
+      if key == "chat" and group.childGroups == "tree" then
+        -- The native tab strip is one line. Give the three multi-page chat sections a sidebar entry each.
+        local chatPages, sections = {}, {}
+        for _, page in ipairs(getPages(group)) do
+          if #getPages(page.option) > 0 then sections[#sections + 1] = page
+          else chatPages[#chatPages + 1] = page end
+        end
+        addModule(key, entry.name, group, {key}, chatPages)
+        for _, section in ipairs(sections) do
+          local title = section.key == "appearance" and "Chat appearance" or section.name
+          addModule("chat_"..section.key, title, section.option, {key, section.key}, getPages(section.option))
+        end
+      else
+        addModule(key, entry.name, group, {key}, getPages(group))
       end
-      self.optionModuleKeys[#self.optionModuleKeys + 1] = key
-      -- Only sections that hold settings offer EllesmereUI's Reset button.
-      local settings = collectSettings(group, {})
-      local feature = Core.features and Core.features[key]
-      local onReset = feature and feature.resetOptions or next(settings) and function () resetSettings(settings) end or nil
-      -- Appearance reuses controls backed by both shared and whisper settings;
-      -- its explicit reset actions preserve the correct scope.
-      if key == "appearance" or key == "chat" and group.childGroups == "tree" then onReset = nil end
-      modules[#modules + 1] = {
-        key = key,
-        title = title,
-        description = type(group.desc) == "string" and group.desc or nil,
-        pages = pages,
-        buildPage = function (pageName, parent, yOffset)
-          local EllesmereUI = _G.EllesmereUI
-          local currentRoot = getRoot()
-          local currentGroup = currentRoot.args[key]
-          if not currentGroup then return 0 end
-          local ctx = {
-            parent = parent, y = yOffset, widgets = EllesmereUI.Widgets,
-            pad = EllesmereUI.CONTENT_PAD or 45,
-            prebuild = EllesmereUI.IsSearchPrebuild and EllesmereUI.IsSearchPrebuild() or false,
-          }
-          local childKey = pageKeys[pageName]
-          local chain, path = {currentRoot, currentGroup}, {key}
-          if childKey and currentGroup.args[childKey] then
-            chain[#chain + 1] = currentGroup.args[childKey]; path[#path + 1] = childKey
-          end
-          local page = chain[#chain]
-          if page.childGroups == "tab" or page.childGroups == "tree" then
-            local labels, order = {}, {}
-            for _, child in ipairs(sortedArgs(page, nameOf)) do
-              if child.option.type == "group" and not child.option.inline and not child.option.hidden then
-                labels[child.key] = nameOf(child.option, child.key); order[#order + 1] = child.key
-              end
-            end
-            if #order > 0 then
-              self.settingsSubpages = self.settingsSubpages or {}
-              local selectionKey = table.concat(path, "/")
-              local selected = self.settingsSubpages[selectionKey]
-              if not labels[selected] then selected = order[1] end
-              -- Search indexes every subsection; normal navigation renders one concise page.
-              if ctx.prebuild then
-                for _, subkey in ipairs(order) do
-                  local subchain, subpath = {}, {}
-                  for i,v in ipairs(chain) do subchain[i]=v end
-                  for i,v in ipairs(path) do subpath[i]=v end
-                  subchain[#subchain+1]=page.args[subkey];subpath[#subpath+1]=subkey
-                  renderGroup(self, ctx, subchain, subpath)
-                end
-                return math.abs(ctx.y - yOffset) + 20
-              end
-              local selector, height = ctx.widgets:Dropdown(parent, "Settings section", ctx.y, labels,
-                function()return selected end, function(value)
-                  self.settingsSubpages[selectionKey]=value;self:ScheduleOptionsRefresh(true)
-                end, order)
-              containDropdownText(selector)
-              ctx.y = ctx.y - (height or 50) - 8
-              chain[#chain+1]=page.args[selected];path[#path+1]=selected
-            end
-          end
-          renderGroup(self, ctx, chain, path)
-          return math.abs(ctx.y - yOffset) + 20
-        end,
-        -- Status lines and dynamic lists are read when a page is built, so cached pages rebuild on return.
-        onPageCacheRestore = function () self:ScheduleOptionsRefresh(true) end,
-        onReset = onReset,
-      }
     end
   end
   return modules
@@ -615,13 +758,14 @@ end
 
 function Ellesmere:RegisterOptions()
   local EllesmereUI = _G.EllesmereUI
-  if self.optionsRegistered or not (EllesmereUI and EllesmereUI.RegisterPlugin) then return end
+  if self.optionsRegistered or not EllesmereUI or type(EllesmereUI.RegisterPlugin) ~= "function" then return end
   local root = getRoot()
   if not root then return end
-  self.optionsRegistered = EllesmereUI.RegisterPlugin(PLUGIN_ID, {
+  local ok, registered = pcall(EllesmereUI.RegisterPlugin, PLUGIN_ID, {
     label = "Sunder",
     modules = self:BuildOptionModules(root),
   })
+  self.optionsRegistered = ok and registered or false
   if not self.optionsRegistered then return end
 
   local registry = Core.Libs.AceConfigRegistry

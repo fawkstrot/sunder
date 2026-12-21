@@ -88,6 +88,7 @@ if Menu and Menu.ModifyMenu and MenuUtil and ToggleChannelFrame then
           Core:GetModule("ChatCopy"):ShowSearch(chatFrame)
         end))
       end
+      if chatFrame then Core.Components.WindowManager:AddApplyWindowSizeAction(rootDescription,chatFrame)end
       Core:GetModule("Fonts"):StyleMenu(rootDescription)
     end
   end)
@@ -97,15 +98,20 @@ local function getLeftTextPadding()
   return math.max(0, tonumber(Core.db.profile.textLeftPadding) or Core.defaults.profile.textLeftPadding)
 end
 
-local UNREAD_COUNT_GAP = 4
 local CONVERSATION_ICON_GAP = 6
 local TITLE_ICONS = {inbox=true, windows=true, read=true, reply=true, favorite=true, pin=true}
+
+function ChatTabMixin:GetUnreadWidth()
+  local label = self.unreadText
+  return label and label:IsShown() and (label:GetStringWidth() + Core.Components.WindowManager.HEADER_TITLE_GAP) or 0
+end
 
 -- Whisper tabs carry Blizzard's conversation icon; it takes room before the name.
 function ChatTabMixin:GetIconWidth()
   local icon = self.conversationIcon
   if not (icon and icon:IsShown()) then icon = self.titleIcon end
-  local gap = math.max(2, math.min(12, tonumber(Core.db.profile.chatTitleIconGap) or CONVERSATION_ICON_GAP))
+  local gap = self.unreadText and self.unreadText:IsShown() and Core.Components.WindowManager.HEADER_TITLE_GAP
+    or math.max(2, math.min(12, tonumber(Core.db.profile.chatTitleIconGap) or CONVERSATION_ICON_GAP))
   return icon and icon:IsShown() and icon:GetWidth() + gap or 0
 end
 
@@ -152,10 +158,7 @@ function ChatTabMixin:UpdateTitleDecoration()
 end
 
 function ChatTabMixin:GetLayoutWidth()
-  local width = self:GetIconWidth() + self:GetTextWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
-  if self.unreadText and self.unreadText:IsShown() then
-    width = width + UNREAD_COUNT_GAP + self.unreadText:GetStringWidth()
-  end
+  local width = self:GetUnreadWidth() + self:GetIconWidth() + self:GetTextWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
   local header=self:GetParent()
   if self.chatFrame and not self.chatFrame.isDocked and header and header.windowActionWidth then
     width=math.min(width,math.max(40,header:GetWidth()-header.windowActionWidth-(header.windowTitleInset or 0)))
@@ -178,7 +181,9 @@ function ChatTabMixin:UpdateTextLayout()
   self:AnchorConversationIcon()
   self:UpdateTitleDecoration()
   self.Text:ClearAllPoints()
-  self.Text:SetPoint("LEFT", leftPadding + self:GetIconWidth(), 0)
+  local countInset=leftPadding+self:GetIconWidth()
+  self.Text:SetPoint("LEFT", countInset+self:GetUnreadWidth(), 0)
+  if self.unreadText then self.unreadText:SetPoint("LEFT", self, "LEFT", countInset, 0) end
   -- Blizzard insets the alert glow for its own tab art; span Sunder's icon, name, and count instead.
   if self.glow then
     self.glow:ClearAllPoints()
@@ -193,6 +198,7 @@ function ChatTabMixin:AddUnreadMessage()
   if self.sunderWhisperManaged then return end
   if not (Core.db.profile.tabUnreadCount or self.sunderWhisperBadge) or not self.chatFrame.isDocked or self:IsSelected() then return end
   self:SetUnreadCount((self.sunderUnreadCount or 0) + 1)
+  if self.unreadText and self.unreadText:IsShown() then Core.Components.WindowManager:PulseUnreadText(self.unreadText) end
 end
 
 function ChatTabMixin:SetUnreadCount(count)
@@ -202,21 +208,20 @@ function ChatTabMixin:SetUnreadCount(count)
   local shown = count > 0 and badgesEnabled
   if not shown and not self.unreadText then return end
   if not self.unreadText then
-    self.unreadText = self:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
-    -- Blizzard's tab resize widens the label past its text, so the count sits in the room added at the tab's right.
-    self.unreadText:SetPoint("RIGHT", self, "RIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
+    self.unreadText = self:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
+    Core.Components.WindowManager:CenterHeaderLabel(self.unreadText)
   end
-  local color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
-  self.unreadText:SetTextColor(color.r, color.g, color.b, color.a or 1)
-  self.unreadText:SetText(shown and (count > 99 and "99+" or tostring(count)) or "")
+  Core.Components.WindowManager:StyleUnreadText(self.unreadText, shown and count or 0)
   self.unreadText:SetShown(shown)
 
-  -- Only re-lay out the dock when the tab actually grows or shrinks.
+  -- In a narrow detached bar the tab may hold its width while its count changes.
   local width = self:GetLayoutWidth()
-  if width ~= self.sunderLayoutWidth then
-    self.sunderLayoutWidth = width
+  local countWidth = self:GetUnreadWidth()
+  local widthChanged = width ~= self.sunderLayoutWidth
+  if widthChanged or countWidth ~= self.sunderUnreadWidth then
+    self.sunderLayoutWidth, self.sunderUnreadWidth = width, countWidth
     self:UpdateTextLayout()
-    if self.sunderDock then self.sunderDock:ScheduleTabOrder() end
+    if widthChanged and self.sunderDock then self.sunderDock:ScheduleTabOrder() end
   end
 end
 
@@ -276,8 +281,9 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
   self:ClearBackgroundTextures()
 
-  self:SetHeight(Constants.DOCK_HEIGHT)
-  self:SetNormalFontObject("SunderChatDockFont")
+  self:SetHeight(Constants.DOCK_ROW_HEIGHT)
+  self:SetNormalFontObject("SunderWindowTitleFont")
+  Core.Components.WindowManager:CenterHeaderLabel(self.Text)
   -- A press shifts the label, and a layout while the tab is held would leave it shifted after release.
   self:SetPushedTextOffset(0, 0)
   -- Blizzard re-anchors the icon whenever a whisper tab is reused or changes type.
@@ -333,7 +339,8 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
         GameTooltip:SetText(self.Text:GetText() or self.chatFrame:GetName(), 1, 1, 1)
         GameTooltip:AddLine(L("Click to select"), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine(L("Drag to reorder"), 0.8, 0.8, 0.8)
+        local movesWindow = self.chatFrame == _G.ChatFrame1 or not self.chatFrame.isDocked
+        GameTooltip:AddLine(movesWindow and "Drag to move this window" or L("Drag to reorder"), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L("Shift-click to copy"), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L("Right-click for chat options"), 0.8, 0.8, 0.8)
         Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
@@ -368,6 +375,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
       if button == "LeftButton" then
         dock:SaveSelectedTab(self.chatFrame)
+        Core:GetModule("UIManager"):SelectMessageInput(self.chatFrame,true)
       end
 
       if button == "LeftButton" and IsShiftKeyDown() then
@@ -392,7 +400,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
     local parent = tab:GetParent()
     if not tab.chatFrame.isDocked then
       -- Always consume detached drags: native handlers bypass Sunder's lock.
-      tab.sunderWindowDrag = true
+      tab.sunderWindowDragTarget = parent
       if parent.StartWindowDrag then parent:StartWindowDrag() end
       return
     end
@@ -400,16 +408,25 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
       tab.sunderBlockedDrag = true
       return
     end
+    if tab.chatFrame == _G.ChatFrame1 and dock.windowControls then
+      tab.sunderWindowDragTarget = dock
+      dock:GetScript("OnDragStart")(dock, button)
+      return
+    end
     if not dock:StartTabDrag(tab, button) and originalOnDragStart then
       originalOnDragStart(tab, button)
     end
   end)
   self:SetScript("OnDragStop", function (tab, button)
-    local parent = tab:GetParent()
     if tab.sunderBlockedDrag then tab.sunderBlockedDrag=nil;return end
-    if tab.sunderWindowDrag then
-      tab.sunderWindowDrag = nil
-      if parent.StopWindowDrag then parent:StopWindowDrag() end
+    local target = tab.sunderWindowDragTarget
+    if target then
+      tab.sunderWindowDragTarget = nil
+      if target == dock then
+        dock:GetScript("OnDragStop")(dock, button)
+      elseif target.StopWindowDrag then
+        target:StopWindowDrag()
+      end
     elseif dock.tabDrag and dock.tabDrag.tab == tab then
       dock:StopTabDrag(tab)
     elseif originalOnDragStop then
@@ -488,7 +505,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
           dock:UpdateTabOrder()
         end
 
-        if key == "tabTextColor" or key == "tabHighlightTextColor" then
+        if key == "tabTextColor" or key == "tabHighlightTextColor" or key == "windowFrameStyle" then
           self:UpdateVisualState()
         end
 

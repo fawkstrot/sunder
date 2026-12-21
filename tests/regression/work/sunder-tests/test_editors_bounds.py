@@ -37,10 +37,13 @@ lua.execute(ui_source, 'Sunder', lua.table_from([lua.globals().Core, lua.globals
 lua.execute('''
 local function container(w,h)
   return {GetWidth = function() return w end, GetHeight = function() return h end,
-    AddHoverRegion = function() end}
+    AddHoverRegion = function() end, IsVisible = function() return true end,
+    SetAlpha = function(self, alpha) self.alpha = alpha end,
+    HookScript = function(self, name, callback) self[name] = callback end}
 end
 manager.container = container(600,250)
 manager.dock = {UpdateTabOrder = function() end}
+Core.sunderMoverUnlocked = false
 local function editBox()
   return {SetSunderParent = function(self,parent,ownWidth) self.sunderParent = parent; self.ownWidth = ownWidth end}
 end
@@ -65,10 +68,13 @@ manager:RefreshChatFrameLayout(guild)
 assert(mainWindow.slidingMessageFrame.input == mainBox)
 assert(guildWindow.slidingMessageFrame.input == guildBox)
 assert(guildBox.sunderParent == guildWindow.detachedLayout.container and guildBox.ownWidth)
+assert(guildWindow.detachedLayout.container.alpha == .35, "detached shell did not apply the idle default")
 guild.isDocked = true
 manager:RefreshChatFrameLayout(guild)
 assert(guildWindow.slidingMessageFrame.input == guildBox, 'docked tab lost its own input')
 assert(guildBox.sunderParent == manager.container and not guildBox.ownWidth)
+assert(not guildWindow.detachedLayout.container.chatOpacityState
+  and guildWindow.detachedLayout.container.alpha == 1, "docking retained detached opacity ownership")
 guild.isDocked = false
 manager:RefreshChatFrameLayout(guild)
 assert(guildBox.sunderParent == guildWindow.detachedLayout.container)

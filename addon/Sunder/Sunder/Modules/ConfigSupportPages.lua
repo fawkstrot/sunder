@@ -9,13 +9,6 @@ local function infoRow(order, args)
   return {name = "", type = "group", inline = true, order = order, args = args}
 end
 
-local function commandRow(order, command, description)
-  return infoRow(order, {
-    command = {name = "|cffffd100"..command.."|r", type = "description", width = 0.7, order = 1},
-    description = {name = description, type = "description", width = 2.1, order = 2},
-  })
-end
-
 local PRAT_UI_MODULES = {
   "Buttons",
   "ChatTabs",
@@ -33,7 +26,9 @@ local PRAT_UI_MODULES = {
 }
 
 local function formatList(items)
-  return "• "..table.concat(items, "\n• ")
+  local lines = {}
+  for index, item in ipairs(items) do lines[index] = L(item) end
+  return "• "..table.concat(lines, "\n• ")
 end
 
 local function getPratUiModuleGuidance()
@@ -56,21 +51,25 @@ local function isPratModuleEnabled(moduleName)
   return module and type(module.IsEnabled) == "function" and module:IsEnabled()
 end
 
+local function status(color, text)
+  return "|cff"..color..L(text).."|r"
+end
+
 local function getPratStatus()
   if _G.Prat == nil then
-    return "|cff808080Not detected.|r Sunder is fully functional without Prat."
+    return status("808080", "Not detected. Sunder is fully functional without Prat.")
   end
-  return "|cff80ff80Detected:|r "..tostring(_G.Prat.Version or "Prat")
+  return status("80ff80", "Detected:").." "..tostring(_G.Prat.Version or "Prat")
 end
 
 local function getElvUIStatus()
   local elvui = _G.ElvUI
   local engine = type(elvui) == "table" and elvui[1]
   if not engine then
-    return "|cff808080Not detected: ElvUI.|r"
+    return status("808080", "Not detected: ElvUI.")
   end
   local version = engine.versionString or engine.version
-  return "|cff80ff80Detected:|r ElvUI"..(version and " |cff8080ff"..tostring(version).."|r" or "")
+  return status("80ff80", "Detected:").." ElvUI"..(version and " |cff8080ff"..tostring(version).."|r" or "")
 end
 
 local function isAddOnLoaded(name)
@@ -81,17 +80,17 @@ end
 -- EllesmereUI Chat restyles the same chat frames Sunder owns, so both must not run together.
 local function getEllesmereStatus()
   if not _G.EllesmereUI then
-    return "|cff808080Not detected: EllesmereUI.|r"
+    return status("808080", "Not detected: EllesmereUI.")
   end
   if isAddOnLoaded("EllesmereUIChat") then
-    return "|cffff8080EllesmereUI Chat is enabled.|r "..
-      "It restyles the same chat frames as Sunder. Disable the EllesmereUI Chat addon, then reload."
+    return status("ff8080", "EllesmereUI Chat is enabled.").." "..
+      L("It restyles the same chat frames as Sunder. Disable the EllesmereUI Chat addon, then reload.")
   end
-  if Core:GetModule("Ellesmere"):IsActive() then
-    return "|cff80ff80Detected:|r EllesmereUI. Sunder's windows, label colors, and default font follow its style."
-  end
-  return "|cff80ff80Detected:|r EllesmereUI. "..
-    "Sunder's skin is turned off in EllesmereUI's Third-Party Addons options."
+  local details = Core:GetModule("Ellesmere"):IsActive()
+    and "Sunder is using the Ellesmere skin."
+    or "Sunder is using its own window style."
+  return status("80ff80", "Detected:").." EllesmereUI. "..L(details).." "..
+    L("Adjust font inheritance separately under Typography.")
 end
 
 local function getEnabledPratUiModules()
@@ -114,10 +113,10 @@ end
 
 local function getPratTimestampStatus()
   if not isPratModuleEnabled("Timestamps") then
-    return "|cff80ff80Prat Timestamps is disabled.|r Sunder can add timestamps itself."
+    return status("80ff80", "Prat Timestamps is disabled. Sunder can add timestamps itself.")
   end
-  return "|cffffd100Prat Timestamps is enabled.|r Sunder does not use it for live rendering. "..
-    "Disable it and use Sunder timestamps to prevent Prat from embedding timestamps in retained native history."
+  return status("ffd100", "Prat Timestamps is enabled. Sunder does not use it for live rendering. "..
+    "Disable it and use Sunder timestamps to prevent Prat from embedding timestamps in retained native history.")
 end
 
 
@@ -202,19 +201,19 @@ local function getShortcutOptions()
 end
 
 local function getCommandOptions()
-  return {
-    name = "Commands",
-    type = "group",
-    args = {
-      commandOpen = commandRow(1, "/sunder", "Open settings"),
-      commandMover = commandRow(2, "/sunder lock", "Toggle the Sunder frame mover"),
-      commandDebug = commandRow(3, "/sunder debug", "Open a copyable layout debug report"),
-      commandNews = commandRow(4, "/sunder news", "Open version history"),
-      commandDemo = commandRow(5, "/sunder demo", "Toggle demo mode"),
-    },
-  }
+  local args = {}
+  for index, group in ipairs(C.CommandGroups) do
+    local lines = {}
+    for _, action in ipairs(group) do
+      local suffix = action.key ~= "" and " "..action.key or ""
+      lines[#lines + 1] = "|cffffd100/sunder"..suffix.."|r  —  "..L(action.label)
+    end
+    args["heading"..index] = {type = "header", name = group.name, order = index * 2}
+    args["commands"..index] = {type = "description", width = "full", fontSize = "medium",
+      name = table.concat(lines, "\n\n"), nameLocalized = true, order = index * 2 + 1}
+  end
+  return {name = "Commands", type = "group", args = args}
 end
-
 
 local function getCompatibilityOptions()
   return {
@@ -331,7 +330,7 @@ local function getAboutOptions()
         order = 2,
         args = {
           version = {
-            name = " |cffffd100Version:|r  "..Core.Version,
+            name = status("ffd100", "Version:").."  "..Core.Version,
             type = "description",
             width = "full",
             fontSize = "medium",

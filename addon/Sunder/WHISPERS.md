@@ -1,275 +1,92 @@
-## Arrangement and natural samples in 0.4.0
-
-Within a group, drag a tab name toward the insertion marker. Holding near either edge scrolls the strip. Regular groups accept tabs at the chosen position; Favorites supports internal ordering. Right-click the title or a tab for name/unread/recent/pinned sorting. Sorting keeps the conversation being read selected and visible. Character order is saved per group; Battle.net and sample identities are not persisted in the order store.
-
-Pin and favorite controls are beside each person's name. Pins keep conversations visible; stars preserve people in Favorites. Header duplicates are hidden. Native pins save immediately.
-
-Samples use 30 distinct names, natural exchanges with replies from You, shared incoming sender accents, quieter outgoing text, timestamps and an unread boundary. Preview labels and numbered test lines are gone from the conversation surface. Samples remain isolated and session-only; Reply never targets a sample person. The title tooltip and Samples & testing page identify the local sample session. Clear all sample data also stops automatic sample notifications.
-
-## Shared styling in 0.3.9
-
-**Match chat styling** is on by default under Appearance > Message windows. It inherits shared chat label fonts, icon size/opacity, label/accent colors, header/message backgrounds and opacity, edge fades and header/body spacing. Windows have compact headers and conversation strips without outer borders or filled button tiles. Native conversation backgrounds render directly without an extra shell tint. Previews and empty/contact surfaces use the same background settings.
-
-Disable Match chat styling to use the previously saved independent Messages appearance. Custom-only controls are disabled while following chat; values are retained. Geometry, Favorites, grouping, tab transfers, pinning, detaching, resizing and minimize behavior remain independent of this presentation choice.
-
-## Appearance location in 0.3.8
-Visual settings now live under **Appearance**, available with `/sunder appearance`. Shared text belongs to **Typography**; Messages title/toolbar/tab sizing belongs to **Message windows**; backgrounds and shared edge-fade blending belong to **Surfaces & colors**. These locations supersede older Whispers > Appearance instructions below. Existing settings retain their values.
-
 # Whispers
 
-Open `/sunder whispers`, or use the minimap emblem → Whispers.
-
-## Choose a layout
-
-**Tabs in main chat** is the default. Incoming and outgoing character/Battle.net
-conversations get a native per-person tab. New incoming messages leave your
-current tab selected. Unread badges identify conversations you haven't read.
-
-**Separate Messages window** groups conversations into a movable, resizable
-window. Choose this in Conversations → New conversation layout. Open or recover
-it with `/sunder messages` or Shift-left-click the minimap emblem.
-
-**Native inline chat** stops automatic creation of new conversation tabs and
-leaves ordinary native delivery and sound behavior intact. Existing conversation
-windows aren't closed or erased when changing modes.
-
-Suppress whispers in other chat windows controls duplicate incoming and outgoing
-delivery for the two conversation layouts. It never suppresses GM messages.
-
-## Read, reply, pin and detach
-
-- Click a conversation to read it; use Reply or Enter to type in its own editor.
-- New messages don't interrupt an active text field, even with automatic selection enabled.
-- Right-click a Messages tab for Reply, Pin, Detach, move to main chat, Search/copy,
-  Mark read and Close. Shift-click pins; middle-click closes.
-- Main-dock whisper tabs have placement and pin options in their native right-click menu.
-- Detach makes a normal Sunder chat window. `/sunder lock` reveals its blue mover
-  and bottom-right resize handle, along with the main chat and Messages movers.
-- Pinning keeps a conversation's window visible. Unpin or close it to release it.
-- Unread state remains while scrolled back. Switching conversations and changing
-  layouts preserve your scroll position. Selected tabs scroll into view automatically.
-
-Locking ends and saves an active move/resize. The Messages window has a reset
-position button and size controls. Character conversation placement and pins are
-remembered separately from message history. Protected-frame layout changes are
-deferred until combat ends.
-
-## Visibility
-
-**Keep Messages window open** is enabled by default under Window & visibility.
-Messages stays visible even without conversations, until you close it. Turn that
-setting off to use timed fading. Manually opening it starts a fresh interval,
-including when it is empty, so it no longer disappears immediately.
-
-The timed Messages window and individual detached conversations can stay visible or
-fade after a configurable interval (default 90 seconds, then a 0.6-second fade).
-Hovering, typing, editing the layout, pinned conversations, and optionally unread
-messages keep them visible. New incoming messages can reveal them again.
-
-Opening/selecting a conversation normally restarts the timer. Disable that option
-to measure strictly from the last message. Main-dock tabs continue to share the
-main dock's visibility; their message fading uses the whisper hold-time setting.
-
-## Message groups and Favorites
-
-Use **Windows & groups** to create named groups, rename them, open them, and
-choose whether each stays visible. The overlapping-windows icon opens the window
-switcher. A conversation's right-click menu can move it to any group or create a
-new group for it. The arrow-out icon detaches the selected conversation into its
-own native chat window. Each group has an independent selected conversation,
-editor area, position and dimensions. The dotted grip moves a window; Chat layout mode enables resizing.
-Removing a custom group returns its chats to Whispers.
-
-The star marks a person as a favorite within Whispers. Use All, Unread and Favorites
-to filter the same people list. Starring or un-starring never moves a conversation
-between windows. Saved favorite contacts can reopen a conversation without sending
-a message. Pins separately keep conversations from fading. `/sunder favorites`
-opens the Favorites filter; there is no standalone Favorites window.
+Use `/sunder messages` or Shift-left-click the minimap emblem to open Whispers. Use `/sunder whispers` for settings. The same controls are available under **Sunder Chat → Whispers** in standalone settings and in the **Whispers** section of Ellesmere.
 
-Upgrading merges the retired Favorites window into Whispers, preserving contacts,
-conversation history and saved order. Its old window settings are removed. Custom
-groups and intentionally detached conversations remain available.
+## Choose where to read
 
-Window groups and favorite contacts are saved per character. Keep-history settings
-still control saved message text independently. Window shells and contact buttons
-are reused, and unchanged labels/badges are cached instead of recreated each tick.
+Under **Conversations**, leave **Enable whisper manager** on and choose a **Conversation destination**.
 
-## Sounds
+| Destination | What to expect |
+| --- | --- |
+| Whispers window | The default. Pick a person on the left and read their conversation on the right. |
+| Tabs in main chat | Each conversation has its own native tab in the main dock. |
+| Native inline chat | New whispers use normal chat delivery and WoW's native ping. Sunder stops creating new conversation tabs automatically. |
 
-The two bundled choices are Soft chime and Bell. Installed SharedMedia sounds
-also appear in the list. Preview checks the selected sound without waiting for a whisper.
+Changing the destination also moves managed conversations. Individually detached windows stay in place. In the first two modes, **Suppress whispers in other chat windows** is on by default. Ordinary chat still receives GM messages and whispers without a dedicated pane.
 
-For a custom file, select Custom file path and enter a path such as
-`Interface\AddOns\SharedMedia\sound\my-whisper.ogg`. Files must be installed
-under WoW's Interface folder; restart WoW after adding a new file. OGG, MP3 and
-WAV paths are accepted. No separate sound library is required.
+To switch between the people list and horizontal tabs *inside* Whispers, use `/sunder appearance` → **Whisper windows → Conversation layout**. Choose **People list and transcript** for the filters and saved contacts described below. **Conversation tabs** keeps the separate window and uses a strip of names instead.
 
-Choose Master, Sound effects, or Dialogue output, a minimum interval between
-sounds, DND/combat muting, and whether to alert only for conversations not being
-read. Outgoing replies and restored history stay silent. Replace WoW's default
-whisper ping prevents double sounds and lets these notification settings control
-the native ping too. Turning replacement off leaves the native ping active;
-other addons' notification sounds remain controlled by those addons.
+## Find a person and reply
 
-## Preview & testing
+- **All** includes open conversations and closed ones with saved messages. A starred contact with no messages appears only in **Favorites** until your first exchange.
+- **Unread** shows people with unread messages. The gold number counts messages. The number in the title briefly pulses for new unread whispers.
+- **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
+- Click the title's unread count to find an open conversation in that window. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
+- Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
 
-Open Whispers → Preview & testing, then enable **Preview sample conversations**
-or click **Generate / reset sample conversations**. By default this creates 10 distinct people in
-clearly labeled conversations with 40 messages each. Adjust the counts before
-generating, up to 30 conversations with 200 messages each. Select tabs to read
-them and mouse-wheel over the tab strip to browse additional conversations.
-Reset gives the same seeded starting state each time.
+Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
 
-**Generate incoming message batch** distributes 50 incoming messages across
-preview conversations across all sample windows by default. The batch size is adjustable from 5 to 200.
-Each batch plays the selected notification sound once. Preview sound can be
-disabled separately. Automatic test notifications can run every 2–30 seconds
-while preview is active. Their sounds bypass ordinary mute/cooldown controls for
-testing, but never alter the cooldown for real notifications.
+A Battle.net conversation may show the friend's current WoW character. Hover the row to check the account. A **BN** label appears when the character is unknown. Replies go to the Battle.net account even when a character name is visible. A direct character whisper to the same friend has separate history, unread counts and favorites. Earlier messages keep the name observed at receipt when available.
 
-The preview holds the Messages window open and supports the normal move/resize
-overlay. Star individual tabs to favorite sample people, shift-click or use the toolbar to pin, detach into separate sample windows, or drag tabs between regular groups. Reply and search stay disabled. Samples do not create
-native whisper recipients, change the chosen conversation layout, send messages,
-or enter saved conversation history. Real conversation activity ends preview so
-live messages are not obscured. **Clear all sample data** removes the sample
-conversations from Messages, Favorites, groups and detached sample windows, stops automatic generation, and restores the
-real conversation view. Closing Messages also ends the preview. Preview never starts itself
-after login or reload.
+## Organize conversations
 
-## Timestamps and history
+Use the star and pin beside a name. Filled icons show active choices. Pinned favorites appear first, followed by favorites, pinned people and everyone else. Pins also prevent automatic hiding on the inactivity timer. Pinning and starring work on saved rows before reopening a conversation.
 
-Conversation timestamps have independent 12/24-hour and seconds choices. A
-recognized native timestamp is replaced locally, without changing other windows'
-native timestamp setting.
+**Shift-click** an open person to toggle a pin. **Middle-click** closes that conversation. Right-click for more actions, including **Mark as read**, **Detach conversation** and **Move to main chat tabs**. Right-click a native whisper tab to bring it back to Whispers. Under **Conversations**, you can mark everything read or close all read, unpinned conversations after confirmation.
 
-Remember character conversations is optional and preserves your existing
-saved-history choice. Its limits default to 20 conversations and 100 lines each;
-the newest active conversations are prioritized. Original arrival timestamps
-are retained across reloads. Forget saved conversation history clears the saved
-snapshot and disables further text-history saving; live session messages and
-separately saved placement/pin preferences remain available.
-Restoration runs in small batches to keep login responsive and stops if the
-conversation is closed/reused or history saving is turned off.
+Drag an open name toward the insertion marker to reorder it. For a one-time sort, choose **Sort open conversations** in the window menu, then **Sort by name**, **Most unread first** or **Recent activity first**. Sorting uses the displayed names and keeps favorites and pins in their usual order. It applies to open conversations in the current filter, or to all open tabs in that window. Closed conversations and saved contacts keep their places. Sorting is available when two open conversations in the view have the same favorite and pin status.
 
-Battle.net identities and conversation text are never written into the saved
-history. WoW handles restricted names and message rendering; Sunder does not
-attempt to decode protected content.
+Under **Groups**, create or open a named window. Each character can have up to eight additional groups. Names can be up to 32 characters long. The list and move menus use the same names and order. Move a conversation through its right-click menu or drag it onto another group's title. Each window keeps its own selection and position. To remove a group, open its window menu and confirm **Delete this group**. Its conversations return to Whispers with their drafts and history.
 
-## Integration and testing
+## Manage windows and alerts
 
-Whispers uses the same shared settings schema as Chat: native EllesmereUI pages
-when available, standalone AceConfig when it isn't. No Ellesmere dependency is required.
+Drag the title or empty header space to move a window. Drag the lower-right corner to resize. Double-click the title to maximize or restore. The lock protects both position and size. Use `/sunder lock` to start or finish editing the chat layout. If the main Whispers window is hard to find, use **Window behavior → Reset Whispers window position**.
 
-The implementation was checked with Lua 5.1 parsing and simulated native chat/UI
-tests for routing, duplicate suppression, GM exceptions, incoming-only sounds,
-cooldowns/muting, frame reuse, visibility policies, individual editors, layout
-transitions, locks/resizing, protected identities, history limits and timestamps.
-Actual client rendering, audio levels and secure UI behavior require in-game verification.
+The arrow collapses the body to the title. **Collapse toward** chooses the fixed edge under **Window behavior** for Whispers or **Groups** for each custom group. The minus button puts a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
 
-## Window interaction
+Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with five visible by default. Scroll for older entries. Click a notification to open its conversation and clear that person's waiting alerts. Dismissing a notification leaves the message unread. Turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. New messages can still count as unread until you return to the bottom.
 
-Double-click a regular window title to rename it, or use Rename this window in the windows menu. Drag a conversation tab onto another regular window header or tab strip to transfer it; the destination highlights blue. Favorites does not accept or initiate tab dragging.
+Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
 
-The dotted grip always moves the window, even while resize is locked. Unlock mode enables resizing. The minus icon smoothly collapses to the header; click restore to expand. Full dimensions are preserved, unread counts stay visible, and hidden conversations are not marked read.
+### Sounds
 
-### Appearance and expansion direction
+The default **Soft chime** replaces WoW's whisper ping, uses the Master channel, waits two seconds between alerts and respects Do Not Disturb. **Sounds** also offers **Bell**, installed SharedMedia sounds, output channel, combat muting and alerts only for conversations you aren't reading. Outgoing replies and restored history stay silent.
 
-Under Windows & groups, select a window and choose **Selected window: collapse toward**. Top keeps the top edge fixed and restores downward. Bottom keeps the bottom edge fixed and restores upward. Each group keeps its own choice.
+For a custom sound, select **Custom file path** and enter an installed OGG, MP3 or WAV file such as `Interface\AddOns\SharedMedia\sound\my-whisper.ogg`. Restart WoW after adding the file. **Preview sound** bypasses Sunder's notification mutes and cooldown.
 
-Under Window & visibility > Message window appearance, adjust background color, background opacity, title bar opacity and border opacity. These apply to Messages, Favorites, all custom groups and previews, independently of text opacity and inactivity fading.
+## Find and manage saved messages
 
-### Many conversations
+Use the magnifier in Whispers to search the selected conversation. Right-click a person and choose **Browse / search saved history** for older messages. Use `/sunder search` for **All history** or `/sunder history` to browse the character's log by date. Outside combat, **Ctrl+F** over a transcript opens **All history** when no text field has focus.
 
-The tab strip reserves space for permanent previous/next page arrows and an all-conversations count button. Mouse-wheel scrolling also works. A gold count signals unread conversations outside the visible strip. Click the count to search every person in this window; unread, pinned and favorite conversations appear first. Scroll the results when there are more than nine. Clicking a result (or Enter on the first result) selects that conversation and reveals its tab. The window keeps its chosen size. This works identically for real and sample conversations.
+Search matches all typed words, ignores case and accepts quoted phrases. Leave the query empty for recent messages. Select a result or use **Copy page** for up to 30 results.
 
-Use `/sunder preview` to generate/reset samples directly.
+Under **History**, **Save and reopen conversations** is on by default. Character and Battle.net histories belong to this character. A saved Battle.net conversation needs a full BattleTag and reopens when Sunder can verify the current account. If presence drops, you can still browse the archive. You can also read or close an already open conversation if its account target remains unchanged and unambiguous. Replies require a verified account.
 
-### Remembering open windows
+| What loads on reopen | Default | Range |
+| --- | --- | --- |
+| Recent lines per conversation | 100 | 20–200 |
+| Conversations restored after login or reload | 20 | 5–50 |
 
-Messages, Favorites and custom message groups remember their open/closed and minimized states per character across reloads and logins. Explicitly closing a group keeps it closed when its conversation tabs restore. Manually opening it or revealing it for a new incoming message updates the remembered state. Timed inactivity can still hide an open window; Keep selected window visible prevents that. Samples and detached sample windows remain temporary.
+Older saved messages stay searchable until you delete them. At an estimated 4 MiB, Sunder suggests reviewing storage and keeps recording. WoW writes saved data on normal reload or logout. A crash can lose recent changes.
 
+- **Close conversation** keeps its saved messages.
+- **Delete saved history…** in a person's menu asks for confirmation, closes that conversation and removes its saved transcript and matching private log entries. The next exchange starts fresh.
+- **Forget saved conversation history** under **History** asks for confirmation, clears this character's saved whispers, layouts and tab order, and turns off saving for the current profile. Open messages remain visible until closed. Deletion cannot be undone.
 
-### Appearance (0.3.7)
-Whispers > Appearance controls interface font (automatic Ellesmere/native or any registered font), title/tab font sizes and outlines, toolbar icon size, header padding, button spacing, and conversation tab width, height and content padding. These settings are shared across Messages, Favorites, custom groups and preview shells. Header height follows the chosen padding and control size, including while minimized. Windows reserve room for the title when larger controls require it.
+### Text and timestamps
 
-Message text controls on this page are shared with Chat: font, outline, size, wrapped-line spacing and message padding. Reset typography & spacing restores the interface controls without changing message routing or shared chat text preferences. The Window layout toggle at the top of settings pages controls all main/undocked chats and message groups. The dotted Messages grip remains available for everyday movement while locked; resizing requires unlock mode.
+Open **Chat windows → Messages → Content & timestamps**. With **All chat windows (including Whispers)** on by default, **Show timestamps** controls every window. Turn off that scope to select individual chat windows and use **Conversation timestamps** under **Appearance → Whisper windows → Conversation text**. In Ellesmere, start from **Chat appearance**. Day dividers and breaks after an hour help locate earlier messages. Incoming lines show the sender and outgoing lines use a softer tint.
 
-## Compact headers and pin order
+Use `/sunder appearance` for **Typography** and **Frames & colors**, including content padding and **Tint my messages**. Under **Whisper windows**, turn off **Match shared chat styling** to customize the conversation strip and window surfaces separately.
 
-Sunder 0.4.1 makes pinned conversations move to the front and stay ahead of unpinned tabs through every sort and drag operation. Pinning still prevents inactivity hiding. Pin order and state persist for real character conversations.
+## Try it without sending messages
 
-Messages, Favorites and custom groups now use a single compact header by default when matching chat styling: title, person tabs, paging, unread count and essential window controls share one row. Shared typography, backgrounds, fades and the subtle body gap remain intact. Right-click a person tab or window title for additional actions. Appearance > Message windows > Single-row Messages header restores the separate tab row if desired.
+Use `/sunder practice`, choose **Whispers** and type in **Practice reply (local only)** for a short exchange. Choose **Exit practice** to finish.
 
-Validation: Lua 5.1 regression checks for pin ordering, saved order, drag boundaries, sample selection, content insets, compact navigation, fallback layout, editors, window persistence, shared styling and fades.
+Use `/sunder preview` or **Whispers → Samples** for a larger inbox. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Reply and search are disabled in this preview.
 
-## Minimized controls and five-minute test
+**Generate incoming message batch** adds 50 messages by default and plays one sound if enabled. Set automatic notifications every 2–30 seconds or choose **Run five-minute message test** to try bursts and quiet periods with a temporary 12-second idle delay. The countdown includes a stop control. **Clear all sample data** also turns off automatic sample notifications. Real whisper activity ends the preview. Samples never reach live recipients or saved history.
 
-Sunder 0.5.0
+## If a reply seems missing
 
-Minimized Messages and Favorites retain their header controls, unread indicators and conversation navigation. Matching compact headers also retain their person tabs; selecting a conversation restores its window. Custom two-row styling retains a compact conversation counter on the minimized bar.
-
-Collapse and restore animate height with smooth acceleration/deceleration and fade the body independently of the interactive header. Top/bottom collapse anchors and saved full heights are preserved. Animation handlers are removed when complete or interrupted; clipping is limited to the transition so conversation pickers remain usable outside the header.
-
-Whispers > Samples & testing now includes Run five-minute message test and Stop test and clear all samples. The test sends messages among the sample people in 30-second bursts with quiet periods, using a temporary 12-second idle delay and the selected fade duration. Hover, pin, minimize, move, favorite and detach remain available. Test windows reappear on the next generated message unless explicitly closed. The temporary fade rules apply only to sample windows, allowing visibility testing without changing saved preferences.
-
-The scenario clears all sample data after 300 seconds, on explicit clearing, or when a real whisper interrupts it. Sample messages, people, favorites, pins and scenario state remain in memory only. Previous open/minimized window states are restored when testing ends. Reload also discards samples; no test resumes automatically.
-
-Validation: Lua 5.1 regression suite including Favorites minimized counters, header tabs/controls, intermediate animation alpha and height, interrupted transitions, burst/quiet/reveal behavior, expiry, cancellation, window-state restoration, real-whisper interruption, editor focus, saved real history limits, shared styling and surface fades. Live in-game visual verification remains outstanding.
-
-## Scripted conversations and countdown
-
-Sunder 0.5.1
-
-The five-minute message test now stages new conversations instead of repeatedly appending random incoming lines to an already-populated inbox. People arrive in three waves, hold coherent two-way exchanges, and return for final replies. At the default 10 people this produces 120 lines: 60 incoming messages and 60 outgoing replies. Larger configured sample counts remain supported. Only incoming messages play notification sounds.
-
-Quiet intervals exercise the temporary 12-second idle timeout and the selected fade duration. New incoming messages reveal faded windows; replies continue in the same person's Favorites/group/detached destination. Pinning, hovering and minimizing retain visibility as before. Explicitly closed windows are respected.
-
-A compact status pill above Messages displays the remaining time, current phase and a thin progress line. It stays visible even when Messages fades and has a stop/clear icon. It does not add height to message-window headers. The tooltip explains the sequence and visibility rules.
-
-All test content and scenario state remain session-only. Stop/clear, five-minute expiry and real incoming whispers clean up the scenario and timer. Previous window states are restored. Reload discards the simulation without resuming it.
-
-Validation: full simulated 300-second timeline, staggered arrivals, all 120 messages, incoming/outgoing balance, three quiet fades/revivals, countdown visibility, Favorites and detached routing, minimized unread totals, pin/unpin behavior, stop control, incoming-only sounds, expiry, saved-state isolation and existing styling/history regression checks. In-game visual verification remains outstanding.
-
-## People list and conversation layout
-
-Sunder 0.6.0
-
-Whispers now defaults to a two-column workspace below a distinct window title: people on the left (30%) and the selected conversation on the right (70%). Click a person to read their conversation. The native chat renderer, smooth scrolling and individual editor remain in the right pane. Shared chat typography, subtle header gap, borderless fading surfaces and window controls are retained.
-
-The people list scrolls vertically with the mouse wheel or the header's up/down paging controls. The all-conversations button still provides search and jump-to-person. Pinning keeps people first. Name/unread/recent sorting, selected-person reveal, unread badges and inline star/pin controls work vertically. Drag names to reorder or move between regular group lists/headers, with a horizontal insertion marker and top/bottom edge scrolling. Favorites remain excluded from cross-group dragging; use the star to route someone there.
-
-Favorites uses the same conversation list. Active conversations appear first, and saved people without an active conversation appear below without duplicate names. Selecting a saved person opens their native whisper conversation without sending a message.
-
-Appearance > Whisper windows > Conversation layout switches between People list & conversation and the previous Conversation tabs. Selection and manual order are retained. People column width is adjustable from 25% to 45%, with a 30% default and minimum readable widths. Existing custom names and saved conversation data are preserved; old default Messages / Messages N labels display as Whispers / Whispers N. Visible window, menu, minimap and settings labels now use Whispers. Internal saved-variable names and existing shortcuts remain compatible.
-
-Minimized bars retain unread/navigation controls and existing smooth collapse/restore behavior. The five-minute scenario supports the new list: staggered arrivals, two-way conversations, quiet fade periods, Favorites/detached routing, pin behavior, automatic cleanup and the independent countdown.
-
-Validation: Lua 5.1 regression checks for native/sample pane bounds, 30-person vertical lists, paging and selection reveal, sorting/pinning, drag insertion and edge scrolling, real drag transfer between columns, Favorites roster deduplication and offline people, layout round trips, default-name migration, the complete five-minute scenario, editor focus/bounds, appearance schema and shared fades. In-game visual verification remains outstanding.
-
-## Overflow feedback and minimized whisper previews
-
-Sunder 0.6.1
-
-Overflow in the people list now reveals a slim, proportional scrollbar with a wider grab area. It supports dragging, wheel input and subtle above/below end indicators. It hides when all people fit, when minimized, or when using the tab layout. Header paging and search remain available.
-
-The Whispers body now paints one full-width, full-height surface across the people and conversation columns. It uses the existing chat background color, opacity and edge-fade proportions without restarting gradients at the column boundary. Column gradient fragments are explicitly retired, and grouped native message rows/gap fillers defer to the common surface. Text and controls retain their opacity.
-
-Minimized incoming previews are now an explicit feature rather than relying on exposed body content. A compact stack grows upward above the minimized bar, with the latest person nearest the bar. Each person gets one row; later whispers update that row. Clicking restores the window, selects and reveals the correct conversation, and uses the existing selection highlight. Each row also has a dismiss button.
-
-Whispers > Window & Visibility includes Show incoming whispers above minimized windows, Maximum minimized whisper previews (1-5, default 3), and Whisper preview duration (5-60 seconds, default 20). Stacks animate height, row movement and opacity, and expire gracefully without marking messages read. Only session references and text are retained; preview content is never saved. Test cleanup includes preview stacks in retired/detached sample hosts. Protected native content uses a generic notification rather than attempting to expose it.
-
-Validation: Lua 5.1 regression checks for proportional thumb geometry/dragging, overflow end cues, no-overflow hiding, continuous surface bounds and native background suppression, bounded upward stacks, duplicate updates, sample/native click-to-restore selection, option off, expiry/unread preservation, detached sample cleanup, redocking background reset, editor bounds, saved real-history limits and the existing conversation/simulation/layout checks. The existing screen was inspected; post-reload visual verification is still pending.
-
-## Stable minimized controls and waiting rows
-
-Sunder 0.6.2
-
-Minimized title-bar conversation counts/icons now restore the window directly, including when the list is empty. The expanded-window count retains its conversation picker. Header navigation is parented to the permanent title bar rather than the sample/body panel, so collapsing the body cannot hide or disable restore controls. The minimized title can also be clicked to restore.
-
-Minimizing now includes already-unread conversations in the waiting stack, not just messages arriving after collapse. The stack lives independently above the window and has explicit clickable rows. Each row expands the window, selects its person and reveals that person's selected row after the restore animation. New incoming messages update the same person's row. The stack grows upward with animated height, row position and opacity.
-
-Keep waiting previews until read is enabled by default under Whispers > Window & Visibility. Disable it to use the configured preview duration. Preview enable/disable, row limit and dismiss controls remain available. Reading or dismissing removes the relevant preview; all sample rows are cleaned up with the test, including detached sample hosts. Nothing from sample conversations is saved.
-
-Collapsed list viewports no longer receive inverted top/bottom bounds, and the sample body is explicitly hidden while minimized. Header visibility is restored on every transition. Legacy collapsed geometry is healed on restore, and a minimized height cannot overwrite the saved full window height.
-
-Validation: in-game reproduction of the original thin-strip state, repeated populated/empty minimize and restore actions, three upward waiting rows, click-to-open Torin, and restoring via the unread-count button. Automated checks cover six repeated cycles, body-independent header/tray parents, waiting-row seeding and persistence, correct-person selection, empty-count restore, collapsed-geometry recovery, scrollbar/background/native editor/history regressions. No real whispers were sent.
+Check the channel and recipient before retrying. A Battle.net failure warning cannot identify a specific line. Before reloading, open `/sunder debug` and compare **Last reply input**, **Last outgoing whisper event** and **Last Battle.net undeliverable report**. These entries omit names and message text. A local outgoing event alone cannot confirm delivery to the other player.

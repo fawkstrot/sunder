@@ -232,7 +232,7 @@ function EditBoxMixin:UpdateAnchor()
   self:ClearAllPoints()
   if self.sunderParent and self.sunderParent.containsChatEditor then
     if Core.db.profile.editBoxAnchor.position=="ABOVE" then
-      self:SetPoint("TOPLEFT",self.sunderParent,"TOPLEFT",0,-Constants.DOCK_HEIGHT-Core.Components.WindowManager:HeaderGap()-Core.db.profile.editBoxAnchor.yOfs)
+      self:SetPoint("TOPLEFT",self.sunderParent,"TOPLEFT",0,-Constants.DOCK_HEIGHT-Core.db.profile.editBoxAnchor.yOfs)
     else
       self:SetPoint("BOTTOMLEFT",self.sunderParent,"BOTTOMLEFT",0,0)
     end

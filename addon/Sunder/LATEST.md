@@ -1,3 +1,5 @@
-# Sunder 0.9.11
+# What's new in Sunder
 
-Rebrand and repository migration: new emblem, Sunder namespace and primary command, compatible aliases, complete saved-data migration, and checked development/deployment/release workflows. Existing messaging, item protection and optional Ellesmere integration are preserved.
+Open `/sunder news` for version history. The [changelog](CHANGELOG.md) lists changes in this working build under **Unreleased**, followed by the notes for each numbered release.
+
+Start at `/sunder` for shortcuts to your chat rooms, search and saved conversations. See [the player guide](README.md) for installation and controls.

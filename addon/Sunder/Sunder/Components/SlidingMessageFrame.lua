@@ -33,17 +33,12 @@ local RENDERED_MESSAGE_LIMIT = 128
 local MESSAGE_UPDATE_BATCH_SIZE = 16
 local DEFAULT_UNREAD_ROW_HEIGHT = 24
 
-local function getBaseMessageTopInset(isCombatLog)
+local function getMessageTopInset(isCombatLog)
   local inset = Constants.DOCK_HEIGHT
   if isCombatLog and Core.db.profile.combatLogBarPosition == "BELOW" then
     inset = inset + Constants.COMBAT_LOG_BAR_HEIGHT
   end
   return inset
-end
-
-local function getMessageTopInset(isCombatLog)
-  local offset = Core.Components.WindowManager:HeaderGap()
-  return getBaseMessageTopInset(isCombatLog) + offset
 end
 
 local function getScrollbackLimit()
@@ -107,7 +102,6 @@ end
 
 
 Core.Components.SlidingMessageFrameHelpers = {
-  getBaseMessageTopInset = getBaseMessageTopInset,
   getMessageTopInset = getMessageTopInset,
   getScrollbackLimit = getScrollbackLimit,
   getRenderedMessageLimit = getRenderedMessageLimit,
@@ -124,9 +118,6 @@ Core.Components.SlidingMessageFrameHelpers = {
 function SlidingMessageFrameMixin:LayoutMessages()
   local messages = self.state.messages
   if #messages == 0 then return end
-  for index,message in ipairs(messages) do
-    message:SetDateBoundary(message.receivedAt,index>1 and messages[index-1].receivedAt or nil,index==1)
-  end
   local anchorIndex = #messages - self.state.scrollIndex + 1
   local function getLink(index)
     if index == anchorIndex then return nil, nil, "BOTTOMLEFT" end
@@ -136,6 +127,9 @@ function SlidingMessageFrameMixin:LayoutMessages()
   -- Break changed links first so re-linking never closes a cycle, while untouched rows keep their layout.
   for index, message in ipairs(messages) do
     if not message:IsChainedTo(getLink(index)) then message:ClearChainAnchor() end
+  end
+  for index, message in ipairs(messages) do
+    message:SetDateBoundary(message.receivedAt, index > 1 and messages[index - 1].receivedAt or nil, index == 1)
   end
   -- Link outwards from the pinned row so every target is already placed.
   local function link(index)
@@ -164,7 +158,6 @@ end
 
 function SlidingMessageFrameMixin:SetSlideOffset(offset)
   self.state.slideOffset = offset
-  self.slider:ClearAllPoints()
   self.slider:SetPoint("TOPLEFT", self.viewport, "TOPLEFT", 0, offset - (self.state.messageOffset or 0))
   self:UpdatePinnedDate()
 end
@@ -186,12 +179,14 @@ function SlidingMessageFrameMixin:StopScrollAnimation()
     LibEasing:StopEasing(self.state.prevEasingHandle)
     self.state.prevEasingHandle = nil
   end
+  self.state.slideEndsAt = nil
   self.state.jumpingToBottom = false
 end
 
 function SlidingMessageFrameMixin:AnimateSlide(start, duration, easing, jumping)
   self:SetSlideOffset(start)
   self.state.jumpingToBottom = jumping or false
+  self.state.slideEndsAt = GetTime() + duration
   self:UpdateViewportHeight()
   self.state.prevEasingHandle = LibEasing:Ease(
     function (offset) self:SetSlideOffset(offset) end,
@@ -200,8 +195,7 @@ function SlidingMessageFrameMixin:AnimateSlide(start, duration, easing, jumping)
     duration,
     easing,
     function ()
-      self.state.prevEasingHandle = nil
-      self.state.jumpingToBottom = false
+      self:StopScrollAnimation()
       self:SetSlideOffset(0)
       self:UpdateViewportHeight()
     end
@@ -289,7 +283,8 @@ function SlidingMessageFrameMixin:ScheduleMessageHides(messages)
   local now = GetTime()
   local whispers = Core:GetModule("Whispers", true)
   local hold = whispers and whispers.MessageHoldTime and whispers:MessageHoldTime(self.chatFrame)
-  local keep = whispers and whispers.KeepMessagesVisible and whispers:KeepMessagesVisible(self.chatFrame)
+  local keep = not self.state.isCombatLog and Core.Components.WindowManager:IsChatIdleDimEnabled(self)
+    or whispers and whispers.KeepMessagesVisible and whispers:KeepMessagesVisible(self.chatFrame)
   local regularHideAt = now + math.max(0, tonumber(hold) or tonumber(Core.db.profile.chatHoldTime) or 0)
   for _, message in ipairs(messages) do
     if message:IsVisible() then
@@ -316,7 +311,8 @@ end
 
 function SlidingMessageFrameMixin:UpdateAlwaysVisible()
   local whispers = Core:GetModule("Whispers", true)
-  local keep = whispers and whispers.KeepMessagesVisible and whispers:KeepMessagesVisible(self.chatFrame)
+  local keep = not self.state.isCombatLog and Core.Components.WindowManager:IsChatIdleDimEnabled(self)
+    or whispers and whispers.KeepMessagesVisible and whispers:KeepMessagesVisible(self.chatFrame)
   if Core.db.profile.chatAlwaysVisible or keep or self.keepRoomMessages then
     self:CancelMessageHideTimer(true)
     for _, message in ipairs(self.state.messages) do
@@ -359,13 +355,13 @@ function SlidingMessageFrameMixin:CreateMessageFrame(messageArgs)
   blue = blue or 1
 
   local message = self.messageFramePool:Acquire()
-  -- Acquired frames are visible by default. A batch is presented only after
-  -- every row has its final chain anchor (including pooled reuse).
-  message:Hide()
+  -- Stage the row without starting a fade. Only show it after it is linked.
+  message:QuickHide()
   message.text:ClearText()
   message.text:SetFontObject("SunderMessageFont")
   local processedText, sourceText = TP:ProcessText(text, frame, messageArgs.receivedAt, messageArgs[6],messageArgs[8],nil,true,messageArgs)
   message.sender,message.classFile=messageArgs.sender,messageArgs.classFile
+  message.battleNetCharacter=messageArgs.battleNetCharacter
   if not message.sender and TP.SenderDetails then message.sender,message.classFile=TP:SenderDetails(text) end
   message.sourceColor={red,green,blue}
   message.sourceTypeID=messageArgs[6]
@@ -459,18 +455,25 @@ function SlidingMessageFrameMixin:AddDemoMessage(text, red, green, blue)
   UIManager:QueueFrameForUpdate(self)
 end
 
-local function suppressGuildNotice(frame,value)
+local function shouldSkipMessage(renderer,frame,value)
+  -- Forever can deliver empty system messages. Skip blank payloads before
+  -- Sunder decorates them with a timestamp or counts them as unread.
+  if not renderer.state.isCombatLog and (not canaccessvalue or canaccessvalue(value)) and type(value)=="string" then
+    local visible=value
+    if value:find("|[cr]") then
+      visible=value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    end
+    if not visible:find("%S") then return true end
+  end
   local guild=Core:GetModule("GuildChat",true)
-  return guild and guild.IsStartupNotice and guild:IsRoom(frame) and guild:IsStartupNotice(value)
+  return (guild and guild.IsStartupNotice and guild:IsRoom(frame) and guild:IsStartupNotice(value))
+    or TP:IsMessageBlacklisted(value)
 end
 function SlidingMessageFrameMixin:AddMessageAt(receivedAt, ...)
   if self.state.demo or (self.state.isCombatLog and isCombatLogHidden()) then
     return
   end
-  if suppressGuildNotice(select(1,...),select(2,...))then return end
-  if TP:IsMessageBlacklisted(select(2, ...)) then
-    return
-  end
+  if shouldSkipMessage(self, ...) then return end
 
   -- Enqueue messages to be displayed
   local args = {...}
@@ -488,10 +491,7 @@ function SlidingMessageFrameMixin:BackFillMessageAt(receivedAt, ...)
   if self.state.demo or (self.state.isCombatLog and isCombatLogHidden()) then
     return
   end
-  if suppressGuildNotice(select(1,...),select(2,...))then return end
-  if TP:IsMessageBlacklisted(select(2, ...)) then
-    return
-  end
+  if shouldSkipMessage(self, ...) then return end
 
   local args = {...}
   args.receivedAt = receivedAt
@@ -505,16 +505,21 @@ function SlidingMessageFrameMixin:ReloadMessagesFromChatFrame()
   local messageCount = self.chatFrame:GetNumMessages()
   local firstMessage = math.max(1, messageCount - getRenderedMessageLimit() + 1)
   for index = firstMessage, messageCount do
-    local text, r, g, b = self.chatFrame:GetMessageInfo(index)
+    local text, r, g, b, typeID, accessID, lineID = self.chatFrame:GetMessageInfo(index)
     if text then
-      self:AddMessageAt(
+      local queued=self:AddMessageAt(
         Utils.frameReceipt(self.chatFrame,index,messageCount,text),
         self.chatFrame,
         text,
         r,
         g,
-        b
+        b, typeID, accessID, lineID
       )
+      local person=queued and Utils.framePerson(self.chatFrame,index,messageCount,text)
+      if person then
+        local args=self.state.incomingMessages[#self.state.incomingMessages]
+        args.sender,args.classFile,args.battleNetCharacter=person.sender,person.classFile,person.battleNetCharacter
+      end
     end
   end
 end
@@ -650,29 +655,24 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
 
   local incomingCount = lastIncoming - firstIncoming + 1
   local wasAtBottom = self.state.scrollAtBottom
-  local selected = self.state.messages[#self.state.messages - self.state.scrollIndex + 1]
   local previousSlide = self.state.slideOffset
   local wasJumping = self.state.jumpingToBottom
   local duration = wasJumping and 0.3 or Core.db.profile.chatSlideInDuration
-  local canSlide = wasAtBottom and not reverse and duration > 0
+  if self.state.slideEndsAt then
+    -- Retarget an active slide without starting its full duration over.
+    duration = math.min(duration, self.state.slideEndsAt - GetTime())
+  end
   local removeCount = reverse and 0 or math.max(0, #self.state.messages + incomingCount - renderedLimit)
+  -- A released row may be reused immediately for a different message.
+  local retainedSelected = #self.state.messages - self.state.scrollIndex + 1 > removeCount
   self:ReleaseOldestMessages(removeCount)
 
   -- Create new message frame for each message
   local newMessages = {}
-  local addedHeight = 0
 
   for incomingIndex = firstIncoming, lastIncoming do
     local messageFrame = self:CreateMessageFrame(incoming[incomingIndex])
     table.insert(newMessages, messageFrame)
-    if canSlide then
-      -- A batch with a secret row has an unknown displacement, so it skips the slide.
-      if messageFrame.sunderHeight == nil then
-        canSlide = false
-      else
-        addedHeight = addedHeight + messageFrame.sunderHeight
-      end
-    end
   end
 
   if reverse then
@@ -694,21 +694,10 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
   if not wasAtBottom and not reverse then
     self.state.scrollIndex = self.state.scrollIndex + incomingCount
   end
-  local retainedSelected = false
-  for _, message in ipairs(self.state.messages) do
-    if message == selected then retainedSelected = true break end
-  end
   self.state.scrollIndex = math.max(1, math.min(#self.state.messages, self.state.scrollIndex))
   if not retainedSelected then self.state.messageOffset = 0 end
   self.state.scrollAtBottom = self.state.scrollIndex == 1 and self.state.messageOffset == 0
   self:LayoutMessages()
-  if canSlide then
-    addedHeight=0
-    for _,message in ipairs(newMessages) do
-      if not message.sunderHeight then canSlide=false;break end
-      addedHeight=addedHeight+message.sunderHeight
-    end
-  end
 
   if reverse then
     -- Older history lands above the view and never moves the pinned row.
@@ -719,8 +708,20 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
     self:UpdateViewportHeight()
   elseif self.state.scrollAtBottom then
     self:StopScrollAnimation()
-    if canSlide and (addedHeight > 0 or previousSlide < 0) then
-      self:AnimateSlide(previousSlide - addedHeight, duration, wasJumping and LibEasing.OutCubic or getSlideEasing(), wasJumping)
+    local start = previousSlide
+    if wasAtBottom and duration > 0 then
+      for _, message in ipairs(newMessages) do
+        if not message.sunderHeight then
+          start = nil
+          break
+        end
+        start = start - message.sunderHeight
+      end
+    end
+    -- A burst must fit within the live slide's space. Larger batches and
+    -- restricted rows appear at their final positions immediately.
+    if wasAtBottom and duration > 0 and start and start < 0 and start >= -self.config.overflowHeight then
+      self:AnimateSlide(start, duration, wasJumping and LibEasing.OutCubic or getSlideEasing(), wasJumping)
     else
       self:SetSlideOffset(0)
       self:UpdateViewportHeight()

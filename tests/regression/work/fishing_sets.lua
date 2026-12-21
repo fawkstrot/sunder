@@ -95,8 +95,10 @@ PaperDollFrame={EquipmentManagerPane=pane,IsShown=function()return opened>0 end}
 function ToggleCharacter(which)assert(which=="PaperDollFrame");opened=opened+1 end
 PAPERDOLL_SIDEBARS={{},{},{}};function GetPaperDollSideBarFrame(i)if i==2 then return pane end end
 function PaperDollFrame_SetSidebar(_,i)tab=i end
-F:OpenFishingEquipmentManager();assert(opened==1 and tab==2)
+function pane:IsVisible()return tab==2 and (not CharacterFrame or CharacterFrame:IsShown()) end
+local launch=Core.feature.buildOptions().args.equipment.func
+assert(launch(),"visible Equipment Manager failed to report launch success");assert(opened==1 and tab==2)
 F:OpenFishingEquipmentManager();assert(opened==1)
 CharacterFrame={IsShown=function()return false end}
-F:OpenFishingEquipmentManager();assert(opened==2)
+assert(not launch(),"hidden Equipment Manager reported launch success");assert(opened==2)
 F:SetMode(false)

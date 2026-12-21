@@ -1,5 +1,6 @@
-local Core, Constants = unpack(select(2, ...))
+local Core, Constants, Utils = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local WM = Core.Components.WindowManager
 
 Core.defaults.profile.whispers = {
   idleWhisperAction = "minimize",
@@ -34,12 +35,208 @@ function W:IsWhisper(frame)
   return frame and (frame.chatType == "WHISPER" or frame.chatType == "BN_WHISPER")
 end
 
+-- A disconnect removes presence, not evidence that an alias changed hands.
+-- Only the original full tag can resolve a lookup mismatch. A contradictory
+-- incoming event (accountConflict) remains fatal for this record.
+local function observeAccount(record,id,info)
+  if record and record.accountConflict then return end
+  local reported=info and info.bnetAccountID
+  local tag=info and info.battleTag
+  if not accessible(tag) or type(tag)~="string" or not tag:match("^[^|#]+#%d+$") then tag=nil end
+  local prior=record and (record.verifiedAccountID or record.paneAccountID)
+  local bound=record and record.battleTag
+  local matches=bound and tag and bound:lower()==tag:lower()
+  if (accessible(reported) and reported and reported~=id)
+    or (bound and tag and not matches) or (prior and id and prior~=id and not matches) then
+    if record then record.accountMismatch=true;record.verifiedAccountID=nil end
+    return
+  end
+  if record and record.accountMismatch then
+    local target=record.frame.chatTarget
+    if not matches or not accessible(reported) or reported~=id or not accessible(target) or target~=record.paneTarget then return end
+    record.accountMismatch=nil
+  end
+  if not tag then return nil, id~=nil and record and record.verifiedAccountID==id, true end
+  if record then
+    record.battleTag=tag
+    -- Keep the last known binding for comparison across disconnects. Only
+    -- verifiedAccountID authorizes input when the full tag is unavailable.
+    record.paneAccountID=id
+    record.verifiedAccountID=id
+  end
+  return tag
+end
+
+function W:AccountTag(frame)
+  local id=Utils.battleNetAccountID(frame.chatTarget)
+  return observeAccount(self.records and self.records[frame],id,Utils.battleNetAccountInfo(id))
+end
+
+function W:ConversationLabel(frame)
+  local name,character=self:ConversationName(frame)
+  if frame.chatType=="BN_WHISPER" and not character then
+    return "BN · "..(accessible(name) and type(name)=="string" and name or "Battle.net")
+  end
+  return name
+end
+
+function W:GetInputDestination(frame)
+  if not frame or not frame.inUse then return end
+  local kind, target = frame.chatType, frame.chatTarget
+  if not accessible(kind) or not accessible(target) then return end
+  if kind == "BN_WHISPER" then
+    local record=self.records and self.records[frame]
+    if record and record.accountConflict then return end
+    if _G.BNet_GetBNetIDAccount or record and record.accountMismatch then
+      local tag,verified=self:AccountTag(frame)
+      if not tag and not verified then return end
+    end
+    target = Utils.battleNetInputTarget(target)
+    if target then return kind, target end
+  elseif kind == "WHISPER" and type(target) == "string" and target ~= "" and not target:find("|K", 1, true) then
+    return kind, target
+  end
+end
+
+function W:IsMessageInputAvailable(frame)
+  if not self:GetInputDestination(frame) then return false end
+  if self:Settings().enabled and self.records and self.records[frame] then
+    return self:IsConversationDisplayed(frame,true)
+  end
+  local window=Core:GetModule("UIManager"):GetChatWindow(frame)
+  return window and window.slidingMessageFrame and window.slidingMessageFrame:IsVisible()
+end
+
 function W:Key(frame)
   local target = frame and frame.chatTarget
   if frame and frame.chatType == "WHISPER" and accessible(target)
     and type(target) == "string" and target ~= "" and not target:find("|K", 1, true) then
     return target:lower()
   end
+end
+
+-- A native frame can be closed and reused while a menu or picker is open.
+-- Check both that instance of the conversation and its original recipient.
+local function paneTarget(frame)
+  local target=frame.chatTarget
+  if accessible(target) and (type(target)=="number" and target>0 or type(target)=="string" and target~="") then
+    return target
+  end
+end
+
+local function paneIdentity(frame,record)
+  if not record or record.accountConflict or frame.chatType~="BN_WHISPER" then return end
+  local target=paneTarget(frame)
+  if not target or target~=record.paneTarget then return end
+  local id=Utils.battleNetAccountID(target)
+  local tag,verified,unavailable=observeAccount(record,id,Utils.battleNetAccountInfo(id))
+  if not tag and not unavailable then return end
+  return target,id,tag,verified
+end
+
+function W:ConversationGuard(frame)
+  local record=W.records and W.records[frame]
+  local kind=frame.chatType
+  local key=W:Key(frame)
+  local target,account,tag=paneIdentity(frame,record)
+  return function(allowLocal)
+    if not record or not frame.inUse or W.records[frame]~=record or frame.chatType~=kind then return false end
+    if kind=="WHISPER" then return key and key==record.key and W:Key(frame)==key end
+    if not target then return false end
+    local name,id,current,verified=paneIdentity(frame,record)
+    if name~=target or id and account and id~=account then return false end
+    if account and account==id and (tag and current==tag or not tag and (current or verified)) then return true end
+    -- A visible pane can still be read or closed offline. Never use this
+    -- weaker match to select an editor or perform a recipient action.
+    if allowLocal then
+      local window=Core:GetModule("UIManager"):GetChatWindow(frame)
+      return window and window.chatFrame==frame, true
+    end
+    return false
+  end
+end
+
+function W:ConversationMenuButton(menu,frame)
+  local current=frame and W:ConversationGuard(frame)
+  return function(label,action)
+    menu:CreateButton(label,function()
+      if not current or current() then action() end
+    end)
+  end
+end
+
+local function onlineBattleNetCharacter(game)
+  if accessible(game) and type(game)=="table" and accessible(game.isOnline)
+    and game.isOnline and accessible(game.clientProgram) and game.clientProgram==(_G.BNET_CLIENT_WOW or "WoW")
+    and accessible(game.characterName) and type(game.characterName)=="string"
+    and game.characterName~="" and not game.characterName:find("|",1,true) then
+    -- Forever's player-name API may include the surname omitted by presence.
+    local guid=game.playerGuid
+    if accessible(guid) and type(guid)=="string" and guid:match("^Player%-") and _G.GetPlayerInfoByGUID then
+      local ok,_,_,_,_,_,full=pcall(_G.GetPlayerInfoByGUID,guid)
+      if ok and accessible(full) and type(full)=="string" and not full:find("|",1,true)
+        and (full==game.characterName or full:sub(1,#game.characterName+1)==game.characterName.." ") then
+        return full
+      end
+    end
+    return game.characterName
+  end
+end
+
+function W:BattleNetCharacterName(accountID,guid,record)
+  if not accessible(accountID) or type(accountID)~="number" or accountID<=0 then return end
+  local api=_G.C_BattleNet
+  if not accessible(guid) or type(guid)~="string" or not guid:match("^Player%-") then guid=nil end
+  local info=Utils.battleNetAccountInfo(accountID)
+  if record then
+    observeAccount(record,accountID,info)
+    if record.accountConflict or record.accountMismatch then return end
+  end
+  if not info then return end
+  if not accessible(info.bnetAccountID) or info.bnetAccountID and info.bnetAccountID~=accountID then return end
+  local game=info.gameAccountInfo
+  local name=onlineBattleNetCharacter(game)
+  if guid and name and accessible(game.playerGuid) and game.playerGuid==guid then
+    return self:ConversationName({chatType="WHISPER",chatTarget=name}),info
+  end
+  if guid and api.GetAccountInfoByGUID and api.GetGameAccountInfoByGUID then
+    local matched,account=pcall(api.GetAccountInfoByGUID,guid)
+    if matched and accessible(account) and type(account)=="table"
+      and accessible(account.bnetAccountID) and account.bnetAccountID==accountID then
+      local resolved,session=pcall(api.GetGameAccountInfoByGUID,guid)
+      local character=resolved and onlineBattleNetCharacter(session)
+      if character then return self:ConversationName({chatType="WHISPER",chatTarget=character}),info end
+    end
+  end
+  -- Account-level presence can select the desktop app or another active game.
+  -- Inspect only this friend's sessions, and never guess between WoW alts.
+  if _G.BNGetFriendIndex and api.GetFriendNumGameAccounts and api.GetFriendGameAccountInfo then
+    local found,index=pcall(_G.BNGetFriendIndex,accountID)
+    if found and accessible(index) and type(index)=="number" and index>0 then
+      local counted,count=pcall(api.GetFriendNumGameAccounts,index)
+      if counted and accessible(count) and type(count)=="number" and count>32 then return nil,info end
+      if counted and accessible(count) and type(count)=="number" and count>0 and count<=32 then
+        local candidate,characters
+        characters=0
+        for i=1,count do
+          local success,session=pcall(api.GetFriendGameAccountInfo,index,i)
+          if not success or not accessible(session) or type(session)~="table" then return nil,info end
+          local character=onlineBattleNetCharacter(session)
+          if character then
+            if guid and accessible(session.playerGuid) and session.playerGuid==guid then
+              return self:ConversationName({chatType="WHISPER",chatTarget=character}),info
+            end
+            if not guid then candidate=character;characters=characters+1 end
+          end
+        end
+        name=characters==1 and candidate or nil
+      end
+    end
+  elseif guid then
+    name=nil
+  end
+  if guid then return nil,info end
+  return name and self:ConversationName({chatType="WHISPER",chatTarget=name}),info
 end
 
 function W:ConversationName(frame)
@@ -64,25 +261,26 @@ function W:ConversationName(frame)
     if record and record.displayName then return record.displayName end
     return target
   end
-  if frame.chatType=="BN_WHISPER" and accessible(target) and type(target)=="number" then
-    local api=_G.C_BattleNet
-    local ok,info
-    if api and api.GetAccountInfoByID then ok,info=pcall(api.GetAccountInfoByID,target) end
-    if ok and accessible(info) and type(info)=="table" then
-      local game=info.gameAccountInfo
-      if accessible(game) and type(game)=="table" and accessible(game.isOnline)
-        and game.isOnline and accessible(game.clientProgram) and game.clientProgram=="WoW"
-        and accessible(game.characterName) and type(game.characterName)=="string"
-        and game.characterName~="" and not game.characterName:find("|K",1,true) then
-        return self:ConversationName({chatType="WHISPER",chatTarget=game.characterName})
-      end
+  if frame.chatType=="BN_WHISPER" then
+    local id=Utils.battleNetAccountID(target)
+    local name,info=self:BattleNetCharacterName(id,nil,record)
+    if record and (record.accountConflict or record.accountMismatch) then return record.battleTag or "Battle.net" end
+    if record and record.battleTag and (not info or not accessible(info.battleTag)
+      or type(info.battleTag)~="string" or record.battleTag:lower()~=info.battleTag:lower()) then
+      return record.battleTag
+    end
+    if not name and id and record and record.receiptAccountID==id then name=record.receiptCharacter end
+    if name then return name,true end
+    if info then
       if accessible(info.battleTag) and type(info.battleTag)=="string" and info.battleTag~="" then
         return info.battleTag:match("^[^#]+") or info.battleTag
       end
     end
   end
   local native=frame.GetName and _G[frame:GetName().."Tab"]
-  return native and native.Text and native.Text:GetText() or "Whisper"
+  local label=native and native.Text and native.Text:GetText()
+  if accessible(label) and type(label)=="string" and label:find("%S") then return label end
+  return "Whisper"
 end
 
 function W:HasConversationHistory(frame)
@@ -106,6 +304,11 @@ function W:Record(frame)
     r = {frame = frame, key = key, unread = 0, lastActivity = GetTime(),
       pinned = saved and saved.pinned or key and Core.db.char.whisperPeoplePins and Core.db.char.whisperPeoplePins[key] or false, saved = saved}
     self.records[frame] = r
+    if frame.chatType=="BN_WHISPER" then
+      r.paneTarget=paneTarget(frame)
+      r.paneAccountID=Utils.battleNetAccountID(r.paneTarget)
+      observeAccount(r,r.paneAccountID,Utils.battleNetAccountInfo(r.paneAccountID))
+    end
   end
   return r
 end
@@ -116,16 +319,16 @@ function W:IsGrouped(frame)
 end
 
 -- Visibility is distinct from read state: scrolling back should not spawn toasts.
-function W:IsConversationDisplayed(frame)
+function W:IsConversationDisplayed(frame,forInput)
   local window=Core:GetModule("UIManager"):GetChatWindow(frame)
   if not window then return false end
   if self:IsGrouped(frame) then
     local host=self:HubFor(frame)
     return not host.previewActive and not host.minimized and host.selected==frame and
-      host.hub and host.hub:IsShown() and host.hub:GetAlpha()>0.1
+      host.hub and host.hub:IsShown() and (forInput or WM:GetChatWindowBaseAlpha(host.hub)>0.1)
   end
   local smf=window.slidingMessageFrame
-  return smf and smf:IsVisible() and (not smf.GetAlpha or smf:GetAlpha()>0.1) and
+  return smf and smf:IsVisible() and (forInput or not smf.GetAlpha or smf:GetAlpha()>0.1) and
     (not frame.isDocked or GENERAL_CHAT_DOCK.selected==frame)
 end
 
@@ -139,7 +342,7 @@ function W:IsReading(frame)
   if input and input:HasFocus() then return true end
   if self:IsGrouped(frame) then
     local host = self:HubFor(frame)
-    return not host.minimized and host.selected == frame and host.hub and host.hub:IsShown() and host.hub:GetAlpha() > 0.9
+    return not host.minimized and host.selected == frame and host.hub and host.hub:IsShown() and WM:GetChatWindowBaseAlpha(host.hub) > 0.9
   end
   return window.slidingMessageFrame:IsVisible()
     and (not frame.isDocked or GENERAL_CHAT_DOCK.selected == frame)
@@ -188,6 +391,34 @@ function W:PlayNotification(preview, quiet)
   end
 end
 
+function W:SelectSentConversation()
+  local record = self.pendingSentConversation
+  if not record then return end
+  local frame = record.frame
+  if not self:Settings().enabled or self:Settings().mode == "inline"
+    or not frame.inUse or self.records[frame] ~= record then
+    self.pendingSentConversation = nil
+    return
+  end
+  if record.openScheduled or not record.placement or (InCombatLockdown() and frame:IsProtected()) then return end
+  self.pendingSentConversation = nil
+  if record.placement == "hub" then
+    local host = self:HubFor(frame)
+    if host.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(host) end
+    host.windowManuallyClosed = false
+  end
+  self:SelectConversation(frame, false)
+end
+
+local function PulseWhisperUnread(self,record)
+  if record.placement=="hub" then
+    self:HubFor(record.frame):PulseHeaderUnread()
+  else
+    local window=Core:GetModule("UIManager"):GetChatWindow(record.frame)
+    if window and window.tab then Core.Components.WindowManager:PulseUnreadText(window.tab.unreadText)end
+  end
+end
+
 function W:OnNativeMessage(frame, typeID, messageArgs)
   if not self.ready or not self:Settings().enabled or not self:IsWhisper(frame) then return end
   local displayed=self:IsConversationDisplayed(frame)
@@ -198,16 +429,38 @@ function W:OnNativeMessage(frame, typeID, messageArgs)
   if self.previewActive then self:StopPreview() end
   local incoming = accessible(typeID) and typeID ~= nil and ChatTypeInfo
     and (typeID == ChatTypeInfo.WHISPER.id or typeID == ChatTypeInfo.BN_WHISPER.id)
+  local gainedUnread
   if incoming then
-    if not self:IsReading(frame) then r.unread = r.unread + 1 end
+    if not self:IsReading(frame) then
+      r.unread = r.unread + 1
+      gainedUnread = true
+    end
     if not self:Settings().soundOnlyUnfocused or not self:IsReading(frame) then self:PlayNotification(false) end
     if self:Settings().showOnIncoming then self:Reveal(frame, true) end
     if not displayed and self.QueueMinimizedWhisper then self:HubFor(frame):QueueMinimizedWhisper(frame, false, messageArgs and messageArgs[2], nil, messageArgs) end
     if self:Settings().autoSelect and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then
-      self:SelectConversation(frame, false)
+      self:SelectConversation(frame, false, true)
     end
-  elseif self:IsReading(frame) then self:MarkRead(frame) end
+  else
+    local info = accessible(typeID) and typeID ~= nil and ChatTypeInfo
+    local outgoing = info and ((info.WHISPER_INFORM and typeID == info.WHISPER_INFORM.id)
+      or (info.BN_WHISPER_INFORM and typeID == info.BN_WHISPER_INFORM.id))
+    if outgoing and self:Settings().mode ~= "inline" then
+      -- The first sent line can arrive before the native conversation has been placed.
+      if not self.pendingSentConversation then C_Timer.After(0, function () self:SelectSentConversation() end) end
+      self.pendingSentConversation = r
+    end
+    if self:IsReading(frame) then self:MarkRead(frame) end
+  end
   self:UpdateBadges()
+  if gainedUnread and r.unread>0 then
+    if r.placement then
+      PulseWhisperUnread(self,r)
+    else
+      -- A new conversation receives its native placement on the next tick.
+      r.pendingUnreadPulse=true
+    end
+  end
 end
 
 function W:OnWindowOpened(frame)
@@ -234,10 +487,11 @@ function W:OnWindowOpened(frame)
       editBox.sunderWhisperFocusHook = true
       editBox:HookScript("OnEditFocusGained", function ()
         self:Reveal(frame)
-        if self:IsGrouped(frame) then self:SelectConversation(frame, false) end
+        if self:IsGrouped(frame) then self:SelectConversation(frame, false, true) end
         if self:IsReading(frame) then self:MarkRead(frame) end
       end)
     end
+    if self.pendingSentConversation == r then self:SelectSentConversation() end
   end)
 end
 
@@ -267,10 +521,10 @@ function W:Place(frame, destination, selectIt)
     ui:RefreshChatFrameLayout(frame)
     host:RefreshHubSelection()
     if selectIt or not host.windowManuallyClosed and (self:Settings().visibility == "always" or r.unread > 0 and self:Settings().showOnIncoming) then
-      host.hub:SetAlpha(1); host.hub:Show()
+      WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show()
     end
   else
-    if window.detachedLayout then window.detachedLayout.container:SetAlpha(1) end
+    if window.detachedLayout then WM:SetChatWindowBaseAlpha(window.detachedLayout.container, 1) end
     if destination == "main" then
       if not frame.isDocked then FCF_DockFrame(frame, #GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES + 1, false) end
     else
@@ -293,22 +547,32 @@ function W:Place(frame, destination, selectIt)
   end
   if selectIt then self:SelectConversation(frame, false) end
   self:UpdateBadges()
+  if r.pendingUnreadPulse then
+    r.pendingUnreadPulse=nil
+    if r.unread>0 then PulseWhisperUnread(self,r)end
+  end
+  if r.opacityAttention then
+    r.opacityAttention = nil
+    WM:WakeChatOpacity(WM:GetChatOpacityRoot(frame))
+  end
 end
 
 function W:OnWindowClosed(frame)
   local history=Core:GetModule("WhisperTabs",true)
   if history and history.ScheduleSave then history:ScheduleSave() end
   if not self.records or not self.records[frame] then return end
+  Core:GetModule("UIManager"):ReleaseMessageInput(frame)
   self:RemoveHubTab(frame)
   self.records[frame] = nil
   self:UpdateBadges()
 end
 
-function W:SelectConversation(frame, reply)
+function W:SelectConversation(frame, reply, skipInput)
   local r = self.records and self.records[frame]
   if not r then return end
   if InCombatLockdown() and frame:IsProtected() then return end
-  local window = Core:GetModule("UIManager"):GetChatWindow(frame)
+  local ui = Core:GetModule("UIManager")
+  local window = ui:GetChatWindow(frame)
   if not window then return end
   if r.placement == "hub" then
     local host = self:HubFor(frame)
@@ -316,32 +580,18 @@ function W:SelectConversation(frame, reply)
     if host.UsesUnifiedPeople and host:UsesUnifiedPeople() and self:IsFavorite(frame) and not self:HasConversationHistory(frame)then host:SetPeopleFilter("favorites")end
     if host.minimized then host:SetMinimized(false) end
     host:RefreshHubSelection()
-  elseif frame.isDocked then FCF_SelectDockFrame(frame) end
+  elseif frame.isDocked and GENERAL_CHAT_DOCK.selected~=frame then FCF_SelectDockFrame(frame) end
   self:Reveal(frame)
   if self:IsReading(frame) then self:MarkRead(frame) end
-  _G.SELECTED_CHAT_FRAME = frame
-  local util = _G.ChatFrameUtil
-  if reply then
-    local open = util and util.OpenChat or _G.ChatEdit_OpenChat
-    if open then open("", frame) end
-  else
-    local setLast = util and util.SetLastActiveWindow or _G.ChatEdit_SetLastActiveWindow
-    local ui=Core:GetModule("UIManager")
-    local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
-    local chatFocus=false
-    for _,candidate in pairs(ui.state.windows) do
-      if candidate.editBox==focus and focus then chatFocus=true;break end
-    end
-    -- A conversation click chooses its native input even if General owned it.
-    -- Search fields and other non-chat inputs keep their focus and drafts.
-    if setLast and (not focus or chatFocus) then
-      local input=ui:GetLayoutEditBox(window)
-      if input then setLast(input) end
-    end
+  local inputSelected
+  if not skipInput then
+    inputSelected = ui:ClaimMessageInput(frame)
+    if inputSelected and reply then inputSelected = ui:OpenMessageInput(frame) end
   end
   -- Selection acknowledges queued previews immediately, not only toaster clicks.
   if self.UpdateMinimizedWhispers then self:UpdateMinimizedWhispers() end
   self:UpdateBadges()
+  return inputSelected
 end
 
 function W:Reveal(frame, incoming)
@@ -350,11 +600,11 @@ function W:Reveal(frame, incoming)
   if self:Settings().resetOnInteraction then r.lastActivity = GetTime() end
   if r.placement == "hub" then
     local host = self:HubFor(frame)
-    if host.hub and not (incoming and host.windowManuallyClosed) then host.hub:SetAlpha(1); host.hub:Show() end
+    if host.hub and not (incoming and host.windowManuallyClosed) then WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show() end
   elseif r.placement == "detached" then
     local window = Core:GetModule("UIManager"):GetChatWindow(frame)
     if window and window.detachedLayout then
-      window.detachedLayout.container:SetAlpha(1)
+      WM:SetChatWindowBaseAlpha(window.detachedLayout.container, 1)
       window.detachedLayout.container:Show()
     end
   end
@@ -372,6 +622,7 @@ function W:AlphaFor(records, hovered, typing)
 end
 
 function W:Tick()
+  self:SelectSentConversation()
   if not self:Settings().enabled then return end
   if self.TickMessageSimulation then self:TickMessageSimulation() end
   if not self.previewSimulation and self.previewActive and self:Settings().previewAutoNotify
@@ -401,8 +652,8 @@ function W:Tick()
       elseif r.placement == "detached" and window.detachedLayout then
         local container = window.detachedLayout.container
         local input=ui:GetLayoutEditBox(window)
-        local alpha = self:AlphaFor({r}, container:IsMouseOver(), input and input:HasFocus())
-        container:SetAlpha(alpha)
+        local alpha = WM:IsChatIdleDimEnabled(container) and 1 or self:AlphaFor({r}, container:IsMouseOver(), input and input:HasFocus())
+        WM:SetChatWindowBaseAlpha(container, alpha)
         if alpha == 0 then container:Hide() end
       end
       if r.unread > 0 and self:IsReading(frame) then self:MarkRead(frame) end
@@ -414,14 +665,14 @@ function W:Tick()
       local input=selected and ui:GetLayoutEditBox(selected)
       local records = grouped[host] or {}
       records[#records + 1] = {lastActivity = host.hubOpenedAt or 0, unread = 0}
-      local heldOpen = host.hubMoving or host.minimized or host:HubSettings().keepMessagesOpen or host.previewActive
+      local heldOpen = WM:IsChatIdleDimEnabled(host.hub) or host.hubMoving or host.minimized or host:HubSettings().keepMessagesOpen or host.previewActive
       local alpha = heldOpen and 1 or self:AlphaFor(records, host.hub:IsMouseOver(),
         input and input:HasFocus())
       if W.previewSimulation and host.previewActive and not host.hubMoving then alpha = host:SimulationWindowAlpha() end
-      host.hub:SetAlpha(alpha)
+      WM:SetChatWindowBaseAlpha(host.hub, alpha)
       if alpha < 1 and self:Settings().idleWhisperAction ~= "hide" and not Core.sunderMoverUnlocked then
         if not host.minimized then host:SetMinimized(true) end
-        host.hub:SetAlpha(1)
+        WM:SetChatWindowBaseAlpha(host.hub, 1)
       elseif alpha == 0 and not Core.sunderMoverUnlocked then host.hub:Hide() end
     end
   end
@@ -491,7 +742,7 @@ function W:ApplySettings(relocate, changedKey)
   end
   if self.hub then
     if not cfg.enabled then self.hub:Hide() end
-    if cfg.enabled and not self.windowManuallyClosed and cfg.visibility == "always" and #self.hubOrder > 0 then self.hub:Show(); self.hub:SetAlpha(1) end
+    if cfg.enabled and not self.windowManuallyClosed and cfg.visibility == "always" and #self.hubOrder > 0 then self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1) end
     if relocate then
       self.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,self))
       self.hub:ClearAllPoints(); self.hub:SetPoint(cfg.hubPoint, UIParent, cfg.hubPoint, cfg.hubX, cfg.hubY)
@@ -505,7 +756,32 @@ function W:ApplySettings(relocate, changedKey)
   end
 end
 
+function W:TraceReplyInput(box)
+  local frame=Core:GetModule("UIManager").inputFrame
+  local kind=box and box.GetChatType and box:GetChatType()
+  if not accessible(kind) then return end
+  if kind~="WHISPER" and kind~="BN_WHISPER" and not self:IsWhisper(frame) then return end
+  self.lastReplyInput=(kind=="WHISPER" and "Character" or kind=="BN_WHISPER" and "Battle.net" or "Other channel").." at "..date("%H:%M:%S")
+end
+
 function W:OnEnable()
+  if not self.deliveryEvents then
+    local events=CreateFrame("Frame")
+    self.deliveryEvents=events
+    if pcall(events.RegisterEvent,events,"BN_CHAT_WHISPER_UNDELIVERABLE") then
+      events:SetScript("OnEvent",function()
+        if not W:Settings().enabled then return end
+        W.lastUndeliverableTime=GetTime()
+        local warning="Battle.net reported an undeliverable whisper. Check the recipient in Friends before retrying."
+        if _G.UIErrorsFrame then UIErrorsFrame:AddMessage(warning,1,.45,.2) end
+        Core:GetModule("Config"):Print(warning)
+      end)
+    end
+  end
+  if not self.replyTraceRegistered and _G.EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText",self.TraceReplyInput,self)
+    self.replyTraceRegistered=true
+  end
   self:BeginMessageWindowRestore()
   self.records, self.ready = {}, true
   if self.EnablePersonMetadata then self:EnablePersonMetadata()end
@@ -516,12 +792,43 @@ function W:OnEnable()
   local addFilter = util and util.AddMessageEventFilter or _G.ChatFrame_AddMessageEventFilter
   if addFilter then
     self.messageFilter = function (frame, event, ...)
+      if event=="CHAT_MSG_WHISPER_INFORM" or event=="CHAT_MSG_BN_WHISPER_INFORM" then
+        if self.lastReplyEventTime~=GetTime() or self.lastReplyEvent~=event then
+          self.lastReplyEventTime=GetTime()
+          self.lastReplyEvent=event
+        end
+      end
       local sender, flags, guid = select(2,...), select(6,...), select(12,...)
-      if self.RememberWhisperClass then self:RememberWhisperClass(sender,guid) end
+      if frame.chatType=="BN_WHISPER" and (event=="CHAT_MSG_BN_WHISPER" or event=="CHAT_MSG_BN_WHISPER_INFORM")
+        and accessible(sender) and accessible(frame.chatTarget) and frame.chatTarget==sender then
+        local eventID=select(13,...)
+        local resolved=Utils.battleNetAccountID(sender)
+        if resolved and accessible(eventID) and type(eventID)=="number" and eventID>0 then
+          local record=self:Record(frame)
+          local prior=record.verifiedAccountID or record.paneAccountID
+          if eventID~=resolved or prior and prior~=eventID then
+            record.accountConflict=true
+          elseif not record.accountConflict and not record.accountMismatch and (not record.battleTag or record.verifiedAccountID==eventID) then
+            record.verifiedAccountID=eventID
+            record.paneAccountID=eventID
+          end
+          if event=="CHAT_MSG_BN_WHISPER" and not record.accountConflict and record.verifiedAccountID==eventID then
+            record.receiptCharacter=self:BattleNetCharacterName(eventID,select(12,...),record)
+            record.receiptAccountID=eventID
+          end
+        end
+      end
+      if self.RememberWhisperClass and (event=="CHAT_MSG_WHISPER" or event=="CHAT_MSG_WHISPER_INFORM") then self:RememberWhisperClass(sender,guid) end
       if accessible(flags) and flags == "GM" then return false end
       local cfg = self:Settings()
       if not cfg.enabled or cfg.mode == "inline" then return false end
-      if cfg.suppress and not self:IsWhisper(frame) then return true end
+      if cfg.suppress and not self:IsWhisper(frame) then
+        if not _G.FCFManager_GetNumDedicatedFrames then return true end
+        if not accessible(sender) or type(sender)~="string" or sender=="" then return false end
+        local kind=event:find("BN_",1,true) and "BN_WHISPER" or "WHISPER"
+        local ok,count=pcall(_G.FCFManager_GetNumDedicatedFrames,kind,sender)
+        return ok and accessible(count) and type(count)=="number" and count>0
+      end
       if cfg.replaceNativeSound and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then
         -- Native chat tests this per-frame deadline after formatting the message.
         -- Suppress only its whisper ping; never replace global sound functions.
@@ -551,7 +858,7 @@ function W:OnEnable()
   Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER, function () self:SetHubEditMode(true) end)
   Core:Subscribe(Constants.EVENTS.LOCK_MOVER, function () self:SetHubEditMode(false) end)
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function (key)
-    if key=="tabMessageSpacing" then self:RefreshHubStyle();for _,host in pairs(self.workspaces or {})do if host.hub then host:LayoutHub()end end;return end
+    if key=="windowFrameStyle" then self:RefreshHubStyle();return end
     if key=="timestampDisplay"then
       for _,host in pairs(self.workspaces or {})do if host.previewActive then host:RenderPreview()end end
     end
@@ -569,12 +876,13 @@ function W:OnEnable()
       local frame = owner and owner.chatFrame
       if not self:IsWhisper(frame) or not self:Settings().enabled then return end
       root:CreateDivider()
-      root:CreateButton(self:IsFavorite(frame) and "Remove from Favorites" or "Add to Favorites", function () self:ToggleFavorite(frame) end)
-      root:CreateButton("Move to whisper group", function () self:WorkspaceMenu(owner, frame) end)
-      root:CreateButton("Move to Whispers window", function () self:Place(frame, "hub", true) end)
-      root:CreateButton("Move to main chat tabs", function () self:Place(frame, "main", true) end)
-      root:CreateButton("Detach conversation", function () self:Place(frame, "detached", true) end)
-      root:CreateButton("Pin / unpin conversation", function () self:ToggleConversationPin(frame) end)
+      local add=self:ConversationMenuButton(root,frame)
+      add(self:IsFavorite(frame) and "Remove from Favorites" or "Add to Favorites", function () self:ToggleFavorite(frame) end)
+      add("Move to whisper group", function () self:WorkspaceMenu(owner, frame) end)
+      add("Move to Whispers window", function () self:Place(frame, "hub", true) end)
+      add("Move to main chat tabs", function () self:Place(frame, "main", true) end)
+      add("Detach conversation", function () self:Place(frame, "detached", true) end)
+      add("Pin / unpin conversation", function () self:ToggleConversationPin(frame) end)
     end)
   end
 end

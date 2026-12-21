@@ -1,7 +1,8 @@
-local Core = unpack(select(2, ...))
+local Core, Constants = unpack(select(2, ...))
 local C = Core.Components
 local Practice = {}
 C.ChatPractice = Practice
+local privateSurface={opacity=1,headerOpacity=1,fade=false}
 
 -- Each delay is relative to the preceding event. The fixture plays this exact script.
 local chapters = {
@@ -32,34 +33,62 @@ local chapters = {
 }
 Practice.chapters = chapters
 
-local function action(parent,label,callback,width)
-  local button=C.WindowManager:CreateTextAction(parent,label,callback)
-  button:SetSize(width,24)
+local function action(parent,label,callback,width,filter)
+  local button=C.WindowManager:CreateTextAction(parent,label,callback,filter)
+  button:SetSize(width or 80,24)
+  button:GetFontString():SetJustifyH("CENTER")
   return button
+end
+
+local function bindDrag(region,frame)
+  local manager=C.WindowManager
+  local function stop()manager:StopNativeMove(frame,frame)end
+  manager:BindDrag(region,function()manager:StartNativeMove(frame,frame,nil,stop)end,stop)
 end
 
 local function createRoom()
   local state,profile={}, {rosterShown=true}
   local r={kind="General",members={},filtered={},records={},log={},archives={},profile=profile}
+  local function unreadSample()
+    for _,person in ipairs(r.members) do
+      if person.unread>0 then return person end
+    end
+  end
   C.InstallRosterRoom(r,{
     id="chatPractice", isolated=true, frameName="SunderChatPracticeRoom", settings="whispers",
     title=function()return "Practice · "..r.kind end,
     caption=function()return r.caption or r.kind end, subtitle=function()return "" end,
     hasRoster=function()return #r.members>0 end, showSearch=function()return r.kind=="Raid" end,
+    memberAction="Select sample",memberHint="Click to select this sample. Stars and pins stay in practice.",
+    unreadHint=function()
+      local person=unreadSample()
+      if person then return "Click to read the sample from "..person.name.."." end
+      return r.room.minimized and "Click to restore practice." or "Only practice messages count here."
+    end,
+    unreadAction=function()
+      local person=unreadSample()
+      if person then r:OpenWhisper(person)
+      elseif r.room.minimized then r.room:SetMinimized(false) end
+    end,
     info=true, infoActionID="Archive", infoTooltip="Practice group history", infoAction=function()r:ToggleHistory(not r.historyMode)end,
     infoSelected=function()return r.historyMode end, state=function()return state end, profile=function()return profile end,
   })
   local party=Core:GetModule("PartyChat")
   for _,key in ipairs({"EnsureHistory","RenderHistoryList","LayoutHistory","SelectHistory","HistoryTimeline","RoomSurfaceLayout"}) do r[key]=party[key] end
   function r:HistoryRecords()return self.archives end
-  function r:UpdateUnread()
+  function r:UpdateUnread(skipTitleLayout)
     local unread=0
     for _,person in ipairs(self.members) do unread=unread+person.unread end
+    self.unread=unread
     if self.room and self.room.unreadBadge then
-      C.WindowManager:StyleUnreadIndicator(self.room.unreadBadge,unread,self.room:InterfaceAccent())
+      local widthChanged=C.WindowManager:StyleUnreadIndicator(self.room.unreadBadge,unread)
+      if widthChanged and not skipTitleLayout then self:LayoutRoomChrome() end
     end
   end
-  function r:AcknowledgeMessages()self:UpdateUnread()end
+  function r:AcknowledgeMessages()
+    local person=self.records[self.selectedMember]
+    if person and person.unread>0 then self:ShowMemberCard(person) end
+  end
   function r:IsRoom(frame)return self.frame and frame==self.frame end
   function r:ScheduleRoster()end
   function r:CanSend()return false end
@@ -85,6 +114,7 @@ local function createRoom()
     self:RenderRoster()
   end
   function r:ShowMemberCard(p)
+    if not Practice.active or not p or self.records[p.name]~=p or p==Practice.detachedPerson then return end
     self.selectedMember,self.selectedGuild=p.key,p.guildKey
     if self.kind=="Whispers" then
       p.unread=0;self.caption=p.name
@@ -94,8 +124,13 @@ local function createRoom()
     self:UpdateUnread()
     self.room:LayoutHub()
     Practice:RefreshDraft()
+    return true
   end
-  function r:OpenWhisper(p)self:ShowMemberCard(p)end
+  function r:OpenWhisper(p)
+    -- Restore acknowledges the displayed selection. Select the intended
+    -- sample first so another person's unread and notifications survive.
+    if self:ShowMemberCard(p) then self.room:SetMinimized(false,true) end
+  end
   function r:ToggleHistory(open)
     self.historyMode=open and #self.archives>0
     if self.historyMode then
@@ -124,9 +159,7 @@ local function createRoom()
   h.UpdateMinimizedWhispers=C.UpdateWhisperToastTray
   h.QueueMinimizedWhisper=C.WhisperToastQueue
   function h:OpenMinimizedWhisper(entry)
-    if Practice.active and entry and r.records[entry.person.name]==entry.person then
-      self:SetMinimized(false,true);r:ShowMemberCard(entry.person)
-    end
+    if entry and entry.sample then r:OpenWhisper(entry.person) end
   end
   function h:WorkspaceMenu()end
   for _,key in ipairs({"Windows","Settings"}) do
@@ -185,6 +218,13 @@ function Practice:RefreshDraft()
   local available=owner~=nil and not r.historyMode and not r.room.minimized and r.kind~="Previous group" and r.kind~="Combat Log"
   self.draftOwner=available and owner or nil
   box:SetShown(available)
+  local hint=self.controls.draftHint
+  hint:SetShown(not available)
+  if not available then
+    hint:SetText(r.room.minimized and "Expand the room to reply."
+      or r.kind=="Whispers" and "Select a name to try a reply."
+      or "This view is read-only.")
+  end
   local value=available and owner.draft or ""
   if value~=box:GetText() then box:SetText(value) end
 end
@@ -199,22 +239,35 @@ function Practice:SetDetached(person)
   end
   if not self.detached then
     local f=CreateFrame("Frame",nil,UIParent);self.detached=f
-    f:SetSize(C.WindowManager:ClampWindowSize(370,190));f:SetPoint("RIGHT",UIParent,"RIGHT",-16,-130);f:SetFrameStrata("DIALOG")
-    f:SetClampedToScreen(true);f:EnableMouse(true);f:SetMovable(true);f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart",function()f:StartMoving()end);f:SetScript("OnDragStop",function()f:StopMovingOrSizing()end)
-    C.WindowManager:ApplySurface(f,{headerHeight=24})
-    C.WindowManager:CreateWindowResizer(f,{
+    local manager=C.WindowManager
+    f:SetSize(manager:ClampWindowSize(370,190));f:SetPoint("RIGHT",UIParent,"RIGHT",-16,-130);f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    manager:ApplySurface(f,privateSurface)
+    manager:CreateWindowResizer(f,{
 
       allowed=function()return Practice.active and f:IsShown()end,
       begin=function()return f,f:GetWidth(),f:GetHeight()end,
       apply=function(width,height)f:SetSize(width,height)end,
     })
-    f:SetScript("OnSizeChanged",function()C.WindowManager:ApplySurface(f,{headerHeight=24})end)
-    f.title=f:CreateFontString(nil,"OVERLAY","SunderChatDockFont");f.title:SetPoint("TOPLEFT",8,-5)
-    local attach=action(f,"Return",function()self:SetDetached(nil)end,60)
-    attach:SetPoint("TOPRIGHT",-3,0)
+    f:SetScript("OnSizeChanged",function()manager:ApplySurface(f,privateSurface)end)
+    Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+      if key=="windowFrameStyle" then manager:ApplySurface(f,privateSurface)end
+    end)
+    local header=CreateFrame("Frame",nil,f)
+    header:SetPoint("TOPLEFT");header:SetPoint("TOPRIGHT");header:SetHeight(manager:HeaderHeight())
+    header:SetFrameLevel(f:GetFrameLevel()+3);f.header=header
+    bindDrag(header,f)
+    local attach=action(header,"Return",function()self:SetDetached(nil)end,60)
+    attach:SetHeight(manager:HeaderRowHeight());attach:SetNormalFontObject("SunderWindowTitleFont")
+    attach:SetPoint("TOPRIGHT",-3,-manager:HeaderRowInset())
+    manager:CenterHeaderLabel(attach:GetFontString())
+    f.title=header:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
+    f.title:SetPoint("LEFT",header,"LEFT",manager:HeaderTitleInset(),0)
+    f.title:SetPoint("RIGHT",attach,"LEFT",-3,0)
+    f.title:SetWordWrap(false)
+    manager:CenterHeaderLabel(f.title)
     self.detachedTranscript=C.CreateReadOnlyTranscript(f,self.owner.frame)
-    self.detachedTranscript:SetPoint("TOPLEFT",0,-24);self.detachedTranscript:SetPoint("BOTTOMRIGHT")
+    self.detachedTranscript:SetPoint("TOPLEFT",0,-C.WindowManager:HeaderHeight());self.detachedTranscript:SetPoint("BOTTOMRIGHT")
   end
   self.detached:SetSize(C.WindowManager:ClampWindowSize(self.detached:GetWidth(),self.detached:GetHeight()))
   self.detached:Show()
@@ -261,45 +314,66 @@ end
 
 function Practice:EnsureControls()
   if self.controls then return end
-  local bar=CreateFrame("Frame",nil,UIParent);self.controls=bar
-  bar:SetSize(510,102);bar:SetPoint("TOP",UIParent,"TOP",0,-36);bar:SetClampedToScreen(true);bar:SetFrameStrata("DIALOG")
-  bar:EnableMouse(true);bar:SetMovable(true);bar:RegisterForDrag("LeftButton")
-  bar:SetScript("OnDragStart",function()bar:StartMoving()end);bar:SetScript("OnDragStop",function()bar:StopMovingOrSizing()end)
-  local fill=bar:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints();fill:SetColorTexture(.035,.04,.05,.98)
-  bar.status=bar:CreateFontString(nil,"OVERLAY","SunderChatDockFont");bar.status:SetPoint("TOPLEFT",8,-5)
-  local names={"All","Whispers","Groups","Windows"}
-  for i,name in ipairs(names) do
-    local button=action(bar,name,function()self:Start(name)end,84)
-    button:SetPoint("TOPLEFT",8+(i-1)*90,-23)
+  local bar=CreateFrame("Frame","SunderChatPracticeControls",UIParent);self.controls=bar
+  if UISpecialFrames then table.insert(UISpecialFrames,bar:GetName()) end
+  bar:SetScript("OnHide",function()
+    if self.active and not bar:IsShown() then self:Stop() end
+  end)
+  bar:SetClampedToScreen(true);bar:SetFrameStrata("DIALOG")
+  bindDrag(bar,bar)
+  local body=CreateFrame("Frame",nil,bar)
+  body:SetAllPoints(bar);body:SetFrameLevel(bar:GetFrameLevel()+2)
+  local function label(align)
+    local text=body:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
+    text:SetJustifyH(align or "LEFT");text:SetWordWrap(false)
+    return text
   end
-  local live=action(bar,"Check live UI",function()
+  local manager=C.WindowManager
+  bar.title=label()
+  bar.title:SetText("Chat practice")
+  bar.title:SetPoint("TOPLEFT",manager:HeaderTitleInset(),0);bar.title:SetHeight(manager:HeaderHeight())
+  bar.status=label("RIGHT")
+  bar.status:SetPoint("TOPLEFT",bar.title,"TOPRIGHT",4,0);bar.status:SetHeight(manager:HeaderHeight())
+  bar.chapters={}
+  local function chapter(name)
+    local button=action(body,name,function()self:Start(name)end,nil,true)
+    table.insert(bar.chapters,button)
+  end
+  chapter("All")
+  for _,group in ipairs(chapters) do chapter(group.name) end
+  bar.upcoming=label()
+  bar.upcoming:SetWordWrap(true)
+  bar.inspection=label()
+  bar.inspection:SetWordWrap(true);bar.inspection:Hide()
+  bar.live=action(body,"Check live UI",function()
+    if bar.inspection:IsShown() then bar.inspection:Hide();bar.upcoming:Show();return end
     local ui=Core:GetModule("UIManager")
     local w=Core:GetModule("Whispers")
     local function visibility(root)
-      if not root then return "unbuilt" end
+      if not root then return "closed" end
       return root:IsVisible() and "visible" or "hidden"
     end
-    local dock=ui.mainControls and ui.slidingMessageFramePool and "ready" or "incomplete"
-    local summary={"General dock "..dock,"grip "..visibility(ui.mainResize),"Whispers "..visibility(w.hub)}
+    local dock=ui.mainControls and ui.slidingMessageFramePool and "ready" or "loading"
+    local summary={"General "..dock,"grip "..visibility(ui.mainResize),"Whispers "..visibility(w.hub)}
     for _,module in ipairs({"GuildChat","PartyChat"}) do
       local room=Core:GetModule(module).room
       summary[#summary+1]=module:gsub("Chat","").." "..visibility(room and room.hub)
     end
-    bar.inspection:SetText(table.concat(summary," · "));bar.inspection:Show()
-  end,118)
-  live:SetPoint("TOPRIGHT",-8,-23)
-  bar.inspection=bar:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-  bar.inspection:SetPoint("TOPLEFT",bar,"BOTTOMLEFT",2,-4);bar.inspection:Hide()
-  bar.pause=action(bar,"Pause",function()self:Pause(not self.paused)end,80)
-  bar.pause:SetPoint("TOPLEFT",8,-49)
-  bar.step=action(bar,"Next event",function()self:Step()end,100);bar.step:SetPoint("LEFT",bar.pause,"RIGHT",4,0)
-  local replay=action(bar,"Replay",function()self:Start(self.chapter)end,74);replay:SetPoint("LEFT",bar.step,"RIGHT",4,0)
-  local exit=action(bar,"Exit practice",function()self:Stop()end,110);exit:SetPoint("LEFT",replay,"RIGHT",4,0)
-  local box=CreateFrame("EditBox",nil,bar);bar.draft=box
-  box:SetPoint("BOTTOMLEFT",8,4);box:SetPoint("BOTTOMRIGHT",-8,4);box:SetHeight(21)
-  box:SetAutoFocus(false);box:SetMaxLetters(255);box:SetFontObject("SunderChatDockFont");box:SetTextInsets(5,5,0,0)
+    bar.inspection:SetText(table.concat(summary," · "));bar.inspection:Show();bar.upcoming:Hide()
+  end)
+  bar.live:SetPoint("TOPRIGHT",-4,-manager:HeaderRowInset());bar.live:SetHeight(manager:HeaderRowHeight())
+  bar.status:SetPoint("TOPRIGHT",bar.live,"TOPLEFT",-8,manager:HeaderRowInset())
+  bar.pause=action(body,"Pause",function()self:Pause(not self.paused)end)
+  bar.step=action(body,"Next event",function()self:Step()end)
+  bar.replay=action(body,"Replay",function()self:Start(self.chapter)end)
+  bar.exit=action(body,"Exit practice",function()self:Stop()end)
+  bar.draftHint=label()
+  bar.draftHint:SetTextColor(.66,.69,.75)
+  local box=CreateFrame("EditBox",nil,body);bar.draft=box
+  box:SetAutoFocus(false);box:SetMaxLetters(255);box:SetFontObject("SunderWindowTitleFont");box:SetTextInsets(5,5,0,0)
   local plate=box:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.07)
-  local hint=box:CreateFontString(nil,"OVERLAY","SunderChatDockFont");hint:SetPoint("LEFT",5,0)
+  local hint=box:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont");bar.placeholder=hint
+  hint:SetPoint("LEFT",5,0);hint:SetPoint("RIGHT",-5,0);hint:SetJustifyH("LEFT");hint:SetWordWrap(false)
   hint:SetText("Practice reply (local only)");hint:SetTextColor(.65,.68,.72)
   box:SetScript("OnTextChanged",function()
     local value=box:GetText()
@@ -319,13 +393,70 @@ function Practice:EnsureControls()
   end)
 end
 
+local function layoutControls(bar,host,width)
+  local manager=C.WindowManager
+  local padding=manager:BodyPadding()
+  local header=manager:HeaderHeight()
+  local content=width-2*padding
+  local compact=content<456
+  local summaryHeight=content<352 and 52 or 34
+  local size=math.min(host:InterfaceTextSize(),compact and 13 or 15)
+  local fonts=Core:GetModule("Fonts")
+  local function style(text) fonts:ApplyLabel(text,size,"tabFont") end
+  local r,g,b=host:InterfaceAccent()
+  bar:SetSize(width,header+80+summaryHeight+padding)
+  manager:ApplySurface(bar,privateSurface)
+  bar.title:SetTextColor(r,g,b)
+  bar.status:SetTextColor(.78,.8,.84)
+  bar.live:SetWidth(compact and 76 or 110)
+  bar.live:SetText(compact and "Live UI" or "Check live UI")
+  bar.title:SetWidth(compact and 92 or 136)
+  bar.exit:SetText(compact and "Exit" or "Exit practice")
+  bar.step:SetText(compact and "Next" or "Next event")
+  for _,text in ipairs({bar.title,bar.status,bar.live:GetFontString(),bar.upcoming,bar.draftHint,bar.placeholder}) do style(text) end
+  fonts:ApplyLabel(bar.inspection,math.min(size,12),"tabFont")
+  local function row(buttons,y,gap,inset)
+    local stride=(width-2*inset+gap)/#buttons
+    for i,button in ipairs(buttons) do
+      button:SetPoint("TOPLEFT",inset+math.floor(stride*(i-1)),-y)
+      button:SetSize(math.floor(stride*i)-math.floor(stride*(i-1))-gap,26)
+      style(button:GetFontString())
+    end
+  end
+  row(bar.chapters,header,0,1)
+  for _,text in ipairs({bar.upcoming,bar.inspection}) do
+    text:SetPoint("TOPLEFT",padding,-header-26)
+    text:SetSize(content,summaryHeight)
+  end
+  row({bar.pause,bar.step,bar.replay,bar.exit},header+26+summaryHeight,4,padding)
+  for _,region in ipairs({bar.draft,bar.draftHint}) do
+    region:SetPoint("BOTTOMLEFT",padding,padding)
+    region:SetSize(content,24)
+  end
+end
+
+local nextSteps={
+  room="Open %s",channel="Switch to %s",select="Select %s",message="Message from %s",reply="Reply to %s",
+  collapse="Collapse the room",expand="Expand the room",archive="View a previous group",live="Return to live chat",
+  detach="Detach %s",attach="Bring %s back",offline="%s goes offline",leave="Leave the group",burst="A burst of messages",
+}
 function Practice:Status()
+  local bar=self.controls
   local nextEvent=self.events[self.index+1]
-  local state=not nextEvent and "Complete" or self.paused and "Paused" or "Playing"
-  local nextLabel=nextEvent and (" · Next: "..nextEvent[2].." ("..math.ceil(self.remaining).."s gap)") or ""
-  self.controls.status:SetText(string.format("Practice · %s · %s · %d/%d%s",self.chapter,state,self.index,#self.events,nextLabel))
-  self.controls.pause:SetText(self.paused and "Resume" or "Pause")
-  self.controls.pause:SetEnabled(nextEvent~=nil);self.controls.step:SetEnabled(nextEvent~=nil)
+  local state=not nextEvent and "Done" or self.paused and "Paused" or "Playing"
+  bar.status:SetText(string.format("%s · %d/%d",state,self.index,#self.events))
+  local caption="Replay or choose another chapter."
+  if nextEvent then
+    local upcoming=string.format(nextSteps[nextEvent[2]],nextEvent[3])
+    caption="Next · "..upcoming.." · "..math.ceil(self.remaining).."s delay"
+  end
+  bar.upcoming:SetText(caption)
+  bar.upcoming:SetShown(not bar.inspection:IsShown())
+  bar.pause:SetText(self.paused and "Resume" or "Pause")
+  bar.pause:SetEnabled(nextEvent~=nil);bar.step:SetEnabled(nextEvent~=nil)
+  for _,button in ipairs(bar.chapters) do
+    C.WindowManager:StyleFilterButton(button,button:GetText()==self.chapter,false,self.owner.room:InterfaceAccent())
+  end
 end
 
 function Practice:CancelTimer()
@@ -363,7 +494,38 @@ function Practice:Step()
   if not self.active then return end
   self:CancelTimer();self.paused=true;self:Advance()
 end
+
+-- Keep the two conversations side by side where the player has room.
+-- These anchors belong to the isolated practice shell, never to live chat.
+local function placeRoom(host,bar)
+  local width=UIParent:GetWidth()
+  local margin=16
+  local minimum=C.WindowManager:MinimumWindowSize(host)
+  local available=math.max(minimum,width-margin*2)
+  local x,size=0,math.min(math.max(minimum,host.hub:GetWidth()),available)
+  local live=Core:GetModule("Whispers").hub
+  if live and live:IsVisible() then
+    local left,span=live:GetLeft(),live:GetWidth()
+    if (not canaccessvalue or canaccessvalue(left) and canaccessvalue(span)) and left and span then
+      local right=width-left-span
+      local gap=math.max(left,right)-margin*2
+      if gap>=minimum then
+        size=math.min(size,gap)
+        x=(left>=right and -1 or 1)*((width-size)/2-margin)
+      end
+    end
+  end
+  bar.screenWidth,bar.screenHeight=width,UIParent:GetHeight()
+  bar:ClearAllPoints();bar:SetPoint("TOP",UIParent,"TOP",x,-margin)
+  layoutControls(bar,host,math.min(size,600,width))
+  host.hub:SetWidth(size)
+  host.hub:ClearAllPoints()
+  host.hub:SetPoint("TOP",UIParent,"TOP",x,-bar:GetHeight()-margin*2)
+  host:SaveHubGeometry()
+end
+
 function Practice:Start(chapter)
+  local fresh=not self.active
   self:Stop()
   self.chapter=chapter or "All"
   self.events={}
@@ -375,6 +537,11 @@ function Practice:Start(chapter)
   if #self.events==0 then return end
   self:EnsureControls()
   self.owner=self.owner or createRoom()
+  if fresh or self.controls.screenWidth~=UIParent:GetWidth() or self.controls.screenHeight~=UIParent:GetHeight() then
+    placeRoom(self.owner.room,self.controls)
+  else
+    layoutControls(self.controls,self.owner.room,self.controls:GetWidth())
+  end
   self.active,self.index,self.position,self.paused,self.epoch,self.replies=true,0,0,false,GetServerTime(),0
   self.controls:Show();self:Advance()
 end
@@ -382,9 +549,12 @@ function Practice:Stop()
   self:CancelTimer()
   self.active=false
   self.draftOwner=nil
-  if self.controls then self.controls.draft:SetText("") end
-  if self.controls then self.controls:Hide() end
-  if self.controls then self.controls.inspection:Hide() end
+  if self.controls then
+    self.controls.draft:ClearFocus()
+    self.controls.draft:SetText("")
+    self.controls:Hide()
+    self.controls.inspection:Hide()
+  end
   self:SetDetached(nil)
   local r=self.owner
   if r then
@@ -401,6 +571,10 @@ function Practice:Stop()
     r.historyMode=false
   end
 end
+function Practice:Open()
+  if not self.active then self:Start("All") end
+  return self.active
+end
 function Practice:Toggle()
-  if self.active then self:Stop() else self:Start("All") end
+  if self.active then self:Stop() else self:Open() end
 end

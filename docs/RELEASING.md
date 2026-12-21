@@ -1,6 +1,6 @@
 # Releasing Sunder
 
-CurseForge project: **1798860** (public visibility not independently confirmed). Current uploaded alpha: **0.10.0-alpha.4**. GitHub repository: `fawkstrot/sunder`. Upload credentials are stored in GitHub Actions secrets, never in this repository. Nothing publishes on a normal commit or push.
+CurseForge project: **1798860** (public visibility not independently confirmed). Latest recorded alpha upload: **0.10.0-alpha.4**. GitHub repository: `fawkstrot/sunder`. Upload credentials are stored in GitHub Actions secrets, never in this repository. Nothing publishes on a normal commit or push.
 
 The user confirmed green CI, a draft GitHub release and a successful CurseForge upload on 2026-11-11. Do not upload 0.9.11 again. See [session context](CONTEXT.md) for remaining launch checks.
 
@@ -9,7 +9,7 @@ The user confirmed green CI, a draft GitHub release and a successful CurseForge 
 1. Create an empty GitHub repository, without an initial README/license/gitignore, to preserve this repository's history. Add its real URL as `origin`, push the existing branch, and make that branch the GitHub default. Set `githubRepository` in `release.json` to the actual `owner/repository`.
 2. Enable GitHub Issues. Point CurseForge's Source and Issues links to the repository and its `/issues` page. Local issue forms and the pull-request template become available after pushing the default branch.
 3. Create a GitHub Actions environment named `release`. Add a secret there named `CURSEFORGE_API_TOKEN`, using your CurseForge upload token. Never paste it into chat, commit it, or put it in command arguments. Optionally require a reviewer for this environment if your GitHub plan supports it.
-4. Confirm actual supported clients in-game. The tested target is WoW Forever 1.60.1. `gameVersionNames` in `release.json` records that selection. During upload, the workflow queries CurseForgeâ€™s live game-version list to resolve the selected names to IDs. It fails on missing or ambiguous names; it never silently selects a newer, untested patch. Numeric IDs remain an optional override. Inherited TOC numbers do not establish Retail/Classic compatibility.
+4. Confirm actual supported clients in-game. The tested target is WoW Forever 1.60.1. `gameVersionNames` in `release.json` records that selection. During upload, the workflow queries CurseForge’s live game-version list to resolve the selected names to IDs. It fails on missing or ambiguous names; it never silently selects a newer, untested patch. Numeric IDs remain an optional override. Inherited TOC numbers do not establish Retail/Classic compatibility.
 5. Keep CurseForge's separate repository/webhook auto-packaging disabled when using this workflow, so two systems cannot publish the same release.
 
 ## Track work
@@ -21,7 +21,7 @@ The user confirmed green CI, a draft GitHub release and a successful CurseForge 
 
 ## Cut a release
 
-1. Move Unreleased entries into `# <version> (YYYY-MM-DD)` in the canonical changelog. Update `addon/Sunder/Sunder.toc` and `compat/ROTBOTForever/ROTBOTForever.toc` together; update in-game news where appropriate. Do not reset database schema versions for a normal release.
+1. Move the approved changes into `# <version> (YYYY-MM-DD)` under `# Unreleased` in the canonical changelog. Update `addon/Sunder/Sunder.toc` and `compat/ROTBOTForever/ROTBOTForever.toc` together. Move the corresponding in-game notes to a dated version in `addon/Sunder/Sunder/Modules/NewsData.lua`. `tests/regression/work/test_entry_points.py` checks the first news entry. If the release shows the numbered version first, update that assertion to the actual release label and restore the Unreleased check when adding the next development entry. Keep the database schema unchanged for a normal release.
 2. Run `python tools/sunder.py test`, then `python tools/release.py prepare --tag v<version> --release-type alpha` (use the matching `beta` or `release` for those channels). Preparation does not upload anything. It rejects inconsistent versions or project IDs and extracts only that version's changelog section.
 3. Inspect `dist/Sunder-<version>.zip` (only `Sunder/`) and `dist/Sunder-<version>-upgrade.zip` (Sunder plus metadata-only ROTBOTForever). Smoke-test the intended client: saved-data reload, slash commands, minimap, standalone settings, optional Ellesmere Edit UI, whisper/reply/history, item protection and bank sorting.
 4. Commit reviewed changes, create an annotated `v<version>` tag on that commit, and push the branch and tag. Do not move published version tags; fix mistakes with a new version.
@@ -29,7 +29,7 @@ The user confirmed green CI, a draft GitHub release and a successful CurseForge 
 6. For the intended upload run, enable **publish_curseforge** and leave numeric IDs empty and use `1.60.1` in the version-names field. The workflow refreshes an existing draft and refuses to modify a published GitHub release. Current release tooling packages the exact existing tag from a separate checkout, so tooling fixes do not require moving version tags. Never blindly rerun after a possible upload; inspect CurseForge files first to avoid duplicates.
 7. CurseForge receives only the clean ZIP, the same curated notes, and explicitly checked alpha/beta/release type derived from the version. CurseForge approval/visibility still applies. GitHub's draft publication is a separate deliberate step.
 
-The release command uploads only from a clean working tree at the matching committed tag. Version tags such as `0.10.0-alpha.1` or `0.10.0-beta.1` are classified appropriately; ordinary versions are releases. Unknown prerelease suffixes are rejected. `-alpha.N` maps to CurseForge Alpha, `-beta.N`/`-rc.N` to Beta; a bare version maps to Release. GitHub draft/prerelease flags do not control CurseForge classification.
+The release command uploads only from a clean working tree at the matching committed tag. Version tags such as `0.10.0-alpha.1` or `0.10.0-beta.1` are classified appropriately; ordinary versions are releases. Unknown prerelease suffixes are rejected. `-alpha.N` maps to CurseForge Alpha, `-beta.N`/`-rc.N` to Beta; a bare version maps to Release. GitHub draft/prerelease flags do not control CurseForge classification. The startup notice checks the numeric version first, then alpha, beta, release candidate and stable in that order. Numbered builds within one stage compare numerically. Restarting the same build or returning to an older one keeps the previous notice checkpoint.
 
 The prior 0.9.11 was a full release because it had no prerelease suffix. Use a fresh numbered alpha tag for each upload. Keep the GitHub draft unpublished unless requested.
 
@@ -45,6 +45,7 @@ Local tests passed; the user confirmed green GitHub checks and a successful Curs
 
 API reference: [CurseForge Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api).
 
+## Upload history
 
 2026-11-16: **0.10.0-alpha.1** uploaded successfully as **Alpha**, CurseForge file **9652042**, Forever **1.60.1**, through [Release Sunder run 43922901392](https://github.com/fawkstrot/sunder/actions/runs/43922901392). GitHub release is a draft prerelease with checked ZIPs/manifest; it remains unpublished. CurseForge review/public visibility is not yet confirmed. Do not upload this version again. See CONTEXT.md for commit/checksum and native-validation limits.
 

@@ -1,5 +1,60 @@
 # Unreleased
 
+- Open rooms, search and saved conversations from Home or the minimap menu. Home also opens favorite contacts. Settings step aside when a window opens. Key bindings, commands and shortcuts now use readable names. Updates between numbered builds show the new version notice.
+- Standalone and Ellesmere settings share navigation and actions. Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
+- Sort open conversations by displayed name, unread count or recent activity. Long Whispers lists keep their place. A recycled row cannot redirect a pending action. You can read and close an existing Battle.net conversation while presence is unavailable. Search and practice stay readable in compact windows. Samples stay separate from real contacts and groups.
+- Room creation leaves reserved General and Combat Log slots intact. Party Chat respects manual-only mode after combat and handles unknown member levels. Opening Previous groups keeps live Party unread counts until you return to live chat.
+- Item Protection reports a saved lock that needs attention. Auction recommendations update after purchases and market changes. Fishing, Nameplates and Stun Meters give clearer feedback about unavailable settings.
+
+- Party reset confirmations now address the requester by name and show the server time of the reset when they return. On Forever, Sunder warns at four and five confirmed resets of the same dungeon for that player in a rolling hour. The estimate only includes resets this character handled.
+
+- Type a few letters in Whitelist and press Tab to complete a name from whisper contacts, friends or rosters. On Forever, full names work with or without `-Forever`. Existing grants carry over. Party requests accept `sunder reset` in any capitalization and explain why a request could not start.
+
+- Grant individual characters permission to auto-accept group invites or request an instance reset in party chat. Sunder acknowledges the request once, resets as soon as the requester is offline and you have leadership, then posts the results after the requester reconnects.
+- The Whitelist character picker shows “No characters yet” when empty and “Select a character” when a saved character needs to be chosen.
+
+- Show an identified Battle.net friend's WoW character name directly in Whispers. Resolve game sessions when Battle.net's primary presence is the desktop app, handle native account-name tokens in sender links, and retain receipt character names across transcript rebuilds and saved history.
+
+- Fishing Mode can now use your fishing key to apply a missing lure. Enable it with `/sunder fish lure on`. Choose the best available bonus or a specific lure, see the remaining time and get a low-stock warning. If your chosen lure is unavailable, the key still casts.
+
+- All history search now combines matching journal and room copies of Party messages and whispers even when their sender labels differ.
+
+- Prefer the verified native Battle.net account target when replying from a short name. Show an on-screen and chat warning when Battle.net reports an undeliverable whisper and include its timing in `/sunder debug`.
+
+- Keep dimmed Whispers selected for Enter and allow replies to a verified Battle.net recipient while profile details are unavailable. The debug report shows the last reply channel and outgoing whisper event.
+
+- Distinguish Battle.net conversations from character whispers, verify account identity during reply and history replay, and reduce friend-list scans while saving.
+
+- Fixed repeated Lua errors in chat when date dividers appear alongside messages with restricted layout data.
+- Fixed Battle.net whisper recipients when selecting a live conversation or reopening saved history on WoW Forever.
+- Chat windows dim to 5% in combat by default, with the Combat Log exempt. Customize combat, idle and normal opacity, switch idle dimming on or off per window, and choose whether hovering or new messages restore visibility.
+- Reorganized Sunder settings into named sections visible in both the standalone panel and Ellesmere. Whispers groups have direct controls, and legacy message fading lives on its own page. Open `/sunder opacity` to go directly to the new controls.
+
+- Fixed General falling behind during rapid chat bursts. Incoming lines stay within the live scroll animation's range, and new rows appear only after layout.
+
+- Added Stun Meters, an opt-in countdown stack for crowd control on your target and optional focus. Track effects across classes, distinguish your effects by color and label, choose growth and ordering, and filter known abilities by class. Open `/sunder stuns` to configure it or try the sample encounter.
+- Fixed live Stun Meters startup on Forever. The aura stack now uses the Blizzard frame type and subscribes after its layout is visible. Tracking shows a status message if native startup fails.
+- Stun Meters defaults to a framed cast-bar style with textured source colors, a drain spark and a fixed countdown readout with tenths below five seconds. The original Compact style remains available.
+- Stun Meters can show compact crowd-control bars under visible enemy nameplates, with optional target and focus deduplication. Preview the layout without a target from the Enemy nameplates settings.
+- Added Auctions for WoW Forever faction houses, enabled by default. The scan results rank relist candidates and below-vendor deals, show current price tiers and baseline progress, and refresh while open. The trade log matches player-confirmed buys, postings, and collected auction mail to trial lots.
+- Copy width, height, or both from any chat room or detached chat to unlocked windows. Each destination applies its own minimum. The minimap and Chat Windows settings keep shortcuts for General.
+- Chat windows use a fixed 28-unit title bar and a shaded lower seam. Bronze mode uses Blizzard's native header art when available. Removed the header gap and all dedicated title-bar appearance controls and presets.
+- Continued the background behind the translucent header seam, centered chat titles and controls, and gave Aged bronze window actions shared Blizzard button plates and warm glyphs.
+- Drag the title bar to move a chat window. Header unread counts fit between the title icon and name, with a dim zero and a slow gold pulse on new unread messages.
+- Added a shared Aged bronze chat window frame that follows Ellesmere's Forever look by default. Choose the bronze or neutral frame directly in Appearance.
+- The bronze frame also follows mixed Ellesmere setups when the damage meter or minimap uses Forever.
+- Clipped bronze window backing to the same angled corners as the rim, including collapsed title bars.
+- Delete custom Whispers groups from their title-bar menu. Their conversations, drafts and history return to Whispers.
+- Sending a whisper selects and reveals its conversation. Confirmed-online names stand out in one flat people list. Incoming Battle.net whispers prefer the sender's online WoW character when available, with replies routed to the same Battle.net account.
+- Search live and saved chat through a title-bar magnifier, Ctrl+F over chat, or `/sunder search`. Browse newest-first results, switch scopes and copy a result or page.
+- Enter follows the explicitly selected chat and restores its recipient or channel. The slash shortcut opens General for commands.
+- Fixed invisible native chat buttons blocking mouse input over the game world.
+- Skip empty WoW Forever chat messages before adding timestamps, including when rebuilding scrollback.
+- Guild Chat repairs missing native subscriptions and suppresses General duplicates only while its receiver is ready.
+- Guild Chat remembers recent messages received while its room is closed and shows them when reopened.
+- Nameplates adds optional native distance, visibility, opacity, scale, world graphics and camera controls with current and inherited setting feedback.
+- Fixed a blank settings window and an error in the Friendly display size readout.
+
 # 0.10.0-alpha.4 (2026-11-19)
 
 For WoW Forever 1.60.1.

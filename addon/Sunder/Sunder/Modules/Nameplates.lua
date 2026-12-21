@@ -5,16 +5,128 @@ local keys = {
   nameColor="nameplateUseClassColorForFriendlyPlayerUnitNames", barColor="nameplateShowFriendlyClassColor",
   size="nameplateSize",
 }
-local function read(key)
-  local fn = C_CVar and C_CVar.GetCVar or GetCVar
-  if not fn then return end
+-- A slider needs a documented UI range, a defined value domain, or observed
+-- useful endpoints. "preset" exposes the client default without inferring bounds.
+local groups = {
+  {"distance", "Distance", {
+    {"nameplateMaxDistance", "General range", 10, 45, true, "Observed Forever visibility range in yards."},
+    {"nameplatePlayerMaxDistance", "Player range", "preset"},
+    {"nameplateGameObjectMaxDistance", "Object range", "preset"},
+    {"nameplateMaxVerticalDistance", "Vertical cutoff", "preset", nil, nil, nil, true},
+    {"nameplateMaxVerticalDistanceAtMaxRange", "Far vertical cutoff", "preset", nil, nil, "Vertical cutoff at maximum range.", true},
+    {"nameplateTargetBehindMaxDistance", "Behind-camera range", "preset", nil, true, "Maximum range for a target behind the camera."},
+    {"nameplateCheckDistanceForTarget", "Check target range"},
+  }},
+  {"visibility", "Visibility", {
+    {"nameplateShowAll", "Show outside combat", nil, nil, true},
+    {"nameplateShowEnemies", "Enemy units", nil, nil, true},
+    {"nameplateShowEnemyMinions", "Enemy minions"},
+    {"nameplateShowEnemyMinus", "Minor enemies"},
+    {"nameplateShowEnemyPets", "Enemy pets", nil, nil, true},
+    {"nameplateShowEnemyGuardians", "Enemy guardians"},
+    {"nameplateShowEnemyTotems", "Enemy totems"},
+    {"nameplateShowFriendlyNpcs", "Friendly NPCs", nil, nil, true},
+    {"nameplateShowFriendlyPlayerMinions", "Friendly minions", nil, nil, true},
+    {"nameplateShowFriendlyPlayerPets", "Friendly pets"},
+    {"nameplateShowFriendlyPlayerGuardians", "Friendly guardians"},
+    {"nameplateShowFriendlyPlayerTotems", "Friendly totems"},
+    {"nameplateShowFriendlyRealmName", "Friendly realm names"},
+    {"nameplateShowOffscreen", "Off-screen nameplates"},
+    {"clampTargetNameplateToScreen", "Keep target on screen", nil, nil, true},
+    {"nameplateShowClassColor", "Enemy class colors", nil, nil, true},
+  }},
+  {"fade", "Fade and scale", {
+    {"nameplateMinAlpha", "Minimum opacity", 0, 1, true, "Opacity fraction"},
+    {"nameplateMaxAlpha", "Maximum opacity", 0, 1, true, "Opacity fraction"},
+    {"nameplateMinAlphaDistance", "Min. opacity distance", "preset", nil, true},
+    {"nameplateMaxAlphaDistance", "Max. opacity distance", "preset", nil, true},
+    {"nameplateSelectedAlpha", "Selected opacity", 0, 1, nil, "Opacity fraction"},
+    {"nameplateOccludedAlphaMult", "Obstructed opacity", 0, 1, nil, "Opacity multiplier when the nameplate is obstructed."},
+    {"nameplateMinScale", "Minimum scale", "preset", nil, true},
+    {"nameplateMaxScale", "Maximum scale", "preset", nil, true},
+    {"nameplateMinScaleDistance", "Minimum scale distance", "preset"},
+    {"nameplateMaxScaleDistance", "Maximum scale distance", "preset"},
+    {"nameplateSelectedScale", "Selected scale", "preset", nil, true},
+    {"nameplateOverlapH", "Horizontal overlap", "preset", nil, true},
+    {"nameplateOverlapV", "Vertical overlap", "preset"},
+  }},
+  {"world", "World and camera", {
+    {"graphicsViewDistance", "View distance", 0, 9},
+    {"graphicsEnvironmentDetail", "Environment detail", 0, 9},
+    {"graphicsGroundClutter", "Ground clutter", 0, 9},
+    {"raidGraphicsViewDistance", "Raid view distance", 0, 9},
+    {"raidGraphicsEnvironmentDetail", "Raid environment detail", 0, 9},
+    {"raidGraphicsGroundClutter", "Raid ground clutter", 0, 9},
+    {"cameraDistanceMaxZoomFactor", "Max. camera zoom", 1, 2},
+  }},
+}
+local ellesmereKeys = {[keys.visible]=true, [keys.names]=true, [keys.nameColor]=true, [keys.barColor]=true, [keys.size]=true}
+for _, group in ipairs(groups) do
+  for _, control in ipairs(group[3]) do
+    keys[control[1]] = control[1]
+    ellesmereKeys[control[1]] = control[5]
+  end
+end
+local function ellesmereOwns(key)
+  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+  return ellesmereKeys[key] and loaded and loaded("EllesmereUINameplates")
+end
+local function same(a, b)
+  return a == b or (tonumber(a) ~= nil and tonumber(a) == tonumber(b))
+end
+local function readable(value)
+  return not (issecretvalue and issecretvalue(value)) and (not canaccessvalue or canaccessvalue(value))
+end
+local function readValue(fn, key)
+  if not fn then return nil end
   local ok, value = pcall(fn, key)
-  if ok and value ~= nil then return tostring(value) end
+  if ok and readable(value) and value ~= nil then return tostring(value) end
+  return nil
+end
+local function defaultValue(key)
+  return readValue(C_CVar and C_CVar.GetCVarDefault or GetCVarDefault, key)
+end
+local function clientReadOnly(key)
+  if not (C_CVar and C_CVar.SetCVar or SetCVar) then return true end
+  if not (C_CVar and C_CVar.GetCVarInfo) then return false end
+  local ok, _, _, _, _, locked, _, readOnly = pcall(C_CVar.GetCVarInfo, key)
+  if not ok or not readable(locked) or not readable(readOnly) then return true end
+  return locked == true or readOnly == true
+end
+local function source(key, value)
+  if value == nil then return "Unavailable on this client" end
+  if ellesmereOwns(key) then return "Ellesmere Nameplates" end
+  if same(value, defaultValue(key)) then return "Matches Blizzard default" end
+  return "Current game setting (source unknown)"
+end
+local function requested(control, value)
+  if value == nil or value == "" then return end
+  local minimum, maximum = control[3], control[4]
+  if minimum == "preset" then
+    if value == "default" then
+      local default = defaultValue(control[1])
+      if tonumber(default) then return default end
+    end
+    if control[7] and value == "0" then return value end
+    return
+  end
+  if minimum == nil then
+    if value == "0" or value == "1" then return value end
+    return
+  end
+  local number = tonumber(value)
+  if number and number >= minimum and number <= maximum
+    and (not control[1]:lower():match("^%a*graphics") or number % 1 == 0) then return tostring(number) end
+end
+local function read(key)
+  return readValue(C_CVar and C_CVar.GetCVar or GetCVar, key)
 end
 local function write(key, value)
   local fn = C_CVar and C_CVar.SetCVar or SetCVar
   if not fn then return false end
-  return pcall(fn, key, value)
+  local ok, success = pcall(fn, key, value)
+  -- The legacy global does not return a success flag.
+  return ok and readable(success) and (success == true or (success == nil and fn == SetCVar))
 end
 local function combat() return InCombatLockdown and InCombatLockdown() end
 local function config() return Core.db.profile.nameplates end
@@ -26,11 +138,22 @@ function N:Ledger()
 end
 function N:Desired()
   local c = config()
-  if self.disabled or not c.enabled then return {} end
+  local desired = {}
+  if self.disabled then return desired end
+  if c.advancedEnabled then
+    for _, group in ipairs(groups) do
+      for _, control in ipairs(group[3]) do
+        local key = control[1]
+        local value = c.overrides and c.overrides[key]
+        desired[key] = requested(control, value)
+      end
+    end
+  end
+  if not c.enabled then return desired end
   local mode = c.mode
   local _, instance = IsInInstance()
   if (instance == "party" or instance == "raid") and c.instanceMode ~= "inherit" then mode = c.instanceMode end
-  local desired = {[keys.visible]=mode == "off" and "0" or "1"}
+  desired[keys.visible] = mode == "off" and "0" or "1"
   if mode ~= "off" then
     desired[keys.names] = mode == "names" and "1" or "0"
     if c.nameColor ~= "keep" then desired[keys.nameColor] = c.nameColor == "class" and "1" or "0" end
@@ -44,36 +167,75 @@ function N:Refresh()
   self.pending=false
   self.blocked=self.blocked or {}
   self.missing={}; self.failed={}
-  local desired, ledger = self:Desired(), self:Ledger()
+  local desired, ledger, preferences = self:Desired(), self:Ledger(), config()
   self.applying=true
   for _, key in pairs(keys) do
     local current, lease, wanted = read(key), ledger[key], desired[key]
-    if lease and current ~= lease.applied then
+    if lease and current ~= nil and not same(current, lease.applied) then
       -- Another owner wins, including changes made while we were unloaded.
       ledger[key]=nil; lease=nil; self.blocked[key]=true
     end
-    if not wanted then
+    -- A temporary mode change can suspend a preference. An explicitly removed
+    -- preference has nothing left to reapply, including after the next login.
+    if self.blocked[key] and not wanted and (
+      (keys[key] and not (preferences.overrides and preferences.overrides[key]))
+      or (key == keys.nameColor and preferences.nameColor == "keep")
+      or (key == keys.barColor and preferences.barColor == "keep")
+      or (key == keys.size and preferences.size == 0)) then self.blocked[key]=nil end
+    if (lease or wanted) and (current == nil or clientReadOnly(key)) then
+      self.missing[key]=true
+    elseif not wanted then
       if lease then
-        if current == lease.applied and (not write(key, lease.original) or read(key) ~= lease.original) then
+        if not same(current, lease.original) and (not write(key, lease.original) or not same(read(key), lease.original)) then
           self.failed[key]=true
         else ledger[key]=nil end
       end
-    elseif current == nil then self.missing[key]=true
     elseif not self.blocked[key] then
-      if current ~= wanted then
-        local original = lease and lease.original or current
-        if write(key, wanted) and read(key) == wanted then ledger[key]={original=original, applied=wanted}
-        else self.failed[key]=true end
+      if lease and same(lease.adjustedRequest, wanted) then
+        self.failed[key]=true
+      else
+        local actual = current
+        if not same(current, wanted) and write(key, wanted) then actual = read(key) end
+        local matches = same(actual, wanted)
+        -- If the write succeeded but readback failed, keep the old baseline.
+        -- A later read must match the request or we yield to the observed value.
+        if matches or not same(actual, current) then
+          ledger[key]={original=lease and lease.original or current, applied=actual or wanted,
+            source=lease and lease.source or source(key,current), adjustedRequest=actual and not matches and wanted or nil}
+        end
+        if not matches then self.failed[key]=true end
       end
     end
   end
   self.applying=false
+end
+local function describe(key, format)
+  local current = read(key)
+  if current == nil then return "Unavailable on this client." end
+  local lease = N:Ledger()[key]
+  local value = format(current)
+  if lease and same(current, lease.applied) then
+    local owner = lease.adjustedRequest and "Adjusted by the client" or "Sunder override"
+    return ("Current: %s · %s\nInherited: %s · %s"):format(value, owner, format(lease.original), lease.source or source(key, lease.original))
+  end
+  if clientReadOnly(key) then
+    return ("Current: %s · %s\nLocked by the client."):format(value, source(key,current))
+  end
+  if N.blocked and N.blocked[key] and N:Desired()[key] then
+    return ("Current: %s · Changed outside Sunder. Use Apply preferences to take over again."):format(value)
+  end
+  return ("Current: %s · %s."):format(value, source(key,current))
+end
+local function refreshOptions()
+  local registry = Core.Libs and Core.Libs.AceConfigRegistry
+  if registry then registry:NotifyChange("Sunder") end
 end
 function N:Reapply()
   -- First reconcile outside edits so they become the new restoration baseline.
   self:Refresh()
   self.blocked={}
   Core.db.char.nameplateYielded=self.blocked
+  for _, lease in pairs(self:Ledger()) do lease.adjustedRequest=nil end
   self:Refresh()
 end
 function N:OnEvent(event, name)
@@ -82,14 +244,19 @@ function N:OnEvent(event, name)
     for _, key in pairs(keys) do
       if type(name)=="string" and name:lower()==key:lower() then
         local lease=self:Ledger()[key]
-        if lease and read(key) ~= lease.applied then
+        local current = lease and read(key)
+        if current ~= nil and not same(current, lease.applied) then
           self:Ledger()[key]=nil; self.blocked=self.blocked or {}; self.blocked[key]=true
         end
+        refreshOptions()
+        break
       end
     end
     return
   end
+  if event == "ADDON_LOADED" and name ~= "EllesmereUINameplates" then return end
   self:Refresh()
+  refreshOptions()
   if self.disabled and not self.pending then self.events:UnregisterAllEvents() end
 end
 function N:OnEnable()
@@ -97,7 +264,7 @@ function N:OnEnable()
   Core.db.char.nameplateYielded=Core.db.char.nameplateYielded or {}
   self.blocked=Core.db.char.nameplateYielded
   if not self.events then self.events=CreateFrame("Frame"); self.events:SetScript("OnEvent",function(_,...) self:OnEvent(...) end) end
-  for _, event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_ENABLED","CVAR_UPDATE"}) do self.events:RegisterEvent(event) end
+  for _, event in ipairs({"PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_ENABLED","CVAR_UPDATE","ADDON_LOADED"}) do self.events:RegisterEvent(event) end
   if not self.profileCallbacks then
     self.profileCallbacks=true
     for _, event in ipairs({"OnProfileChanged","OnProfileCopied","OnProfileReset"}) do
@@ -111,27 +278,144 @@ function N:Status()
   if self.pending then return "Changes will apply after combat." end
   if self.failed and next(self.failed) then return "Some settings could not be applied or restored. Try again outside combat." end
   if self.missing and next(self.missing) then return "Some nameplate settings are unavailable on this client." end
-  if config().enabled and self.blocked and next(self.blocked) then return "A game setting or another addon changed these options. Sunder is leaving those changes in place. Use Apply preferences to take control again." end
-  return config().enabled and "Native nameplate preferences active. Dungeon appearance still requires in-game verification." or "Sunder nameplate control is off. Your previous settings are restored where Sunder still owned them."
+  if self.blocked and next(self.blocked) then
+    local desired = self:Desired()
+    for key in pairs(self.blocked) do
+      if desired[key] then return "The game or another addon changed a setting. Use Apply preferences to take control again." end
+    end
+  end
+  if config().enabled or config().advancedEnabled then return "Enabled overrides apply where supported." end
+  return "Sunder overrides are off."
 end
-Core:RegisterFeature("nameplates",{name="Nameplates",order=40,buildOptions=function()
+Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=function()
   local function get(info) return config()[info[#info]] end
   local function set(info,value) config()[info[#info]]=value; N:Refresh() end
-  local function unsupported(key) return function() return not config().enabled or read(keys[key])==nil end end
-  return {type="group",args={
-    intro={type="description",order=0,name="Make friendly players easier to see using Blizzard's own nameplates, including native dungeon plates. These settings apply to friendly players, not only party members. Health-bar mode may also show native cast bars and auras. Choose one addon to manage these preferences."},
-    enabled={type="toggle",name="Manage friendly nameplates",order=1,get=get,set=set},
-    status={type="description",order=2,name=function() return N:Status() end},
+  local function unsupported(key) return function() return not config().enabled or read(keys[key])==nil or clientReadOnly(keys[key]) end end
+  local friendly={
+    intro={type="description",order=0,name="Choose how Blizzard shows friendly players. The other tabs control advanced overrides separately."},
+    enabled={type="toggle",name="Override friendly nameplate display",order=1,get=get,set=set},
+    status={type="description",order=2,arg="liveDescription",name=function() return N:Status() end},
+    displayHeader={type="header",name="Friendly players",order=2.5},
     mode={type="select",name="Default display",order=3,values={off="Hidden",names="Names only",bars="Names and health bars"},get=get,set=set,disabled=unsupported("visible")},
     instanceMode={type="select",name="Dungeons and raids",order=4,values={inherit="Use default display",off="Hidden",names="Names only",bars="Names and health bars"},get=get,set=set,disabled=unsupported("visible")},
+    colorHeader={type="header",name="Class colors",order=4.5},
     nameColor={type="select",name="Name color",order=5,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("nameColor")},
     barColor={type="select",name="Health-bar color",order=6,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("barColor")},
-    size={type="select",name="Overall nameplate size",desc="Changes both friendly and enemy native nameplates. Keep game setting restores Sunder's previous override.",order=7,values=function()
+    sizeHeader={type="header",name="All nameplates",order=6.5},
+    size={type="select",name="Overall size",desc="Changes both friendly and enemy nameplates. Keep game setting restores the previous value if Sunder still controls it.",order=7,values=function()
       local e=Enum and Enum.NamePlateSize
       local values={[0]="Keep game setting"}
       if e then for _, pair in ipairs({{"Small","Small"},{"Medium","Medium"},{"Large","Large"},{"ExtraLarge","Extra large"},{"Huge","Huge"}}) do if e[pair[1]] then values[e[pair[1]]]=pair[2] end end end
       return values
     end,get=get,set=set,disabled=function() return unsupported("size")() or not (Enum and Enum.NamePlateSize) end},
-    reapply={type="execute",name="Apply preferences",order=8,func=function() N:Reapply() end,disabled=function()return not config().enabled end},
-  }}
+    reapply={type="execute",name="Apply preferences",order=8,desc="Reapply all enabled nameplate preferences, including settings changed by another addon.",
+      func=function() N:Reapply() end,disabled=function()return not (config().enabled or config().advancedEnabled) end},
+  }
+  local function onOff(value) return value == "1" and "On" or "Off" end
+  local sizeValues = friendly.size.values
+  local function nativeSize(value)
+    local values = sizeValues()
+    return values[tonumber(value)] or value
+  end
+  for _, entry in ipairs({
+    {"visibleSource", keys.visible, 4.1, onOff, "Friendly players"},
+    {"namesSource", keys.names, 4.2, onOff, "Names only"},
+    {"nameColorSource", keys.nameColor, 5.1, onOff, "Class-colored names"},
+    {"barColorSource", keys.barColor, 6.1, onOff, "Class-colored bars"},
+    {"sizeSource", keys.size, 7.1, nativeSize, "Friendly and enemy size"},
+  }) do
+    friendly[entry[1]]={type="description",order=entry[3],fontSize="small",arg="liveDescription",
+      name=function() return entry[5] .. "\n" .. describe(entry[2],entry[4]) end}
+  end
+  local args = {friendly={type="group",name="Friendly display",order=1,args=friendly}}
+  local advanced = {type="toggle",name="Enable advanced overrides",order=1,get=get,set=set}
+  local help = {
+    distance = "Distances are in yards. Enable the general range slider to choose 10–45 yards.",
+    visibility = "Choose Force on or Force off for individual settings. Inherit leaves the choice to the game or another addon.",
+    fade = "Opacity ranges from 0 (invisible) to 1 (full strength). Inherit keeps the game setting.",
+    world = "Graphics values 0–9 match quality levels 1–10. Raid settings apply when the raid graphics profile is active.",
+  }
+  for groupIndex, group in ipairs(groups) do
+    local unavailableChecks = {}
+    local options = {
+      advancedEnabled=advanced, status=friendly.status, reapply=friendly.reapply,
+      advancedHelp={type="description",order=3,name="This switch covers all tabs except Friendly display. Turning an override off restores the inherited value if Sunder still controls it."},
+      controls={type="header",order=9,name=group[2]},
+      help={type="description",order=10,name=help[group[1]]},
+      unavailable={type="description",order=11,fontSize="small",name="Some settings are unavailable on this client.",
+        hidden=function()
+          for _, check in ipairs(unavailableChecks) do if check() then return false end end
+          return true
+        end},
+    }
+    args[group[1]] = {type="group",name=group[2],order=groupIndex+1,args=options}
+    for index, control in ipairs(group[3]) do
+      local key, label = unpack(control)
+      local minimum, maximum = control[3], control[4]
+      local preset = minimum == "preset"
+      local slider = type(minimum) == "number"
+      local function preferred() return config().overrides and config().overrides[key] end
+      local function active() return preferred() ~= nil and preferred() ~= "" end
+      local function unavailable() return read(key)==nil or clientReadOnly(key)
+        or (preset and not control[7] and tonumber(defaultValue(key))==nil) end
+      unavailableChecks[#unavailableChecks+1] = unavailable
+      local function store(value, reacquire)
+        if value ~= "" and (not config().advancedEnabled or unavailable() or not requested(control, value)) then return end
+        local c = config()
+        c.overrides = c.overrides or {}
+        c.overrides[key] = value ~= "" and value or nil
+        if (reacquire or value == "") and N.blocked then N.blocked[key]=nil end
+        N:Refresh()
+      end
+      local function format(value)
+        if not minimum then return value == "1" and "On" or "Off" end
+        return tostring(tonumber(value) or value)
+      end
+      local option = {
+        type=slider and "range" or "select", name=label, order=12+index*3,
+        hidden=unavailable,
+        desc=control[6] or (preset and "The client API does not publish numeric bounds for this setting.")
+          or (slider and "Range from Blizzard's Forever settings.") or nil,
+        disabled=function() return not config().advancedEnabled or unavailable() or (slider and not active()) end,
+        get=function() return requested(control, preferred()) and preferred() or "" end,
+        set=function(_, value) if not slider or active() then store(tostring(value), not slider) end end,
+      }
+      if slider then
+        option.hidden=function() return not active() or unavailable() end
+        option.min, option.max = minimum, maximum
+        option.step = (key:find("Alpha") and not key:find("Distance") and 0.05)
+          or (key=="cameraDistanceMaxZoomFactor" and 0.1) or 1
+        option.get=function()
+          local value = tonumber(preferred()) or tonumber(read(key)) or minimum
+          return math.max(minimum,math.min(option.max,value))
+        end
+        options[key.."Override"]={type="toggle",name="Override "..label:lower(),order=11+index*3,
+          get=active,hidden=unavailable,
+          disabled=function() return not config().advancedEnabled or unavailable() end,
+          set=function(_, enabled) store(enabled and tostring(option.get()) or "",enabled) end,
+        }
+      elseif preset then
+        option.values=function()
+          local values={[""]="Inherit"}
+          local default=defaultValue(key)
+          if tonumber(default) then values.default="Blizzard default ("..format(default)..")" end
+          if control[7] then values["0"]="Disable vertical check" end
+          return values
+        end
+      else
+        option.values={[""]="Inherit",["0"]="Force off",["1"]="Force on"}
+      end
+      options[key] = option
+      options[key.."Source"]={type="description",order=13+index*3,fontSize="small",arg="liveDescription",
+        hidden=function() return unavailable() and not active() end,
+        name=function()
+          if unavailable() then return label .. " · " .. describe(key,format) end
+          return describe(key,format)
+        end}
+      options[key.."Clear"]={type="execute",order=13.5+index*3,name="Clear saved override for "..label:lower(),
+        hidden=function() return not active() or not unavailable() end,
+        func=function() if active() and unavailable() then store("") end end}
+    end
+  end
+  return {type="group",childGroups="tab",args=args}
 end})

@@ -47,14 +47,36 @@ Core:NewModule("Whispers", "AceHook-3.0")
 Core:NewModule("ItemProtection")
 Core:NewModule("Fishing")
 Core:NewModule("Nameplates")
+Core:NewModule("Auctions")
+Core:NewModule("StunMeters")
 Core:NewModule("GuildChat")
 Core:NewModule("PartyChat")
+Core:NewModule("GroupAccess")
 
 -- Default settings
 Core.defaults = {
   profile = {
-    fishing = {key = "SPACE", autoPole = false, autoLoot = true},
-    nameplates = {enabled=false, mode="bars", instanceMode="inherit", nameColor="class", barColor="class", size=0},
+    fishing = {key = "SPACE", autoPole = false, autoLoot = true,
+      autoLure = false, lureChoice = "best", lureDisplay = true, lureAlerts = true},
+    nameplates = {enabled=false, mode="bars", instanceMode="inherit", nameColor="class", barColor="class", size=0, advancedEnabled=false, overrides={}},
+    auctions = {enabled=true, watchlist="", maxTradePercent=5, maxExposurePercent=15, maxSessionPercent=10,
+      maxUnits=20, duration=8, minimumProfit=100},
+    stunMeters = {
+      enabled = false, trackFocus = false, enemiesOnly = false, onlyMine = false, sort = "expiration",
+      categories = {
+        stun = true, incapacitate = true, disorient = true, fear = true,
+        silence = true, disarm = true, root = true, slow = false,
+      },
+      spells = {["*"] = true},
+      width = 270, barHeight = 24, spacing = 3, fontSize = 13, maxBars = 8,
+      growDirection = "DOWN", movementLocked = false, opacity = 0.96, colorMode = "source",
+      barStyle = "framed", showSpark = true,
+      nameplateMode = "off", nameplateWidth = 188, nameplateBarHeight = 19,
+      nameplateGap = 4, nameplateMaxBars = 1,
+      showIcon = true, showTimer = true, showUnit = true, showSource = true, showHeader = false,
+      mineColor = {r = 0.90, g = 0.61, b = 0.23}, otherColor = {r = 0.39, g = 0.68, b = 0.95},
+      position = {x = 260, y = 130},
+    },
     -- General
     font = "Friz Quadrata TT",
     followEllesmereFont = true,
@@ -78,6 +100,11 @@ Core.defaults = {
     frameHeight = 250,
     textLeftPadding = 4,
     bodyPadding = 8,
+    windowFrameStyle = "inherit",
+    chatOpacity = {
+      combatEnabled = true, combatOpacity = .05, activeOpacity = 1, idleOpacity = .35,
+      wakeOnMessage = true, wakeOnHover = true, windows = {["*"] = true},
+    },
     tabFontSize = 13,
     tabTextColor = {r = 1, g = 209 / 255, b = 0, a = 0.7},
     tabHighlightTextColor = {r = 1, g = 209 / 255, b = 0, a = 1},
@@ -97,7 +124,6 @@ Core.defaults = {
       b = 0,
       a = 0,
     },
-    tabMessageSpacing = 2,
     backgroundFadeLeftPercent = 0,
     backgroundFadeRightPercent = 60,
     headerBackgroundColor = {

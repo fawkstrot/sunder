@@ -1,76 +1,6 @@
-exec(open('work/test_favorites095.py',encoding='utf-8').read())
+from work.guild_fixture import lua, root
+
 lua.execute("""
-G={};local oldGet=Core.GetModule
-function Core:GetModule(name,...)if name=="GuildChat" then return G end return oldGet(self,name,...)end
-local m=getmetatable(UIParent).__index
-function m:GetStringWidth()return #(self:GetText() or "")*7 end
-function m:GetStringHeight()return math.max(1,math.ceil(#(self:GetText() or "")/math.max(1,self:GetWidth()/7)))*14 end
-function m:SetFrameLevel(value)self.frameLevel=value end
-function m:GetFrameLevel()return self.frameLevel or 2 end
--- Native width/height setters do not freeze the opposite anchored dimension.
-function m:SetWidth(value)local change=self.width~=value;self.width=value;if change and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self)end end
-function m:SetHeight(value)local change=self.height~=value;self.height=value;if change and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self)end end
-function m:SetAutoFocus(v)self.autoFocus=v end
-function m:SetMaxLetters(v)self.maxLetters=v end
-function m:SetTextInsets(...)self.textInsets={...}end
-function m:ClearFocus()self.focus=false end
-function m:SetChatType(v)self.inputType=v end
-function m:SetStickyType(v)self.stickyType=v end
-function m:GetID()return self.id end
-function m:RegisterEvent(event)self.events=self.events or {};self.events[event]=true end
-function m:SetHyperlinksEnabled(v)self.linksEnabled=v end
-function m:SetIndentedWordWrap()end
-function m:GetNumMessages()return #(self.history or {})end
-function m:GetMessageInfo(i)local e=self.history[i];return e.text,e.r or 1,e.g or 1,e.b or 1,e.typeID end
-function m:Clear()self.history={}end
-function m:BackFillMessage(value,r,g,b,typeID)table.insert(self.history,1,{text=value,r=r,g=g,b=b,typeID=typeID})end
-function m:RemoveAllMessageGroups()self.groups={}end
-function m:AddMessageGroup(group)self.groups[group]=true end
-function m:RemoveAllChannels()self.channels={}end
-function ui:CreateDetachedLayout(window)
- local frame=window.chatFrame;local container=CreateFrame("Frame",nil,UIParent)
- function container:GetWidth()return frame:GetWidth()end
- function container:GetHeight()return frame:GetHeight()+Constants.DOCK_HEIGHT end
- local dock=CreateFrame("Frame",nil,container)
- function dock:QuickShow()self:Show()end
- function dock:SetTab(tab)tab:SetParent(self)end
- dock:SetTab(window.tab);window.detachedLayout={container=container,dock=dock};return window.detachedLayout
-end
-NUM_CHAT_WINDOWS=10;nativeNames={};openCalls=0
-function FCF_GetChatWindowInfo(id)return nativeNames[id]end
-function FCF_SavePositionAndDimensions()savedGeometry=true end
-function FCF_OpenNewWindow(name,noDefaults)
- openCalls=openCalls+1;assert(noDefaults==true)
- local frame,window=conversation("ChatFrame3",name,"GUILD")
- frame.isTemporary=false;frame.id=3;frame.groups={SAY=true};frame.channels={General=true};frame.history={}
- frame.historyBuffer={GetEntryAtIndex=function(_,i)return frame.history[#frame.history-i+1]end}
- nativeNames[3]=name;lastInput=window.editBox
- return frame,3
-end
-currentGuildName="Test Guild"
-function GetGuildInfo()return currentGuildName end
-function GetRealmName()return "Forever"end
-roster={
- {"Zara Ember","Guild Master",0,60,"Mage","City","Keeps the hearth warm","OFFICER SECRET",true,0,"MAGE"},
- {"Anne Vale","Officer",1,60,"Priest","Forest","Alchemy specialist","OFFICER SECRET",true,1,"PRIEST"},
- {"Bob Stone","Officer",1,60,"Warrior","City","Tank","OFFICER SECRET",true,2,"WARRIOR"},
- {"Offline Leader","Guild Master",0,60,"Mage","City","Away","OFFICER SECRET",false,0,"MAGE"},
- {"Cara Rune","Member",9,60,"Mage","Field","Available for dungeons","OFFICER SECRET",true,0,"MAGE"}}
-function GetNumGuildMembers()return #roster end
-rosterReads=0
-function GetGuildRosterInfo(i)rosterReads=rosterReads+1;return unpack(roster[i])end
-function GuildRoster()rosterRequests=(rosterRequests or 0)+1 end
-ChatTypeInfo.GUILD={id=40};ChatTypeInfo.OFFICER={id=41}
-RAID_CLASS_COLORS={MAGE={r=.3,g=.7,b=.9},PRIEST={r=1,g=1,b=1},WARRIOR={r=.8,g=.6,b=.4}}
-""")
-lua.execute(root.joinpath('Components/RosterRoom.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildChat.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildInfo.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildDashboard.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute("""
-Core.db.profile.guildChat=clone(Core.defaults.profile.guildChat);gp=Core.db.profile.guildChat
-Core.db.char.guildChat={};W:ClearPreviewData();combat=false
-G:Open();drain()
 assert(openCalls==1 and G.frame and G.frame.editBox.inputType=="GUILD" and G.frame.editBox.stickyType=="GUILD")
 assert(G.frame.groups.GUILD and not G.frame.groups.SAY and not G.frame.channels.General)
 assert(not G.frame.isDocked and G.frame:GetWidth()==760 and savedGeometry)
@@ -89,9 +19,9 @@ ui:RefreshChatFrameLayout(G.frame);assert(not smf.gapBackground:GetScript("OnUpd
 G.frame.isDocked=true;ui:RefreshChatFrameLayout(G.frame)
 assert(not G.frame.isDocked and not smf.gapBackground:GetScript("OnUpdate"),"managed room fell back to the rejected native shell")
 G.frame.isDocked=false;ui:RefreshChatFrameLayout(G.frame)
--- The room uses the Whispers header, drag grip and cancelable core collapse.
+-- The room uses the Whispers title drag and cancelable core collapse.
 local h=G.room
-assert(h.hubChrome and h.hubGrip and h.minimizeButton and h.hubActionButtons.Maximize)
+assert(h.hubChrome and not h.hubGrip and h.minimizeButton and h.hubActionButtons.Maximize)
 assert(h.roomStructure and h.roomStructure.divider:IsVisible() and #h.roomStructure.edges==4)
 assert(h.roomResize:GetFrameLevel()>h.hubChrome:GetFrameLevel(),"resize corner was covered by native content")
 assert(G.searchPlaceholder:GetText()~="" and G.conversationLabel:GetText()~="")
@@ -111,31 +41,43 @@ assert(not h.minimized and not h.hub:GetScript("OnUpdate") and h.hub:GetHeight()
 G:ToggleMaximized();assert(h.maximized and h.hub:GetWidth()==math.min(1100,UIParent:GetWidth()-32))
 G:ToggleMaximized();assert(not h.maximized and h.hub:GetHeight()==fullHeight and h.hub:GetWidth()==760)
 Core.sunderMoverUnlocked=false
-h.hubGrip:GetScript("OnMouseDown")(h.hubGrip,"LeftButton");assert(h.hubMoving and h.hub.moving)
-h.hubGrip:GetScript("OnMouseUp")(h.hubGrip);assert(not h.hubMoving and not h.hubGrip:GetScript("OnUpdate"))
+h.hubChrome:GetScript("OnDragStart")(h.hubChrome,"LeftButton");assert(h.hubMoving and h.hub.moving)
+h.hubChrome:GetScript("OnDragStop")(h.hubChrome,"LeftButton");assert(not h.hubMoving and not h.windowMoveDriver:GetScript("OnUpdate"))
 local toggleLock=h.movementLockButton:GetScript("OnClick")
 toggleLock(h.movementLockButton);assert(h:HubSettings().movementLocked)
 h.hubChrome:GetScript("OnDragStart")(h.hubChrome);assert(not h.hubMoving,"locked title moved")
-h.hubGrip:GetScript("OnMouseDown")(h.hubGrip,"LeftButton");assert(not h.hubMoving,"locked grip moved")
 toggleLock(h.movementLockButton);assert(not h:HubSettings().movementLocked)
 h.hubChrome:GetScript("OnDragStart")(h.hubChrome);assert(h.hubMoving)
 h.hubChrome:GetScript("OnDragStop")(h.hubChrome);assert(not h.hubMoving)
 G:AcknowledgeMessages();assert(G.unread==0)
+local manager=Core.Components.WindowManager
+local pulse=manager.PulseUnreadIndicator
+local pulses=0
+manager.PulseUnreadIndicator=function(_,button)assert(button==h.unreadBadge);pulses=pulses+1 end
 h:SetMinimized(true,true);G:OnGuildMessage("Test Guild Member");G:OnGuildMessage("Test Guild Member")
-assert(G.unread==2 and h.unreadBadge:GetText()=="2","minimized guild messages were not counted")
-h:SetMinimized(false,true);assert(G.unread==0,"restoring guild did not acknowledge messages")
+assert(G.unread==2 and h.unreadBadge:GetText()=="2" and pulses==2,"minimized guild messages were not counted")
+h.unreadBadge:GetScript("OnClick")(h.unreadBadge)
+if h.finishCollapse then h.finishCollapse()end
+assert(G.unread==0 and not h.minimized and pulses==2,"unread click did not restore and acknowledge")
 G:OnGuildMessage("Test Guild Member");assert(G.unread==0,"visible guild generated unread")
+assert(pulses==2,"visible Guild delivery or acknowledgement pulsed the unread count")
+manager.PulseUnreadIndicator=pulse
 h.hub:Hide();G:OnGuildMessage("Test Guild Member");assert(G.unread==1)
 h.hub:Show();G:AcknowledgeMessages()
 local startingHeight=h.hub:GetHeight()
-local oldBounds=h.UpdateTransitionBounds
-function h:UpdateTransitionBounds()assert(self.collapseAnimation,"adapter entered layout outside transition guard");oldBounds(self)end
+local oldBounds,guardedUpdates=h.UpdateTransitionBounds,0
+function h:UpdateTransitionBounds()
+ assert(self.collapseAnimation,"adapter entered layout outside transition guard")
+ guardedUpdates=guardedUpdates+1
+ oldBounds(self)
+end
 G:CollapseToward("BOTTOM");assert(h.minimized and h:HubSettings().minimizeEdge=="BOTTOM")
 assert(h.hub:GetHeight()==startingHeight and h.hub:GetPoint()=="TOPLEFT","collapse moved to bottom anchor before animation")
-h.UpdateTransitionBounds=oldBounds
 local step=h.hub:GetScript("OnUpdate");step(h.hub,.12)
+assert(guardedUpdates>0,"collapse tick did not refresh transition bounds")
+h.UpdateTransitionBounds=oldBounds
 assert(h.hub:GetHeight()<startingHeight and h.hub:GetHeight()>h:HeaderHeight(),"downward collapse did not interpolate")
-assert(h.unreadBadge.icon and h.unreadBadge:GetWidth()==50,"guild indicator omitted icon space")
+assert(not h.unreadBadge.icon and h.unreadBadge:GetWidth()<50,"Guild count reserved space for a duplicate icon")
 if h.finishCollapse then h.finishCollapse()end
 h:SetMinimized(false,true);h:HubSettings().minimizeEdge="TOP"
 assert(G.rowHeight<40,"member rows are still oversized")
@@ -168,7 +110,7 @@ G:ToggleRoster();G:ToggleRoster();assert(not G.compact and G.room.hub:GetHeight(
 G.room.hub:SetHeight(380);ui:RefreshChatFrameLayout(G.frame);assert(not G.compact)
 cfg.hubMatchChat=inherit;Core.db.profile.tabFontSize=13;ui:RefreshChatFrameLayout(G.frame)
 G.frame.editBox:SetText("keep this draft");G.frame.editBox.inputType="OFFICER";G:Open()
-assert(openCalls==1 and G.frame.editBox:GetText()=="keep this draft" and G.frame.editBox.inputType=="OFFICER","reopen rewrote draft/channel")
+assert(openCalls==1 and G.frame.editBox:GetText()=="keep this draft" and G.frame.editBox.inputType=="GUILD","reopen must restore Guild without changing the draft")
 -- Roster work yields after 100 members; only viewport rows create controls.
 roster={};for i=1,1000 do roster[i]={"Member "..i,"Rank",i%10,60,"Mage","City","Public note","SECRET",true,0,"MAGE"}end
 rosterReads=0;G:RefreshRoster();assert(rosterReads==100,"roster scan did not yield")
@@ -238,10 +180,22 @@ G:OnWindowClosed(roomFrame)
 local closed=Core.db.char.guildRoomHistory.lines
 assert(closed[#closed][1]=="fresh during restore" and #closed==101,"close during replay lost fresh messages")
 assert(not G.frame and not Core.db.char.guildChat.frameID and not window.slidingMessageFrame.sharedFullSurface and smf.gapBackground:GetScript("OnUpdate")==oldGapDriver)
+local clock=GetServerTime
+GetServerTime=function()return 5001 end
+G:RecordClosedMessage("closed room 100%", "Test Guild Member")
+G:RecordClosedMessage("|Krestricted|k", "Test Guild Member")
+gp.remember=false;G:RecordClosedMessage("recording disabled", "Test Guild Member");gp.remember=true
+GetServerTime=clock
+assert(#closed==102 and closed[102][1]:find("closed room 100%",1,true) and closed[102].receivedAt==5001)
 -- Reuse the exact native slot and shell without creating more roster controls.
 local opener=FCF_OpenNewWindow
 FCF_OpenNewWindow=function()nativeNames[3]="Guild Chat";roomFrame:Clear();roomFrame.isDocked=true;return roomFrame,3 end
 G:Open();drain();assert(G.panel==panel and G.room.hubBackground:IsShown(),"reopening leaked a shell or lost the body surface")
+local occurrences=0
+for _,line in ipairs(roomFrame.history)do if line.text:find("closed room 100%",1,true) then occurrences=occurrences+1 end end
+assert(occurrences==1,"closed-room message was missing or replayed twice")
+G:RecordClosedMessage("native path owns the open room","Test Guild Member")
+assert(#closed==102)
 G:OnWindowClosed(roomFrame)
 FCF_OpenNewWindow=function()return nil end
 G:Open();assert(not G.frame and printMessage:find("slots",1,true))
@@ -252,6 +206,101 @@ G:OnEnable();combat=true;G:Open();assert(G.pendingOpen and not G.frame)
 combat=false;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");drain();assert(G.frame)
 """)
 print('Guild room passed: isolated native slot/filters, GUILD input, stable draft/channel, rank/note/color model, online/offline counts, searchable virtual roster, bounded/cancelable scans, responsive layout, shell reuse, history isolation/timestamps, slot exhaustion and combat deferral.')
+
+lua.execute("""
+local frame=G.frame
+local event="CHAT_MSG_GUILD"
+local originalGeneral,originalSelection=ChatFrame1,SELECTED_CHAT_FRAME
+local originalHistory,originalRecall=frame.history,Core.db.char.guildRoomHistory
+local originalGroups,originalAddGroup=GetChatWindowMessages,AddChatWindowMessages
+local general=CreateFrame("ScrollingMessageFrame",nil,UIParent)
+general.id=1;general.groups={};general.history={};general:AddMessageGroup("GUILD")
+ChatFrame1=general
+local other=CreateFrame("ScrollingMessageFrame",nil,UIParent)
+other.id=5;other.groups={};other.history={};other:AddMessageGroup("GUILD")
+local cachedGuildGroups
+GetChatWindowMessages=function(id)
+ if id==frame:GetID()then return unpack(cachedGuildGroups or frame.messageTypeList)end
+ if id==general:GetID()then return unpack(general.messageTypeList)end
+end
+frame.history={{text="Retained Guild line",typeID=40}}
+local filter=assert(filters[event],"Guild routing did not register the Forever message filter")
+local function deliver(receiver,value)
+ if receiver:IsEventRegistered(event) and not filter(receiver,event,value,"Guild Tester")then
+   table.insert(receiver.history,{text=value,typeID=40})
+   return true
+ end
+ return false
+end
+
+-- The actual saved slot is named and assigned but has no persisted message groups.
+local slot=frame:GetID()
+Core.db.char.guildChat.frameID=slot;Core.db.char.guildChat.open=true
+frame:RemoveAllMessageGroups()
+assert(not filter(general,event),"General suppressed Guild while its receiver had no registration")
+G:RestoreWindow();drain()
+assert(G.frame==frame and Core.db.char.guildChat.frameID==slot and G.room.hub:IsShown())
+assert(frame:IsEventRegistered(event) and frame.groups.GUILD and #frame.messageTypeList==1,"restored Guild slot did not regain one GUILD subscription")
+assert(frame.history[1].text=="Retained Guild line","subscription repair cleared the native transcript")
+assert(deliver(frame,"Guild room delivery") and not deliver(general,"Duplicate Guild delivery") and deliver(other,"Other tab delivery"))
+assert(frame.history[#frame.history].text=="Guild room delivery","Guild-only event did not reach its transcript history")
+local renderer=ui:GetChatWindow(frame).slidingMessageFrame
+renderer:Hide()
+assert(deliver(general,"Guild hidden-renderer fallback"),"hidden transcript suppressed General")
+renderer:Show()
+
+-- A cache reset can leave the live list intact. Repair the cache in place.
+cachedGuildGroups={}
+AddChatWindowMessages=function(id,group)
+ assert(id==slot and group=="GUILD","Guild repair changed an unrelated native subscription")
+ table.insert(cachedGuildGroups,group)
+end
+local nativeList=frame.messageTypeList
+G:Open();G:Open();drain()
+assert(#cachedGuildGroups==1 and cachedGuildGroups[1]=="GUILD")
+assert(frame.messageTypeList==nativeList and #nativeList==1,"restoring the cache duplicated the native GUILD group")
+cachedGuildGroups=nil;AddChatWindowMessages=originalAddGroup
+
+local hub=G.room
+hub:SetMinimized(true,true)
+assert(filter(general,event),"collapsed Guild room leaked a duplicate to General")
+hub:SetMinimized(false,true)
+-- Set the presentation state without allocating the shared strip. Its actual
+-- minimize/restore lifecycle is exercised separately by the Party/room suite.
+hub.tabMinimized=true;hub.hub:Hide()
+assert(not hub.hub:IsShown() and filter(general,event),"tab-minimized Guild room stopped owning delivery")
+hub.tabMinimized=false;hub.hub:Show()
+
+-- Native UPDATE_CHAT_WINDOWS can leave event registrations out of sync.
+frame:UnregisterEvent(event)
+assert(not filter(general,event),"General lost Guild messages when the receiver event was absent")
+assert(G.events:IsEventRegistered("UPDATE_CHAT_WINDOWS"))
+local isProtected=frame.IsProtected
+function frame:IsProtected()return true end
+combat=true
+G.events:GetScript("OnEvent")(G.events,"UPDATE_CHAT_WINDOWS");drain()
+assert(not frame:IsEventRegistered(event) and deliver(general,"Guild combat fallback"))
+combat=false
+G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");drain()
+assert(frame:IsEventRegistered(event) and #frame.messageTypeList==1,"deferred refresh failed to repair the event without duplicating the group")
+frame.IsProtected=isProtected
+assert(filter(general,event) and not filter(other,event) and not filter(frame,event))
+
+-- Preserve unrelated windows and relinquish routing when closed or disabled.
+G:CloseRoom()
+assert(deliver(general,"Guild closed fallback") and general:IsEventRegistered(event) and #general.messageTypeList==1)
+G:Open();drain();gp.enabled=false
+assert(deliver(general,"Guild disabled fallback") and deliver(other,"Unrelated tab still receiving"))
+gp.enabled=true
+assert(frame:IsEventRegistered(event) and #frame.messageTypeList==1,"reopening duplicated or retired Guild registration")
+frame:AddMessageGroup("SAY")
+assert(not G:SavedFrame(),"mapped Guild ID silently adopted a mixed native chat window")
+frame:RemoveAllMessageGroups();frame:AddMessageGroup("GUILD")
+frame.history=originalHistory;Core.db.char.guildRoomHistory=originalRecall
+GetChatWindowMessages=originalGroups;ChatFrame1=originalGeneral;SELECTED_CHAT_FRAME=originalSelection
+""")
+print("Guild delivery passed: empty saved-slot repair, native event restoration, General fallback, collapsed and tab-minimized routing, closed/disabled handling, and mixed-slot protection.")
+
 # Execute the real native input-selection path for blank areas and message rows.
 lua.execute("""
 Core.sunderMoverUnlocked=false;Core.sunderEllesmereEditing=false
@@ -263,7 +312,42 @@ local focus
 GetCurrentKeyBoardFocus=function()return focus end
 assert(ui:SelectMessageInput(general) and lastInput==generalWindow.editBox)
 assert(ui:SelectMessageInput(peer) and lastInput==peerWindow.editBox and W.selected==peer)
+local battleNet,battleNetWindow=conversation("BodyClickBattleNet",42,"BN_WHISPER")
+W:OnWindowOpened(battleNet);drain()
+W:MoveToWorkspace(battleNet,"messages")
+local activate=ChatFrameUtil.ActivateChat
+local opened
+ChatFrameUtil.ActivateChat=function(input)opened=input;input:SetChatType("SAY");input:SetTellTarget("Previous-Realm")end
+ui.chatInputBindingsInstalled=true
+for _,entry in ipairs({{peer,peerWindow,"WHISPER","Body Peer"},{battleNet,battleNetWindow,"BN_WHISPER",42}})do
+  local frame,window,kind,target=unpack(entry)
+  local input=window.editBox
+  input:SetChatType("GUILD");input:SetTellTarget("Wrong-Realm");input:SetText("Keep my reply draft")
+  assert(W:SelectConversation(frame,false) and input.inputType==kind and input.inputTarget==target)
+  assert(not input:HasFocus())
+  ui:HandleChatInputBinding(false)
+  assert(opened==input and input.inputType==kind and input.stickyType==kind and input.inputTarget==target)
+  assert(input:GetText()=="Keep my reply draft")
+end
+W:SelectConversation(peer,false,true)
+assert(ui.inputFrame==battleNet,"automatic selection claimed Enter")
+FCF_Close(battleNet)
+assert(ui.inputFrame==nil,"closed Whisper retained Enter")
+ChatFrameUtil.ActivateChat=activate
+ui.chatInputBindingsInstalled=nil
 assert(ui:SelectMessageInput(G.frame) and lastInput==G.frame.editBox)
+local guildInput=G.frame.editBox
+guildInput.chatFrame=G.frame
+guildInput:SetText("Guild draft")
+for _,kind in ipairs({"SAY","YELL"})do
+  guildInput:SetChatType(kind);guildInput:SetStickyType(kind)
+  ui:ApplyMessageInputDestination(G.frame,guildInput)
+  assert(guildInput.inputType=="GUILD" and guildInput.stickyType=="GUILD" and guildInput:GetText()=="Guild draft")
+end
+generalWindow.editBox.chatFrame=general
+generalWindow.editBox:SetChatType("YELL")
+ui:ApplyMessageInputDestination(general,generalWindow.editBox)
+assert(generalWindow.editBox.inputType=="YELL")
 focus=generalWindow.editBox;generalWindow.editBox:SetText("preserve general draft")
 assert(ui:SelectMessageInput(peer) and lastInput==peerWindow.editBox and generalWindow.editBox:GetText()=="preserve general draft")
 focus={};local previous=lastInput
@@ -296,19 +380,21 @@ GetCurrentKeyBoardFocus=nil
 print('Message-area input passed: actual blank viewport/message-row handlers choose General, Whispers and Guild inputs; drafts, links, unrelated focus, right clicks and edit-mode movement remain intact.')
 
 # The actual room root, not its parked native slot, owns Ellesmere geometry.
-lua.execute(root.joinpath('Modules/EllesmereEditMode.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+exec(open('work/edit_settings_fixture.py',encoding='utf-8').read())
 lua.execute("""
 local registry={}
 C_Timer.NewTicker=function(_,callback)return {fn=callback,Cancel=function(self)self.cancelled=true end}end
 EllesmereUI={_ELEMENT_SETTINGS_MAP={},RegisterUnlockElements=function(_,list)for _,element in ipairs(list)do registry[element.key]=element end end,
  UnregisterUnlockElement=function(_,key)registry[key]=nil end,
- RegisterUnlockModeListener=function()end,GetPluginModuleKey=function()return "plugin:Sunder:chat" end}
+ RegisterUnlockModeListener=function()end,GetPluginModuleKey=function(id,key)return "plugin:"..id..":"..key end}
 local oldWindows,oldHosts=ui.state.windows,W.workspaces
 ui.state.windows={[G.frame:GetName()]=ui:GetChatWindow(G.frame)};W.workspaces={}
 eui.editElements={};eui:RefreshEditElements()
 assert(registry.Sunder_GuildChat and registry.Sunder_GuildChat.getFrame()==G.room.hub)
 assert(not registry["Sunder_"..G.frame:GetName()],"guild room exposed duplicate native mover")
-assert(EllesmereUI._ELEMENT_SETTINGS_MAP.Sunder_GuildChat.page=="Guild Chat")
+local link=assert(registry.Sunder_GuildChat.elementOptions,"Guild mover has no public options link")
+assert(link.module=="plugin:Sunder:chat" and link.page=="Gildenchat")
+assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"Guild mover changed private Ellesmere state")
 local lockedSettings=G.room:HubSettings();local lockedWidth=G.room.hub:GetWidth()
 lockedSettings.movementLocked=true
 registry.Sunder_GuildChat.setWidth("Sunder_GuildChat",lockedWidth+100)
@@ -334,18 +420,21 @@ function m:GetFrameStrata()return self.strata or "MEDIUM"end
 function m:SetFrameStrata(value)self.strata=value end
 local manager=Core.Components.WindowManager
 local root=CreateFrame("Frame",nil,UIParent);root:SetSize(640,360)
-local header=CreateFrame("Frame",nil,root);header:SetHeight(24)
+local header=CreateFrame("Frame",nil,root);header:SetHeight(28)
 header.scrollFrame=CreateFrame("Frame",nil,header);header.scrollFrame:SetFrameLevel(50)
-local controls=manager:CreateNativeHeader(header,{settings=function()return manager:Settings("surface-fixture")end,start=function()end,stop=function()end})
+local moving=false
+local controls=manager:CreateNativeHeader(header,{settings=function()return manager:Settings("surface-fixture")end,start=function()moving=true end,stop=function()moving=false end})
 manager:RegisterNativeSurface(root,header)
 local surface=root.windowSurface
 assert(surface and #surface.edges==4 and surface.bodyFrame.fill==surface.fade)
-assert(controls.move:GetFrameLevel()>header.scrollFrame:GetFrameLevel(),"native grip covered by scroll strip")
+assert(not controls.move and controls.lock:GetFrameLevel()>header.scrollFrame:GetFrameLevel(),"native action covered by scroll strip")
+header:GetScript("OnDragStart")(header);assert(moving)
+header:GetScript("OnDragStop")(header);assert(not moving)
 assert(header:GetFrameStrata()==root:GetFrameStrata())
 local expected=Core.db.profile.chatBackgroundColor.a
 assert(surface.fade.paint.a==expected and surface.fade.paint.fade,"native body did not use shared blended fade")
 local same=manager:ApplyNativeSurface(root,header);assert(same==surface,"repaint duplicated the surface")
-root:SetSize(480,240);assert(surface.bodyFrame:GetHeight()==240-header:GetHeight()-manager:HeaderGap(),"native resize did not update shared body")
+root:SetSize(480,240);assert(surface.bodyFrame:GetHeight()==240-header:GetHeight(),"native resize did not update shared body")
 Core.db.profile.chatBackgroundColor.a=0
 manager:ApplyNativeSurface(root,header);assert(surface.fade.paint.a==0 and surface.body.rgba[4]==0)
 Core.db.profile.chatBackgroundColor.a=expected
@@ -353,12 +442,187 @@ manager:ApplyNativeSurface(root,header)
 assert(G.room.hub.windowSurface==G.room.roomStructure,"Guild has a separate surface implementation")
 W:ApplyHubAppearance();assert(W.hub.windowSurface==W.roomStructure and W.whisperSurface==W.roomStructure.bodyFrame,"Whispers bypasses shared surface")
 """)
-print('Shared surfaces passed: native/Guild/Whispers ownership, border/fade contract, zero opacity, resize/reuse, and raised native grip.')
+print('Shared surfaces passed: native/Guild/Whispers ownership, border/fade contract, zero opacity, resize/reuse, and native header drag.')
+
+lua.execute("""
+local methods=getmetatable(UIParent).__index
+local createLine=methods.CreateLine
+local createMask,addMask,removeMask=methods.CreateMaskTexture,methods.AddMaskTexture,methods.RemoveMaskTexture
+function methods:CreateMaskTexture()
+ local mask=self:CreateTexture()
+ function mask:SetTextureSliceMargins(...)self.slice={...}end
+ function mask:SetAllPoints(frame)self.maskAnchor=frame end
+ return mask
+end
+function methods:AddMaskTexture(mask)
+ assert(not self.mask,"duplicate backing mask")
+ self.mask=mask
+end
+function methods:RemoveMaskTexture(mask)
+ assert(self.mask==mask)
+ self.mask=nil
+end
+function methods:CreateLine()
+ local line=self:CreateTexture()
+ function line:SetThickness(value) self.thickness=value end
+ function line:SetStartPoint(point,parent,x,y) self.start={point,parent,x,y} end
+ function line:SetEndPoint(point,parent,x,y) self.finish={point,parent,x,y} end
+ return line
+end
+local manager=Core.Components.WindowManager
+local frameStyle=manager.FrameStyle
+local profile,defaults=Core.db.profile,Core.defaults.profile
+local oldHeader,oldDefault=profile.headerBackgroundColor,defaults.headerBackgroundColor
+defaults.headerBackgroundColor={r=0,g=0,b=0,a=.5}
+profile.headerBackgroundColor={r=0,g=0,b=0,a=.5}
+local style="bronze"
+function manager:FrameStyle()return style end
+local root=CreateFrame("Frame",nil,UIParent);root:SetSize(380,240)
+local options={bottomExtent=21,opacity=.37,headerOpacity=.23}
+local surface=manager:ApplySurface(root,options)
+local border=surface.bronzeBorder
+local mask=surface.bronzeMask
+assert(mask.slice[1]==6 and mask.slice[4]==6 and mask.maskAnchor==surface.frame)
+for _,texture in ipairs({surface.headerBacking,surface.header,surface.body,surface.fade,surface.sidebar,surface.headerRule,surface.headerShadow,surface.divider})do
+ assert(texture.mask==mask,"a backing layer still paints square corners")
+end
+local originalPaint=Core.Components.PaintGradientTexture
+Core.Components.PaintGradientTexture=function(texture,...)
+ originalPaint(texture,...)
+ texture.sunderGradientParts=texture.sunderGradientParts or {
+  left=texture:GetParent():CreateTexture(),center=texture:GetParent():CreateTexture(),right=texture:GetParent():CreateTexture()}
+end
+assert(#border==16 and border[1].thickness==2 and border[9].thickness==1,"bronze bevel lost an edge or stroke")
+assert(border[2].start[3]==-5 and border[2].start[4]==-1 and border[2].finish[3]==-1 and border[2].finish[4]==-5,"corner did not chamfer")
+for _,line in ipairs(border)do
+ assert(line.start[2]==surface.frame and line.finish[2]==surface.frame and line:IsShown())
+end
+for _,line in ipairs(surface.edges)do assert(not line:IsShown(),"neutral outline still painted under bronze")end
+assert(surface.bodyTop==28 and surface.header:GetHeight()==28 and surface.bodyFrame:GetHeight()==233)
+assert(surface.frame.points.BOTTOMRIGHT.y==-21)
+assert(surface.header.rgba[1]>surface.header.rgba[3] and surface.header.rgba[4]==.23 and surface.fade.paint.a==.37)
+assert(surface.headerRule.rgba[1]>surface.headerRule.rgba[3] and surface.headerShadow:IsShown())
+local oldAtlas,oldBand=C_Texture,manager.headerBand
+C_Texture={GetAtlasInfo=function(name)
+ assert(name=="ui-questtracker-primary-objective-header")
+ return {file="NativeQuestHeader",leftTexCoord=.1,rightTexCoord=.9,topTexCoord=.2,bottomTexCoord=.8}
+end}
+manager.headerBand=nil
+function surface.header:SetTexture(value)self.file=value end
+function surface.header:SetTexCoord(...)self.uv={...}end
+function surface.header:SetVertexColor(...)self.tint={...}end
+manager:ApplySurface(root,options)
+assert(surface.header.file=="NativeQuestHeader" and surface.header.uv[1]>.1 and surface.header.uv[2]<.9)
+assert(surface.header.tint[4]==.23 and not surface.headerRule:IsShown() and not surface.headerShadow:IsShown())
+assert(surface.header.points.TOPLEFT.y==-3 and surface.header:GetHeight()==25,"native band did not align within the rim")
+assert(surface.headerBacking:GetHeight()==surface.bodyTop and surface.headerBacking.rgba[4]==surface.body.rgba[4],
+ "title rail exposed an unpainted strip above the body")
+options.headerOpacity=0
+manager:ApplySurface(root,options)
+assert(surface.header.tint[4]==0,"native header ignored transparent opacity")
+options.headerOpacity=.23
+C_Texture,manager.headerBand=oldAtlas,oldBand
+profile.headerBackgroundColor={r=.1,g=.2,b=.3,a=.5}
+manager:ApplySurface(root,options)
+assert(surface.header.rgba[1]==.1 and surface.header.rgba[3]==.3,"bronze recolored explicit shared color")
+for _,part in pairs(surface.fade.sunderGradientParts)do assert(part.mask==mask,"new fade part missed the corner mask")end
+options.headerColor={r=0,g=0,b=0,a=.5}
+manager:ApplySurface(root,options)
+assert(surface.header.rgba[1]==0 and surface.header.rgba[3]==0,"bronze recolored room override")
+root:SetSize(300,28);options.bottomExtent=0;options.bodyVisible=false
+manager:ApplySurface(root,options)
+assert(surface.bronzeBorder==border and surface.frame.points.BOTTOMRIGHT.y==0 and not surface.bodyFrame:IsShown())
+options.borderOpacity=0
+manager:ApplySurface(root,options)
+for _,line in ipairs(border)do assert(not line:IsShown() and line.rgba[4]==0,"zero border opacity left a bronze stroke")end
+options.borderOpacity=nil;options.opacity=0
+manager:ApplySurface(root,options)
+assert(not border[1]:IsShown() and surface.header.rgba[4]==.23 and surface.headerBacking.rgba[4]==0,
+ "transparent body changed independent header opacity or left an opaque backing")
+style="current";manager:ApplySurface(root,options)
+assert(surface.edges[1]:IsShown() and not border[1]:IsShown())
+assert(not surface.header.mask and not surface.fade.sunderGradientParts.left.mask,"neutral frame retained the corner mask")
+style="bronze";options.opacity=.37;manager:ApplySurface(root,options)
+assert(surface.bronzeMask==mask and surface.header.mask==mask and surface.bronzeBorder==border and border[1]:IsShown()
+ and not surface.edges[1]:IsShown(),"style switch recreated or overlapped borders")
+local oldPlates,oldSetAtlas=manager.nativeHeaderPlates,methods.SetAtlas
+local normal,hover="common-button-tertiary-square-normal","common-button-tertiary-square-hover"
+C_Texture={GetAtlasInfo=function(name)return (name==normal or name==hover) and {} or nil end}
+manager.nativeHeaderPlates=nil
+function methods:SetAtlas(name)self.atlas=name end
+local action=manager:CreateAction(root,"roster","Roster",function()end)
+local highlight=action:GetHighlightTexture()
+function action:GetHighlightTexture()return highlight end
+action:SetSize(64,22);action.iconOffsetX=-24
+manager:StyleHeaderAction(action)
+local plate=action.headerPlate
+assert(plate.atlas==normal and plate:GetWidth()==16 and plate:GetHeight()==16 and plate.points.CENTER.x==-24,
+ "count text widened or displaced the action plate")
+action:GetScript("OnEnter")()
+assert(plate.atlas==hover and action.plate.rgba[4]==0,"header hover used a rectangular overlay")
+action:GetScript("OnDisable")()
+assert(plate.atlas==normal and action.icon:GetAlpha()==.5,"hover restored a disabled header icon")
+action:GetScript("OnEnable")();action:GetScript("OnLeave")()
+local pin=manager:CreateAction(root,"pin","Pin",function()end)
+assert(not pin.headerPlate,"a body control acquired a header plate")
+style="current";manager:StyleHeaderAction(action)
+assert(not plate:IsShown(),"neutral style retained the bronze plate")
+style="bronze";manager:StyleHeaderAction(action)
+assert(action.headerPlate==plate and plate:IsShown() and plate.atlas==normal,"returning to bronze recreated the plate")
+C_Texture,manager.nativeHeaderPlates,methods.SetAtlas=oldAtlas,oldPlates,oldSetAtlas
+profile.headerBackgroundColor,defaults.headerBackgroundColor=oldHeader,oldDefault
+manager.FrameStyle=frameStyle;methods.CreateLine=createLine
+methods.CreateMaskTexture,methods.AddMaskTexture,methods.RemoveMaskTexture=createMask,addMask,removeMask
+Core.Components.PaintGradientTexture=originalPaint
+""")
+print("Bronze chrome passed: continuous backing, chamfers, native action plates, hover and disabled states, and in-place theme switching.")
+
+lua.execute("""
+local wm=Core.Components.WindowManager
+local parent=CreateFrame("Frame",nil,UIParent)
+local counter=wm:CreateUnreadIndicator(parent)
+local label=counter:GetFontString()
+local mark=parent:CreateTexture();mark:SetSize(14,14)
+local inset,countInset=wm:LayoutTitleLead(parent,counter,mark,8)
+assert(not counter.icon and mark.points.LEFT.x==8 and countInset==25 and counter.points.LEFT.x==countInset)
+assert(inset==countInset+counter:GetWidth()+3)
+assert(counter:GetText()=="0" and label.textColor[4]<1)
+local group={plays=0,playing=false,animations={}}
+function label:CreateAnimationGroup()return group end
+function group:CreateAnimation(kind)
+ assert(kind=="Alpha")
+ local animation={}
+ for _,key in ipairs({"FromAlpha","ToAlpha","Duration","Order","Smoothing"})do
+  animation["Set"..key]=function(self,value)self[key]=value end
+ end
+ self.animations[#self.animations+1]=animation
+ return animation
+end
+function group:IsPlaying()return self.playing end
+function group:Play()self.plays=self.plays+1;self.playing=true end
+function group:Stop()self.playing=false end
+wm:PulseUnreadIndicator(counter)
+assert(group.plays==0,"an empty counter pulsed")
+local width=counter:GetWidth()
+assert(wm:StyleUnreadIndicator(counter,150),"count width did not grow for its displayed text")
+assert(counter:GetText()=="99+" and label.textColor[1]==1 and label.textColor[2]==.82 and counter:GetWidth()>width)
+assert(group.plays==0,"style refresh started a pulse")
+wm:PulseUnreadIndicator(counter);wm:PulseUnreadIndicator(counter)
+assert(group.plays==1 and #group.animations==2,"an in-flight pulse restarted or allocated again")
+assert(group.animations[1].Duration+group.animations[2].Duration==1.6 and group.animations[2].ToAlpha==1)
+counter:Hide();wm:PulseUnreadIndicator(counter)
+assert(not group.playing and group.plays==1,"hidden counter animated")
+counter:Show();wm:PulseUnreadIndicator(counter)
+assert(group.plays==2,"a later visible arrival did not pulse")
+wm:StyleUnreadIndicator(counter,0)
+assert(not group.playing and counter:GetText()=="0" and label.textColor[4]<1 and counter:GetWidth()==width,"reading did not settle the badge")
+""")
+print("Title counts passed: compact lead, dim zero, gold cap, and one bounded arrival pulse with hide/read cancellation.")
 
 lua.execute("""
 local manager=Core.Components.WindowManager
 local root=CreateFrame("Frame",nil,UIParent);root:SetSize(600,300)
-local header=CreateFrame("Frame",nil,root);header:SetHeight(24)
+local header=CreateFrame("Frame",nil,root);header:SetHeight(28)
 header.messageSeparator=CreateFrame("Frame",nil,header)
 header.messageSeparator.leftBg=header.messageSeparator:CreateTexture()
 header.messageSeparator.leftBg:Show()
@@ -379,7 +643,7 @@ Core.Components.PaintGradientTexture=paint
 local previous=Core.Subscribe;local callback
 function Core:Subscribe(_,fn)callback=fn end
 local native=CreateFrame("Frame",nil,UIParent);native:SetSize(400,240)
-local dock=CreateFrame("Frame",nil,native);dock:SetHeight(24)
+local dock=CreateFrame("Frame",nil,native);dock:SetHeight(28)
 manager:RegisterNativeSurface(native,dock)
 local nativeSurface=native.windowSurface;local stamp=nativeSurface.paintStamp
 color.r=old+.02;callback("emojiDisplay");assert(nativeSurface.paintStamp==stamp,"unrelated setting repainted a window")
@@ -391,19 +655,19 @@ print('Window audit passed: legacy separator retirement, paint cache invalidatio
 lua.execute("""
 local manager=Core.Components.WindowManager
 local root=CreateFrame("Frame",nil,UIParent);root:SetSize(600,200)
-local header=CreateFrame("Frame",nil,root);header:SetHeight(24)
+local header=CreateFrame("Frame",nil,root);header:SetHeight(28)
 local docking=0
 local controls=manager:CreateNativeHeader(header,{settings=function()return manager:Settings("combat-fixture")end,
  start=function()end,stop=function()end,dockAction=function()docking=docking+1 end})
 assert(not controls.settings,"unmapped settings cog was displayed")
 controls.dock:GetScript("OnClick")();assert(docking==1)
 manager:RegisterNativeSurface(root,header)
-manager:UpdateContentExtent(root,220,24)
-assert(root.windowContentExtent==44 and root.windowSurface.bodyFrame:GetHeight()==220-manager:HeaderGap())
-assert(root.windowSurface.frame.points.BOTTOMRIGHT.y==-44,"outline did not include renderer overflow")
+manager:UpdateContentExtent(root,220,28)
+assert(root.windowContentExtent==48 and root.windowSurface.bodyFrame:GetHeight()==220)
+assert(root.windowSurface.frame.points.BOTTOMRIGHT.y==-48,"outline did not include renderer overflow")
 local resize=manager:CreateWindowResizer(root,{minWidth=100,minHeight=100,allowed=function()return true end,begin=function()return root,600,200 end,apply=function(w,h)root:SetSize(w,h)end,finish=function()end})
 assert(resize.points.BOTTOMRIGHT.relative==root.windowSurface.frame,"resize grip did not follow visible body")
-manager:UpdateContentExtent(root,150,24);assert(root.windowContentExtent==0 and root.windowSurface.bodyFrame:GetHeight()==176-manager:HeaderGap())
+manager:UpdateContentExtent(root,150,28);assert(root.windowContentExtent==0 and root.windowSurface.bodyFrame:GetHeight()==172)
 local nativeDock,nativeSelect,scheduled=FCF_DockFrame,FCF_SelectDockFrame,ui.ScheduleChatFrameLayout
 local target=CreateFrame("Frame",nil,UIParent);target.isDocked=false
 FCF_DockFrame=function(f)assert(f==target);f.isDocked=true end
@@ -519,14 +783,18 @@ assert(not action.actionSelected and not action.disabled and action.windowToolti
 G.room:SetMinimized(false,true);assert(not action.disabled)
 
 local counter=G.room.unreadBadge
-assert(counter:GetWidth()==50 and counter.icon.points.LEFT.x==4 and counter:GetFontString().points.LEFT.x==22 and counter:GetFontString().points.RIGHT.x==-4)
+assert(counter:GetWidth()<50 and not counter.icon)
+assert(counter.points.LEFT.x==G.room.hubMark.points.LEFT.x+G.room.hubMark:GetWidth()+3)
+assert(G.room.hubTitle.points.LEFT.x==counter.points.LEFT.x+counter:GetWidth()+3)
+local showMark=Core.db.profile.chatTitleIcons
+Core.db.profile.chatTitleIcons=false;G:LayoutRoomChrome()
+assert(counter.points.LEFT.x==G.room:HeaderPadding(),"hidden title icon still reserved space")
+Core.db.profile.chatTitleIcons=showMark;G:LayoutRoomChrome()
 local a=CreateFrame("Frame"):CreateTexture();local b=CreateFrame("Frame"):CreateTexture()
 wm:StyleTitleIcon(a,false);wm:StyleTitleIcon(b,false)
 assert(a:GetAlpha()==b:GetAlpha())
-wm:StyleUnreadIndicator(counter,0,.8,.6,.3);assert(counter.icon:GetAlpha()==a:GetAlpha())
-wm:StyleUnreadIndicator(counter,2,.8,.6,.3);assert(counter.icon:GetAlpha()==1)
 """)
-print('Guild parity regressions passed: actual surface intermediate height/alpha for both adapters, roster state after real click, identical counter anchors and shared icon opacity.')
+print('Guild parity regressions passed: actual surface intermediate height/alpha for both adapters, roster state after real click, number-only title counters and shared title icon opacity.')
 
 lua.execute("""
 local wm=Core.Components.WindowManager
@@ -551,7 +819,7 @@ for _,host in ipairs({W,G.room})do
     assert(host.hubContent:IsShown() and host.hubContent:GetAlpha()==1 and host.hubContent.clipsChildren,"native content was hidden instead of clipped")
     if host==W and host:IsConversationList()then
      local list=host.previewActive and host.previewTabScroll or host.tabScroll
-     assert(list:IsShown() and list:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()-host:HeaderGap()-32),"people list collapsed ahead of the window: "..edge.."/"..tostring(minimized).."/"..tick.." shown="..tostring(list:IsShown()).." height="..list:GetHeight().." expected="..math.max(1,host.hub:GetHeight()-host:HeaderHeight()-host:HeaderGap()-32))
+     assert(list:IsShown() and list:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()-32),"people list collapsed ahead of the window: "..edge.."/"..tostring(minimized).."/"..tick.." shown="..tostring(list:IsShown()).." height="..list:GetHeight().." expected="..math.max(1,host.hub:GetHeight()-host:HeaderHeight()-32))
     end
    end
    step(host.hub,.03)
@@ -641,7 +909,7 @@ assert(label.points.TOPLEFT.y==0 and label:GetHeight()==W:InterfaceTextSize()+2)
 W:LayoutPersonDetails(row,"Test Mage",{level=34,classFile="MAGE",online=false})
 assert(label.textColor[4]==.45 and row.personDetails.textColor[4]==.4,"offline whisper identity not dimmed")
 W:LayoutPersonDetails(row,"Unknown",{})
-assert(label.textColor[4]==1,"recycled unknown inherited offline dimming")
+assert(label.textColor[4]==.45,"unconfirmed whisper presence was shown as online")
 assert(not row.personDetails:IsShown() and label.points.LEFT.y==2,"recycled row retained another character's details")
 local api=C_FriendList
 C_FriendList={GetNumFriends=function()return 1 end,GetFriendInfoByIndex=function()return {name="Test Friend",level=27,className="Mage",connected=true}end}
@@ -674,13 +942,31 @@ cfg.movementLocked=false;GetGuildRosterMOTD=motd
 """)
 
 renderer=root.joinpath('Components/SlidingMessageFrame.lua').read_text(encoding='utf-8')
-notices=renderer[renderer.index('local function suppressGuildNotice'):renderer.index('function SlidingMessageFrameMixin:ReloadMessagesFromChatFrame')]
-lua.execute('local SlidingMessageFrameMixin={};local TP={IsMessageBlacklisted=function()return false end};local UIManager={QueueFrameForUpdate=function()end};'+notices+"""
+ingress=renderer[renderer.index('local function shouldSkipMessage'):renderer.index('function SlidingMessageFrameMixin:ReloadMessagesFromChatFrame')]
+lua.execute('local SlidingMessageFrameMixin={};local TP={IsMessageBlacklisted=function()return false end};local scheduled=0;local UIManager={QueueFrameForUpdate=function()scheduled=scheduled+1 end};'+ingress+"""
 local f={state={incomingMessages={},incomingScrollbackMessages={}}};for k,v in pairs(SlidingMessageFrameMixin)do f[k]=v end
 local motd=string.format(GUILD_MOTD_TEMPLATE,"Welcome")
 f:AddMessageAt(1,G.frame,motd,1,1,1,40);f:BackFillMessageAt(1,G.frame,motd,1,1,1,40)
 assert(#f.state.incomingMessages==0 and #f.state.incomingScrollbackMessages==0,"MOTD returned to Guild transcript")
-f:AddMessageAt(1,G.frame,"normal guild line",1,1,1,40);assert(#f.state.incomingMessages==1)
+local general=CreateFrame("Frame")
+for _,text in ipairs({"", "   ", "|cff112233  |r"}) do
+ assert(not f:AddMessageAt(123,general,text,1,1,1,1),"blank native message counted as a real arrival")
+ f:BackFillMessageAt(123,general,text,1,1,1,1)
+end
+assert(scheduled==0 and #f.state.incomingMessages==0 and #f.state.incomingScrollbackMessages==0,"blank rows entered a render queue")
+local oldSecret=secret
+secret="    "
+local controls={"System message", "|Hitem:123|h[Item]|h", "|T123:12:12|t", "|Aspell-icon:12:12|a", "||r", secret}
+for i,text in ipairs(controls) do
+ assert(f:AddMessageAt(123,general,text,0,0,0,1,2,i))
+ f:BackFillMessageAt(123,general,text,0,0,0,1,2,i)
+ for _,queue in ipairs({f.state.incomingMessages,f.state.incomingScrollbackMessages}) do
+  assert(queue[i][2]==text and queue[i][3]==0 and queue[i][8]==i and queue[i].receivedAt==123)
+ end
+end
+secret=oldSecret
+assert(scheduled==#controls*2)
+assert(f:AddMessageAt(1,G.frame,"normal guild line",1,1,1,40))
 """)
 
 lua.execute("""
@@ -730,7 +1016,16 @@ for i=1,12 do
  assert(row:GetHeight()-detailBottom==4,"optical separator clearance changed")
  assert(row.favoriteButton.points.RIGHT and row.pinControl.points.RIGHT and row.pinControl:IsShown() and not row.pinControl.disabled)
  assert(row.unread:IsShown() and row:GetFontString():GetWidth()<row:GetWidth()-50)
+ assert(row.unread.points.TOPRIGHT and row.personDetails:GetWidth()>row:GetFontString():GetWidth(),
+   "unread badge consumed the class line")
 end
+row:SetWidth(110)
+wm:LayoutPersonRow(W,row,options)
+local available=row:GetFontString():GetWidth()
+assert(available>=40 and row.personDetails:GetWidth()>=60,"single digit obscured a compact identity")
+options.unreadCount=1000
+wm:LayoutPersonRow(W,row,options)
+assert(row.unread:GetText()=="99+" and row:GetFontString():GetWidth()<available)
 local first=wm:PersonPriority(true,true);assert(first<wm:PersonPriority(true,false) and wm:PersonPriority(true,false)<wm:PersonPriority(false,true) and wm:PersonPriority(false,true)<wm:PersonPriority(false,false))
 local original=G.members
 local function person(name,index)return {name=name,key=name:lower(),guildKey=G.currentGuild,online=true,class="Mage",classFile="MAGE",level=34,rank="Member",rankIndex=index,note="",zone="City"}end
@@ -806,7 +1101,7 @@ Core.db.char.whisperPersonDetails=oldCache
 
 lua.execute("""
 local root=CreateFrame("Frame");root:SetSize(680,300)
-local surface=Core.Components.WindowManager:ApplySurface(root,{headerHeight=24,bodyTop=24,listTop=56,sidebarWidth=190})
+local surface=Core.Components.WindowManager:ApplySurface(root,{listTop=60,sidebarWidth=190})
 assert(surface.fade.points.TOPLEFT.x==190 and surface.fade.points.TOPLEFT.y==-32,"transcript fade paints only part of full-width filter row")
 """)
 
@@ -877,18 +1172,25 @@ assert(W.hubTabs[frame]:IsShown() and not W.hubEmpty:IsShown(),"first real messa
 
 lua.execute("""
 local wm=Core.Components.WindowManager
-local gap=Core.db.profile.tabMessageSpacing
 local linked=cfg.hubMatchChat
-for _,value in ipairs({0,11})do
- Core.db.profile.tabMessageSpacing=value;cfg.hubMatchChat=false
- local root=CreateFrame("Frame",nil,UIParent);root:SetSize(600,320)
- local header=CreateFrame("Frame",nil,root);header:SetHeight(24)
- local surface=wm:ApplyNativeSurface(root,header)
- assert(surface.bodyTop==24+value and surface.bodyFrame.points.TOPLEFT.y==-24-value)
- assert(W:HeaderGap()==value and G.room:HeaderGap()==value,"room used a different spacing setting")
- G.room:ApplyHubAppearance();assert(G.room.roomStructure.bodyTop==G.room:HeaderHeight()+value)
-end
-Core.db.profile.tabMessageSpacing=gap;cfg.hubMatchChat=linked
+local width,height=G.room.hub:GetWidth(),G.room.hub:GetHeight()
+G.room.hub:SetSize(380,height);G:LayoutRoomChrome()
+assert(G.room.hub:GetWidth()==380 and G.room.minimumWorkspaceWidth<=380,"Guild title actions imposed an unnecessary 400px minimum")
+G.room.hub:SetSize(width,height)
+cfg.hubMatchChat=false
+local root=CreateFrame("Frame",nil,UIParent);root:SetSize(600,320)
+local header=CreateFrame("Frame",nil,root);header:SetHeight(wm:HeaderHeight())
+local surface=wm:ApplyNativeSurface(root,header)
+assert(surface.bodyTop==28 and surface.bodyFrame.points.TOPLEFT.y==-28)
+assert(W:HeaderHeight()==28 and G.room:HeaderHeight()==28,"room used a different header height")
+G.room:ApplyHubAppearance();assert(G.room.roomStructure.bodyTop==28)
+local ui=Core:GetModule("UIManager")
+G:LayoutWindow(ui:GetChatWindow(G.frame))
+assert(G.panel.points.TOPLEFT.y==-28,"Guild roster did not meet the shared header")
+assert(G.room.unreadBadge:GetHeight()==22 and G.room.unreadBadge.points.LEFT.y==0)
+assert(G.room.hubTitle.points.LEFT.y==0 and G.room.hubTitle.justifyV=="MIDDLE")
+assert(G.room.hubActionButtons.Roster.countLabel:GetHeight()==22 and G.room.hubActionButtons.Roster.countLabel.justifyV=="MIDDLE")
+cfg.hubMatchChat=linked
 local members,filtered,index=G.members,G.filtered,G.memberByName
 local query=G.query
 G.members={};G.memberByName={};G.infoQuery="";G.query="unchanged roster query"
@@ -990,7 +1292,7 @@ assert(G.query=="unchanged roster query","dashboard modified the live roster sea
 G:CloseGuildInfo();assert(G.column:IsShown() and not p:IsShown())
 G.members,G.filtered,G.memberByName,G.query=members,filtered,index,query;G:FilterRoster()
 """)
-print("Shared design passed: zero/nondefault native/room gap, transparent Guild dashboard, interactive class/location/stat filters, sorting/search, safe member cards, About content, 1000-member virtualization and no idle drivers.")
+print("Shared design passed: flush native and room headers, transparent Guild dashboard, interactive class/location/stat filters, sorting/search, safe member cards, About content, 1000-member virtualization and no idle drivers.")
 
 
 bar_source=root.joinpath('Components/CombatLogBar.lua').read_text(encoding='utf-8')
@@ -998,15 +1300,130 @@ bar_layout=bar_source[bar_source.index('function CombatLogBarMixin:UpdateLayout(
 lua.execute('CombatLogBarMixin={};getPosition=function()return Core.db.profile.combatLogBarPosition end')
 lua.execute(bar_layout)
 lua.execute("""
-local p=Core.db.profile;local gap,position,x,y=p.tabMessageSpacing,p.combatLogBarPosition,p.combatLogBarXOffset,p.combatLogBarYOffset
+local p=Core.db.profile;local position,x,y=p.combatLogBarPosition,p.combatLogBarXOffset,p.combatLogBarYOffset
 local frame=CreateFrame("Frame",nil,UIParent);frame.sunderParent=UIParent;frame.useParentWidth=true
 frame.UpdateBackground=function()end;frame.UpdateVisibility=function()end
 p.combatLogBarXOffset,p.combatLogBarYOffset=4,6
-for _,spacing in ipairs({0,13})do
- p.tabMessageSpacing=spacing;p.combatLogBarPosition="BELOW";CombatLogBarMixin.UpdateLayout(frame)
- assert(frame.points.TOPLEFT.y==-Constants.DOCK_HEIGHT-spacing+6)
- p.combatLogBarPosition="ABOVE";CombatLogBarMixin.UpdateLayout(frame)
- assert(frame.points.BOTTOMLEFT.y==6,"shared gap changed the native above-filter offset")
-end
-p.tabMessageSpacing,p.combatLogBarPosition,p.combatLogBarXOffset,p.combatLogBarYOffset=gap,position,x,y
+p.combatLogBarPosition="BELOW";CombatLogBarMixin.UpdateLayout(frame)
+assert(frame.points.TOPLEFT.y==-28+6)
+p.combatLogBarPosition="ABOVE";CombatLogBarMixin.UpdateLayout(frame)
+assert(frame.points.BOTTOMLEFT.y==6,"shared header changed the native above-filter offset")
+p.combatLogBarPosition,p.combatLogBarXOffset,p.combatLogBarYOffset=position,x,y
 """)
+
+lua.execute("""
+local wm=Core.Components.WindowManager
+local profile=Core.db.profile
+profile.guildChat.enabled=true
+local function nop()end
+local resize={FinishResize=nop}
+ui.mainControls={minimized=true,HubSettings=function()return wm:Settings("main")end}
+ui.container:Hide()
+ui.dock.QuickShow=nop
+ui.mainResize=resize
+ui.moverFrame={StopDragging=nop,resizeHandle=resize,UpdateLayoutBounds=nop}
+ui.SetMainMinimized=function(_,value)ui.mainControls.minimized=value end
+W:OpenMessages()
+local group=W:CreateWorkspace("Bulk command fixture")
+wm:SetTabMinimized(group,true)
+local unavailable={hubWidth=410,hubHeight=280,hubPoint="CENTER",hubX=0,hubY=0,movementLocked=true}
+Core.db.char.messageWorkspaces.group8=unavailable
+local group8=W:GetWorkspace("group8")
+local function slot(id,shown,docked)
+  local frame=CreateFrame("Frame","ChatFrame"..id,UIParent)
+  frame:SetSize(410,250);frame.isDocked=docked
+  frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",22,-30)
+  frame:SetShown(shown)
+  return {chatFrame=frame,active=true,detachedLayout={dock={StopWindowDrag=nop,resizeHandle=resize,roomResize=resize}}}
+end
+local detached,unused,docked,locked=slot(8,false),slot(9,false),slot(10,true,true),slot(7,true)
+ui.state.windows.bulkOpen,ui.state.windows.bulkUnused,ui.state.windows.bulkDocked,ui.state.windows.bulkLocked=detached,unused,docked,locked
+wm:Settings("ChatFrame7").movementLocked=true
+FCF_GetChatWindowInfo=function(id)return "Window",12,1,1,1,false,id==7 or id==8 or id==10 end
+local refreshed,saved
+local expectedWidth,expectedHeight=680,390
+ui.RefreshChatFrameLayout=function(_,frame)if frame==detached.chatFrame then refreshed=true end end
+ui.RefreshDetachedLayoutSize=function(_,window,width,height)
+  assert(window==detached and width==expectedWidth and height==expectedHeight)
+end
+FCF_SavePositionAndDimensions=function(frame)saved=frame end
+local selected=ui.selectedMessageInput
+local enters=0
+ui.SelectMessageInput=function()enters=enters+1 end
+combat=true
+wm:RunChatWindowCommand("ShowAllChatWindows")
+wm:RunChatWindowCommand("ShowAllChatWindows")
+assert(group.tabMinimized and not ui.container:IsShown() and not detached.chatFrame:IsShown())
+combat=false
+local event=wm.chatWindowCommandEvents
+event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+assert(ui.container:IsShown() and not ui.mainControls.minimized)
+assert(group.hub:IsShown() and not group.tabMinimized and not group.minimized)
+assert(group8.hub:IsShown() and detached.chatFrame:IsShown() and refreshed and not unused.chatFrame:IsShown())
+assert(ui.selectedMessageInput==selected and enters==0,"bulk show claimed Enter")
+profile.frameWidth,profile.frameHeight=680,390
+group:SetMinimized(true,true)
+group.minimumWorkspaceWidth=720
+local compactHeight=group.hub:GetHeight()
+local unopened={hubWidth=480,hubHeight=310,hubPoint="CENTER",hubX=0,hubY=0}
+Core.db.char.messageWorkspaces.bulkCold=unopened
+G.room.maximized=true
+local _,guildState=G:RoomGeometry()
+guildState.roomRestore={hubWidth=500,hubHeight=250,hubPoint="TOPLEFT",hubX=50,hubY=-75}
+combat=true
+wm:RunChatWindowCommand("ApplyChatSizeToAll")
+assert(detached.chatFrame:GetWidth()==410 and profile.frameWidth==680)
+combat=false
+event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+assert(profile.frameWidth==680 and profile.frameHeight==390)
+assert(W.hub:GetWidth()==680 and W.hub:GetHeight()==390)
+assert(G.room.hub:GetWidth()==680 and G.room.hub:GetHeight()==390)
+assert(group.hub:GetWidth()==720 and group.hub:GetHeight()==compactHeight and group:HubSettings().hubHeight==390,
+  "custom target minimum or collapsed dimensions lost: "..group.hub:GetWidth().." × "..group.hub:GetHeight())
+assert(detached.chatFrame:GetWidth()==680 and detached.chatFrame:GetHeight()+Constants.DOCK_HEIGHT==390,
+  "detached size "..detached.chatFrame:GetWidth().." × "..(detached.chatFrame:GetHeight()+Constants.DOCK_HEIGHT))
+local _,_,_,x,y=detached.chatFrame:GetPoint()
+assert(x==22 and y==-30 and saved==detached.chatFrame)
+assert(unused.chatFrame:GetWidth()==410 and docked.chatFrame:GetWidth()==410)
+assert(locked.chatFrame:GetWidth()==410 and unavailable.hubWidth==410 and group8.hub:GetWidth()==410)
+assert(unopened.hubWidth==680 and unopened.hubHeight==390 and not W.workspaces.bulkCold)
+assert(not G.room.maximized and not guildState.roomRestore,
+  "Guild maximize did not clear: "..tostring(G.room.maximized)..", "..tostring(guildState.roomRestore)..", "..tostring(wm.chatRooms.guild==G))
+group:SetMinimized(false,true)
+assert(group.hub:GetHeight()==390)
+local guildPoint,_,_,guildX,guildY=G.room.hub:GetPoint()
+assert(guildPoint=="TOPLEFT" and guildX==50 and guildY==-75,"bulk resize lost pre-maximize anchor")
+-- A minimized group supplies its saved expanded height. Copy just the width
+-- from the actual menu and verify combat deferral retains the clicked value.
+group.minimumWorkspaceWidth=nil
+group.hub:SetSize(380,360)
+group:SaveHubGeometry()
+group:SetMinimized(true,true)
+assert(wm:ChatSizeSource(group).height==360)
+local actions={}
+local function createMenu()
+  return {CreateButton=function(_,label,callback)
+    actions[label]=callback
+    return createMenu()
+  end}
+end
+wm:AddApplyWindowSizeAction(createMenu(),group)
+assert(actions["Width only (380)"],"size source submenu omitted the group width")
+combat=true
+actions["Width only (380)"]()
+group.hub:SetWidth(460)
+expectedWidth=380
+combat=false
+event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+assert(profile.frameWidth==380 and profile.frameHeight==390)
+assert(group.hub:GetWidth()==460 and group.minimized,"bulk copy changed its source")
+assert(detached.chatFrame:GetWidth()==380 and detached.chatFrame:GetHeight()+Constants.DOCK_HEIGHT==390)
+ui.state.windows.bulkOpen=nil
+ui.state.windows[detached.chatFrame:GetName()]=detached
+local nativeSource=wm:ChatSizeSource(detached.chatFrame)
+assert(nativeSource.width==380 and nativeSource.height==390,"detached copy source omitted the native header")
+nativeSource.width=nil
+wm:ApplyChatSizeToAll(nativeSource)
+assert(group.hub:GetWidth()==460 and group:HubSettings().hubHeight==390,"height-only copy changed collapsed width")
+""")
+print("Bulk window commands passed: combat deferral, tab and shell restore, no Enter selection, common minima, collapsed geometry, locks, persistence and native header conversion.")

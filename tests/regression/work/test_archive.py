@@ -37,10 +37,26 @@ History:Save();assert(#Core.db.char.whisperArchive[key].lines==81,"unchanged sav
 frame.history[#frame.history+1]={message="line 80",serverTime=181}
 History:ScheduleSave(frame);History:Save();assert(#Core.db.char.whisperArchive[key].lines==82,"repeated genuine message collapsed")
 -- Separate confirmed deletion cannot be resurrected by a later checkpoint.
-StaticPopupDialogs={};StaticPopup_Show=function(_,_,_,data) popupData=data end
+StaticPopupDialogs={};StaticPopup_Show=function(_,name,_,data) popupName,popupData=name,data end
 History:RequestDelete(key);assert(Core.db.char.whisperArchive[key],"delete ran before confirmation")
+assert(popupName=="Archive-Realm" and StaticPopupDialogs.SUNDER_DELETE_HISTORY.text:find("%%s"),"confirmation omitted the character and realm")
+History:Save()
 StaticPopupDialogs.SUNDER_DELETE_HISTORY.OnAccept(nil,popupData)
 History:Save();assert(not Core.db.char.whisperArchive[key],"deleted archive resurrected")
+Core.db.char.whisperArchive["BN_WHISPER:sample#1245"]={kind="BN_WHISPER",battleTag="Sample#1245",displayName="Ambiguous alt",lines={}}
+History:RequestDelete("BN_WHISPER:sample#1245")
+assert(popupName=="Sample#1245","confirmation used a transient Battle.net display name")
+local replacement={kind="BN_WHISPER",battleTag="Sample#1245",lines={{"New transcript"}}}
+Core.db.char.whisperArchive["BN_WHISPER:sample#1245"]=replacement
+StaticPopupDialogs.SUNDER_DELETE_HISTORY.OnAccept(nil,popupData)
+assert(Core.db.char.whisperArchive["BN_WHISPER:sample#1245"]==replacement,"old delete confirmation erased a replacement transcript for the same contact")
+Core.db.char.whisperArchive["BN_WHISPER:sample#1245"]=nil
+Core.db.char.whisperArchive["legacy"]={kind="BN_WHISPER",target="|Ktoken|k",displayName="|Tunsafe|t",lines={}}
+History:RequestDelete("legacy")
+assert(popupName and not popupName:find("|",1,true),"confirmation exposed a session token or markup")
+Core.db.char.whisperArchive["legacy"]={kind="WHISPER",target="New-Realm",lines={{"Keep this line"}}}
+StaticPopupDialogs.SUNDER_DELETE_HISTORY.OnAccept(nil,popupData)
+assert(Core.db.char.whisperArchive["legacy"],"an old confirmation deleted replacement history")
 -- Former count and byte limits must never evict saved people or messages.
 Core.db.char.whisperArchive={};cfg.archiveConversations=5;cfg.archiveLines=20
 local tabs={}
@@ -56,6 +72,232 @@ assert(History.archiveBytes>8*1024*1024 and Core.db.char.whisperArchive["WHISPER
 """)
 print('Durable archive passed: startup race, close/reopen, replay idempotence, separate checkpoint/archive limits, repeated messages, confirmed deletion and retention beyond former size limits.')
 
+lua.execute("ChatFrameEditBoxBaseMixin={};strfind=string.find")
+lua.execute(open("work/Blizzard-WhisperSend.lua",encoding="utf-8").read())
+lua.execute(root.joinpath("Modules/WhisperReply.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
+lua.execute("""
+local token="|Kfixture-account|k"
+local account={bnetAccountID=42,accountName=token,battleTag="Fixture#1234"}
+BNGetNumFriends=function() return 1 end
+C_BattleNet={
+  GetFriendAccountInfo=function() return account end,
+  GetAccountInfoByID=function(id) if id==42 then return account end end,
+}
+function BNet_GetBNetIDAccount(target)
+  assert(type(target)=="string","native resolver requires an account name")
+  if target==token then return 42 end
+  if target=="Fixture" then return 99 end
+end
+
+CHAT_FRAMES={};W.records={};Core.db.char.whisperArchive={}
+for _,host in pairs(W.workspaces) do host.hubOrder={};host.selected=nil end
+History.pendingHistory=nil;History.liveSnapshot=nil
+local openCount=0
+function FCF_OpenTemporaryWindow(kind,target)
+  assert(kind=="BN_WHISPER" and BNet_GetBNetIDAccount(target)==42)
+  openCount=openCount+1
+  local frame=conversation("NativeBattleNet"..openCount,target,kind)
+  frame.history={}
+  function frame:GetNumMessages() return #self.history end
+  function frame:GetMessageInfo(i) return self.history[i],1,1,1 end
+  function frame:BackFillMessage(message) table.insert(self.history,1,message) end
+  CHAT_FRAMES[#CHAT_FRAMES+1]=frame:GetName()
+  return frame
+end
+Core.db.char.whisperTabs={{kind="BN_WHISPER",battleTag=account.battleTag,lines={{"saved",1,1,1}}}}
+History:Restore();drain()
+local frame=assert(NativeBattleNet1,"checkpoint did not open with the native account token")
+local key="BN_WHISPER:fixture#1234"
+assert(History:ArchiveKey(frame)==key and frame.history[1]=="saved")
+local input=frame.editBox
+local sent={}
+local oldChat=C_ChatInfo
+C_ChatInfo={SendChatMessage=function(body,kind,_,target) sent[#sent+1]={kind,target,body} end}
+C_BattleNet.SendWhisper=function(id,body) sent[#sent+1]={"BN_WHISPER",id,body} end
+ChatFrameUtil.SubstituteChatMessageBeforeSend=function(body)return body end
+ChatFrameUtil.SetLastToldTarget=function()end
+function input:ParseText() end
+function input:OnPreSendText() end
+function input:GetChatType() return self.inputType end
+function input:GetTellTarget() return self.inputTarget end
+input:SetText("synthetic reply")
+for _,target in ipairs({token,42}) do
+  frame.chatTarget=target
+  assert(ui:ApplyMessageInputDestination(frame,input))
+  ChatFrameEditBoxBaseMixin.SendText(input)
+  assert(sent[#sent][2]==42 and sent[#sent][3]=="synthetic reply")
+  local _,reply=W:ReplyWindow(input)
+  assert(reply==frame)
+  assert(input.inputType=="BN_WHISPER" and BNet_GetBNetIDAccount(input.inputTarget)==42)
+end
+frame.chatTarget=token
+local character=conversation("SameCharacter","First Last","WHISPER")
+account.gameAccountInfo={isOnline=true,clientProgram="WoW",characterName="First Last"}
+assert(W:ConversationName(frame)==W:ConversationName(character))
+assert(W:ConversationLabel(frame)=="First Last" and W:ConversationLabel(frame)==W:ConversationLabel(character))
+assert(History:ArchiveKey(frame)==key and History:ArchiveKey(character)~=key,"display identity changed the whisper transport")
+assert(History:ArchiveKey(character)=="WHISPER:first last")
+assert(ui:ApplyMessageInputDestination(character,input))
+assert(input.inputType=="WHISPER" and input.inputTarget=="First Last")
+ChatFrameEditBoxBaseMixin.SendText(input)
+assert(#sent==3 and sent[3][1]=="WHISPER" and sent[3][2]=="First Last")
+C_ChatInfo=oldChat
+account.gameAccountInfo.characterName="Another Alt"
+assert(W:ConversationName(frame)=="Another Alt" and History:ArchiveKey(frame)==key)
+assert(ui:ApplyMessageInputDestination(frame,input) and input.inputTarget==token)
+local oldMenu=MenuUtil
+local buttons={}
+MenuUtil={CreateContextMenu=function(owner,build)
+ build(owner,{CreateButton=function(_,label,fn) buttons[label]=fn end,CreateDivider=function() end})
+end}
+W:ConversationMenu(frame,W.hub)
+local close=assert(buttons["Close conversation"])
+local favorite=assert(buttons["Add to Favorites"])
+favorite();assert(W:IsFavorite(frame),"verified Battle.net menu refused a live account")
+W:ToggleFavorite(frame)
+MenuUtil=oldMenu
+assert(vars[3].sameWhisperTarget("BN_WHISPER",42,token))
+assert(not vars[3].sameWhisperTarget("BN_WHISPER",42,"Fixture"))
+local other={bnetAccountID=99,accountName="Fixture",battleTag="Fixture#9999"}
+C_BattleNet.GetAccountInfoByID=function(id) return ({[42]=account,[99]=other})[id] end
+local twin=conversation("TwinTag","Fixture","BN_WHISPER")
+assert(History:ArchiveKey(twin)=="BN_WHISPER:fixture#9999")
+assert(ui:ApplyMessageInputDestination(twin,input))
+ChatFrameEditBoxBaseMixin.SendText(input)
+assert(sent[4][2]==99 and History:ArchiveKey(frame)==key)
+W:Record(frame).favorite=true
+assert(W:IsFavorite(frame) and not W:IsFavorite(character) and not W:IsFavorite(twin))
+W:Record(frame).favorite=false
+twin.inUse=false;character.inUse=false
+local lookup=C_BattleNet.GetAccountInfoByID
+C_BattleNet.GetAccountInfoByID=function()return nil end
+assert(not History:ArchiveKey(frame),"missing BattleTag became a durable identity")
+assert(ui:ApplyMessageInputDestination(frame,input),"missing profile blocked a verified live recipient")
+ChatFrameEditBoxBaseMixin.SendText(input)
+assert(sent[5][1]=="BN_WHISPER" and sent[5][2]==42)
+W:TraceReplyInput(input)
+assert(W.lastReplyInput:find("Battle.net",1,true))
+W.messageFilter(frame,"CHAT_MSG_BN_WHISPER_INFORM","synthetic reply",token)
+assert(W.lastReplyEvent=="CHAT_MSG_BN_WHISPER_INFORM")
+-- The short alias changes owners while the editor is open. Assert the
+-- account handed to native dispatch, independently of the displayed label.
+local nativeResolver=BNet_GetBNetIDAccount
+local aliasOwner,tokenAvailable=42,true
+BNet_GetBNetIDAccount=function(name)
+  if name=="ChangingAlias" then return aliasOwner end
+  if name==token and not tokenAvailable then return nil end
+  return nativeResolver(name)
+end
+C_BattleNet.GetAccountInfoByID=lookup
+frame.chatTarget="ChangingAlias"
+assert(ui:ApplyMessageInputDestination(frame,input))
+aliasOwner=99
+close();favorite()
+assert(frame.inUse and not W:IsFavorite(frame),"a recycled Battle.net alias accepted a stale menu action")
+ChatFrameEditBoxBaseMixin.SendText(input)
+assert(#sent==6 and sent[6][1]=="BN_WHISPER" and sent[6][2]==42,"draft followed a reassigned short alias")
+local resolveWarnings=0
+format=string.format
+BN_UNABLE_TO_RESOLVE_NAME="Unable to resolve %s"
+ChatFrameUtil.DisplaySystemMessageInPrimary=function()resolveWarnings=resolveWarnings+1 end
+tokenAvailable=false
+ChatFrameEditBoxBaseMixin.SendText(input)
+assert(#sent==6 and resolveWarnings==1,"unresolved recipient must produce a native error")
+BNet_GetBNetIDAccount=nativeResolver
+C_BattleNet.GetAccountInfoByID=function()return nil end
+frame.chatTarget=token
+
+local events=assert(W.deliveryEvents)
+assert(events.events.BN_CHAT_WHISPER_UNDELIVERABLE)
+local config=Core:GetModule("Config")
+local previousPrint,previousErrors=config.Print,UIErrorsFrame
+local printed,visible=0,0
+config.Print=function(_,message) assert(message:find("undeliverable",1,true));printed=printed+1 end
+UIErrorsFrame={AddMessage=function() visible=visible+1 end}
+events:GetScript("OnEvent")(events,"BN_CHAT_WHISPER_UNDELIVERABLE",99)
+assert(W.lastUndeliverableTime==GetTime() and printed==1 and visible==1 and #sent==6)
+cfg.enabled=false
+events:GetScript("OnEvent")(events,"BN_CHAT_WHISPER_UNDELIVERABLE",42)
+assert(printed==1 and visible==1)
+cfg.enabled=true
+config.Print,UIErrorsFrame=previousPrint,previousErrors
+local record=W:Record(frame)
+local oldPlacement,oldDock=record.placement,frame.isDocked
+record.placement="detached";frame.isDocked=false
+local surface=ui:GetChatWindow(frame).slidingMessageFrame
+local oldVisible,oldAlpha=surface.IsVisible,surface.GetAlpha
+surface.IsVisible=function()return true end
+surface.GetAlpha=function()return .05 end
+assert(not W:IsConversationDisplayed(frame) and W:IsMessageInputAvailable(frame))
+surface.IsVisible,surface.GetAlpha=oldVisible,oldAlpha
+record.placement,frame.isDocked=oldPlacement,oldDock
+record.verifiedAccountID=nil
+assert(not W:GetInputDestination(frame))
+W.messageFilter(frame,"CHAT_MSG_BN_WHISPER","sample",token,nil,nil,nil,nil,nil,nil,nil,nil,123,nil,42)
+assert(not W:GetInputDestination(frame),"reconnect bypassed the saved account binding")
+record.battleTag=nil
+W.messageFilter(frame,"CHAT_MSG_BN_WHISPER","sample",token,nil,nil,nil,nil,nil,nil,nil,nil,123,nil,42)
+assert(W:GetInputDestination(frame)=="BN_WHISPER")
+C_BattleNet.GetAccountInfoByID=lookup
+assert(History:ArchiveKey(frame)==key)
+account.battleTag="Fixture#9999"
+assert(not History:ArchiveKey(frame) and not W:GetInputDestination(frame),"reassigned account inherited a pane")
+account.battleTag="Fixture#1234"
+frame.chatTarget="|Kmissing|k"
+assert(not W:GetInputDestination(frame))
+local displayed,open,printMessage=W.IsConversationDisplayed,ui.OpenMessageInput,Core:GetModule("Config").Print
+local warned,previousSelection=false,ui.inputFrame
+W.IsConversationDisplayed=function()return true end
+ui.OpenMessageInput=function()error("unresolved private reply opened another editor")end
+Core:GetModule("Config").Print=function()warned=true end
+ui.inputFrame=frame
+ui:HandleChatInputBinding(false)
+assert(warned)
+W.IsConversationDisplayed,ui.OpenMessageInput,Core:GetModule("Config").Print=displayed,open,printMessage
+ui.inputFrame=previousSelection
+frame.chatTarget=secret
+assert(not W:GetInputDestination(frame),"restricted target entered a Sunder editor")
+frame.chatTarget=42
+account.accountName=""
+assert(not W:GetInputDestination(frame),"ambiguous short BattleTag targeted a different account")
+account.accountName=token
+frame.chatTarget=token
+local scans=0
+BNGetNumFriends=function() scans=scans+1; return 1 end
+for i=1,30 do frame.history[#frame.history+1]=token.." sample "..i end
+History:ScheduleSave(frame)
+History:Save()
+assert(scans==1,"history scanned the friend roster per message")
+local checkpoint=Core.db.char.whisperTabs[1]
+assert(checkpoint.battleTag==account.battleTag and checkpoint.target==nil)
+History:OpenArchive(key);drain()
+assert(openCount==1,"archive reopened a duplicate native conversation")
+FCF_Close(frame)
+History:OpenArchive(key);drain()
+assert(openCount==2 and History:ArchiveKey(NativeBattleNet2)==key)
+
+local previous=FCFManager_GetNumDedicatedFrames
+FCFManager_GetNumDedicatedFrames=function(kind,name)
+  return kind=="BN_WHISPER" and name==token and 1 or 0
+end
+assert(W.messageFilter({},"CHAT_MSG_BN_WHISPER","sample",token))
+assert(not W.messageFilter({},"CHAT_MSG_WHISPER","sample","First Last"))
+assert(not W.messageFilter({},"CHAT_MSG_BN_WHISPER","sample","missing"))
+FCFManager_GetNumDedicatedFrames=previous
+History.loadedArchiveFrames[NativeBattleNet2]=nil
+NativeBattleNet2.history={}
+History:OnConversationOpened(NativeBattleNet2)
+assert(#NativeBattleNet2.history==12)
+account.battleTag="Changed#2222"
+drain()
+assert(#NativeBattleNet2.history==12,"queued replay followed a reassigned token")
+account.battleTag="Fixture#1234"
+W.messageFilter(NativeBattleNet2,"CHAT_MSG_BN_WHISPER","sample",token,nil,nil,nil,nil,nil,nil,nil,nil,123,nil,99)
+assert(not W:GetInputDestination(NativeBattleNet2) and not History:ArchiveKey(NativeBattleNet2))
+BNet_GetBNetIDAccount=nil;BNGetNumFriends=nil;C_BattleNet=nil
+""")
+print("Battle.net routing passed: native editor token, numeric compatibility, restricted and ambiguous recipients, checkpoint restore and archive reopen.")
+
 # Exercise the actual archive search/copy adapter without native chat windows.
 lua.execute("""
 local oldGet=Core.GetModule
@@ -65,6 +307,8 @@ function methods:SetText(text)self.text=text end
 function methods:GetText()return self.text end
 function methods:SetLabel(text)self.label=text end
 function methods:SetTitle(text)self.title=text end
+function methods:SetDisabled(value) self.disabled=value end
+function methods:SetRelativeWidth(value) self.fraction=value end
 function methods:SetCallback(event,callback)self[event]=callback end
 local noop=function()end
 Core.Libs.AceGUI={Create=function(_,kind)
@@ -74,21 +318,171 @@ function Core:Localize(text)return text end
 function Core:GetModule(name,...)
  if name=="ChatCopy" then return copyModule end
  if name=="TextProcessing" then return {IsMessageBlacklisted=function()return false end} end
- if name=="Ellesmere" then return {SkinWindow=function()end} end
  return oldGet(self,name,...)
 end
+local frameMethods=getmetatable(UIParent).__index
+-- Forever's font objects can reset alignment. A horizontally anchored
+-- caption with no height can resolve to zero after the font is applied.
+function frameMethods:SetFontObject() self.justifyH="CENTER" end
+function frameMethods:SetJustifyH(value) self.justifyH=value end
+function frameMethods:GetUnboundedStringWidth()
+  local _,size=self:GetFont()
+  return #self:GetText()*size*.55
+end
+function frameMethods:SetAutoFocus() end
+function frameMethods:SetMaxLetters() end
+function frameMethods:SetTextInsets() end
+function frameMethods:SetNonSpaceWrap() end
+function frameMethods:IsOwned() return false end
+function frameMethods:SetFocus() self.focus=true end
+function frameMethods:ClearFocus() self.focus=false end
+function frameMethods:GetStringHeight()
+  local _,size=self:GetFont()
+  local lines=math.ceil(self:GetUnboundedStringWidth()/math.max(1,self:GetWidth()))
+  return math.ceil(lines*size*1.3)
+end
 """)
-lua.execute(root.joinpath('Modules/ChatCopy.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute(root.joinpath('Components/ResizeHandle.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+for name in ('ChatCopy.lua', 'MessageSearch.lua', 'MessageSearchView.lua'):
+    lua.execute(root.joinpath('Modules', name).read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute("""
 local lines={};for i=1,500 do lines[i]={"history line "..i,1,1,1} end
-copyModule:ShowArchive({target="Read-only archive",lines=lines})
-assert(widgets[6].text:find("history line 500",1,true))
-assert(not widgets[6].text:find("history line 1|",1,true))
-widgets[2]:SetText("history line 1");widgets[2].OnTextChanged()
-assert(widgets[6].text:find("history line 1|",1,true),"older archived messages are not searchable")
-assert(#widgets[6].text<=60000)
+lines[1]={"first archived fixture, escaped | pipe",1,1,1}
+local entry={target="Read-only archive",lines=lines}
+local manager=Core.Components.WindowManager
+local originalSurface=manager.ApplySurface
+local surface
+function manager:ApplySurface(frame,options)
+  if frame:GetName()=="SunderMessageSearch" then surface=options end
+  return originalSurface(self,frame,options)
+end
+local subscribed,dispatch=Core.Subscribe,Core.Dispatch
+local searchUpdate
+function Core:Subscribe(event,callback)
+  if event==Constants.EVENTS.UPDATE_CONFIG then searchUpdate=callback end
+end
+copyModule:ShowArchive(entry)
+Core.Subscribe=subscribed
+local view=copyModule.searchView
+assert(view.root.windowSurface and view.root.windowResizeGrip and view.input:HasFocus())
+assert(view.scope=="archive" and #view.results==0)
+drain()
+assert(view.results[1].text=="history line 500" and #view.results==30 and not view.next.disabled)
+local failures={}
+local function check(value,description)
+  if not value then failures[#failures+1]=description end
+end
+check(surface and surface.opacity==1 and surface.headerOpacity==1 and surface.fade==false,"live text behind search")
+check(view.input.justifyH=="LEFT" and view.placeholder.justifyH=="LEFT","centered input")
+check(view.placeholder.height==view.field:GetHeight(),"zero-height hint")
+for index,button in ipairs(view.scopeButtons) do
+  local label=button:GetFontString()
+  check(label.height==button:GetHeight() and label.justifyH=="CENTER","missing scope "..index)
+end
+check(view.copy:GetFontString().height==view.copy:GetHeight(),"missing copy label")
+local firstRow=view.rows[1]
+check(firstRow.source.justifyH=="LEFT" and firstRow.stamp.justifyH=="RIGHT" and firstRow.body.justifyH=="LEFT",
+  "result alignment")
+local originalRequest=view.requestID
+view.input:GetScript("OnTextChanged")(view.input,false)
+check(view.requestID==originalRequest and #view.results==30,"duplicate text callback replaced a completed page")
+drain()
+assert(#failures==0,table.concat(failures,", "))
+manager.ApplySurface=originalSurface
+view.copy:GetScript("OnClick")()
+assert(widgets[2].text:find("history line 500",1,true) and widgets[2].text:find("history line 471",1,true)
+  and not widgets[2].text:find("history line 470",1,true),"copy page included another page")
+firstRow:GetScript("OnMouseDown")(firstRow)
+local copiedPage=widgets[2].text
+view.next:GetScript("OnClick")();drain()
+assert(view.page==2 and view.results[1].text=="history line 470" and not view.previous.disabled)
+firstRow:GetScript("OnClick")(firstRow)
+assert(widgets[2].text==copiedPage,"recycled result copied a new message on release")
+local function typeQuery(query)
+  view.input:SetText(query);view.input:GetScript("OnTextChanged")(view.input)
+end
+typeQuery("discard this search")
+typeQuery('"first archived" pipe')
+assert(not view.rows[1]:IsShown() and view.next.disabled,"stale results remained interactive")
+drain()
+assert(#view.results==1 and view.results[1].text==lines[1][1] and view.page==1)
+assert(view.rows[1].body:GetText():find("|cff",1,true),"search terms were not highlighted")
+local row=view.rows[1]
+row:GetScript("OnMouseDown")(row);row:GetScript("OnClick")(row)
+assert(widgets[2].text:find(lines[1][1],1,true),"copy changed the literal pipe or message text")
+local oldLog,oldChar=SunderConversationLog,Core.db.char
+SunderConversationLog={lines={{"first archived in General | pipe",receivedAt=123}}}
+Core.db.char={}
+view.scopeButtons[2]:GetScript("OnClick")();drain()
+assert(view.scope=="all" and #view.results==1 and view.results[1].text:find("General",1,true))
+view.scopeButtons[1]:GetScript("OnClick")();drain()
+assert(view.scope=="archive" and #view.results==1)
+SunderConversationLog,Core.db.char=oldLog,oldChar
+typeQuery("history");view.root:Hide();drain()
+assert(not copyModule.messageSearch and not view.rows[1]:IsShown() and not view.input:HasFocus())
+-- Forever may deliver the edit box's text notification after the window
+-- has closed and released its source. It must not start another search.
+local closedRequest=view.requestID
+view.input:GetScript("OnTextChanged")(view.input,false)
+drain()
+assert(view.requestID==closedRequest and not copyModule.messageSearch and not view.context)
+copyModule:ShowArchive(entry)
+typeQuery("history line 500");drain()
+assert(view.root:IsShown() and view.input:HasFocus() and #view.results==1)
+check(view.status:GetText()=="1 match","singular result count")
+local profile=Core.db.profile
+local pad,tab,message,match=profile.bodyPadding,profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat
+local mw,mh=profile.windowMinWidth,profile.windowMinHeight
+profile.bodyPadding,profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat=32,32,32,true
+profile.windowMinWidth,profile.windowMinHeight=280,160
+view.root:SetSize(280,160)
+typeQuery("");drain()
+local button=view.scopeButtons[1]
+check(button:GetFontString():GetUnboundedStringWidth() <= button:GetWidth()-6,"overlong contact label")
+local statusWidth=view.root:GetWidth()-64-22-2*view.next:GetWidth()-12-view.copy:GetWidth()
+check(view.status:GetUnboundedStringWidth()<=statusWidth,"clipped count")
+local bodyHeight=view.root:GetHeight()-view.header:GetHeight()-64-3*view.field:GetHeight()-12
+check(bodyHeight>=64+view.detailSize+5+view.bodySize,"search chrome leaves no legible results")
+check(view.placeholder:GetUnboundedStringWidth() <= view.root:GetWidth()-64-27-view.clear:GetWidth()-6,"clipped prompt")
+button:GetScript("OnEnter")(button)
+assert(button.hovered)
+button:Hide()
+assert(not button.hovered)
+-- A larger independent Whispers font can need more width than the native tabs.
+local whisperTab=cfg.tabFontSize
+profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat,cfg.tabFontSize=10,10,false,18
+local activeRequest=view.requestID
+function Core:Dispatch(event,key)
+  if event==Constants.EVENTS.UPDATE_CONFIG then searchUpdate(key) end
+end
+W:ApplySettings(false,"tabFontSize")
+Core.Dispatch=dispatch
+local _,inputSize=view.input:GetFont()
+check(inputSize==18 and view.field:GetHeight()==28 and view.requestID==activeRequest and #view.results==30,
+  "open search missed the independent Whispers font update")
+view.root:SetSize(280,160)
+statusWidth=view.root:GetWidth()-64-22-2*view.next:GetWidth()-12-view.copy:GetWidth()
+check(view.status:GetUnboundedStringWidth()<=statusWidth,"independent font clipped count")
+cfg.tabFontSize=whisperTab
+profile.tabFontSize,profile.messageFontSize,profile.bodyPadding,cfg.hubMatchChat=32,10,0,true
+view.root:SetSize(280,160)
+typeQuery("no results");drain()
+bodyHeight=view.root:GetHeight()-view.header:GetHeight()-4-3*view.field:GetHeight()-12
+check(view.empty:IsShown() and view.empty:GetStringHeight()<=bodyHeight,"wrapped empty hint clipped at minimum size")
+typeQuery("");drain()
+assert(#failures==0,table.concat(failures,", "))
+profile.bodyPadding,profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat=pad,tab,message,match
+profile.windowMinWidth,profile.windowMinHeight=mw,mh
+view.root:SetSize(660,500)
+assert(button:GetText()==entry.target and view.status:GetText():find("500 messages",1,true))
+typeQuery("no results");drain()
+assert(view.empty:IsShown() and view.empty:GetText():find("All history",1,true) and view.copy.disabled)
+view.scopeButtons[2]:GetScript("OnClick")();drain()
+assert(view.empty:IsShown() and not view.empty:GetText():find("All history",1,true) and view.copy.disabled)
+view.root:Hide()
+assert(#lines==500 and lines[1][1]=="first archived fixture, escaped | pipe")
 """)
-print('Archive search passed: bounded recent browse and access to older saved lines without creating native recipients.')
+print('Archive search view passed: shared chrome, bounded rows, paging, scoped highlights, literal copy, scope changes and close cancellation.')
 
 # Browse all chronological pages, including the short oldest page.
 lua.execute("""
@@ -98,10 +492,20 @@ local start=#widgets
 copyModule:ShowLog(db,function() clearRequested=true end)
 local older,newer,clear,view=widgets[start+2],widgets[start+3],widgets[start+4],widgets[start+5]
 assert(view.text:find("journal 104",1,true))
+assert(not older.disabled and newer.disabled and not clear.disabled)
+assert(older.fraction+newer.fraction+clear.fraction<=1,"paging actions must fit one toolbar row")
 older.OnClick();assert(view.text:find("journal 5",1,true))
 older.OnClick();assert(view.text:find("journal 1",1,true) and not view.text:find("journal 5",1,true))
 newer.OnClick();assert(view.text:find("journal 54",1,true))
 clear.OnClick();assert(clearRequested and #db.lines==104)
+local saved=db.lines
+db.lines={}
+copyModule:ShowLog(db,function()error("cannot clear an empty log")end)
+assert(older.disabled==true and newer.disabled==true and clear.disabled==true)
+assert(view.text=="" and view.label=="No saved messages.")
+db.lines=saved
+copyModule:ShowLog(db,function()end)
+assert(not clear.disabled and not older.disabled and newer.disabled and #widgets==start+5)
 """)
 
 # Invoke the production close wrapper: capture must precede native data release.
@@ -109,6 +513,7 @@ ui_source=root.joinpath('Modules/UIManager.lua').read_text(encoding='utf-8')
 close_hook=ui_source[ui_source.index('  -- Close window'):ui_source.index('\n  local function hookLayoutChange')]
 lua.execute("""
 closeManager={hooks={},ReleaseChatWindow=function()released=true end}
+function closeManager:ReleaseMessageInput(frame) ui:ReleaseMessageInput(frame) end
 function closeManager:RawHook(_,callback) closeCallback=callback end
 local frame=conversation("CloseOrderFrame","CloseOrder-Realm")
 frame.history={{message="kept before native release"}}

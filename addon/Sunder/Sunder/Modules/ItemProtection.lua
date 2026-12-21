@@ -1,12 +1,21 @@
 local Core=unpack(select(2,...))
 local P=Core:GetModule("ItemProtection")
-Core.defaults.profile.itemProtection={enabled=true,tooltip=true}
+Core.defaults.profile.itemProtection={enabled=true,tooltip=true,bagControls=true,alwaysShowControls=false}
 _G.BINDING_HEADER_SUNDER="Sunder"
-_G.BINDING_NAME_ROTBOT_FOREVER_PROTECT_ITEM="Sunder: protect item (legacy binding)"
-_G.BINDING_NAME_SUNDER_PROTECT_ITEM="Protect / unprotect the bag item under the mouse"
+_G.BINDING_NAME_ROTBOT_FOREVER_PROTECT_ITEM="Toggle item protection (previous binding)"
+_G.BINDING_NAME_SUNDER_PROTECT_ITEM="Toggle protection for the item under the cursor"
+_G.BINDING_NAME_SUNDER_OPEN_CHAT="Open the selected chat"
+_G.BINDING_NAME_SUNDER_OPEN_CHAT_SLASH="Start a chat command"
 
-local function accessible(value) return not _G.canaccessvalue or _G.canaccessvalue(value) end
+local function accessible(value)
+  if _G.canaccessvalue then return _G.canaccessvalue(value) end
+  return not _G.issecretvalue or not _G.issecretvalue(value)
+end
 local function guid(value) return accessible(value) and type(value)=="string" and value~="" and not value:find("|",1,true) end
+local function sameCopy(location,id)
+  local ok,current=pcall(C_Item.GetItemGUID,location)
+  return ok and accessible(current) and current==id
+end
 local function cfg() return Core.db.profile.itemProtection end
 function P:Records()
   Core.db.char.protectedItems=Core.db.char.protectedItems or {}
@@ -22,52 +31,125 @@ end
 function P:Slot(bag,slot)
   if not self:Available() or type(bag)~="number" or type(slot)~="number" or bag<0 or bag>5 or slot<1 then return end
   local info=C_Container.GetContainerItemInfo(bag,slot)
-  if not accessible(info) or type(info)~="table" or not accessible(info.itemID) or not info.itemID then return end
+  if not accessible(info) then return nil,false end
+  if info==nil then return end
+  if type(info)~="table" or not accessible(info.itemID) or not info.itemID then return nil,false end
   local location=ItemLocation:CreateFromBagAndSlot(bag,slot)
   local ok,id=pcall(C_Item.GetItemGUID,location)
-  if not ok or not guid(id) then return end
+  if not ok or not guid(id) then return nil,false end
   return {guid=id,bag=bag,slot=slot,location=location,info=info}
 end
 function P:Inventory()
-  local out={}
-  if not self:Available() then return out end
+  local out,complete={},true
+  if not self:Available() then return out,false end
   for bag=0,5 do
-    local count=C_Container.GetContainerNumSlots(bag) or 0
+    local count=C_Container.GetContainerNumSlots(bag)
+    if not accessible(count) or type(count)~="number" then count=0;complete=false end
     for slot=1,count do
-      local ok,item=pcall(self.Slot,self,bag,slot)
-      if ok and item then out[item.guid]=item end
+      local ok,item,readable=pcall(self.Slot,self,bag,slot)
+      if not ok or readable==false then complete=false
+      elseif item then out[item.guid]=item end
     end
   end
-  return out
+  return out,complete
 end
 function P:IsLocked(location)
+  if not C_Item or not C_Item.IsLocked then return nil end
   local ok,locked=pcall(C_Item.IsLocked,location)
-  return ok and accessible(locked) and locked==true
+  if ok and accessible(locked) and type(locked)=="boolean" then return locked end
+  return nil
+end
+-- Only a confirmed transition from unlocked to locked grants ownership.
+-- A failed read can hide another addon's lock.
+function P:EnsureLock(item)
+  local id=item.guid
+  self.errors[id]=nil
+  local locked=self:IsLocked(item.location)
+  if locked==nil or not sameCopy(item.location,id) then return "Native lock status unavailable" end
+  if not locked then
+    self.owned[id]=nil
+    local ok,err=pcall(C_Item.LockItem,item.location)
+    local confirmed
+    if ok then
+      confirmed=self:IsLocked(item.location)
+      -- Retry only an unavailable confirmation on the same copy, never the
+      -- initial read or the write. A readable false is a failed lock.
+      if confirmed==nil and sameCopy(item.location,id) then confirmed=self:IsLocked(item.location) end
+      if confirmed==nil or not sameCopy(item.location,id) then return "Native lock status unavailable" end
+    end
+    if not confirmed then
+      self.errors[id]=ok and "Client did not apply the native lock." or tostring(err)
+      return "Not locked"
+    end
+  elseif not self.owned[id] then
+    return "Item busy; waiting for our lock"
+  end
+  self.owned[id]=item
+  return "Native lock active"
+end
+-- Look beyond the cached bag slot if the copy moved before BAG_UPDATE.
+-- An incomplete scan cannot establish that the item is absent.
+local function movedLocation(self,id)
+  if C_Item.GetItemLocation then
+    local ok,location=pcall(C_Item.GetItemLocation,id)
+    if not ok or not accessible(location) then return nil,false end
+    if location then return location,sameCopy(location,id) end
+  end
+  local ok,items,complete=pcall(self.Inventory,self)
+  if not ok then return nil,false end
+  if items[id] then return items[id].location,true end
+  return nil,complete
 end
 function P:Release(id)
   local owned=self.owned and self.owned[id]
   if not owned then return true end
   -- Never unlock an unrelated item that has since occupied this slot.
+  if not C_Item or not C_Item.GetItemGUID or not C_Item.IsLocked then return false end
   local ok,current=pcall(C_Item.GetItemGUID,owned.location)
-  if ok and accessible(current) and current==id then
-    local released,err=pcall(C_Item.UnlockItem,owned.location)
-    if not released then self.errors[id]="Could not release native lock: "..tostring(err);return false end
-  elseif C_Item.UnlockItemByGUID then
-    local released,err=pcall(C_Item.UnlockItemByGUID,id)
-    if not released then self.errors[id]="Could not release native lock: "..tostring(err);return false end
+  if not ok or not accessible(current) then return false end
+  local location,byGUID=owned.location,nil
+  if current~=id then
+    local resolved
+    location,resolved=movedLocation(self,id)
+    if not resolved then return false end
+    byGUID=C_Item.UnlockItemByGUID
+    if not location and not byGUID then
+      self.errors[id]="The protected copy is no longer in its original slot."
+      return false
+    end
+  end
+  local locked=true
+  if location then
+    locked=self:IsLocked(location)
+    if locked==nil or not sameCopy(location,id) then return false end
+  end
+  if locked then
+    local called,result=pcall(byGUID or C_Item.UnlockItem,byGUID and id or location)
+    if not called then self.errors[id]="Could not release native lock: "..tostring(result);return false end
+    -- The native functions normally return nothing. Only an absent item
+    -- leaves us without a location where we can confirm the release.
+    if not accessible(result) or result==false
+      or (location and (self:IsLocked(location)~=false or not sameCopy(location,id))) then
+      self.errors[id]="Could not confirm that the native lock was released."
+      return false
+    end
   end
   self.owned[id]=nil;self.errors[id]=nil
   return true
 end
-function P:Refresh()
-  if not Core.db then return end
-  self.owned=self.owned or {};self.errors=self.errors or {};self.status=self.status or {}
-  if self.refreshing then return end
-  self.refreshing=true
+local function refreshLocks(self)
   local records=self:Records()
   if not cfg().enabled or not self:Available() then
-    for id in pairs(self.owned) do self:Release(id) end
-    self.refreshing=nil;return
+    self.inventory=nil
+    self.status={}
+    if not cfg().enabled then
+      for id in pairs(self.owned) do
+        if not self:Release(id) then self.status[id]="Could not confirm unlock" end
+      end
+    else
+      for id in pairs(records) do self.status[id]="Native lock status unavailable" end
+    end
+    return
   end
   local inventory=self:Inventory();self.inventory=inventory
   for id in pairs(self.owned) do if not records[id] then self:Release(id) end end
@@ -75,33 +157,40 @@ function P:Refresh()
     local item=inventory[id]
     if item then
       if accessible(item.info.hyperlink) and type(item.info.hyperlink)=="string" then record.link=item.info.hyperlink end
-      local locked=self:IsLocked(item.location)
-      if self.owned[id] then
-        self.owned[id]=item
-        if not locked then
-          local ok,err=pcall(C_Item.LockItem,item.location)
-          if not ok then self.errors[id]=tostring(err) end
-        end
-      elseif not locked then
-        local ok,err=pcall(C_Item.LockItem,item.location)
-        if ok and self:IsLocked(item.location) then self.owned[id]=item;self.errors[id]=nil
-        else self.errors[id]=ok and "Client did not apply the native lock." or tostring(err) end
-      end
-      self.status[id]=self.owned[id] and self:IsLocked(item.location) and "Native lock active" or locked and "Item busy; waiting for our lock" or "NOT LOCKED"
+      self.status[id]=self:EnsureLock(item)
     else
       self.status[id]="Not currently in your bags"
     end
   end
-  self.refreshing=nil
 end
-function P:Schedule()
-  if self.scheduled or self.shuttingDown then return end
+function P:Refresh()
+  if not Core.db or self.refreshing then return end
+  self.owned=self.owned or {};self.errors=self.errors or {};self.status=self.status or {}
+  self.refreshing=true
+  local ok,err=pcall(refreshLocks,self)
+  self.refreshing=nil
+  if not ok then
+    self.lastError=tostring(err)
+    self.inventory=nil;self.status={}
+    error(err,0)
+  end
+  self.lastError=nil
+end
+function P:Schedule(discover)
+  if self.shuttingDown then return end
+  if discover then self.discoveryPending=true end
+  if self.scheduled then return end
   self.scheduled=true
   C_Timer.After(.15,function()
     self.scheduled=nil
+    if self.shuttingDown then return end
     local ok,err=pcall(self.Refresh,self)
     if not ok then self.lastError=tostring(err) end
-    self:DiscoverButtons();self:UpdateBadges()
+    if self.discoveryPending and cfg().enabled and not InCombatLockdown() then
+      self.discoveryPending=nil
+      self:DiscoverButtons()
+    end
+    self:UpdateBadges()
   end)
 end
 function P:Protect(id)
@@ -115,7 +204,7 @@ function P:Protect(id)
   if accessible(item.info.hyperlink) and type(item.info.hyperlink)=="string" then record.link=item.info.hyperlink end
   self:Records()[id]=record
   self:Refresh()
-  if self.owned[id] then self:Notify("Native lock applied. Unprotect this copy before moving or using it.")
+  if self.owned[id] and self:IsLocked(item.location) then self:Notify("Native lock applied. Unprotect this copy before moving or using it.")
   else self:Notify("Item saved, but not locked yet: "..(self.errors[id] or self.status[id] or "item busy")) end
 end
 function P:Unprotect(id)
@@ -153,10 +242,7 @@ function P:OnTooltip(tooltip,bag,slot)
   self.hover=ok and item and {bag=bag,slot=slot,guid=item.guid} or nil
   if not ok or not item or not cfg().tooltip or not self:Records()[item.guid] then return end
   tooltip:AddLine(" ")
-  if self.pickupChecks and self.pickupChecks[item.guid]==false then
-    tooltip:AddLine("Sunder: Pickup bypassed this native lock",1,.35,.2)
-    tooltip:AddLine("Do not rely on this lock for disposal protection.",1,.6,.4)
-  elseif cfg().enabled and self.owned[item.guid] and self:IsLocked(item.location) then
+  if cfg().enabled and self.owned[item.guid] and self:IsLocked(item.location) then
     tooltip:AddLine("Sunder: Native item lock active",1,.8,.35)
     tooltip:AddLine("Unprotect before moving or using this copy.",.72,.76,.82)
   else tooltip:AddLine("Sunder: Saved for protection — lock not active",1,.45,.25) end
@@ -177,28 +263,10 @@ function P:SavedValues()
   for id,record in pairs(self:Records()) do
     local item=self.inventory and self.inventory[id]
     local where=item and ("  (bag "..item.bag..", slot "..item.slot..")") or ""
-    local state=self.pickupChecks and self.pickupChecks[id]==false and "PICKUP CHECK FAILED" or cfg().enabled and (self.status and self.status[id] or "Checking native lock") or "Protection disabled"
+    local state=self.status and self.status[id] or (cfg().enabled and "Checking native lock" or "Protection disabled")
     values[id]=(record.link or ("Item "..tostring(record.itemID)))..where.." — "..state
   end
   return values
-end
-function P:TestPickup()
-  if not CursorHasItem or not ClearCursor or not C_Container or not C_Container.PickupContainerItem then return self:Notify("This client cannot run the pickup check.") end
-  if InCombatLockdown() or not self.selectedTest then return end
-  if CursorHasItem and CursorHasItem() then return self:Notify("Clear your cursor first.") end
-  self:Refresh()
-  local item=self.inventory and self.inventory[self.selectedTest]
-  if not item or not self.owned[item.guid] or not self:IsLocked(item.location) then return self:Notify("Select a currently native-locked item first.") end
-  -- No sale, trade or destruction. ClearCursor returns a picked-up item to its original slot.
-  local ok,err=pcall(C_Container.PickupContainerItem,item.bag,item.slot)
-  self.pickupChecks=self.pickupChecks or {}
-  if CursorHasItem and CursorHasItem() then
-    self.pickupChecks[item.guid]=false
-    local returned=pcall(ClearCursor)
-    self.pickupCheck=returned and not CursorHasItem() and "FAILED: the client allowed pickup despite the native lock. Do not rely on it for disposal protection." or "FAILED: pickup succeeded. The item is still on your cursor; return it to its bag slot."
-  elseif ok then self.pickupChecks[item.guid]=true;self.pickupCheck="PASS: ordinary bag pickup was blocked. Selling, trading and destroying still require separate live verification."
-  else self.pickupCheck="INCONCLUSIVE: "..tostring(err) end
-  self:Notify(self.pickupCheck)
 end
 -- Independent controls: never replace or modify a secure bag button's click scripts.
 function P:IsBagButton(button)
@@ -278,12 +346,23 @@ function P:AddBadge(itemButton)
   end)
   badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
   badge:Hide();self.badges[itemButton]=badge
+  -- Reused bag buttons can reappear without a native bag-open event.
+  if itemButton.HookScript then
+    itemButton:HookScript("OnShow",function()
+      if self.badgeDriver and not self.shuttingDown and cfg().enabled then self.badgeDriver:Show() end
+    end)
+  end
+  if self.badgeDriver and not self.shuttingDown and cfg().enabled then self.badgeDriver:Show() end
 end
 function P:UpdateBadges()
+  local active=cfg().enabled and not self.shuttingDown and not InCombatLockdown()
+  local polling=false
   for button,badge in pairs(self.badges or {}) do
-    local item=(button.IsVisible and button:IsVisible() or not button.IsVisible and button:IsShown()) and self:ButtonItem(button)
+    local shown=active and (button.IsVisible and button:IsVisible() or not button.IsVisible and button:IsShown())
+    if shown then polling=true end
+    local item=shown and self:ButtonItem(button)
     local saved=item and self:Records()[item.guid]
-    local visible=cfg().enabled and not self.shuttingDown and not InCombatLockdown() and item
+    local visible=item
       and (saved or cfg().bagControls~=false and (cfg().alwaysShowControls or button:IsMouseOver() or badge:IsMouseOver()))
     if visible then
       local active=saved and self.owned and self.owned[item.guid] and self:IsLocked(item.location)
@@ -294,6 +373,7 @@ function P:UpdateBadges()
       badge:Show()
     else badge:Hide() end
   end
+  if self.badgeDriver then self.badgeDriver:SetShown(polling) end
 end
 -- Native bank cleanup can reject an unrelated client-side backpack lock.
 -- Keep this exception synchronous and bank-only; never suspend locks for bag sort,
@@ -331,10 +411,7 @@ function P:WithBankSortLocks(sort,...)
       if not ok or not current or current.guid~=item.guid then
         local scanned,all=pcall(self.Inventory,self);current=scanned and all[item.guid] or nil
       end
-      if current and not self:IsLocked(current.location) then
-        local locked=pcall(C_Item.LockItem,current.location)
-        if locked and self:IsLocked(current.location) then self.owned[item.guid]=current end
-      end
+      if current then self:EnsureLock(current) end
     end
   end
   local restored,err=pcall(self.Refresh,self)
@@ -378,9 +455,9 @@ function P:RemoveBankSortCompatibility()
   self.bankSortHooks=nil;self.bankOpen=nil
 end
 function P:OnEnable()
-  self.shuttingDown=nil;self:InstallBankSortCompatibility();self.owned={};self.errors={};self.status={};self.pickupChecks={}
+  self.shuttingDown=nil;self:InstallBankSortCompatibility();self.owned={};self.errors={};self.status={}
   local events=CreateFrame("Frame");self.events=events
-  for _,event in ipairs({"BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","MERCHANT_SHOW","MERCHANT_CLOSED","TRADE_SHOW","TRADE_CLOSED","ADDON_LOADED","BANKFRAME_OPENED","BANKFRAME_CLOSED"}) do events:RegisterEvent(event) end
+  for _,event in ipairs({"BAG_UPDATE_DELAYED","BAG_OPEN","BAG_CLOSED","ITEM_LOCK_CHANGED","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","MERCHANT_SHOW","MERCHANT_CLOSED","TRADE_SHOW","TRADE_CLOSED","ADDON_LOADED","BANKFRAME_OPENED","BANKFRAME_CLOSED"}) do events:RegisterEvent(event) end
   events:RegisterEvent("PLAYER_LOGOUT")
   events:SetScript("OnEvent",function(_,event)
     if event=="MERCHANT_SHOW"then self.merchantOpen=true;self:Refresh()
@@ -392,17 +469,19 @@ function P:OnEnable()
     elseif event=="PLAYER_LOGOUT" then
       self.shuttingDown=true
       for id in pairs(self.owned) do self:Release(id) end
-    else self:Schedule();self:DiscoverButtons() end
+    else
+      self:Schedule(event=="PLAYER_ENTERING_WORLD" or event=="BAG_OPEN" or event=="ADDON_LOADED" or event=="PLAYER_REGEN_ENABLED")
+    end
   end)
   if GameTooltip and GameTooltip.SetBagItem then hooksecurefunc(GameTooltip,"SetBagItem",function(tooltip,bag,slot) self:OnTooltip(tooltip,bag,slot) end) end
   Core.db.RegisterCallback(self,"OnDatabaseShutdown",function() for id in pairs(self.owned) do self:Release(id) end end)
   for _,event in ipairs({"OnProfileChanged","OnProfileCopied","OnProfileReset"}) do
-    Core.db.RegisterCallback(self,event,function() self:Refresh() end)
+    Core.db.RegisterCallback(self,event,function() self:Refresh();self:Schedule(true) end)
   end
   if not self.bagOpenHooks then
     self.bagOpenHooks=true
     for _,name in ipairs({"OpenAllBags","ToggleAllBags","ToggleBag","OpenBag"}) do
-      if type(_G[name])=="function" then hooksecurefunc(name,function()self:Schedule()end) end
+      if type(_G[name])=="function" then hooksecurefunc(name,function()self:Schedule(true)end) end
     end
   end
   if not self.badgeDriver then
@@ -411,11 +490,12 @@ function P:OnEnable()
     self.badgeDriver:SetScript("OnUpdate",function(_,dt)
       elapsed=elapsed+dt
       if elapsed<.1 then return end
-      elapsed=0;local ok,err=pcall(self.UpdateBadges,self);if not ok then self.lastError="Bag control: "..tostring(err) end
+      elapsed=0;local ok,err=pcall(self.UpdateBadges,self)
+      if not ok then self.badgeDriver:Hide();self.lastError="Bag control: "..tostring(err) end
     end)
   end
-  self.badgeDriver:Show()
-  self:Schedule()
+  self.badgeDriver:Hide()
+  self:Schedule(true)
 end
 function P:OnDisable()
   self.shuttingDown=true
@@ -425,29 +505,58 @@ function P:OnDisable()
   if self.events then self.events:UnregisterAllEvents() end
   for id in pairs(self.owned or {}) do self:Release(id) end
 end
-Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOptions=function()
-  Core.db.profile.itemProtection={enabled=true,tooltip=true};P:Refresh()
-end,buildOptions=function()
-  local options={type="group",args={
-    overview={type="description",order=1,name="Strict native item locking, independent of your bag addon. Protects the selected physical copy, not every item of that type. Unprotect before moving, sorting that item, equipping or using it. Ellesmere pins remain separate. Other addons that honor the native item-lock state can recognize these locks."},
-    verification={type="description",order=2,name="Compatibility status: native lock application is checked per item. Manual sale, automated sale, trade and destruction have NOT yet been verified on this Forever client; this release must not be treated as a proven guarantee against disposal."},
-    enabled={type="toggle",name="Enable native item locks",order=3,get=function()return cfg().enabled end,set=function(_,value)
-      if InCombatLockdown() then P:Notify("Change item protection after combat.");return end
-      cfg().enabled=value;P:Refresh()
+local function controlsDisabled()
+  return not cfg().enabled or InCombatLockdown() or not P:Available()
+end
+
+local function resetOptions()
+  local settings={}
+  for key,value in pairs(Core.defaults.profile.itemProtection) do settings[key]=value end
+  Core.db.profile.itemProtection=settings
+  P:Refresh()
+  P:Schedule(true)
+end
+
+Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOptions=resetOptions,
+  resetPrompt="Reset Item Protection settings? Your list of protected items will be kept.",
+  buildOptions=function()
+  return {type="group",args={
+    overview={type="description",order=1,fontSize="medium",
+      name="Lock one copy of an item in your bags. Remove its lock before moving, equipping or using it."},
+    verification={type="description",order=2,
+      name="Check before selling, trading or destroying an item. Native locks may not prevent these actions."},
+    enabled={type="toggle",name="Enable item protection",order=3,disabled=function()return InCombatLockdown() end,
+      get=function()return cfg().enabled end,set=function(_,value)
+        if InCombatLockdown() then P:Notify("Change item protection after combat.");return end
+        cfg().enabled=value
+        P:Refresh()
+        P:UpdateBadges()
+        if value then P:Schedule(true) end
+      end},
+    status={type="description",order=4,arg="liveDescription",name=function()
+      if not P:Available() then return "Native item locks are unavailable on this client." end
+      if InCombatLockdown() then return "You can change item locks after combat." end
+      if not cfg().enabled then return "Protection is off. Your saved items are kept." end
+      if P.lastError then return "Last lock error: "..P.lastError end
+      return "Use a bag padlock or assign a shortcut under Key Bindings → Sunder."
     end},
-    status={type="description",order=4,name=function()
-      if not P:Available() then return "Unavailable: required native APIs are missing." end
-      return P.lastError and ("Last error: "..P.lastError) or "Native APIs detected. Assign the Sunder item-protection action in WoW Key Bindings, then hover a bag item and press that key. You can also click the small padlock at the upper-right of a bag item to protect or unprotect it. /sunder items opens this page."
-    end},
-    bagStatus={type="description",order=4.5,name=function()
-      local count=0;for _ in pairs(P.badges or {}) do count=count+1 end
-      return "Bag controls: "..count.." item buttons detected. Hover an item, then click the small padlock in its upper-right corner. Controls are unavailable during combat."
-    end},
-    protect={type="select",name="Protect an item in your bags",order=5,values=function()return P:Candidates() end,get=function()return "__choose" end,set=function(_,id)if id~="__choose" then P:Protect(id)end end,disabled=function()return not cfg().enabled or not P:Available()end},
-    saved={type="multiselect",name="Saved items — uncheck to unprotect",order=6,values=function()return P:SavedValues()end,get=function(_,id)return not not P:Records()[id]end,set=function(_,id,value)if not value then P:Unprotect(id)end end},
-    tooltip={type="toggle",name="Show protection status in item tooltips",order=7,get=function()return cfg().tooltip end,set=function(_,value)cfg().tooltip=value end},
-    bagControls={type="toggle",name="Show quick-lock controls when hovering bag items",order=7.5,get=function()return cfg().bagControls~=false end,set=function(_,value)cfg().bagControls=value end},
-    alwaysShowControls={type="toggle",name="Always show bag lock controls",desc="Show a clickable open padlock on every bag item, even without hovering. Protected items always show their badge.",order=7.6,get=function()return not not cfg().alwaysShowControls end,set=function(_,value)cfg().alwaysShowControls=value end,disabled=function()return cfg().bagControls==false end},
+    protect={type="select",name="Protect a bag item",order=5,width="full",values=function()return P:Candidates() end,
+      get=function()return "__choose" end,set=function(_,id)if id~="__choose" then P:Protect(id)end end,disabled=controlsDisabled},
+    savedHeader={type="header",name="Saved items",order=6},
+    empty={type="description",order=6.1,name="No items saved. Choose an item above to protect it.",
+      hidden=function()return next(P:Records())~=nil end},
+    saved={type="multiselect",name="Uncheck a copy to remove its protection",order=6.2,
+      hidden=function()return next(P:Records())==nil end,disabled=function()return InCombatLockdown() end,
+      values=function()return P:SavedValues()end,get=function(_,id)return not not P:Records()[id]end,
+      set=function(_,id,value)if not value then P:Unprotect(id)end end},
+    display={type="header",name="Bags and tooltips",order=7},
+    tooltip={type="toggle",name="Show protection in item tooltips",order=8,
+      get=function()return cfg().tooltip end,set=function(_,value)cfg().tooltip=value end},
+    bagControls={type="toggle",name="Show padlocks when hovering over bag items",order=9,
+      get=function()return cfg().bagControls~=false end,set=function(_,value)cfg().bagControls=value;P:UpdateBadges() end},
+    alwaysShowControls={type="toggle",name="Always show padlocks",order=10,
+      desc="Show a padlock on every bag item. Protected items always show their badge.",
+      get=function()return not not cfg().alwaysShowControls end,set=function(_,value)cfg().alwaysShowControls=value;P:UpdateBadges() end,
+      disabled=function()return cfg().bagControls==false end},
   }}
-  return options
 end})

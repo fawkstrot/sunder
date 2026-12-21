@@ -4,7 +4,7 @@ eui.editDisabled=nil
 local registry={}
 EllesmereUI={_ELEMENT_SETTINGS_MAP={},RegisterUnlockElements=function(_,list)for _,e in ipairs(list)do registry[e.key]=e end end,
  UnregisterUnlockElement=function(_,key)registry[key]=nil end,
- RegisterUnlockModeListener=function()end,GetPluginModuleKey=function()return "plugin:Sunder:chat" end}
+ RegisterUnlockModeListener=function()end}
 local function slot(id)
  local f=CreateFrame("Frame","ChatFrame"..id,UIParent);f.isDocked=false
  return {active=true,chatFrame=f,temporary=false,detachedLayout={container=CreateFrame("Frame",nil,UIParent)}}
@@ -17,6 +17,12 @@ assert(not eui:IsDetachedEditWindow(unused),"initialized unused slot treated as 
 assert(eui:IsDetachedEditWindow(real),"configured Guild window lost")
 eui:SetupEditModeIntegration()
 assert(registry.Sunder_ChatFrame3 and not registry.Sunder_ChatFrame9)
+assert(not registry.Sunder_ChatFrame3.elementOptions,"unavailable options link was exposed")
+EllesmereUI.GetPluginModuleKey=function(id,key)return "plugin:"..id..":"..key end
+eui:RefreshEditElements()
+local link=assert(registry.Sunder_ChatFrame3.elementOptions,"late plugin registration lost options link")
+assert(link.module=="plugin:Sunder:chat_windows" and link.page=="Allgemein")
+assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"private settings map was changed")
 open=false;eui:RefreshEditElements()
 assert(not registry.Sunder_ChatFrame3 and not EllesmereUI._ELEMENT_SETTINGS_MAP.Sunder_ChatFrame3,"closed slot left a mover")
 local frame=unused.chatFrame;unused.temporary=true;frame.inUse=false
@@ -24,7 +30,162 @@ assert(not eui:IsDetachedEditWindow(unused),"retired temporary slot exposed")
 frame.inUse=true;assert(eui:IsDetachedEditWindow(unused),"live temporary conversation lost")
 W.records[frame]={placement="hub"};assert(not eui:IsDetachedEditWindow(unused),"grouped conversation duplicated as detached mover")
 W.records[frame].placement="detached";assert(eui:IsDetachedEditWindow(unused))
+local first=W.records[frame]
+first.saved={x=11}
+frame.isTemporary=true;frame:SetSize(550,310)
+function frame:GetLeft()return UIParent:GetLeft()+select(4,self:GetPoint())end
+function frame:GetBottom()return UIParent:GetBottom()+select(5,self:GetPoint())end
+local refresh,layouts=ui.RefreshChatFrameLayout,0
+function ui:RefreshChatFrameLayout(target)assert(target==frame);layouts=layouts+1 end
+eui:RefreshEditElements()
+local mover=assert(registry.Sunder_ChatFrame9)
+local replacement={placement="detached",key="replacement",saved={x=25}}
+W.records[frame]=replacement
+eui:RefreshEditElements()
+assert(registry.Sunder_ChatFrame9==mover,"reused slot duplicated its mover")
+mover.savePosition(mover.key,"BOTTOMLEFT","BOTTOMLEFT",35,45)
+assert(first.saved.x==11 and replacement.saved.x==35 and replacement.saved.y==45,"mover saved the retired conversation")
+mover.setWidth(mover.key,640);mover.setHeight(mover.key,390)
+assert(not first.saved.width and not first.saved.height and replacement.saved.width==640 and replacement.saved.height==390)
+assert(Core.db.char.whisperLayouts.replacement.x==35 and Core.db.char.whisperLayouts.replacement.width==640)
+-- Discard belongs to the current occupant, even when a slot changes hands
+-- between two Edit UI refreshes or immediately before leaving Edit UI.
+eui:OnEllesmereEditSession(true)
+local nextRecord={placement="detached",key="next",saved={x=120}}
+W.records[frame]=nextRecord
+frame:SetSize(690,410);frame:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",120,130)
+eui:RefreshEditElements()
+mover.savePosition(mover.key,"BOTTOMLEFT","BOTTOMLEFT",155,170)
+mover.setWidth(mover.key,780);mover.setHeight(mover.key,490)
+eui:RefreshEditElements()
+eui:OnEllesmereEditSession(false,"discard")
+assert(nextRecord.saved.x==120 and nextRecord.saved.y==130 and nextRecord.saved.width==690 and nextRecord.saved.height==410,
+  "discard restored the wrong occupant or lost the original snapshot during refresh")
+eui:OnEllesmereEditSession(true)
+W.records[frame]=replacement
+frame:SetSize(640,390);frame:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",35,45)
+eui:OnEllesmereEditSession(false,"discard")
+assert(replacement.saved.x==35 and frame:GetWidth()==640 and frame:GetHeight()==390 and select(4,frame:GetPoint())==35,
+  "discard applied a stale snapshot before the next refresh")
+local initialLayouts=layouts
+local function checkStale(reason)
+ local before=Core.db.char.whisperLayouts
+ mover.setWidth(mover.key,780);mover.setHeight(mover.key,460)
+ mover.savePosition(mover.key,"BOTTOMLEFT","BOTTOMLEFT",65,90);mover.clearPosition();mover.applyPosition()
+ assert(frame:GetWidth()==640 and frame:GetHeight()==390 and select(4,frame:GetPoint())==35 and layouts==initialLayouts,
+   "stale mover changed frame geometry after "..reason)
+ assert(Core.db.char.whisperLayouts==before and replacement.saved.x==35 and first.saved.x==11,
+   "stale mover saved geometry after "..reason)
+end
+replacement.placement="hub";checkStale("grouping");replacement.placement="detached"
+ui.state.windows.ChatFrame9=nil;checkStale("slot removal");ui.state.windows.ChatFrame9=unused
 frame.inUse=false;assert(not eui:IsDetachedEditWindow(unused))
+checkStale("retirement")
 frame.isDocked=true;frame.inUse=true;assert(not eui:IsDetachedEditWindow(unused))
+checkStale("docking")
+ui.RefreshChatFrameLayout=refresh
 ''')
 print('Edit registration filtering passed: unused built-in slots, native open/closed metadata, dynamic mover removal, retired temporary frames, live detached conversations and grouped/docked exclusions.')
+
+# Installed Ellesmere NotifyElementResized re-applies saved CENTER positions
+# outside Edit UI, including ownsPosition registrations. Exercise that callback
+# contract through the real registration and real shared grip while held.
+lua.execute("""
+local oldGetLeft,oldGetTop=UIParent.GetLeft,UIParent.GetTop
+function UIParent:GetLeft()return 0 end
+function UIParent:GetTop()return 1080 end
+local oldRegistry=EllesmereUI.RegisterUnlockElements
+local entry
+EllesmereUI.RegisterUnlockElements=function(_,list)entry=list[1]end
+for _,savedPoint in ipairs({"CENTER","TOPLEFT","BOTTOMRIGHT"})do
+ for _,scale in ipairs({.5,1,1.5})do
+  local frame=CreateFrame("Frame",nil,UIParent)
+  frame:SetSize(600,300)
+  function frame:GetEffectiveScale()return scale end
+  function frame:GetLeft()
+   local p,_,_,x=self:GetPoint()
+   return p=="TOPLEFT" and x or 960/scale+(x or 0)-self:GetWidth()/2
+  end
+  function frame:GetTop()
+   local p,_,_,_,y=self:GetPoint()
+   return p=="TOPLEFT" and 1080/scale+y or 540/scale+(y or 0)+self:GetHeight()/2
+  end
+  frame:SetPoint("CENTER",UIParent,"CENTER",0,0)
+  local stored={point=savedPoint,relPoint=savedPoint,x=0,y=0}
+  local applyCount=0
+  eui:AddEditElement("resize_probe_"..savedPoint..scale,"Probe",frame,"Whispers",
+   function(w)frame:SetWidth(w)end,function(h)frame:SetHeight(h)end,function()end,
+   function()return stored end,function()applyCount=applyCount+1;frame:ClearAllPoints();frame:SetPoint(stored.point,UIParent,stored.relPoint,stored.x,stored.y)end)
+  local element=entry
+  local function notify()
+   local p=element.loadPosition()
+   if p.point=="CENTER" and p.relPoint=="CENTER" then
+    frame:ClearAllPoints();frame:SetPoint("CENTER",UIParent,"CENTER",p.x,p.y)
+   end
+  end
+  frame:HookScript("OnSizeChanged",notify)
+  local left,top=frame:GetLeft(),frame:GetTop()
+  local finished=0
+  local handle=Core.Components.CreateResizeHandle(frame,{
+   allowed=function()return true end,begin=function()return frame,frame:GetWidth(),frame:GetHeight()end,
+   apply=function(w,h)frame:SetSize(w,h);element.applyPosition()end,
+   finish=function()local p,_,rp,x,y=frame:GetPoint();stored={point=p,relPoint=rp,x=x,y=y};finished=finished+1 end})
+  mouseDown=true;cursorX,cursorY=100,100
+  handle.scripts.OnMouseDown(handle,"LeftButton")
+  assert(frame.sunderResizeState==handle.resizeState)
+  for _,delta in ipairs({20,60,10})do
+   cursorX,cursorY=100+delta*scale,100-delta*scale
+   handle:UpdateResize();notify() -- include deferred/throttled notifications
+   assert(frame:GetPoint()=="TOPLEFT","resize notification restored saved anchor")
+   assert(math.abs(frame:GetLeft()-left)<.001 and math.abs(frame:GetTop()-top)<.001,"center-screen grip moved fixed corner")
+   assert(frame:GetWidth()==600+delta and frame:GetHeight()==300+delta)
+   assert(applyCount==0,"position replay ran during resize")
+  end
+  handle.scripts.OnMouseUp(handle,"LeftButton")
+  notify()
+  assert(not frame.sunderResizeState and not handle.resizeState and finished==1)
+  assert(element.loadPosition().point=="TOPLEFT" and frame:GetPoint()=="TOPLEFT")
+  element.applyPosition();assert(applyCount==1,"normal position restore remained suppressed")
+  handle.scripts.OnMouseDown(handle,"LeftButton");handle.scripts.OnHide(handle)
+  assert(not frame.sunderResizeState and finished==2,"hidden handle leaked resize ownership")
+ end
+end
+EllesmereUI.RegisterUnlockElements=oldRegistry
+UIParent.GetLeft,UIParent.GetTop=oldGetLeft,oldGetTop
+""")
+print('Ellesmere normal-grip regression passed: saved center/edge anchors, held/reverse resize, deferred replay, scales, release and hide cleanup.')
+
+# An unnamed or unreadable tab must not expose a frame identifier in any host.
+from work.settings_fixture import settings_runtime
+
+settings_runtime().execute("""
+local frame = {GetName=function() return "ChatFrame9" end, SetClampedToScreen=function() end}
+modules.UIManager.state = {windows={{active=true, chatFrame=frame, detachedLayout={}}}}
+local title, configured
+ChatFrame9Tab = {Text={GetText=function() return title end}}
+function FCF_GetChatWindowInfo() return configured,12,1,1,1,false,true end
+function canaccessvalue(value) return value ~= "restricted" end
+local movers = {}
+EllesmereUI = {RegisterUnlockElements=function(_, list)
+  for _, element in ipairs(list) do movers[element.key]=element end
+end}
+local function check(expected, opacityName)
+  modules.Ellesmere:RefreshEditElements()
+  local mover = assert(movers.Sunder_ChatFrame9, "Edit UI lost the native slot key")
+  local labels = options.args.chat.args.opacity.args.windows.values()
+  assert(modules.ChatCopy.GetFrameLabel(frame)==expected, "Unexpected copy/search label for "..expected)
+  assert(mover.label==expected, "Unexpected Edit UI label for "..expected)
+  assert(labels["native:ChatFrame9"]=="Detached: "..(opacityName or expected),
+    "Opacity picker lost the window's display name or native slot key")
+end
+check("Chat window 9")
+title, configured, frame.name = "", "", "ChatFrame9"
+check("Chat window 9")
+title, configured, frame.name = "restricted", "restricted", "restricted"
+check("Chat window 9")
+title, configured, frame.name = "Trade & cities", "Trade", "Old tab name"
+check("Trade & cities", "Trade")
+title, configured = nil, nil
+check("Old tab name")
+""")
+print('Native window labels passed for copy, search, opacity and Edit UI with stable slot keys.')

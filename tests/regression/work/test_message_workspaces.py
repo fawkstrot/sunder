@@ -3,8 +3,44 @@ lua.execute('''
 cfg.enabled=true;cfg.favoritesSeparate=true;cfg.mode="hub";cfg.visibility="always"
 function bw.slidingMessageFrame:SetScrollPosition(index,offset) self.state.scrollIndex=index;self.state.messageOffset=offset end
 W:ClearPreviewData()
-local one=W:CreateWorkspace("Raid team")
-local two=W:CreateWorkspace("Trading")
+local originalGroups,previousMenu=Core.db.char.messageWorkspaces,MenuUtil
+local groups={group1={name="Messages 1"},group2={name="Messages"},group3={name="Messages 9"},
+  group4={name="alpha"},favorites={name="Retired"},guild={name="Reserved"}}
+Core.db.char.messageWorkspaces=groups
+local labels
+MenuUtil={CreateContextMenu=function(owner,build)
+  labels={}
+  build(owner,{CreateTitle=function() end,CreateDivider=function() end,
+    CreateButton=function(menu,label)
+      local destination=label:match("^Move to (.+)")
+      if destination and destination~="Whispers" then labels[#labels+1]=destination end
+      return menu
+    end})
+end}
+W:WorkspaceMenu(W.hub,bob)
+assert(table.concat(labels,"/")=="alpha/Messages/Messages 9/Whispers 1","Real destinations: "..table.concat(labels,"/"))
+groups.group5,groups.group6,groups.bad={},{name=23},true
+W:StartPreview()
+W:PreviewConversationMenu(W.previewTabs[1],W.previewConversations[1])
+assert(table.concat(labels,"/")=="alpha/Messages/Messages 9/Whispers 1/Whispers 5/Whispers 6",
+  "Sample destinations: "..table.concat(labels,"/"))
+assert(not W.workspaces.group1 and groups.group1.name=="Messages 1","Menu changed a saved group")
+W:ClearPreviewData()
+Core.db.char.messageWorkspaces,MenuUtil=originalGroups,previousMenu
+local name=string.rep("a",31).."雪"
+local one=W:CreateWorkspace("  "..name.."Z")
+assert(one:HubSettings().name==name,"Creation split a UTF-8 name or exceeded 32 characters")
+one:HubSettings().name="Messages 1"
+assert(one:WorkspaceName()=="Whispers 1" and one:HubSettings().name=="Messages 1","Legacy label changed saved data")
+one:HubSettings().name={}
+assert(one:WorkspaceName()=="Whispers 1","Malformed names need a usable window title")
+one:RenameWorkspace("Raid team")
+local two=W:CreateWorkspace("Messages")
+assert(two:WorkspaceName()=="Messages","A custom name was treated as the main window default")
+local nickname=string.rep("é",31).."🌊"
+two:RenameWorkspace(nickname.."Z")
+assert(two:HubSettings().name==nickname,"Rename discarded or split non-ASCII characters")
+two:RenameWorkspace("Trading")
 assert(one~=W and one~=two and one.hub~=W.hub and one.hub~=two.hub,"window state fell through to main hub")
 W:MoveToWorkspace(bob,one.hostId)
 W:MoveToWorkspace(cara,two.hostId)
@@ -42,6 +78,10 @@ local id=one.hostId;W:RemoveWorkspace(id)
 assert(W.records[bob].workspace=="messages" and not W.workspaces[id] and not Core.db.char.messageWorkspaces[id])
 local recycled=W:CreateWorkspace("Reused")
 assert(recycled==one,"removed group leaked a replacement shell")
+assert(recycled.hubTitle:GetText()=="Reused","Reused window retained its old title: "..tostring(recycled.hubTitle:GetText()))
+recycled:RenameWorkspace("Renamed")
+assert(recycled.hubTitle:GetText()=="Renamed","Renaming an empty group left its visible title stale")
+recycled:RenameWorkspace("Reused")
 combat=true;local originalGroup=W.records[erin].workspace
 W:MoveToWorkspace(erin,two.hostId)
 assert(W.records[erin].workspace==originalGroup and W.deferredPlacements[erin].workspace==two.hostId)

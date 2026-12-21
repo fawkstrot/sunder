@@ -34,9 +34,22 @@ host:SortConversationTabs("unread");assert(host.hubOrder[1]==c and host.selected
 host:SortConversationTabs("name");assert(host.hubOrder[1]==b)
 W.records[a].lastActivity=100;W.records[b].lastActivity=200;W.records[c].lastActivity=300
 host:SortConversationTabs("recent");assert(host.hubOrder[1]==c)
+-- For these three tabs name, unread count and activity each give a different order.
+local menu,orders={},{}
+function menu:CreateDivider() end
+function menu:CreateButton(label,sort)
+ if sort then
+  sort()
+  local order=table.concat(Core.db.char.messageTabOrders.sortTest,",")
+  assert(not orders[order],label.." duplicates "..tostring(orders[order]))
+  orders[order]=label
+ end
+ return self
+end
+host:AddConversationSortMenu(menu)
 local pin=host.hubTabs[a].pinControl
 pin:GetScript("OnClick")();assert(W.records[a].pinned and Core.db.char.whisperLayouts["zara-realm"].pinned)
-host:SortConversationTabs("pinned");assert(host.hubOrder[1]==a)
+host:SortConversationTabs("name");assert(host.hubOrder[1]==a)
 for _,h in pairs(W.workspaces) do if h.hub then h.hub:Hide() end end
 host.hub:Show();host.tabScroll:SetWidth(160);host.tabScroll:SetHorizontalScroll(0)
 local tab=host.hubTabs[a]

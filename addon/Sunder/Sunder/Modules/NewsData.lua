@@ -1,18 +1,18 @@
 local Core = unpack(select(2, ...))
 Core.NewsEntries = {{name = "0.2.1 (2026-11-09)", items = {[[
-+- Messages now stays open by default, including when empty. The new keep-open setting is under Window & visibility.
-+- With keep-open disabled, manually opening Messages starts a fresh inactivity timer.
-+- New Preview & testing page: seeded dummy conversations, unread badges and test notifications.
-+- Samples stay local, are never saved as real history, and cannot be replied to or detached.
-+- Real conversation activity ends preview automatically; test sounds do not delay real notification sounds.
-+]]}},{name = "0.2.0 (2026-11-09)", items = {[[
-+- New Whispers settings: main-dock conversation tabs or a separate Messages window.
-+- Unified movers/resizing, unread badges, pins, reply/detach/search/copy actions.
-+- Custom chimes, SharedMedia sounds, preview, throttling and DND/combat muting.
-+- Inactivity fading, typing/unread protection and independent timestamps.
-+- Bounded character history with original timestamps; Battle.net history is never saved.
-+- /sunder whispers opens settings; /sunder messages or Shift-clicking the minimap emblem opens Messages.
-+]]}},{name = "0.1.1 (2026-11-09)", items = {[[
+- Messages now stays open by default, including when empty. The new keep-open setting is under Window & visibility.
+- With keep-open disabled, manually opening Messages starts a fresh inactivity timer.
+- New Preview & testing page: seeded dummy conversations, unread badges and test notifications.
+- The first sample conversations stayed local and could not be replied to or detached.
+- Real conversation activity ends preview automatically; test sounds do not delay real notification sounds.
+]]}},{name = "0.2.0 (2026-11-09)", items = {[[
+- New Whispers settings: main-dock conversation tabs or a separate Messages window.
+- Unified movers/resizing, unread badges, pins, reply/detach/search/copy actions.
+- Custom chimes, SharedMedia sounds, preview, throttling and DND/combat muting.
+- Inactivity fading, typing/unread protection and independent timestamps.
+- The first version saved recent character whispers with original timestamps. Battle.net history arrived later.
+- /sunder whispers opens settings; /sunder messages or Shift-clicking the minimap emblem opens Messages.
+]]}},{name = "0.1.1 (2026-11-09)", items = {[[
 - Editors appear only while typing and fade away when finished.
 - Chat smoothly reclaims the editor space while retaining per-window input routing.
 ]]}},{name = "0.1.0 (2026-11-09)", items = {[[
@@ -64,4 +64,13 @@ table.insert(Core.NewsEntries,1,{name="Sunder 0.10.0-alpha.4 (2026-11-19)",items
 Fixed repeated keyboard errors and a reload-time room history error. Improved Combat Log resizing, window minimums and compact minimized tabs.
 ]],[[
 Added optional Fishing Mode and equipment-set macro, cascading font and bubble controls, and opt-in native friendly nameplate settings. See the feature guides for setup and current alpha verification limits.
+]]}})
+
+table.insert(Core.NewsEntries, 1, {name = "Unreleased", items = {[[
+- Find chat rooms, saved conversations and search on Home or right-click the minimap button.
+- Open Help & about for commands, keyboard shortcuts and compatibility details.
+- Use the same settings in Sunder and Ellesmere. Reset one feature at a time without reloading.
+- Sort open conversations by name, unread count or recent activity. Samples stay separate from real groups.
+- Search stays readable as font sizes change. Browse long Whispers lists without losing your place.
+- Item Protection shows when a saved lock needs attention. Unprotect an item before moving or using it.
 ]]}})

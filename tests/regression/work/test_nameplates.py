@@ -51,7 +51,9 @@ instance="none";N:OnEvent("ZONE_CHANGED_NEW_AREA");assert(cvars[n]=="0")
 instance="pvp";N:Refresh();assert(cvars[n]=="0")
 -- Native size is opt-in, reversible, and includes every native enum choice.
 config.size=4;N:Refresh();assert(cvars[sz]=="4");config.size=0;N:Refresh();assert(cvars[sz]=="2")
-assert(feature.buildOptions().args.size.values()[4]=="Extra large")
+assert(feature.buildOptions().args.friendly.args.size.values()[4]=="Extra large")
+assert(feature.buildOptions().args.friendly.args.sizeSource.name():find("Medium",1,true),
+  "the original size option must remain available to the moved live description")
 -- External ownership, no automatic reassertion loops, explicit reacquisition.
 SetCVar(nc,"0");N:Refresh();assert(cvars[nc]=="0" and N.blocked[nc] and not N:Ledger()[nc])
 N.blocked=nil;N:OnEnable();assert(cvars[nc]=="0" and N.blocked[nc])
@@ -73,11 +75,166 @@ config.enabled=true;N:Reapply();combat=true;N:OnDisable();assert(N.pending)
 combat=false;N:OnEvent("PLAYER_REGEN_ENABLED");assert(not next(N.events.events) and cvars[v]=="0")
 N:OnEnable();assert(cvars[v]=="1")
 config.mode="off";N:Refresh();assert(cvars[v]=="0" and cvars[n]=="1" and cvars[bc]=="0")
+config.enabled=false;N:Refresh()
+local range, graphics = "nameplateMaxDistance", "graphicsViewDistance"
+cvars[range]="45.000000";cvars[graphics]="3"
+local playerRange, vertical = "nameplatePlayerMaxDistance", "nameplateMaxVerticalDistance"
+cvars[playerRange]="30"
+function GetCVarDefault(key)
+ if key==range then return "45.000000" end
+ if key==playerRange then return "40.000000" end
+end
+function IsAddOnLoaded(name) return name=="EllesmereUINameplates" and ellesmereLoaded end
+local args=feature.buildOptions().args
+local distance=args.distance.args[range]
+local distanceOverride=args.distance.args[range.."Override"]
+local distanceSource=args.distance.args[range.."Source"]
+local view=args.world.args[graphics]
+local viewOverride=args.world.args[graphics.."Override"]
+local enemies=args.visibility.args.nameplateShowEnemies
+assert(distance.type=="range" and distance.min==10 and distance.max==45 and distance.step==1)
+assert(distance.disabled() and distanceOverride.disabled() and distance.get()==45)
+assert(distanceSource.name():find("Blizzard default",1,true))
+local verticalOption=args.distance.args[vertical]
+assert(verticalOption.hidden and verticalOption.hidden() and args.distance.args[vertical.."Source"].hidden(),
+  "missing client controls and blank source rows should stay out of the active list")
+assert(not distanceOverride.hidden() and not distanceSource.hidden())
+-- A native value beyond Sunder's limits must not look clamped before opting in.
+cvars[range]="60"
+assert(distance.hidden() and distanceSource.name():find("Current: 60",1,true),
+  "inactive slider contradicts the actual inherited distance")
+cvars[range]="45.000000"
+distanceOverride.set(nil,true)
+assert(not distanceOverride.get(), "a stale callback enabled an override with advanced overrides off")
+args.distance.args.advancedEnabled.set({"advancedEnabled"},true)
+assert(not distanceOverride.disabled() and distance.disabled())
+distanceOverride.set(nil,true)
+assert(not distance.hidden() and not distance.disabled())
+distance.set(nil,40)
+assert(cvars[range]=="40" and N:Ledger()[range].original=="45.000000")
+assert(view.type=="range" and view.min==0 and view.max==9 and view.step==1)
+distance.set(nil,"46");assert(cvars[range]=="40")
+assert(args.distance.args.nameplateMaxVerticalDistance.disabled())
+local player=args.distance.args[playerRange]
+assert(player.type=="select" and player.values().default=="Blizzard default (40)")
+player.set(nil,"50");assert(cvars[playerRange]=="30")
+player.set(nil,"default");assert(tonumber(cvars[playerRange])==40)
+player.set(nil,"");assert(cvars[playerRange]=="30")
+C_CVar={GetCVarInfo=function(key) return cvars[key],GetCVarDefault(key),false,true,key==playerRange,true,false end}
+assert(player.disabled())
+player.set(nil,"default");assert(cvars[playerRange]=="30" and not config.overrides[playerRange])
+C_CVar=nil
+cvars[playerRange]="35";config.overrides[playerRange]="35"
+N:Ledger()[playerRange]={applied="35",original="30"}
+N:Refresh();assert(cvars[playerRange]=="30" and config.overrides[playerRange]=="35" and player.get()=="")
+player.set(nil,"")
+cvars[vertical]="25"
+assert(not verticalOption.hidden())
+verticalOption.set(nil,"0");assert(cvars[vertical]=="0")
+args.distance.args[vertical].set(nil,"");assert(cvars[vertical]=="25")
+assert(distanceSource.name():find("Current: 40",1,true) and distanceSource.name():find("Inherited: 45",1,true))
+enemies.set(nil,"0");assert(cvars.nameplateShowEnemies=="0")
+viewOverride.set(nil,true)
+combat=true;view.set(nil,"8");view.set(nil,"7");assert(cvars[graphics]=="3")
+combat=false;N:OnEvent("PLAYER_REGEN_ENABLED");assert(cvars[graphics]=="7")
+SetCVar(range,"40.000000");N:Refresh();assert(not N.blocked[range] and N:Ledger()[range])
+local legacySet=SetCVar
+C_CVar={SetCVar=function(key,value) legacySet(key,value=="43" and "42" or value);return true end}
+distance.set(nil,43);assert(cvars[range]=="42" and N.failed[range])
+local afterAdjustment=writes;N:Refresh();assert(writes==afterAdjustment)
+assert(distanceSource.name():find("Adjusted by the client",1,true))
+distanceOverride.set(nil,false);assert(cvars[range]=="45.000000" and not N:Ledger()[range])
+C_CVar=nil
+-- The game accepts an override but the immediate readback is unavailable.
+-- On recovery the pre-write value must still be the restoration baseline.
+local unreadable,hiddenValue
+C_CVar={
+  GetCVar=function(key)
+    if key==range and unreadable then return hiddenValue end
+    return GetCVar(key)
+  end,
+  SetCVar=function(key,value)
+    SetCVar(key,value)
+    unreadable=key==range and value=="35"
+    return true
+  end,
+}
+config.overrides[range]="35"
+N:Refresh()
+assert(cvars[range]=="35" and N.failed[range])
+unreadable=false;N:OnEnable()
+distanceOverride.set(nil,false)
+assert(cvars[range]=="45.000000" and not N:Ledger()[range],
+  "a failed first readback made the override its own restoration baseline")
+local savedAccess=canaccessvalue
+hiddenValue={}
+canaccessvalue=function(value) return value~=hiddenValue end
+distanceOverride.set(nil,true);distance.set(nil,35)
+assert(unreadable and N.failed[range])
+unreadable=false;N:Refresh()
+distanceOverride.set(nil,false)
+assert(cvars[range]=="45.000000","changing an existing override lost its inherited value")
+canaccessvalue=savedAccess;hiddenValue=nil
+config.overrides[range]="35"
+N:Refresh()
+assert(unreadable)
+unreadable=false;SetCVar(range,"40")
+N:Refresh()
+assert(N.blocked[range] and not N:Ledger()[range] and cvars[range]=="40",
+  "a pending override took over an outside change")
+distanceOverride.set(nil,false)
+assert(cvars[range]=="40" and not N.blocked[range])
+C_CVar=nil;SetCVar(range,"45.000000")
+ellesmereLoaded=true;SetCVar("nameplateShowEnemies","1");N:OnEvent("ADDON_LOADED","EllesmereUINameplates")
+assert(distance.disabled() and not distanceOverride.disabled() and not enemies.disabled() and not view.disabled())
+assert(distanceSource.name():find("Ellesmere Nameplates",1,true))
+distanceOverride.set(nil,true);distance.set(nil,35)
+assert(cvars[range]=="35" and distanceSource.name():find("Ellesmere Nameplates",1,true))
+distanceOverride.set(nil,false);assert(cvars[range]=="45.000000")
+distanceOverride.set(nil,true);distance.set(nil,40)
+SetCVar(range,"44");N:OnEvent("ZONE_CHANGED_NEW_AREA");assert(cvars[range]=="44" and N.blocked[range])
+distanceOverride.set(nil,false);assert(cvars[range]=="44")
+assert(not Core.db.char.nameplateYielded[range] and not distanceSource.name():find("Apply preferences",1,true),
+  "removed slider still asks to take back an external setting")
+assert(N.blocked.nameplateShowEnemies, "removing one override cleared another owner's change")
+enemies.set(nil,"0");assert(cvars.nameplateShowEnemies=="0")
+enemies.set(nil,"");assert(cvars.nameplateShowEnemies=="1")
+assert(not N:Status():find("Apply preferences",1,true))
+distanceOverride.set(nil,true);distance.set(nil,35)
+SetCVar(range,"40")
+distanceOverride.set(nil,false)
+N:OnEnable()
+assert(cvars[range]=="40" and not N.blocked[range] and not N:Ledger()[range])
+assert(not N:Status():find("Apply preferences",1,true) and not distanceSource.name():find("Apply preferences",1,true))
+-- A temporarily unavailable setting cannot be written. A saved override
+-- remains reviewable and clearable without claiming an unknown value.
+distanceOverride.set(nil,true);distance.set(nil,35)
+local priorWrites=writes
+C_CVar={GetCVar=function(key) if key==range then error("unavailable") end return GetCVar(key) end}
+N:OnEvent("CVAR_UPDATE",range)
+N:Refresh()
+assert(N:Ledger()[range] and N:Ledger()[range].original=="40" and not N.blocked[range])
+assert(distance.hidden() and distance.disabled() and not distanceSource.hidden())
+local clear=args.distance.args[range.."Clear"]
+assert(clear and not clear.hidden())
+clear.func()
+assert(not config.overrides[range] and writes==priorWrites and clear.hidden())
+C_CVar=nil;N:Refresh()
+assert(cvars[range]=="40" and not N:Ledger()[range])
+-- An unknown default must never be offered as a usable preset.
+C_CVar={GetCVarDefault=function() error("no metadata") end}
+assert(player.hidden() and not player.values().default and not distanceOverride.hidden())
+C_CVar=nil
+SetCVar(graphics,"8");N:Refresh();assert(N.blocked[graphics] and cvars[graphics]=="8")
+N:Reapply();assert(cvars[graphics]=="7")
+args.distance.args.advancedEnabled.set({"advancedEnabled"},false);assert(cvars[graphics]=="8")
+ellesmereLoaded=false;config.enabled=true
 ''')
 
 # Execute Blizzard's actual method, without importing its entire UI or claiming
 # engine simulation. A fresh CI checkout does not require a network download.
-reference = root.parents[1]/'.local/references/wow-ui-source-forever/Interface/AddOns/Blizzard_NamePlates/Blizzard_NamePlateUnitFrame.lua'
+project = Path(__file__).resolve().parents[3]
+reference = project/'.local/references/wow-ui-source-forever/Interface/AddOns/Blizzard_NamePlates/Blizzard_NamePlateUnitFrame.lua'
 if reference.exists():
     native = re.search(r'function NamePlateUnitFrameMixin:UpdateShowOnlyName\(\).*?\nend', reference.read_text(encoding='utf-8'), re.S).group()
     lua.execute('''
@@ -95,7 +252,7 @@ if reference.exists():
     config.instanceMode="names";N:Refresh();NamePlateUnitFrameMixin.UpdateShowOnlyName(nativePlate)
     assert(nativePlate.HealthBarsContainer.healthBar.namesOnly==true and nativePlate.CastBarsContainer.castBar.namesOnly==true)
     ''')
-    print('PASS actual downloaded Blizzard UpdateShowOnlyName with simulated dungeon preferences (not engine validation)')
+    print('PASS optional Blizzard source integration: UpdateShowOnlyName with simulated dungeon preferences')
 else:
     print('SKIP optional Blizzard source integration: local reference not downloaded')
 print('PASS nameplate ownership, restoration, combat, location, profile, unsupported API and settings workflows')

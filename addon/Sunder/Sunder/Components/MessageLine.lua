@@ -13,8 +13,13 @@ local UIParent = UIParent
 local canaccessvalue = canaccessvalue
 -- luacheck: pop
 
+local function isAccessible(value)
+  return not canaccessvalue or canaccessvalue(value)
+end
+
 -- Calendar boundaries are presentation only. Native line IDs and saved text stay intact.
 local Dates={}
+local dateMeasure
 Core.Components.TranscriptDates=Dates
 function Dates:Day(receipt)
   return type(receipt)=="number" and receipt>0 and date("%Y-%m-%d",receipt) or nil
@@ -69,16 +74,30 @@ function Dates:Create(parent,pinned)
   function marker:Present(label,width)
     self:SetShown(label~=nil)
     if not label then return 0 end
-    self.label:SetFontObject("SunderMessageFont")
-    local font,size,flags=self.label:GetFont()
+    -- Date dividers inherit geometry from rows chained to restricted chat.
+    if not dateMeasure then
+      dateMeasure=UIParent:CreateFontString(nil,"BACKGROUND","SunderMessageFont")
+      dateMeasure:Hide()
+    end
+    dateMeasure:SetFontObject("SunderMessageFont")
+    local font,size,flags=dateMeasure:GetFont()
     size=math.max(9,(size or 12)*.78)
-    if font then self.label:SetFont(font,size,flags) end
+    self.label:SetFontObject("SunderMessageFont")
+    if font then
+      dateMeasure:SetFont(font,size,flags)
+      self.label:SetFont(font,size,flags)
+    end
+    dateMeasure:SetText(label)
+    local glyphWidth=dateMeasure:GetStringWidth()
+    dateMeasure:ClearText()
+    local labelWidth=math.max(1,width-32)
+    if isAccessible(glyphWidth) and type(glyphWidth)=="number" then
+      labelWidth=math.min(labelWidth,glyphWidth)
+    end
     self:SetWidth(math.max(1,width))
     self.left:SetShown(width>=64);self.right:SetShown(width>=64)
-    self.label:SetWidth(math.max(1,width-32))
+    self.label:SetWidth(labelWidth)
     self.label:SetText(label)
-    local glyphWidth=self.label:GetStringWidth()
-    if type(glyphWidth)=="number" then self.label:SetWidth(math.min(math.max(1,width-32),glyphWidth)) end
     local height=math.ceil(size+14)
     self:SetHeight(height)
     return height
@@ -116,10 +135,6 @@ local function layoutMetrics(row)
   local width=owner:GetLayoutWidth()
   local clearance=(owner.windowSurface or owner.whisperFullSurface or owner.sharedFullSurface) and Core.Components.WindowManager:ScrollRightInset(0) or 0
   return width,clearance
-end
-
-local function isAccessible(value)
-  return not canaccessvalue or canaccessvalue(value)
 end
 
 -- Rows chained above secret text inherit secret geometry, so heights are measured on a detached FontString.
@@ -268,29 +283,29 @@ end
 function MessageLineMixin:IsChainedTo(relativeTo, relativePoint, point)
   return self.sunderChained == true and self.sunderChainTarget == relativeTo
     and self.sunderChainPoint == relativePoint and self.sunderChainAnchorPoint == (point or "BOTTOMLEFT")
+    and self.sunderChainYOffset == 0
 end
 
 function MessageLineMixin:ClearChainAnchor()
-  self:WithTextDetached(function ()
-    self.text:ClearAllPoints()
-    self:ClearAllPoints()
-  end)
   self.sunderChained = nil
   self.sunderChainTarget = nil
   self.sunderChainPoint = nil
   self.sunderChainAnchorPoint = nil
+  self.sunderChainYOffset = nil
+  self:WithTextDetached(function ()
+    self.text:ClearAllPoints()
+    self:ClearAllPoints()
+  end)
 end
 
 ---
 -- Chains this row's point (BOTTOMLEFT above relativeTo, TOPLEFT below it) to relativeTo,
 -- or to the bottom of its parent when relativeTo is nil.
 -- The text is the chain link and the row sizes itself around it, so Lua never reads secret bounds.
-function MessageLineMixin:SetChainAnchor(relativeTo, relativePoint, point)
+function MessageLineMixin:SetChainAnchor(relativeTo, relativePoint, point, yOffset)
   point = point or "BOTTOMLEFT"
-  self.sunderChained = true
-  self.sunderChainTarget = relativeTo
-  self.sunderChainPoint = relativePoint
-  self.sunderChainAnchorPoint = point
+  yOffset = yOffset or 0
+  self.sunderChained = nil
   local padding = self.sunderTextPadding or 0
   self:WithTextDetached(function ()
     self:ClearAllPoints()
@@ -299,7 +314,7 @@ function MessageLineMixin:SetChainAnchor(relativeTo, relativePoint, point)
       -- Readable rows have a measured height. Anchor the row itself, then its
       -- text inside it; do not make the parent's bounds depend on its child.
       self:SetHeight(self.sunderHeight)
-      self:SetPoint(point, relativeTo or self:GetParent(), relativeTo and relativePoint or "BOTTOMLEFT")
+      self:SetPoint(point, relativeTo or self:GetParent(), relativeTo and relativePoint or "BOTTOMLEFT", 0, yOffset)
       self.text:SetPoint("TOPLEFT", self, "TOPLEFT", Core.Components.WindowManager:BodyPadding(),
         -padding-(self.sunderDateHeight or 0))
       return
@@ -314,9 +329,14 @@ function MessageLineMixin:SetChainAnchor(relativeTo, relativePoint, point)
       relativeTo or self:GetParent(),
       relativeTo and relativePoint or "BOTTOMLEFT",
       Core.Components.WindowManager:BodyPadding(),
-      point == "BOTTOMLEFT" and padding or -padding-(self.sunderDateHeight or 0)
+      yOffset + (point == "BOTTOMLEFT" and padding or -padding-(self.sunderDateHeight or 0))
     )
   end)
+  self.sunderChainTarget = relativeTo
+  self.sunderChainPoint = relativePoint
+  self.sunderChainAnchorPoint = point
+  self.sunderChainYOffset = yOffset
+  self.sunderChained = true
 end
 
 ---
@@ -357,7 +377,10 @@ function MessageLineMixin:UpdateFrame()
   self.sunderDateHeight=dateHeight
   self.sunderHeight = textHeight and textHeight + padding * 2 + dateHeight or nil
 
-  self:SetChainAnchor(self.sunderChainTarget, self.sunderChainPoint, self.sunderChainAnchorPoint)
+  -- Measurement must not place an unlinked row over the pinned message.
+  if self.sunderChained then
+    self:SetChainAnchor(self.sunderChainTarget, self.sunderChainPoint, self.sunderChainAnchorPoint, self.sunderChainYOffset)
+  end
 
   updateBackground(self)
 end

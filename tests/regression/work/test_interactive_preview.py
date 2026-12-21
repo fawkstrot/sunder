@@ -16,7 +16,7 @@ favorites.previewTabs[1].favoriteButton:GetScript("OnClick")()
 assert(not sample.favorite and sample.host==W)
 W:PreviewAction("Detach",sample)
 local detached=sample.host;assert(detached~=W and detached.transientSettings and detached.hub:IsShown())
-assert(detached.previewConversations[1]==sample and detached.hubGrip)
+assert(detached.previewConversations[1]==sample and detached.hubTitleButton:GetScript("OnDragStart"))
 local group=W:CreateWorkspace("Sample group")
 W:MovePreviewConversation(sample,group);assert(sample.host==group and #group.previewConversations==1)
 W:PreviewAction("Favorite",sample);assert(sample.host==group)
@@ -33,3 +33,58 @@ W:StartPreview();W:PreviewAction("Detach",W.previewConversations[1]);assert(#W.p
 W:ClearPreviewData()
 ''')
 print('Interactive preview passed: 10 distinct people, tab stars, pins, Favorites routing, detach/group transfers, pooled detached shells, full sample cleanup and real-data isolation.')
+
+lua.execute("""
+local previousMenu=MenuUtil
+local actions
+MenuUtil={CreateContextMenu=function(owner,build)
+ actions={}
+ build(owner,{CreateButton=function(menu,label,fn)actions[label]=fn;return menu end,
+   CreateTitle=function()end,CreateDivider=function()end})
+end}
+local char=Core.db.char
+local function groupCount()
+ local n=0;for _ in pairs(char.messageWorkspaces) do n=n+1 end;return n
+end
+local count=groupCount()
+local savedCount=cfg.previewConversations
+local real=W:GetWorkspace("group1")
+real:OpenMessages();real:SetMinimized(true,true)
+local state=char.messageWindowStates[real.hostId]
+assert(state and state.minimized)
+local anchor=real:HubSettings().hubPoint
+cfg.previewConversations=12;W:StartPreview()
+assert(#W.previewConversations==12 and cfg.previewConversations==12,"preview rewrote a chosen sample count")
+local first,second=W.previewConversations[1],W.previewConversations[2]
+W:PreviewConversationMenu(W.previewTabs[1],first)
+local staleSort=assert(actions["Sort by name"])
+local staleDetach=assert(actions["Detach sample conversation"])
+actions["New group with this sample"]()
+local group=first.host
+assert(group~=W and group.transientSettings and groupCount()==count,"sample group persisted as a real group")
+assert(not char.messageWorkspaces[group.hostId] and not char.messageWindowStates[group.hostId])
+W:PreviewConversationMenu(W.previewTabs[1],second)
+actions["Move to "..group:WorkspaceName()]()
+assert(second.host==group and #group.previewConversations==2,"temporary group was not a sample destination")
+local third=W.previewConversations[1]
+W:PreviewConversationMenu(W.previewTabs[1],third)
+actions["Move to "..real:WorkspaceName()]()
+assert(third.host==real and not real.minimized and char.messageWindowStates[real.hostId]==state,"sample changed a real group's saved visibility")
+W:ClearPreviewData()
+assert(real.minimized and char.messageWindowStates[real.hostId].minimized,"sample cleanup lost a minimized group")
+assert(real:HubSettings().hubPoint==anchor,"restoring the sample destination moved the saved group")
+real:SetMinimized(false,true)
+local order=char.messageTabOrders and char.messageTabOrders.messages
+staleSort();staleDetach()
+assert(not group.hub:IsShown() and not W.workspaces[group.hostId] and not W.previewActive)
+assert((char.messageTabOrders and char.messageTabOrders.messages)==order and groupCount()==count,"old sample menu changed real order or groups")
+cfg.previewConversations=savedCount
+local auto=cfg.previewAutoNotify
+cfg.previewAutoNotify=true
+W:StartMessageSimulation()
+now=now+301;W:TickMessageSimulation()
+assert(not W.previewSimulation and cfg.previewAutoNotify,"automatic sample cleanup changed notification settings")
+cfg.previewAutoNotify=auto
+MenuUtil=previousMenu
+""")
+print("Sample group lifetime, delayed sample menus, chosen counts and automatic cleanup preferences passed.")

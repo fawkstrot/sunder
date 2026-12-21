@@ -1,0 +1,80 @@
+local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+local ui = core:GetModule("UIManager")
+
+async_test("General reclaims the unfocused editor's space without losing its draft", function(done)
+    local input = ChatFrame1EditBox
+    local transcript = ui:GetSlidingMessageFrame(ChatFrame1)
+    local previous, last = SELECTED_CHAT_FRAME, ChatFrameUtil.GetLastActiveWindow()
+    local draft, height = input:GetText(), transcript.slider:GetHeight()
+    assertTrue(transcript:IsVisible())
+    assertFalse(input:HasFocus())
+
+    -- Let the editor queue its layout change, then finish the animation as a wheel event would.
+    local function afterLayout(callback)
+        C_Timer.After(0, function()
+            transcript:CancelDynamicEditBoxLayout(true)
+            callback()
+        end)
+    end
+    ui:OpenMessageInput(ChatFrame1)
+    input:SetText("Unsent simulator draft")
+    afterLayout(function()
+        local typing = input:IsVisible() and input:HasFocus() and input:IsMouseEnabled()
+        local openHeight = transcript.slider:GetHeight()
+        input:ClearFocus()
+        afterLayout(function()
+            done(function()
+                local closedHeight, mouse = transcript.slider:GetHeight(), input:IsMouseEnabled()
+                ui:OpenMessageInput(ChatFrame1)
+                local resumed, text = input:HasFocus(), input:GetText()
+                ChatFrameUtil.DeactivateChat(input)
+                ChatFrameUtil.SetLastActiveWindow(last)
+                input:SetText(draft)
+                SELECTED_CHAT_FRAME = previous
+
+                assertTrue(typing)
+                assertTrue(height - openHeight >= input:GetHeight() - 0.01)
+                assertFalse(mouse)
+                assertAlmostEquals(height, closedHeight)
+                assertTrue(resumed)
+                assertEquals("Unsent simulator draft", text)
+            end)
+        end)
+    end)
+end)
+
+test("Scrolled General holds its row on arrival until a left click jumps to latest", function()
+    local transcript = ui:GetSlidingMessageFrame(ChatFrame1)
+    local overlay = transcript.overlay
+    local alert, button = overlay.newMessageAlertFrame, overlay.snapToBottomFrame
+    -- Only the replacement display receives these rows. Restore it from native history.
+    transcript:SetDemoMode(true)
+    local ok, failure = pcall(function()
+        for i = 1, 24 do transcript:AddDemoMessage("Simulator line " .. i) end
+        -- Allow a pending reflow and two message batches.
+        for i = 1, 3 do transcript:OnFrame() end
+        local rows = transcript.state.messages
+        assertEquals(24, #rows)
+        local height = transcript.slider:GetHeight()
+        transcript:GetScript("OnMouseWheel")(transcript, 1)
+        assertTrue(button:IsVisible() and button:IsMouseEnabled())
+        assertEquals(core:Localize("Jump to latest"), alert.text:GetText())
+        assertAlmostEquals(height - button:GetHeight(), transcript.slider:GetHeight())
+        assertAlmostEquals(transcript.slider:GetBottom(), rows[23]:GetBottom())
+
+        transcript:AddDemoMessage("New simulator line")
+        transcript:OnFrame()
+        assertEquals(core:Localize("Unread messages"), alert.text:GetText())
+        assertTrue(rows[25]:GetBottom() < transcript.slider:GetBottom())
+        local release = button:GetScript("OnMouseUp")
+        release(button, "RightButton")
+        assertAlmostEquals(transcript.slider:GetBottom(), rows[23]:GetBottom())
+        assertEquals(core:Localize("Unread messages"), alert.text:GetText())
+        release(button, "LeftButton")
+        assertAlmostEquals(transcript.slider:GetBottom(), rows[25]:GetBottom())
+        assertAlmostEquals(height, transcript.slider:GetHeight())
+        assertEquals(core:Localize("Jump to latest"), alert.text:GetText())
+    end)
+    transcript:SetDemoMode(false)
+    assert(ok, failure)
+end)

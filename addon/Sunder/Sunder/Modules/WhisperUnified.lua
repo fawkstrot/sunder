@@ -23,7 +23,9 @@ function W:TabWidth()
 end
 
 function W:OpenFavoritesView()
-  W:OpenMessages();W:SetPeopleFilter("favorites")
+  if not W:IsConversationList() or not W:OpenMessages() then return false end
+  W:SetPeopleFilter("favorites")
+  return true
 end
 function W:SetPeopleFilter(value)
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
@@ -70,7 +72,7 @@ function W:EnsurePeopleFilters()
       b.hovered=true;self:StylePeopleFilter(b)
       GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(label,1,1,1)
       if key=="unread" then GameTooltip:AddLine((b.unreadTotal or 0).." unread messages",1,.8,.35) end
-      GameTooltip:AddLine(key=="all" and "Every conversation, with favorites first." or key=="unread" and "People with messages you have not read." or "Starred people and saved contacts.",.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+      GameTooltip:AddLine(key=="all" and "Open conversations and saved messages. Favorites and pins appear first." or key=="unread" and "People with messages you have not read." or "Starred people and saved contacts.",.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
     end)
     b:SetScript("OnLeave",function() b.hovered=nil;b.pressed=nil;self:StylePeopleFilter(b);GameTooltip:Hide() end)
     b:SetScript("OnMouseDown",function() b.pressed=true;self:StylePeopleFilter(b) end)
@@ -100,7 +102,7 @@ function W:LayoutConversationStrip(preview)
   if not self:UsesUnifiedPeople() then if self.peopleFilters then self.peopleFilters:Hide() end;return end
   self:EnsurePeopleFilters()
   local bar=self.peopleFilters
-  local top=self:HeaderHeight()+self:HeaderGap()
+  local top=self:HeaderHeight()
   bar:ClearAllPoints();bar:SetPoint("TOPLEFT",self.hub,"TOPLEFT",0,-top);bar:SetWidth(math.max(1,self.hub:GetWidth()))
   bar:SetFrameLevel(self.hubChrome:GetFrameLevel()+1)
   bar:SetShown(not self.minimized)
@@ -175,23 +177,39 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
   if not b then
     b=CreateFrame("Button",nil,child);self.savedFavoriteRows[savedRowIndex]=b
     b:SetNormalFontObject("SunderChatDockFont")
-    b.favoriteButton=self:IconButton(b,"favorite","Favorite / unfavorite saved conversation",function()self:ToggleSavedFavorite(b.contact)end)
+    b.savedFavoriteAction=function() if b.contact then self:ToggleSavedFavorite(b.contact) end end
+    b.savedPinAction=function() if b.contact then self:ToggleSavedPin(b.contact) end end
+    b.favoriteButton=self:IconButton(b,"favorite","Favorite / unfavorite saved conversation",b.savedFavoriteAction)
     b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");b:GetHighlightTexture():SetVertexColor(1,1,1,.06)
     b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    b:SetScript("OnMouseDown",function(button) button.pressedContact=button.contact end)
     b:SetScript("OnClick",function(button,mouse)
+      local contact,pressed=button.contact,button.pressedContact
+      button.pressedContact=nil
+      if not contact or pressed and pressed~=contact then return end
       if mouse=="RightButton" then
         local history=Core:GetModule("WhisperTabs",true)
         if MenuUtil and MenuUtil.CreateContextMenu then
+          local key=contact.archiveKey
+          local entry=history and key and history:ImportArchive()[key]
+          local function current()
+            local saved=entry and history:ImportArchive()[key]
+            return not key or saved and saved.lines==entry.lines
+          end
           Core:GetModule("Fonts"):CreateContextMenu(button,function(_,menu)
-            menu:CreateButton("Open conversation",function() W:OpenSavedFavorite(button.contact) end)
-            Core.Components.WindowManager:AddInspectAction(menu,button.contact.target or button.contact.key)
-            if history and button.contact.archiveKey then
-            menu:CreateButton("Browse / search saved history",function() history:ShowArchive(button.contact.archiveKey) end)
-            menu:CreateButton("Delete saved history…",function() history:RequestDelete(button.contact.archiveKey) end)
+            menu:CreateButton("Open conversation",function() if current() then W:OpenSavedFavorite(contact) end end)
+            Core.Components.WindowManager:AddInspectAction(menu,contact.target or contact.key)
+            if entry then
+              menu:CreateButton("Browse / search saved history",function()
+                if not current() then return end
+                if self.selected then Core:GetModule("UIManager"):ReleaseMessageInput(self.selected) end
+                history:ShowArchive(key)
+              end)
+              menu:CreateButton("Delete saved history…",function() if current() then history:RequestDelete(key) end end)
             end
           end)
         end
-      else W:OpenSavedFavorite(button.contact) end
+      else W:OpenSavedFavorite(contact) end
     end)
     b:SetScript("OnEnter",function(button)
       GameTooltip:SetOwner(button,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(button.contact.target,button.contact),1,1,1)
@@ -202,118 +220,167 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
     b:SetScript("OnLeave",function()GameTooltip:Hide()end)
   end
   b.contact=contact;b:ClearAllPoints();b:SetPoint("TOPLEFT",child,"TOPLEFT",pad,-y)
-  b:SetSize(self:TabWidth(),self:ConversationRowHeight());local person=W:PersonDetails(contact.key or contact.target)
-  b:SetText(W.whisperNames and W.whisperNames[contact.key] or person and person.name or contact.target)
+  b:SetSize(self:TabWidth(),self:ConversationRowHeight());local person=not contact.battleTag and W:PersonDetails(contact.key or contact.target)
+  local character=contact.battleTag and W.battleNetCharacterNames and W.battleNetCharacterNames[contact.battleTag:lower()]
+  b:SetText(character or contact.battleTag and "BN · "..contact.battleTag or W.whisperNames and W.whisperNames[contact.key] or person and person.name or contact.target)
   b.savedFavorite=isFavorite
   Core.Components.WindowManager:SetActionSelected(b.favoriteButton,isFavorite,"favorite")
   b:GetFontString():SetTextColor(.62,.65,.70)
-  b.savedFavoriteAction=function()self:ToggleSavedFavorite(b.contact)end
-  b.savedPinAction=function()self:ToggleSavedPin(b.contact)end;b.savedPinned=self:SavedPersonPinned(contact)
+  b.savedPinned=contact.pinned
   self:LayoutPersonDetails(b,contact.key or contact.target);b:Show();return b
 
 end
+-- The saved list can grow for the lifetime of a character. Keep only the
+-- lightweight ordering here. Changes to history lines alone do not affect it.
+local function savedContacts(host,filter,active)
+  local history=Core:GetModule("WhisperTabs",true)
+  local archive=history and history.ImportArchive and history:ImportArchive() or {}
+  local favorites=Core.db.char.whisperFavorites or {}
+  local pins=Core.db.char.whisperPeoplePins or {}
+  local open={}
+  if history and history.ArchiveKey then
+    for frame in pairs(W.records or {}) do
+      local id=frame.inUse and history:ArchiveKey(frame)
+      if id then open[id]=true end
+    end
+  end
+  local previous=host.savedContacts or {}
+  local byID,count,changed={},0,false
+  local function add(key,target,battleTag,archiveKey,favorite,pinned)
+    local id=archiveKey or key
+    local priority=Core.Components.WindowManager:PersonPriority(favorite,pinned)
+    local contact=previous[id]
+    if not contact or contact.priority~=priority or contact.target~=target or contact.key~=key or contact.battleTag~=battleTag then
+      contact={key=key,target=target,battleTag=battleTag,archiveKey=archiveKey,priority=priority,
+        favorite=not not favorite,pinned=not not pinned,sortName=target:lower()}
+      changed=true
+    end
+    byID[id]=contact
+    count=count+1
+    if key then active[key]=true end
+  end
+  for id,entry in pairs(archive) do
+    if not open[id] then
+      local key=entry.kind~="BN_WHISPER" and type(entry.target)=="string" and entry.target:lower() or nil
+      local favorite=entry.favorite or key and favorites[key]
+      if filter=="all" and #(entry.lines or {})>0 or filter=="favorites" and favorite then
+        add(key,entry.battleTag or entry.displayName or (key and entry.target) or "Whisper",entry.battleTag,id,
+          favorite,entry.layout and entry.layout.pinned or pins[key or id])
+      end
+    end
+  end
+  if filter=="favorites" then
+    for key,target in pairs(favorites) do
+      if type(target)=="string" and not active[key] then add(key,target,nil,nil,true,pins[key]) end
+    end
+  end
+  if not changed and host.savedOrder and #host.savedOrder==count then return host.savedOrder end
+  local ordered={}
+  for _,contact in pairs(byID) do ordered[#ordered+1]=contact end
+  table.sort(ordered,function(a,b)
+    if a.priority~=b.priority then return a.priority<b.priority end
+    if a.sortName~=b.sortName then return a.sortName<b.sortName end
+    return (a.archiveKey or a.key)<(b.archiveKey or b.key)
+  end)
+  host.savedContacts,host.savedOrder=byID,ordered
+  return ordered
+end
+
+local function retireSavedRows(host,used)
+  for i=used+1,#(host.savedFavoriteRows or {}) do
+    local row=host.savedFavoriteRows[i]
+    row:Hide()
+    row.contact,row.personRowOptions=nil,nil
+  end
+end
+
+function W:RefreshSavedPeopleRows()
+  local rows=self.peopleRows
+  if not rows or self.previewActive or not self:UsesUnifiedPeople() then return end
+  local scroll,child=self.tabScroll,self.tabChild
+  local pad,step=self:BodyPadding(),self:ConversationRowStep()
+  local position=scroll:GetVerticalScroll()-pad
+  -- Include one neighboring row at each edge, even at fractional offsets.
+  local first=math.max(1,math.floor(position/step))
+  local last=math.min(#rows,math.ceil((position+scroll:GetHeight())/step)+1)
+  if first==self.savedFirst and last==self.savedLast then return end
+  self.savedFirst,self.savedLast=first,last
+  local used=0
+  for i=first,last do
+    local contact=rows[i]
+    if not contact.index then
+      used=used+1
+      local row=self:RenderSavedPersonRow(contact,child,pad+(i-1)*step,used,contact.favorite)
+      if row.separator then row.separator:SetShown(i<#rows) end
+    end
+  end
+  retireSavedRows(self,used)
+end
+
 local layout=W.LayoutPeopleRows
 function W:LayoutPeopleRows(preview)
-  if self:UsesUnifiedPeople() and not not preview~=not not self.previewActive then return end
-  layout(self,preview)
   if not self:UsesUnifiedPeople() then
-    for _,b in pairs(self.peopleSections or {}) do b:Hide() end
+    self.peopleRows=nil
     if self.peopleEmpty then self.peopleEmpty:Hide() end
-    for _,b in ipairs(self.savedFavoriteRows or {}) do b:Hide() end
-    return
+    retireSavedRows(self,0)
+    return layout(self,preview)
   end
+  if not not preview~=not not self.previewActive then return end
   local list,tabs,scroll,child=data(self,preview)
   self:RefreshPeopleFilterCounts()
   if not child then return end
-  local pad=self:BodyPadding()
-  local groups={favorites={},conversations={},archived={}};local active={};local activeArchive={}
   local filter=self.peopleFilter or "all"
+  local active,groups={},{}
   for i,item in ipairs(list) do
     local tab=preview and tabs[i] or tabs[item]
-    if tab then tab:Hide() end
-    local r=not preview and W.records[item]
-    if r and r.key then active[r.key]=true end
-    local history=not preview and Core:GetModule("WhisperTabs",true)
-    local archiveKey=history and history.ArchiveKey and history:ArchiveKey(item)
-    if archiveKey then activeArchive[archiveKey]=true end
+    local record=preview and item or W.records[item] or {}
+    if record.key then active[record.key]=true end
     local fav=favorite(item,preview)
     if filter=="all" and (preview or not fav or W:HasConversationHistory(item)) or filter=="unread" and unread(item,preview)>0 or filter=="favorites" and fav then
-      local group=groups[fav and "favorites" or "conversations"]
-      group[#group+1]={item=item,index=i,tab=tab}
+      local priority=Core.Components.WindowManager:PersonPriority(fav,record.pinned)
+      local group=groups[priority] or {}
+      groups[priority]=group
+      group[#group+1]={index=i,tab=tab,record=record}
+    elseif tab then tab:Hide() end
+  end
+  local contacts=not preview and filter~="unread" and savedContacts(self,filter,active) or {}
+  local rows,nextSaved={},1
+  for priority=0,3 do
+    for _,entry in ipairs(groups[priority] or {}) do rows[#rows+1]=entry end
+    while contacts[nextSaved] and contacts[nextSaved].priority==priority do
+      rows[#rows+1]=contacts[nextSaved]
+      nextSaved=nextSaved+1
     end
   end
-  local contacts={}
-  if not preview and filter=="favorites" then
-    for key,target in pairs(Core.db.char.whisperFavorites or {}) do
-      if type(target)=="string" and not active[key] then contacts[#contacts+1]={key=key,target=target} end
-    end
-    table.sort(contacts,function(a,b)return a.target:lower()<b.target:lower() end)
-  end
-  local archived={}
-  if not preview then
-    local history=Core:GetModule("WhisperTabs",true)
-    for frame in pairs(W.records or {}) do
-      local archiveKey=frame.inUse and history and history.ArchiveKey and history:ArchiveKey(frame)
-      if archiveKey then activeArchive[archiveKey]=true end
-    end
-  end
-  if not preview and filter~="unread" then
-    local history=Core:GetModule("WhisperTabs",true)
-    for archiveKey,entry in pairs(history and history.ImportArchive and history:ImportArchive() or {}) do
-      if not activeArchive[archiveKey] and (filter=="favorites" and entry.favorite or #(entry.lines or {})>0 or filter=="favorites" and entry.target and W:IsPersonFavorite(entry.target)) then
-        local key=entry.target and entry.target:lower()
-        local fav=entry.favorite or key and Core.db.char.whisperFavorites and Core.db.char.whisperFavorites[key]
-        local contact={key=key,target=entry.displayName or entry.target or entry.battleTag or "Whisper",archiveKey=archiveKey}
-        if fav then
-          local found=false
-          for _,existing in ipairs(contacts) do if existing.key==key and key then existing.archiveKey=archiveKey;found=true;break end end
-          if not found then contacts[#contacts+1]=contact end
-        elseif filter=="all" then archived[#archived+1]=contact end
-      end
-    end
-    table.sort(archived,function(a,b)return a.target:lower()<b.target:lower() end)
-  end
-  self.peopleOffsets={};self.peopleVisualOrder={};self.savedFavoriteRows=self.savedFavoriteRows or {}
-  for _,b in pairs(self.peopleSections or {})do b:Hide()end
-  for _,b in ipairs(self.savedFavoriteRows)do b:Hide()end
-  local visible={}
-  for _,key in ipairs({"favorites","conversations"})do
-    for _,entry in ipairs(groups[key])do
-      local record=preview and entry.item or W.records[entry.item] or {}
-      entry.favorite=key=="favorites";entry.pinned=record.pinned;entry.order=entry.index;visible[#visible+1]=entry
-    end
-  end
-  for _,collection in ipairs({contacts,archived})do for _,contact in ipairs(collection)do
-    visible[#visible+1]={contact=contact,favorite=collection==contacts,pinned=self:SavedPersonPinned(contact),order=#list+#visible+1}
-  end end
-  table.sort(visible,function(a,b)
-    local x=Core.Components.WindowManager:PersonPriority(a.favorite,a.pinned);local y=Core.Components.WindowManager:PersonPriority(b.favorite,b.pinned)
-    if x~=y then return x<y end;return a.order<b.order
-  end)
-  local y,step=pad,self:ConversationRowStep();local savedRowIndex=0
-  for i,entry in ipairs(visible)do
-    local row=entry.tab
-    if entry.contact then
-      savedRowIndex=savedRowIndex+1;row=self:RenderSavedPersonRow(entry.contact,child,y,savedRowIndex,entry.favorite)
-    else
-      self.peopleOffsets[entry.index]=y;self.peopleVisualOrder[#self.peopleVisualOrder+1]={index=entry.index,y=y}
+  self.peopleOffsets,self.peopleVisualOrder={},{}
+  self.savedFavoriteRows=self.savedFavoriteRows or {}
+  self.peopleRows=not preview and rows or nil
+  self.savedFirst,self.savedLast=nil,nil
+  local pad,step=self:BodyPadding(),self:ConversationRowStep()
+  local height=math.max(#rows==0 and 60 or 1,#rows*step+pad*2)
+  child:SetSize(self:ConversationListWidth(),height)
+  scroll:SetHorizontalScroll(0)
+  scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScroll(),height-scroll:GetHeight())))
+  for i,entry in ipairs(rows) do
+    if entry.index then
+      local y=pad+(i-1)*step
+      self.peopleOffsets[entry.index]=y
+      self.peopleVisualOrder[#self.peopleVisualOrder+1]={index=entry.index,y=y}
+      local row,record=entry.tab,entry.record
       if row then
-        row:ClearAllPoints();row:SetPoint("TOPLEFT",child,"TOPLEFT",pad,-y);row:Show()
-        local record=not preview and W.records[entry.item]
-        self:LayoutPersonDetails(row,preview and entry.item.name or record and (record.target or record.key),preview and entry.item or nil)
+        row:ClearAllPoints();row:SetPoint("TOPLEFT",child,"TOPLEFT",pad,-y);row:SetWidth(self:TabWidth());row:Show()
+        self:LayoutPersonDetails(row,preview and record.name or record.target or record.key,preview and record or nil)
+        if row.separator then row.separator:SetShown(i<#rows) end
       end
     end
-    if row and row.separator then row.separator:SetShown(i<#visible)end
-    y=y+step
   end
+  if preview then retireSavedRows(self,0) else self:RefreshSavedPeopleRows() end
   if not self.peopleEmpty then self.peopleEmpty=child:CreateFontString(nil,"OVERLAY","SunderChatDockFont") end
   local empty=self.peopleEmpty;empty:SetParent(child);empty:ClearAllPoints();empty:SetPoint("TOPLEFT",pad,-pad)
   empty:SetWidth(self:TabWidth());empty:SetJustifyH("LEFT");empty:SetTextColor(.48,.53,.61)
   self:WorkspaceFont(empty,math.max(10,self:InterfaceTextSize()-1))
-  empty:SetText(filter=="unread" and "No unread whispers" or filter=="favorites" and "No favorites yet.\nStar a conversation to save it here." or "Your conversations appear here.")
-  empty:SetShown(y==pad)
-  child:SetHeight(math.max(y==pad and 60 or 1,y+pad))
-  scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScroll(),y+pad-scroll:GetHeight())))
+  empty:SetText(filter=="unread" and "No unread whispers." or filter=="favorites" and "No favorites yet.\nStar a conversation to save it here." or "Your conversations appear here.")
+  empty:SetShown(#rows==0)
   self:UpdatePeopleScrollIndicator(scroll,child)
 end
 local reveal=W.RevealPerson
@@ -408,7 +475,6 @@ function W:MigrateFavoritesWorkspace()
     if old and old.open and not states.messages then states.messages={open=true,minimized=false} end
     states.favorites=nil
   end
-  if W.managedWorkspace=="favorites" then W.managedWorkspace="messages" end
   local previous=W.workspaces and W.workspaces.favorites
   local reopen=previous and previous.hub and previous.hub:IsShown()
   local move={}
@@ -519,12 +585,12 @@ function W:SelectPreviewConversation(index)
   return result
 end
 local chooseConversation=W.SelectConversation
-function W:SelectConversation(frame,reply)
+function W:SelectConversation(frame,reply,skipInput)
   local host=W:HubFor(frame)
   host.explicitPeopleNavigation=true
   host.hubOpenedAt=GetTime();host.lastUserInteraction=GetTime()
   if host:UsesUnifiedPeople() and host.peopleFilter=="unread" then host:SetPeopleFilter("all") end
-  local result=chooseConversation(self,frame,reply)
+  local result=chooseConversation(self,frame,reply,skipInput)
   host.explicitPeopleNavigation=nil
   return result
 end

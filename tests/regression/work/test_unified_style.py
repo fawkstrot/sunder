@@ -13,28 +13,30 @@ function Core:GetThemeColor(key)
  return {r=.2,g=.4,b=.6,a=1}
 end
 Core.db.profile.tabFontSize=11;Core.db.profile.chatTitleIconSize=12
-Core.db.profile.textLeftPadding=4;Core.db.profile.tabMessageSpacing=3
+Core.db.profile.textLeftPadding=4
 Core.db.profile.chatBackgroundColor={r=.1,g=.2,b=.3,a=.25}
 Core.db.profile.headerBackgroundColor={r=.2,g=.3,b=.4,a=.35}
 Core.db.profile.chatTitleIconOpacity=.4
 -- A newly introduced setting applies by default to existing profiles without discarding custom values.
-cfg.hubMatchChat=nil;cfg.headerFontSize=22;cfg.hubBorderOpacity=.8;cfg.hubBackgroundOpacity=.9
+cfg.hubMatchChat=nil;cfg.singleRowHeader=true;cfg.headerFontSize=22;cfg.hubBorderOpacity=.8;cfg.hubBackgroundOpacity=.9
 assert(W:UsesChatAppearance())
 W:StartPreview();W:RefreshHubStyle()
-assert(W:HeaderHeight()==20 and W:ConversationTabHeight()==20 and W:HeaderGap()==3)
+assert(W:HeaderHeight()==28 and W:ConversationTabHeight()==22)
 assert(W.hubTitle.usedFont=="SunderChatDockFont")
 assert(W.roomStructure.header.rgba[4]==.35)
 assert(W.roomStructure.fade.paint.a==.25 and W.roomStructure.fade.paint.fade)
 assert(W.tabStripBackground.paint.a==0)
-assert(W.roomStructure.bodyFrame.points.TOPLEFT.y==-(20+3))
+assert(W.roomStructure.bodyFrame.points.TOPLEFT.y==-28)
 assert(W.hubRule.paint.a==0)
 for _,line in ipairs(W.hubBorders) do assert(line.rgba[4]==0) end
 assert(W.previewTabs[1]:GetFontString().wrap==false)
 assert(W.previewTabs[1].selection.rgba[4]==0 and W.previewTabs[1].underline:GetHeight()==1)
-assert(W.previewNavigation.all:GetHeight()==20 and not W.previewNavigation.divider:IsShown())
+assert(W.previewNavigation.all:GetHeight()==22 and not W.previewNavigation.all.icon)
 assert(W.hubActionButtons.Close.plate.rgba[4]==0 and W.hubActionButtons.Close.icon:GetAlpha()==.4)
-assert(W.hubActionButtons.Close:GetHeight()==18)
-W:SetMinimized(true,true);assert(W.hub:GetHeight()==20)
+assert(W.hubActionButtons.Close:GetHeight()==22 and W.hubActionButtons.Close.points.RIGHT.y==0)
+assert(not W.hubGrip and W.hubTitle.justifyV=="MIDDLE")
+assert(W.previewNavigation.all.points.LEFT.x < W.hubTitle.points.LEFT.x)
+W:SetMinimized(true,true);assert(W.hub:GetHeight()==28)
 W:SetMinimized(false,true)
 W:ClearPreviewData()
 -- Grouped native frames supply their own scrolling background; the shell stays transparent behind them.
@@ -44,10 +46,44 @@ local f=W:GetWorkspace("group2");f:OpenMessages();f:RefreshHubStyle()
 assert(f.roomStructure.header.rgba[4]==.35)
 assert(f.roomStructure.bodyFrame.points.TOPLEFT.x==0)
 -- Shared changes update geometry; custom overrides remain available and unchanged.
-Core.db.profile.tabFontSize=18;Core.db.profile.tabMessageSpacing=7;W:RefreshHubStyle()
-assert(W:HeaderHeight()==26 and W:ConversationTabHeight()==26 and W:HeaderGap()==7)
+local oldDockFont,oldTab=_G.SunderChatDockFont,_G.ChatFrame1Tab
+local largeFont=CreateFrame("Frame"):CreateFontString();largeFont:SetFont("Fonts/FRIZQT__.TTF",32,"")
+_G.SunderChatDockFont,_G.ChatFrame1Tab=largeFont,{Text=largeFont}
+Core.db.profile.tabFontSize=32;W:RefreshHubStyle()
+assert(W:HeaderHeight()==28 and W:ConversationTabHeight()==22)
+assert(select(2,W.hubTitle:GetFont())==18 and select(2,W.conversationNavigation.all:GetFontString():GetFont())==18)
+local bodyLabel=CreateFrame("Frame"):CreateFontString();W:WorkspaceFont(bodyLabel,32)
+assert(select(2,bodyLabel:GetFont())==32 and Core.db.profile.tabFontSize==32)
+_G.SunderChatDockFont,_G.ChatFrame1Tab=oldDockFont,oldTab
 cfg.hubMatchChat=false;W:RefreshHubStyle()
-assert(W:HeaderHeight()>=40 and W.roomStructure.fade.paint.a==.9 and W.roomStructure.edges[1].rgba[4]==.8)
+assert(select(2,W.hubTitle:GetFont())==18 and cfg.headerFontSize==22)
+assert(W:HeaderHeight()==28 and W.roomStructure.fade.paint.a==.9 and W.roomStructure.edges[1].rgba[4]==.8)
 assert(cfg.headerFontSize==22 and cfg.hubBorderOpacity==.8)
 ''')
-print('Unified style passed: compact inherited typography/icons, shared opacity and fades, header gap, borderless tabs/navigation, no doubled native background, Favorites, collapse geometry, live shared changes and reversible custom styling.')
+print('Unified style passed: compact inherited typography/icons, shared opacity and fades, shared flush header, borderless tabs/navigation, no doubled native background, Favorites, collapse geometry, live shared changes and reversible custom styling.')
+
+lua.execute("""
+local selected=W.selected
+W.selected=nil;W:RefreshConversationEmptyState()
+assert(W.hubEmpty:IsShown() and W.hubEmpty.wrap and W.hubEmpty:GetWidth()<=W.hub:GetWidth()-2*W:BodyPadding(),
+ "empty message has no usable wrapping width")
+W.selected=selected;W:RefreshConversationEmptyState()
+local previous=cfg.previewConversations
+cfg.previewConversations=20;W:StartPreview()
+W:ShowConversationPicker(true,W.previewNavigation.all)
+local picker=W.conversationPicker
+picker:GetScript("OnMouseWheel")(picker,-1)
+local first=picker.rows[1].entry
+assert(first and first.value~=picker.matches[1].value)
+picker.search:GetScript("OnEnterPressed")(picker.search)
+assert(not picker:IsShown() and W.previewConversations[W.previewSelected]==first.value,"Enter selected a hidden result")
+W:ShowConversationPicker(true,W.previewNavigation.all)
+picker.search:SetText("Dorian");picker.search:GetScript("OnTextChanged")(picker.search)
+assert(#picker.matches==1 and not picker.status:GetText():lower():find("scroll",1,true),"single result advertised more pages")
+assert(picker.rows[1]:GetFontString().wrap==false,"large picker labels can overlap another result")
+picker.search:SetText("absent");picker.search:GetScript("OnTextChanged")(picker.search)
+picker.search:GetScript("OnEnterPressed")(picker.search)
+assert(picker:IsShown() and not picker.rows[1]:IsShown(),"empty search activated a previous result")
+picker:Hide();W:StopPreview();cfg.previewConversations=previous
+""")
+print("Whispers empty-state wrapping, picker Enter after wheel scroll, single match and zero results passed.")

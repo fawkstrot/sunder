@@ -1,4 +1,7 @@
-exec(open('work/test_whispers.py',encoding='utf-8').read())
+from work.whisper_fixture import create_whispers, root
+
+lua = create_whispers()
+lua.execute('secret={}')
 lua.execute('''
 GetServerTime=GetServerTime or function()return 1700000000 end
 date=date or os.date
@@ -75,7 +78,8 @@ row.sunderBackgroundWidth=500
 row.sunderBackgroundLeftFadeWidth=tonumber(Core.db.profile.backgroundFadeLeftPercent)or 0
 row.sunderBackgroundRightFadeWidth=tonumber(Core.db.profile.backgroundFadeRightPercent)or 0
 row.sunderBackgroundRed=color.r;row.sunderBackgroundGreen=color.g;row.sunderBackgroundBlue=color.b;row.sunderBackgroundAlpha=color.a
-row:UpdateFrame();assert(row.text:GetWidth()==476 and row.text.points.TOPLEFT.x==12)
+row:UpdateFrame();row:SetChainAnchor(nil,nil,"BOTTOMLEFT")
+assert(row.text:GetWidth()==476 and row.text.points.TOPLEFT.x==12)
 Core.db.profile.bodyPadding=8
 row:UpdateFrame();assert(row.text:GetWidth()==484 and row.text.points.TOPLEFT.x==8)
 Core.db.profile.bodyPadding=20
@@ -160,11 +164,16 @@ assert(not pcall(Core.Components.CreateMessageLinePool,renderer.slider),"ownerle
 """)
 # Install the production height helper as well as the renderer for editor containment.
 height_source=root.joinpath('Components/SlidingMessageFrame.lua').read_text(encoding='utf-8')
-lua.execute('local Core,Constants=unpack(select(2,...));local getMessageTopInset=Core.Components.SlidingMessageFrameHelpers.getMessageTopInset\n'+height_source[height_source.index('local function getMessageFrameHeight('):height_source.index('Core.Components.SlidingMessageFrameHelpers =')]+ '\nCore.Components.SlidingMessageFrameHelpers.getMessageFrameHeight=getMessageFrameHeight', 'Sunder', lua.globals().vars)
+lua.execute('local Core,Constants=unpack(select(2,...))\n'
+    +height_source[height_source.index('local function getMessageTopInset('):height_source.index('local function getScrollbackLimit(')]
+    +height_source[height_source.index('local function getMessageFrameHeight('):height_source.index('Core.Components.SlidingMessageFrameHelpers =')]
+    +'\nCore.Components.SlidingMessageFrameHelpers.getMessageFrameHeight=getMessageFrameHeight\nCore.Components.SlidingMessageFrameHelpers.getMessageTopInset=getMessageTopInset',
+    'Sunder', lua.globals().vars)
+lua.execute(root.joinpath('Components/SlidingMessageFrameNative.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Components/SlidingMessageFrameLayout.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 # Use the installed detached-container resize callback with the actual renderer geometry.
 lua.execute("""
-Core.Components.CreateDetachedChatDock=function(parent)local dock=CreateFrame("Frame",nil,parent);dock:SetHeight(22);return dock end
+Core.Components.CreateDetachedChatDock=function(parent)local dock=CreateFrame("Frame",nil,parent);dock:SetHeight(Constants.DOCK_HEIGHT);return dock end
 function ui.container:AddHoverRegion()end
 getmetatable(UIParent).__index.GetFrameStrata=function()return "MEDIUM"end
 """)
@@ -176,7 +185,8 @@ for k,v in pairs(Core.Components.SlidingMessageFrameMixin)do renderer[k]=v end
 renderer.chatFrame=native;renderer.config={width=190,height=120,overflowHeight=0}
 renderer.state={messages={},scrollAtBottom=false,scrollIndex=1,messageOffset=8}
 renderer.windowSurface=true
-function renderer:GetMessageFrameHeight()return self.layoutHeight-20 end
+local nativeHeaderTop=Core.Components.SlidingMessageFrameHelpers.getMessageTopInset()
+function renderer:GetMessageFrameHeight()return self.layoutHeight-nativeHeaderTop end
 function renderer:CancelDynamicEditBoxLayout()end
 function renderer:ScheduleLayoutRefresh()self.widthChanges=(self.widthChanges or 0)+1 end
 renderer.viewport=CreateFrame("Frame",nil,renderer);renderer.slider=CreateFrame("Frame",nil,renderer.viewport)
@@ -184,8 +194,9 @@ renderer.overlay=CreateFrame("Frame",nil,renderer);renderer.overlay.UpdateFrame=
 local layout=ui:CreateDetachedLayout({chatFrame=native,slidingMessageFrame=renderer})
 local root=layout.container;renderer.detachedContainer=root;renderer:SetParent(root)
 root:SetSize(190,170);root:SetSize(160,150)
-assert(renderer.slider:GetWidth()==160 and renderer.scrollRail:GetHeight()==98)
-assert(root.windowSurface.bodyFrame:GetHeight()==root:GetHeight()-layout.dock:GetHeight()-Core.Components.WindowManager:HeaderGap())
+assert(renderer.slider:GetWidth()==160 and renderer.scrollRail:GetHeight()==118-nativeHeaderTop,
+ "detached viewport did not follow its owner: "..renderer.slider:GetWidth().." x "..renderer.scrollRail:GetHeight())
+assert(root.windowSurface.bodyFrame:GetHeight()==root:GetHeight()-layout.dock:GetHeight())
 assert(renderer.widthChanges==1 and renderer.state.messageOffset==8)
 root:SetHeight(140);assert(renderer.widthChanges==1,"height-only drag queued a text pass")
 -- Exercise real editor/renderer geometry rather than a scalar resize clamp.
@@ -214,6 +225,10 @@ end
 Core.db.profile.editBoxAnchor={position="ABOVE",yOfs=2};renderer:RefreshLayoutGeometry()
 assert(root.windowSurface.bottomExtent==0,"above editor expanded visible bounds")
 Core.db.profile.editBoxAnchor=oldAnchor;Core.db.profile.bodyPadding=0
+renderer:Show()
+renderer:RefreshLayoutGeometry()
+assert(renderer.points.TOPLEFT.y==-28 and root.windowSurface.bodyTop==28
+ and renderer.state.messageOffset==8,"native viewport did not meet the shared header without changing readback")
 renderer.detachedContainer=nil
 root:SetWidth(340);assert(renderer.slider:GetWidth()==160,"parked detached shell reclaimed renderer")
 """)
@@ -235,6 +250,8 @@ view:SetLines({{string.rep("Long linked message ",20),1,1,1,typeID=3}})
 assert(#rows==1 and rows[1].text.wordWrap and rows[1].sunderHeight>24)
 assert(rows[1]:GetScript("OnHyperlinkClick") and not rows[1]:GetScript("OnMouseDown"),"archive stole live editor or lost links")
 assert(rows[1].text:GetWidth()==209,"archive applied extra horizontal clearance at zero padding")
+assert(rows[1].points.TOPLEFT.relative==view.child and rows[1].text.points.TOPLEFT.relative==rows[1],
+ "archive row or its glyph was unplaced")
 Core.db.profile.bodyPadding=20
 view:SetLines({{string.rep("A",240)}, {string.rep("B",320)}})
 local firstHeight=rows[1].sunderHeight
@@ -259,6 +276,14 @@ view:SetLines({{"Roster recorded",groupChange={kind="baseline",joined={{name="Sa
 assert(rows[1]:GetScript("OnEnter") and rows[1]:GetScript("OnLeave"),"roster event has no detail tooltip")
 view:SetLines({{"Ordinary message"}})
 assert(not rows[1]:GetScript("OnEnter") and not rows[1]:GetScript("OnLeave"),"recycled message inherited roster tooltip")
+local oldSecret=secret;secret="Restricted archive row"
+view:SetLines({{"Normal archive row"},{secret}})
+local protected=rows[2]
+assert(not protected.sunderHeight and protected.points.TOPLEFT.relative==protected.text
+ and protected.text.points.TOPLEFT.relative==view.child
+ and protected.text.points.TOPLEFT.y < -rows[1].sunderHeight,
+ "restricted archive glyph missed its native bounds or vertical placement")
+secret=oldSecret
 Core.Components.CreateMessageLinePool=create;Core.GetModule=old
 """)
 print('Shared native spacing passed: equal side insets, top/bottom viewport spacing, bounded tiny layouts, live wrapping updates and no top-shade renderer.')
@@ -295,12 +320,30 @@ renderer.overlay=CreateFrame("Frame",nil,renderer);renderer.overlay.UpdateFrame=
 renderer:InitializeScrollFrame()
 local row=renderer.messageFramePool:Acquire()
 row:SetDisplayText(string.rep("wrapped text ",20));row.receivedAt=today
+local oldSecret,oldMin=secret,math.min
+secret=987654
+math.min=function(first,second,...)
+  assert(second~=secret,"date divider tried to use a restricted numeric width")
+  return oldMin(first,second,...)
+end
+local fontMethods=getmetatable(UIParent).__index
+local getStringWidth=fontMethods.GetStringWidth
+local restrictedMeasurement=false
+function fontMethods:GetStringWidth()
+  if restrictedMeasurement and self:GetParent()==UIParent then return secret end
+  return getStringWidth(self)
+end
 row:SetDateBoundary(today,today-86400,false)
 local total=row.sunderHeight
 assert(row.dateDivider:IsShown() and row.sunderDateHeight>0)
+function row.dateDivider.label:GetStringWidth() return secret end
 row:SetDateBoundary(today,today-1,false)
 assert(not row.dateDivider:IsShown() and row.sunderHeight<total,"obsolete divider retained spacing")
+restrictedMeasurement=true
 row:SetDateBoundary(today,today-3600,false)
+assert(row.dateDivider.label:GetWidth()==row.text:GetWidth()-32,"restricted width lost the bounded date label")
+restrictedMeasurement=false
+fontMethods.GetStringWidth=getStringWidth
 row:SetChainAnchor(nil,nil,"TOPLEFT")
 assert(row.text.points.TOPLEFT.y==-row.sunderTextPadding-row.sunderDateHeight)
 local older=renderer.messageFramePool:Acquire()
@@ -318,6 +361,7 @@ row=renderer.messageFramePool:Acquire()
 assert(not row.sunderDateLabel and not row.dateDivider:IsShown(),"pooled row retained the previous date")
 renderer.widthNow=100;row:SetDisplayText("narrow");row:SetDateBoundary(today,nil,true)
 assert(row.dateDivider.label:GetWidth()<=row.text:GetWidth()-32)
+secret,math.min=oldSecret,oldMin
 date,GetServerTime=oldDate,oldClock
 """)
 print("Transcript dates passed calendar boundaries, one-hour gaps, unknown dates, real pooled row geometry, narrow widths and pinned history dates.")
@@ -364,7 +408,170 @@ assert(row.sunderHeight and row.text.points.TOPLEFT.relative==row and not row.po
 secret=oldSecret
 ''')
 
-exec(open('work/test_favorites095.py',encoding='utf-8').read())
+# Exercise live General arrivals through the native message hook and real queued
+# renderer and easing callbacks. The geometry-only fixture above skips this path.
+lua.execute('''
+LibStub={NewLibrary=function()
+ local library={};Core.Libs.LibEasing=library;return library
+end}
+local methods=getmetatable(UIParent).__index
+function methods:StopAnimating()end
+local createFrame=CreateFrame
+function CreateFrame(kind,...)
+ local frame=createFrame(kind,...)
+ if kind=="Frame" then frame.text=nil end
+ return frame
+end
+function CreateObjectPool(create,reset)
+ local available,active={},{}
+ return {
+  Acquire=function()
+   local row=table.remove(available) or create()
+   active[row]=true;return row
+  end,
+  Release=function(self,row)
+   assert(active[row],"an unowned row was released")
+   active[row]=nil;reset(self,row);available[#available+1]=row
+  end,
+  ReleaseAll=function(self)
+   for row in pairs(active)do self:Release(row)end
+  end,
+ }
+end
+local oldGetModule=Core.GetModule
+local processing={ProcessText=function(_,text)return text,text end,
+ IsMessageBlacklisted=function()return false end,WhisperReplyStyle=function()end}
+function Core:GetModule(name,...)
+ if name=="TextProcessing" then return processing end
+ return oldGetModule(self,name,...)
+end
+''')
+lua.execute(root.parent.joinpath('libs/LibEasing/LibEasing.lua').read_text(encoding='utf-8'))
+for name in ('FadingFrame', 'MessageLine', 'SlidingMessageFrame', 'SlidingMessageFrameLayout', 'SlidingMessageFrameNative'):
+    lua.execute(root.joinpath(f'Components/{name}.lua').read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
+lua.execute('''
+local profile=Core.db.profile
+profile.bodyPadding=8;profile.frameWidth=210;profile.frameHeight=168
+profile.scrollbackLines=200;profile.chatAlwaysVisible=true
+profile.chatFadeInDuration=.4;profile.chatFadeOutDuration=.6
+profile.chatSlideInDuration=.3;profile.chatSlideInEasing="OutCubic"
+local native=CreateFrame("Frame","ChatFrame1",UIParent)
+native.isDocked=true;native.count=0
+function native:AddMessage()self.count=math.min(profile.scrollbackLines,self.count+1)end
+function native:GetNumMessages()return self.count end
+function native:Clear()self.count=0 end
+local renderer=Mixin(CreateFrame("Frame",nil,UIParent),Core.Components.SlidingMessageFrameMixin)
+function renderer:SecureHook(frame,event,callback)
+ local original=frame[event]
+ frame[event]=function(...)original(...);callback(...)end
+end
+renderer.Hook=renderer.SecureHook
+function renderer:RawHook(frame,event,callback)
+ self.hooks[frame]=self.hooks[frame] or {};self.hooks[frame][event]=frame[event]
+ frame[event]=callback
+end
+function renderer:HookChatFrameVisibility()end
+renderer.hooks={}
+renderer:ResetForChatFrame(native)
+renderer.sharedFullSurface=true
+renderer.gapBackground=CreateFrame("Frame",nil,renderer)
+renderer.overlay=CreateFrame("Frame",nil,renderer)
+function renderer.overlay:ShowNewMessageAlert()self.alert=true end
+function renderer.overlay:HideNewMessageAlert()self.alert=false end
+function renderer.overlay:HideDelay()end
+renderer:InitializeScrollFrame()
+renderer:HookNativeMessages(native,true)
+assert(renderer.viewport.clipsChildren,"live rows have no clipping viewport")
+
+ui.pendingFrames={};ui.renderScheduled=false
+ui.renderFrame=CreateFrame("Frame",nil,UIParent)
+ui.renderOnUpdate=function()ui:ProcessPendingFrames()end
+local function tick(elapsed)
+ now=now+elapsed
+ local render=ui.renderFrame:GetScript("OnUpdate")
+ if render then render(ui.renderFrame,elapsed) end
+ local easing=Core.Libs.LibEasing.frame
+ local update=easing:GetScript("OnUpdate")
+ if update then update(easing,elapsed) end
+end
+local create=renderer.CreateMessageFrame
+function renderer:CreateMessageFrame(args)
+ local row=create(self,args)
+ assert(not row:IsShown(),"acquired row started a fade-out and painted before layout")
+ assert(not next(row.points) and not next(row.text.points),"incoming row anchored at the bottom before batch layout")
+ return row
+end
+local function add(text)
+ native:AddMessage(text,1,.8,.1,17,0,native.count+1)
+end
+local state=renderer.state
+for index=1,40 do add("Initial General line "..index)end
+for _=1,3 do tick(.017)end
+tick(1)
+assert(#state.messages==40 and #state.incomingMessages==0 and not ui.renderScheduled)
+add("Ordinary General arrival")
+tick(.017)
+assert(state.slideOffset<0,"ordinary arrival lost smooth scrolling")
+
+local function verifyChain()
+ local rows=state.messages
+ local pin=#rows-state.scrollIndex+1
+ local used={}
+ for index,row in ipairs(rows)do
+  assert(row:IsShown() and not used[row],"live row was hidden or used twice")
+  used[row]=true
+  local point=index>pin and "TOPLEFT" or "BOTTOMLEFT"
+  local previous=index<pin and rows[index+1] or index>pin and rows[index-1] or renderer.slider
+  local relative=index<pin and "TOPLEFT" or "BOTTOMLEFT"
+  local anchor=(row.sunderHeight and row or row.text).points[point]
+  assert(anchor and anchor.relative==previous and anchor.rpoint==relative,"live rows broke their anchor chain")
+  if row.sunderHeight then assert(row:GetHeight()==row.sunderHeight and row.sunderHeight>0)end
+ end
+end
+local advanced=0
+for index=1,72 do
+ add("Frequent General line "..index)
+ tick(.017)
+ if state.slideOffset==0 then advanced=advanced+1 end
+end
+assert(advanced>0,"ordinary arrivals indefinitely postponed the scroll animation deadline")
+for burst=1,20 do
+ for index=1,12 do add(("Dungeon reward %d: "):format(burst*12+index)..string.rep("wrapped text ",index%4+1))end
+ tick(.017)
+ assert(state.scrollAtBottom and state.scrollIndex==1 and state.messageOffset==0,"live burst stopped following newest")
+ assert(state.slideOffset>=-renderer.config.overflowHeight,"live burst moved newest beyond the animation reserve")
+ verifyChain()
+end
+assert(#state.messages==128 and state.messages[128].sourceText:find("252",1,true),"burst lost the newest row or escaped the render cap")
+tick(1)
+assert(state.slideOffset==0 and renderer.slider.points.TOPLEFT.y==0,"live animation did not settle without a wheel step")
+assert(not Core.Libs.LibEasing.frame:GetScript("OnUpdate") and not ui.renderFrame:GetScript("OnUpdate"),"idle transcript kept a driver running")
+
+local oldSecret=secret;secret="restricted dungeon receipt"
+add("Before restricted receipt");add(secret);add("After restricted receipt");tick(.017)
+assert(state.slideOffset==0 and not state.messages[#state.messages-1].sunderHeight,"mixed batch animated guessed restricted geometry")
+verifyChain()
+secret=oldSecret
+
+renderer:SetScrollPosition(4,2)
+local pinned=state.messages[#state.messages-3]
+add("Visible only after reading back");tick(.017)
+assert(state.messages[#state.messages-state.scrollIndex+1]==pinned and state.messageOffset==2 and state.unreadMessages,
+ "live arrival moved a readback anchor or acknowledged unread")
+verifyChain()
+renderer:SetScrollPosition(#state.messages,3)
+local evicted=state.messages[1]
+add("Arrival that recycles the pinned row");tick(.017)
+assert(state.messages[#state.messages]==evicted,"fixture did not reuse the evicted row")
+assert(state.scrollIndex==#state.messages and state.messageOffset==0,"readback retained an offset from the recycled row")
+verifyChain()
+renderer:GetScript("OnMouseWheel")(renderer,-#state.messages)
+assert(state.scrollAtBottom and state.slideOffset==0 and not state.unreadMessages,"wheel-down could not reach the latest live row")
+verifyChain()
+''')
+print('Live General regression passed native arrival bursts, wrapping and reuse, bounded easing, protected rows, readback and wheel recovery.')
+
+from work.room_fixture import lua, root
 lua.execute('''
 W:ClearPreviewData();cfg.enabled=true;cfg.mode="hub";cfg.conversationLayout="list"
 W:OpenMessages();W:SetMinimized(false,true);W:SetPeopleFilter("all");W:StartPreview()
@@ -372,7 +579,7 @@ local header=W:HeaderHeight()
 for _,padding in ipairs({0,8,12,24}) do
  Core.db.profile.bodyPadding=padding;W:RefreshHubStyle();W:LayoutPeopleRows(true)
  assert(W:BodyPadding()==padding and W:HeaderHeight()==header,"body setting changed headers")
- local top=W:HeaderHeight()+W:HeaderGap()+32
+ local top=W:HeaderHeight()+32
  assert(W.previewBody.points.TOPLEFT.x==W:ConversationBodyLeft()+padding)
  assert(W.previewBody.points.TOPRIGHT.x==-Core.Components.WindowManager:ScrollRightInset(padding))
  assert(W.previewBody.points.TOPLEFT.y==-top-padding)
@@ -381,8 +588,9 @@ for _,padding in ipairs({0,8,12,24}) do
  assert(W.previewTabs[1]:GetWidth()==W:ConversationListWidth()-padding-Core.Components.WindowManager:ScrollRightInset(padding))
  W.minimizedWhispers={};local person=W.previewConversations[2]
  W:SetMinimized(true,true);W:QueueMinimizedWhisper(person,true,"Spacing test")
- local toast=W.minimizedWhisperRows and W.minimizedWhisperRows[1]
- if toast and toast:IsShown() then assert(toast.name.points.TOPLEFT.x==padding and toast.snippet.points.TOPLEFT.x==padding) end
+ local toast=W.minimizedWhisperTray.rows[1]
+ assert(toast:IsVisible() and toast.snippet:GetText()=="Spacing test","queued spacing notification is missing")
+ assert(toast.name.points.TOPLEFT.x==padding and toast.snippet.points.TOPLEFT.x==padding)
  W:SetMinimized(false,true)
 end
 W:ClearPreviewData()
@@ -456,8 +664,75 @@ for _,collapsed in ipairs({false,true}) do
 end
 W:CloseMessages();W:OnNativeMessage(second,ChatTypeInfo.WHISPER.id,{nil,"Closed window"})
 assert(not W.hub:IsShown() and not Core.db.char.messageWindowStates.messages.open)
+local sent,sentWindow=conversation("SentFromGeneral","New Recipient")
+local oldInform=ChatTypeInfo.WHISPER_INFORM
+ChatTypeInfo.WHISPER_INFORM={id=301}
+W:OnNativeMessage(sent,301)
+W:OnWindowOpened(sent)
+local draft=source.editBox:GetText()
+drain()
+assert(W.hub:IsShown() and W.selected==sent and lastInput==sentWindow.editBox)
+assert(source.editBox:GetText()==draft and not sentWindow.editBox:HasFocus())
+ChatTypeInfo.WHISPER_INFORM=oldInform
 """)
 print('Live-conversation regressions passed: selected/visible toast cleanup, other-person retention, localized body-only previews, native chat selection and unrelated input preservation.')
+
+lua.execute("""
+W:OpenMessages()
+local char=Core.db.char
+local frame,window=conversation("DeleteGroupPeer","Moved Person")
+local group=W:CreateWorkspace("To be deleted")
+local id=group.hostId
+W:MoveToWorkspace(frame,id)
+window.editBox:SetText("Draft stays")
+local oldArchive,oldTabs,oldLayouts=char.whisperArchive,char.whisperTabs,char.whisperLayouts
+local archive={layout={workspace=id},lines={{"Retained message"}},favorite=true}
+local tab={layout={workspace=id},lines={{"Checkpoint message"}}}
+char.whisperArchive={peer=archive};char.whisperTabs={tab};char.whisperLayouts={peer={workspace=id}}
+char.messageTabOrders=char.messageTabOrders or {};char.messageTabOrders[id]={"moved person"}
+local previousDialogs,previousPopup=StaticPopupDialogs,StaticPopup_Show
+local previousMenu=MenuUtil
+local actions
+MenuUtil={CreateContextMenu=function(owner,build)
+ actions={}
+ local menu={}
+ function menu:CreateButton(label,action) actions[label]=action;return self end
+ function menu:CreateDivider() end
+ build(owner,menu)
+end}
+local dialog,data
+StaticPopupDialogs={}
+StaticPopup_Show=function(key,_,_,payload)dialog=StaticPopupDialogs[key];data=payload end
+for _,key in ipairs({"messages","favorites","main","guild","party","missing-group"}) do
+ assert(not W:RemoveWorkspace(key))
+ W:PromptRemoveWorkspace(key);assert(not dialog,"built-in window offered deletion")
+end
+W:WorkspaceMenu(W.hub)
+assert(not actions["Delete this group"],"Whispers menu offered deletion")
+group:WorkspaceMenu(group.hub,frame)
+assert(actions["Delete this group"],"custom group window menu omitted deletion")
+actions["Delete this group"]()
+assert(dialog and char.messageWorkspaces[id],"opening confirmation removed the group")
+combat=true;dialog.OnAccept(nil,data);combat=false
+assert(char.messageWorkspaces[id],"group was removed in combat")
+dialog.OnAccept(nil,data)
+drain()
+assert(not char.messageWorkspaces[id] and not W.workspaces[id] and not group.hub:IsShown())
+assert(W.retiredWorkspaces[id]==group and not char.messageWindowStates[id] and not char.messageTabOrders[id])
+assert(W.records[frame].workspace=="messages" and W.hubTabs[frame] and window.editBox:GetText()=="Draft stays")
+assert(archive.layout.workspace=="messages" and archive.lines[1][1]=="Retained message" and archive.favorite)
+assert(tab.layout.workspace=="messages" and tab.lines[1][1]=="Checkpoint message")
+assert(char.whisperLayouts.peer.workspace=="messages")
+local replacement=W:CreateWorkspace("New group")
+assert(replacement==group and replacement:WorkspaceName()=="New group","deleted shell failed to reinitialize")
+dialog.OnAccept(nil,data)
+assert(char.messageWorkspaces[id],"stale confirmation removed a new group reusing the ID")
+W:RemoveWorkspace(id);FCF_Close(frame);drain()
+StaticPopupDialogs,StaticPopup_Show=previousDialogs,previousPopup
+MenuUtil=previousMenu
+char.whisperArchive,char.whisperTabs,char.whisperLayouts=oldArchive,oldTabs,oldLayouts
+""")
+print('Custom whisper group deletion passed: confirmation, protected built-ins, combat guard, active and saved relocation, retained drafts and transcripts, and safe reuse.')
 
 
 lua.execute("""
@@ -486,6 +761,51 @@ assert(found,"closed favorite vanished from Favorites filter")
 Core.GetModule=originalGet
 """)
 print('Archive people UI passed: closed conversations discoverable under Archived, archived favorites stay in Favorites and clicks route by stable identity.')
+
+lua.execute("""
+W:SetPeopleFilter("all")
+local first,second,firstIndex,secondIndex
+for i,frame in ipairs(W.hubOrder) do
+ if frame.chatTarget=="First Last" then first,firstIndex=frame,i end
+ if frame.chatTarget=="Second Last" then second,secondIndex=frame,i end
+end
+assert(first and second)
+local oldFriends,oldRealm,oldNormalizedRealm=C_FriendList,GetRealmName,GetNormalizedRealmName
+local oldCount,oldBN=BNGetNumFriends,C_BattleNet
+local firstOnline=false
+GetRealmName=function()return "Test Realm"end
+GetNormalizedRealmName=nil
+C_FriendList={GetNumFriends=function()return 2 end,GetFriendInfoByIndex=function(i)
+ if i==1 then return {name="First Last-TestRealm",connected=firstOnline} end
+ return {name="Second Last",connected=true}
+end}
+BNGetNumFriends=function()return 1 end
+C_BattleNet={GetFriendAccountInfo=function()
+ return {bnetAccountID=19,battleTag="Contact#1234",gameAccountInfo={isOnline=false}}
+end}
+W:EnablePersonMetadata()
+local events=W.personMetadataEvents
+events:GetScript("OnEvent")(events,"FRIENDLIST_UPDATE");drain()
+local initialFirst,initialSecond=W.peopleOffsets[firstIndex],W.peopleOffsets[secondIndex]
+assert(initialFirst and initialSecond and W.hubTabs[first]:IsShown() and W.hubTabs[second]:IsShown())
+assert(W.hubTabs[first]:GetFontString().textColor[4]==.45)
+assert(W.hubTabs[second]:GetFontString().textColor[4]==1)
+assert(W:PersonPresence({chatType="BN_WHISPER",chatTarget=19})==false)
+assert(W:PersonPresence(nil,{battleTag="Contact#1234"})==false)
+assert(W:PersonPresence({chatType="BN_WHISPER",chatTarget=20})==nil)
+assert(W:PersonDetails("First Last-OtherRealm")==nil)
+W:RefreshHubSelection()
+assert(W.hubTabs[first]:GetFontString().textColor[4]==.45,"selection undimmed an offline name")
+firstOnline=true
+events:GetScript("OnEvent")(events,"FRIENDLIST_UPDATE");drain()
+assert(W.peopleOffsets[firstIndex]==initialFirst and W.peopleOffsets[secondIndex]==initialSecond)
+assert(W.hubTabs[first]:GetFontString().textColor[4]==1)
+C_FriendList,GetRealmName,GetNormalizedRealmName=oldFriends,oldRealm,oldNormalizedRealm
+BNGetNumFriends,C_BattleNet=oldCount,oldBN
+W:RefreshPersonMetadata();drain()
+assert(W.hubTabs[first]:IsShown() and W.hubTabs[first]:GetFontString().textColor[4]==.45)
+""")
+print('Whispers presence passed: realm aliases, known offline dimming, Battle.net ID and tag, collapsible sections, explicit reveal and event-driven status changes.')
 
 # Exercise the actual native-history adapter, not a parallel metadata fixture.
 native=root.joinpath('Components/SlidingMessageFrameNative.lua').read_text(encoding='utf-8')
@@ -632,7 +952,7 @@ MouseIsOver,GetCurrentKeyBoardFocus,InCombatLockdown=oldMouse,oldFocus,oldCombat
 
 # Execute the production native adapter against independently interactive children.
 native_source=root.joinpath('Components/SlidingMessageFrameNative.lua').read_text(encoding='utf-8')
-lua.execute('local Core=unpack(select(2,...));local SlidingMessageFrameMixin=Core.Components.SlidingMessageFrameMixin\n'+native_source[native_source.index('function SlidingMessageFrameMixin:DisableNativeScrollInput'):native_source.index('function SlidingMessageFrameMixin:ConfigureNativeLayout')], 'Sunder',lua.globals().vars)
+lua.execute('local Core=unpack(select(2,...));local SlidingMessageFrameMixin=Core.Components.SlidingMessageFrameMixin\n'+native_source[native_source.index('function SlidingMessageFrameMixin:RetireReplacedNativeChatInput'):native_source.index('function SlidingMessageFrameMixin:ConfigureNativeLayout')], 'Sunder',lua.globals().vars)
 lua.execute("""
 local function control()
  return {click=true,motion=true,wheel=true,
@@ -641,17 +961,19 @@ local function control()
  EnableMouse=function(self,v)self.mouse=v end,
  EnableMouseWheel=function(self,v)self.wheel=v end}
 end
-local native={ScrollBar=control(),ScrollToBottomButton=control(),filters=control()}
+local native={ScrollBar=control(),ScrollToBottomButton=control(),clickAnywhereButton=control(),filters=control()}
 native.ScrollBar.Track=control();native.ScrollBar.Track.Thumb=control()
 native.ScrollBar.Back=control();native.ScrollBar.Forward=control()
 local renderer=CreateFrame("Frame",nil,UIParent);renderer:Show();renderer.chatFrame=native
 for k,v in pairs(Core.Components.SlidingMessageFrameMixin)do renderer[k]=v end
-renderer:DisableNativeScrollInput(native)
-for _,part in ipairs({native.ScrollBar,native.ScrollBar.Track,native.ScrollBar.Track.Thumb,native.ScrollBar.Back,native.ScrollBar.Forward,native.ScrollToBottomButton})do
- assert(part.click==false and part.motion==false and part.mouse==false and part.wheel==false,"invisible native scroll child still receives input")
+renderer:RetireReplacedNativeChatInput(native)
+for _,part in ipairs({native.ScrollBar,native.ScrollBar.Track,native.ScrollBar.Track.Thumb,native.ScrollBar.Back,native.ScrollBar.Forward,native.ScrollToBottomButton,native.clickAnywhereButton})do
+ assert(part.click==false and part.motion==false and part.mouse==false and part.wheel==false,"invisible native child still receives input")
 end
 assert(native.filters.click,"native filters were disabled")
-native.ScrollBar.Track.Thumb.click=true;renderer:DisableNativeScrollInput(native)
+native.clickAnywhereButton.shown=true -- Blizzard may show it again on editor changes.
+assert(not native.clickAnywhereButton.click and not native.clickAnywhereButton.motion)
+native.ScrollBar.Track.Thumb.click=true;renderer:RetireReplacedNativeChatInput(native)
 assert(not native.ScrollBar.Track.Thumb.click,"native refresh restored competing input")
 local hooks={};function renderer:SecureHook(_,method,callback)hooks[method]=callback end
 function native:PageUp()end;function native:PageDown()end

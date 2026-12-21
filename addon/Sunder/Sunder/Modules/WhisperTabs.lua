@@ -15,11 +15,6 @@ local function canAccess(value)
 end
 
 local function safeString(v) return canAccess(v) and type(v)=="string" and v~="" and not v:find("|K",1,true) end
-local function accountByID(id)
-  if not canAccess(id) or type(id)~="number" or not C_BattleNet or not C_BattleNet.GetAccountInfoByID then return end
-  local ok,info=pcall(C_BattleNet.GetAccountInfoByID,id)
-  if ok and canAccess(info) and type(info)=="table" and safeString(info.battleTag) then return info end
-end
 local function friends()
   local list={}
   if not BNGetNumFriends or not C_BattleNet or not C_BattleNet.GetFriendAccountInfo then return list end
@@ -30,6 +25,16 @@ local function friends()
     if success and canAccess(info) and type(info)=="table" and safeString(info.battleTag) then list[#list+1]=info end
   end
   return list
+end
+local function findBattleNetTarget(battleTag)
+  if not safeString(battleTag) or not battleTag:match("^[^|#]+#%d+$") then return end
+  for _,info in ipairs(friends()) do
+    if info.battleTag:lower()==battleTag:lower() then
+      local target=Utils.battleNetNativeTarget(info)
+      local current=target and Core:GetModule("Whispers"):AccountTag({chatTarget=target})
+      if current and current:lower()==battleTag:lower() then return target end
+    end
+  end
 end
 local function identity(tab)
   local target=tab.battleTag or tab.target
@@ -43,8 +48,8 @@ local function eachWhisperFrame(callback)
     local target=frame.chatTarget
     if frame.chatType=="WHISPER" and safeString(target) then callback(frame,target,"WHISPER")
     elseif frame.chatType=="BN_WHISPER" then
-      local info=accountByID(target)
-      if info then callback(frame,target,"BN_WHISPER",info.battleTag) end
+      local battleTag=Core:GetModule("Whispers"):AccountTag(frame)
+      if battleTag then callback(frame,target,"BN_WHISPER",battleTag) end
     end
   end
   -- Custom clients do not consistently expose Blizzard's isTemporary flag/list.
@@ -52,22 +57,25 @@ local function eachWhisperFrame(callback)
   for frame in pairs(whispers and whispers.records or {}) do visit(frame) end
   for _,name in ipairs(_G.CHAT_FRAMES or {}) do visit(type(name)=="string" and _G[name] or name) end
 end
-local function storageText(text)
+local function storageText(text,tokens)
   if not canAccess(text) or type(text)~="string" then return end
   -- Session-scoped name tokens and BN hyperlink IDs must never be replayed.
   if text:find("|K",1,true) then
-    for _,info in ipairs(friends()) do
-      local token=info.accountName
-      if canAccess(token) and type(token)=="string" and token:find("|K",1,true) then
-        text=text:gsub(token:gsub("(%W)","%%%1"),function() return info.battleTag end)
+    if not tokens.loaded then
+      tokens.loaded=true
+      for _,info in ipairs(friends()) do
+        local token=info.accountName
+        if canAccess(token) and type(token)=="string" and token:find("|K",1,true) then
+          tokens[token]=info.battleTag
+        end
       end
     end
-    text=text:gsub("|K.-|k","[Battle.net]")
+    text=text:gsub("|K.-|k",function(token) return tokens[token] or "[Battle.net]" end)
     if text:find("|K",1,true) then return end
   end
   return text:gsub("|HBNplayer:.-|h(.-)|h","%1")
 end
-local function readLines(chatFrame,archive)
+local function readLines(chatFrame,archive,tokens)
   local lines = {}
   local count = chatFrame:GetNumMessages()
   local cfg = Core.db.profile.whispers
@@ -75,7 +83,7 @@ local function readLines(chatFrame,archive)
   for index = math.max(1, count - limit + 1), count do
     local text, red, green, blue, typeID = chatFrame:GetMessageInfo(index)
     local original=text
-    text=storageText(text)
+    text=storageText(text,tokens)
     if text and text ~= "" then
       local line = {text, canAccess(red) and type(red)=="number" and red or 1, canAccess(green) and type(green)=="number" and green or 1, canAccess(blue) and type(blue)=="number" and blue or 1}
       if canAccess(typeID) and type(typeID)=="number" then line.typeID=typeID end
@@ -83,14 +91,17 @@ local function readLines(chatFrame,archive)
       local tp=Core:GetModule("TextProcessing",true)
       if tp and tp.SenderDetails then line.sender,line.classFile=tp:SenderDetails(text) end
       local person=Utils.framePerson(chatFrame,index,count,original)
-      if person then line.sender=person.sender or line.sender;line.classFile=person.classFile or line.classFile end
+      if person then
+        line.sender=person.sender or line.sender;line.classFile=person.classFile or line.classFile
+        line.battleNetCharacter=person.battleNetCharacter
+      end
       lines[#lines + 1] = line
     end
   end
   return lines
 end
 
-local function rendererLines(frame)
+local function rendererLines(frame,tokens)
   local ui=Core:GetModule("UIManager")
   local window=ui:GetChatWindow(frame)
   local state=window and window.slidingMessageFrame and window.slidingMessageFrame.state
@@ -98,10 +109,10 @@ local function rendererLines(frame)
   local limit=math.max(20,math.min(200,(Core.db.profile.whispers or {}).historyLines or SAVED_LINES))
   for i=math.min(limit,#(state and state.messages or {})),1,-1 do
     local message=state.messages[i]
-    local text=storageText(message.sourceText)
+    local text=storageText(message.sourceText,tokens)
     if text then
       local color=message.sourceColor or {1,1,1}
-      local line={text,color[1],color[2],color[3],receivedAt=message.receivedAt,typeID=message.sourceTypeID,sender=message.sender,classFile=message.classFile}
+      local line={text,color[1],color[2],color[3],receivedAt=message.receivedAt,typeID=message.sourceTypeID,sender=message.sender,classFile=message.classFile,battleNetCharacter=message.battleNetCharacter}
       local tp=Core:GetModule("TextProcessing",true)
       if not line.sender and tp and tp.SenderDetails then line.sender,line.classFile=tp:SenderDetails(text) end
       lines[#lines+1]=line
@@ -114,7 +125,7 @@ function WhisperTabs:Save()
   -- Native window setup can emit messages before our delayed restore. Never
   -- replace the persisted checkpoint with those empty/partial startup windows.
   if self.awaitingRestore and Core.db.profile.keepWhisperTabs then return end
-  local tabs,archiveTabs = {},{}
+  local tabs,archiveTabs,tokens = {},{},{}
   if not Core.db.profile.keepWhisperTabs then self.pendingHistory=nil;self.restoreArchive=nil;self.awaitingRestore=nil end
   if Core.db.profile.keepWhisperTabs then
     local candidates = {}
@@ -128,9 +139,9 @@ function WhisperTabs:Save()
     local limit = cfg and math.max(5, math.min(50, cfg.historyConversations or 20)) or 20
     for index = 1, #candidates do
       local entry = candidates[index]
-      local ok,lines=pcall(readLines,entry.frame)
+      local ok,lines=pcall(readLines,entry.frame,false,tokens)
       if not ok or #lines==0 then
-        local fallback,rendered=pcall(rendererLines,entry.frame)
+        local fallback,rendered=pcall(rendererLines,entry.frame,tokens)
         if fallback and #rendered>0 then ok,lines=true,rendered end
       end
       if not ok or #lines==0 then
@@ -167,7 +178,7 @@ function WhisperTabs:Save()
         self.archiveCaptured=self.archiveCaptured or {}
         local changed=self.archiveCaptured[entry.frame]~=identity(saved) or self.archiveDirty and self.archiveDirty[entry.frame]
         if changed then
-          local captured,archiveLines=pcall(readLines,entry.frame,true)
+          local captured,archiveLines=pcall(readLines,entry.frame,true,tokens)
           if captured and #archiveLines>0 then archiveEntry.lines=archiveLines end
           self.archiveCaptured[entry.frame]=identity(saved)
           if self.archiveDirty then self.archiveDirty[entry.frame]=nil end
@@ -189,10 +200,12 @@ function WhisperTabs:Save()
   Core.db.char.whisperHistoryError=nil
 end
 
+local sameTarget=Utils.sameWhisperTarget
+
 local function findWhisperFrame(target,kind)
   local found
   eachWhisperFrame(function (chatFrame, frameTarget,frameKind)
-    if frameKind==(kind or "WHISPER") and (frameTarget==target or type(frameTarget)=="string" and type(target)=="string" and frameTarget:lower()==target:lower()) then found = found or chatFrame end
+    if frameKind==(kind or "WHISPER") and sameTarget(frameKind,frameTarget,target) then found = found or chatFrame end
   end)
   return found
 end
@@ -228,10 +241,7 @@ function WhisperTabs:Restore()
     local kind=tab.kind or "WHISPER"
     local resolved=tab.target
     if kind=="BN_WHISPER" then
-      resolved=nil
-      if safeString(tab.battleTag) then for _,info in ipairs(friends()) do
-        if info.battleTag:lower()==tab.battleTag:lower() and canAccess(info.bnetAccountID) and type(info.bnetAccountID)=="number" and info.bnetAccountID>0 then resolved=info.bnetAccountID;break end
-      end end
+      resolved=findBattleNetTarget(tab.battleTag)
       if not resolved then self.pendingHistory[#self.pendingHistory+1]=tab;nextTab();return end
     elseif kind~="WHISPER" or not safeString(resolved) then nextTab();return end
     -- Native events may already have reopened this conversation; older lines go above them.
@@ -268,8 +278,9 @@ function WhisperTabs:Restore()
     local function restoreChunk()
       if not stillEnabled() then return end
       local target = chatFrame.chatTarget
-      if not chatFrame.inUse or record and whispers.records[chatFrame]~=record or chatFrame.chatType ~= kind or not canAccess(target)
-        or not (target==resolved or kind=="WHISPER" and type(target)=="string" and target:lower()==resolved:lower()) then nextTab(); return end
+      if not chatFrame.inUse or record and whispers.records[chatFrame]~=record or chatFrame.chatType ~= kind
+        or (kind=="BN_WHISPER" and self:ArchiveKey(chatFrame)~=identity(tab))
+        or not sameTarget(kind,target,resolved) then nextTab(); return end
       -- Bound synchronous native/renderer work to keep login responsive with large histories.
       local last = math.max(1, index - 11)
       for lineIndex = index, last, -1 do
@@ -355,8 +366,8 @@ function WhisperTabs:ArchiveKey(frame)
   if frame.chatType=="WHISPER" and safeString(frame.chatTarget) then
     return identity({kind="WHISPER",target=frame.chatTarget})
   elseif frame.chatType=="BN_WHISPER" then
-    local info=accountByID(frame.chatTarget)
-    if info then return identity({kind="BN_WHISPER",battleTag=info.battleTag}) end
+    local battleTag=Core:GetModule("Whispers"):AccountTag(frame)
+    if battleTag then return identity({kind="BN_WHISPER",battleTag=battleTag}) end
   end
 end
 function WhisperTabs:UpdateArchive(tabs)
@@ -438,7 +449,7 @@ function WhisperTabs:OnConversationOpened(frame)
   end
   local function chunk()
     if generation~=(self.archiveGeneration or 0) or not Core.db.profile.keepWhisperTabs
-      or not frame.inUse or not canAccess(frame.chatTarget) or frame.chatTarget~=target
+      or not frame.inUse or self:ArchiveKey(frame)~=key or not canAccess(frame.chatTarget) or frame.chatTarget~=target
       or frameGeneration~=(self.frameArchiveGenerations and self.frameArchiveGenerations[frame] or 0) then release();return end
     local last=math.max(floorIndex,index-11)
     for i=index,last,-1 do
@@ -461,8 +472,7 @@ function WhisperTabs:OpenArchive(key)
   if not entry or InCombatLockdown() then return end
   local target=entry.target;local kind=entry.kind or "WHISPER"
   if kind=="BN_WHISPER" then
-    target=nil
-    for _,info in ipairs(friends()) do if info.battleTag:lower()==entry.battleTag:lower() then target=info.bnetAccountID;break end end
+    target=findBattleNetTarget(entry.battleTag)
   end
   if not target then Core:GetModule("Config"):Print("This Battle.net contact is unavailable. Their saved history is retained.");return end
   local frame=findWhisperFrame(target,kind)
@@ -475,10 +485,18 @@ function WhisperTabs:OpenArchive(key)
   end) end
 end
 function WhisperTabs:RequestDelete(key)
-  if not self:ImportArchive()[key] then return end
-  StaticPopupDialogs.SUNDER_DELETE_HISTORY={text="Delete this conversation and its saved message history? This cannot be undone.",
+  local entry=self:ImportArchive()[key]
+  if not entry then return end
+  local name=entry.battleTag or entry.kind~="BN_WHISPER" and entry.target
+  if not safeString(name) or name:find("[|%c]") or #name>128 then name="this contact" end
+  StaticPopupDialogs.SUNDER_DELETE_HISTORY={text="Delete the conversation with %s and its saved messages? This cannot be undone.",
     button1=DELETE or "Delete",button2=CANCEL or "Cancel",timeout=0,whileDead=true,hideOnEscape=true,
-    OnAccept=function(_,archiveKey)
+    OnAccept=function(_,data)
+      local archiveKey=data.key
+      local current=self:ImportArchive()[archiveKey]
+      -- Saves refresh the entry but retain its lines. Deleting and starting a
+      -- new transcript for the same contact gives it a different lines table.
+      if not current or current.lines~=data.lines or identity(current)~=data.identity then return end
       self.deletedHistory=self.deletedHistory or {};self.deletedHistory[archiveKey]=true
       local close={};local whispers=Core:GetModule("Whispers")
       for frame in pairs(whispers.records or {}) do if self:ArchiveKey(frame)==archiveKey then close[#close+1]=frame end end
@@ -491,5 +509,5 @@ function WhisperTabs:RequestDelete(key)
       self.liveSnapshot=nil
       for _,host in pairs(whispers.workspaces or {}) do if host.hub then host:LayoutHubTabs() end end
     end}
-  StaticPopup_Show("SUNDER_DELETE_HISTORY",nil,nil,key)
+  StaticPopup_Show("SUNDER_DELETE_HISTORY",name,nil,{key=key,identity=identity(entry),lines=entry.lines})
 end

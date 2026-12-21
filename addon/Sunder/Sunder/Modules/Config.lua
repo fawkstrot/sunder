@@ -1,6 +1,12 @@
 local Core, Constants = unpack(select(2, ...))
 local C = Core:GetModule("Config")
 
+-- AceConsole uses the receiver's name as the player-visible prefix.
+local consolePrint = C.Print
+function C:Print(...)
+  return consolePrint(Core, ...)
+end
+
 local AceConfig = Core.Libs.AceConfig
 local AceConfigDialog = Core.Libs.AceConfigDialog
 local AceGUI = Core.Libs.AceGUI
@@ -17,7 +23,6 @@ local UpdateConfig = Constants.ACTIONS.UpdateConfig
 local SAVE_FRAME_POSITION = Constants.EVENTS.SAVE_FRAME_POSITION
 
 local SettingsValues = {
-  maxTabMessageOffset = 50,
   maxCombatLogBarOffset = 500,
   maxTextLeftPadding = 100,
   maxEditBoxVerticalPadding = 2,
@@ -69,7 +74,6 @@ local SettingsValues = {
 C.SettingsValues = SettingsValues
 C.Pages = {}
 
-local MAX_TAB_MESSAGE_OFFSET = SettingsValues.maxTabMessageOffset
 local MAX_COMBAT_LOG_BAR_OFFSET = SettingsValues.maxCombatLogBarOffset
 local MAX_TEXT_LEFT_PADDING = SettingsValues.maxTextLeftPadding
 local MAX_EDIT_BOX_VERTICAL_PADDING = SettingsValues.maxEditBoxVerticalPadding
@@ -77,21 +81,30 @@ local COMBAT_LOG_BAR_POSITIONS = SettingsValues.combatLogBarPositions
 local TIMESTAMP_FORMATS = SettingsValues.timestampFormats
 local EASING_VALUES = SettingsValues.easingValues
 
-local function isMoverUnlocked()
-  return not not Core.sunderMoverUnlocked
+function C.IsEditingLayout()
+  return not not (Core.sunderMoverUnlocked or Core.sunderEllesmereEditing)
+end
+
+local FINISH_IN_ELLESMERE = "Finish editing the layout in Ellesmere Edit UI."
+local function layoutProblem()
+  if Core.sunderEllesmereEditing and type(_G.EllesmereUI and _G.EllesmereUI.ToggleUnlockMode) ~= "function" then
+    return FINISH_IN_ELLESMERE
+  end
 end
 
 local function toggleMover()
-  if Core.sunderEllesmereEditing and _G.EllesmereUI and _G.EllesmereUI.ToggleUnlockMode then _G.EllesmereUI:ToggleUnlockMode();return end
-  if isMoverUnlocked() then
+  -- Never open a second editor over an active Ellesmere session.
+  if Core.sunderEllesmereEditing then
+    local api = _G.EllesmereUI
+    if layoutProblem() or not pcall(api.ToggleUnlockMode, api) then C:Print(FINISH_IN_ELLESMERE) end
+    return
+  end
+  if Core.sunderMoverUnlocked then
     Core:Dispatch(LockMover())
   else
     Core:Dispatch(UnlockMover())
   end
 end
-
-C.IsMoverUnlocked = isMoverUnlocked
-C.ToggleMover = toggleMover
 
 local function getTimestampFrameOptions()
   local frames = {}
@@ -189,9 +202,6 @@ local function migrateSettings()
   if version < 1 and rawget(profile, "tabHoverHighlightStrength") == 0.15 then
     profile.tabHoverHighlightStrength = nil
   end
-  if version < 2 and rawget(profile, "tabMessageSpacing") == 5 then
-    profile.tabMessageSpacing = nil
-  end
   if version < 3 and rawget(profile, "editBoxVerticalPadding") == 0.35 then
     profile.editBoxVerticalPadding = nil
   end
@@ -209,9 +219,6 @@ local function migrateSettings()
     end
   end
   if version < 7 then
-    if rawget(profile, "tabMessageSpacing") == 0 then
-      profile.tabMessageSpacing = nil
-    end
     local editBoxAnchor = rawget(profile, "editBoxAnchor")
     if type(editBoxAnchor) == "table" and rawget(editBoxAnchor, "yOfs") == 0 then
       editBoxAnchor.yOfs = nil
@@ -228,6 +235,7 @@ local function migrateSettings()
   -- Retired per-chat insets and top shade have no active rendering path.
   profile.messagePaddingLeft,profile.messagePaddingRight,profile.messagePaddingBottom=nil,nil,nil
   profile.chatTopShadeHeight,profile.chatTopShadeOpacity=nil,nil
+  profile.tabMessageSpacing=nil
 
 end
 
@@ -239,14 +247,6 @@ end
 local function normalizeTextLeftPadding()
   local padding = tonumber(Core.db.profile.textLeftPadding) or Core.defaults.profile.textLeftPadding
   Core.db.profile.textLeftPadding = math.max(0, math.min(MAX_TEXT_LEFT_PADDING, math.floor(padding)))
-end
-
-local function normalizeTabMessageSpacing()
-  local spacing = tonumber(Core.db.profile.tabMessageSpacing) or Core.defaults.profile.tabMessageSpacing
-  Core.db.profile.tabMessageSpacing = math.max(
-    0,
-    math.min(MAX_TAB_MESSAGE_OFFSET, math.floor(spacing))
-  )
 end
 
 local function normalizeEditBox()
@@ -328,7 +328,6 @@ local function normalizeSettings()
   normalizeBackgroundColors()
   normalizeBackgroundFades()
   normalizeFrameHeight()
-  normalizeTabMessageSpacing()
   normalizeTextLeftPadding()
   normalizeEditBox()
   normalizeCombatLogBar()
@@ -341,37 +340,34 @@ end
 
 
 local function getChatOptions()
-  local profile = C.Pages.profile()
-  profile.order = 7
   local tabs = C.Pages.tabs()
+  local general = C.Pages.general()
+  local messages = C.Pages.messages()
   local combatLog = C.Pages.combatLog()
-  combatLog.inline = true
-  combatLog.order = 2
-  tabs.args.combatLog = combatLog
-  local about = C.Pages.about()
-  local commands = C.Pages.commands()
-  commands.inline = true
-  commands.order = 2
-  about.args.commands = commands
-  local shortcuts = C.Pages.shortcuts()
-  shortcuts.inline = true
-  shortcuts.order = 3
-  about.args.shortcuts = shortcuts
-  local compatibility = C.Pages.compatibility()
-  compatibility.inline = true
-  compatibility.order = 4
-  about.args.compatibility = compatibility
+  local visibility, fades = messages.args.section2, messages.args.section3
+  local alwaysVisible = general.args.section2.args.chatAlwaysVisible
+  general.args.section2.args.chatAlwaysVisible = nil
+  messages.args.section2, messages.args.section3 = nil, nil
+  alwaysVisible.name = "Keep native chat visible"
+  alwaysVisible.desc = "Keep native messages and tabs visible when a window uses its original fading behavior. Also affects Combat Log messages."
+  alwaysVisible.order = 1
+  visibility.args.chatAlwaysVisible = alwaysVisible
+  combatLog.order = 6
   return {
     name = "Sunder",
     handler = C,
     type = "group",
     args = {
-      general = C.Pages.general(),
+      general = general,
       tabs = tabs,
       editBox = C.Pages.editBox(),
-      messages = C.Pages.messages(),
-      profile = profile,
-      about = about,
+      messages = messages,
+      fading = {type = "group", name = "Message fading", order = 5, args = {
+        intro = {type = "description", order = 0, name = "These settings apply to native chat with idle dimming turned off. The Keep native chat visible switch also applies to Combat Log."},
+        visibility = visibility,
+        animation = fades,
+      }},
+      combatLog = combatLog,
     },
   }
 end
@@ -401,19 +397,121 @@ end
 -- table when shared geometry preferences or typography change.
 function C:RefreshWindowSizeOptions()
   if not self.options then return end
-  local width,height=Core.Components.WindowManager:MinimumWindowSize()
+  local manager=Core.Components.WindowManager
+  local width,height=manager:MinimumWindowSize()
+  local whispers=Core:GetModule("Whispers",true)
+  local whisperWidth,whisperHeight=manager:MinimumWindowSize(whispers)
+  local dimensions={frameWidth=width,frameHeight=height,hubWidth=whisperWidth,hubHeight=whisperHeight}
   local changed=false
   local function visit(group)
     for key,option in pairs(group.args or {})do
-      local value=key=="frameWidth" and width or key=="frameHeight" and height
+      local value=dimensions[key]
       if value and option.type=="range" then
         if option.min~=value then changed=true end
-        option.min=value;option.softMin=value;option.softMax=math.max(value,option.softMax or 800)
+        option.min=value;option.softMin=value;option.softMax=math.max(value,option.softMax or option.max)
       elseif option.type=="group" then visit(option) end
     end
   end
   visit(self.options)
   if changed then Core.Libs.AceConfigRegistry:NotifyChange("Sunder") end
+end
+
+-- The help page, launcher and slash dispatcher use the same ordered commands.
+local commands = {}
+C.CommandGroups = {}
+local function section(name)
+  local group = {name = name}
+  C.CommandGroups[#C.CommandGroups + 1] = group
+  return function(key, label, run, unavailable)
+    local action = {key = key, label = label, run = run, unavailable = unavailable}
+    if unavailable then
+      action.run = function()
+        local problem = unavailable()
+        if problem then C:Print(problem); return false end
+        return run()
+      end
+    end
+    commands[key] = action
+    group[#group + 1] = action
+  end
+end
+local function settings(key)
+  return function() C:OpenSettings(key) end
+end
+local function openParty() return Core:GetModule("PartyChat"):Open() end
+local function whisperProblem()
+  if not Core.db.profile.whispers.enabled then
+    return "Open /sunder whispers and select “Enable whisper manager” under Conversations."
+  end
+end
+local function favoritesProblem()
+  local problem = whisperProblem()
+  if problem then return problem end
+  if not Core:GetModule("Whispers"):IsConversationList() then
+    return "For favorites, open /sunder appearance and choose “People list and transcript” under Whisper windows."
+  end
+end
+
+local chat = section("Chat and conversations")
+chat("messages", "Open Whispers", function() return Core:GetModule("Whispers"):OpenMessages() end, whisperProblem)
+chat("favorites", "Show favorite contacts", function() return Core:GetModule("Whispers"):OpenFavoritesView() end, favoritesProblem)
+chat("guild", "Open Guild Chat", function() return Core:GetModule("GuildChat"):Open() end)
+chat("party", "Open Party Chat", openParty)
+chat("raid", "Open Party Chat for your raid", openParty)
+chat("search", "Search all history", function() return Core:GetModule("ChatCopy"):ShowAllSearch() end)
+chat("history", "Browse chat log", function() return Core.Components.ConversationLog:Open() end)
+chat("practice", "Toggle chat practice", function() Core.Components.ChatPractice:Toggle() end)
+chat("preview", "Preview sample whispers", function() Core:GetModule("Whispers"):StartPreview() end)
+chat("demo", "Toggle sample messages in chat", function()
+  local demo = Core:GetModule("Demo")
+  demo:SetActive(not demo:IsActive())
+end)
+
+local tools = section("Items and activities")
+tools("items", "Open Item Protection settings", settings("itemProtection"))
+tools("protect", "Toggle protection for the item under the cursor", function() Core:GetModule("ItemProtection"):ToggleHovered() end)
+tools("auctions", "Open Auctions", function() Core:GetModule("Auctions"):Open() end)
+tools("auctions options", "Open auction settings", settings("auctions"))
+tools("nameplates", "Open nameplate settings", settings("nameplates"))
+tools("stuns", "Open Stun Meters settings", settings("stunMeters"))
+commands["stuns options"] = commands.stuns
+tools("stuns preview", "Preview abilities", function() Core:GetModule("StunMeters"):RunLayoutCommand("preview") end)
+tools("stuns move", "Move the stack", function() Core:GetModule("StunMeters"):RunLayoutCommand("move") end)
+
+local fishing = section("Fishing")
+local function fish(key, label)
+  local suffix = key == "" and "" or " "..key
+  fishing("fish"..suffix, label, function() Core:GetModule("Fishing"):Command(key) end)
+end
+fish("", "Toggle Fishing Mode")
+fish("on", "Enable Fishing Mode")
+fish("off", "Disable Fishing Mode")
+fish("status", "Check Fishing Mode")
+fish("options", "Open fishing settings")
+fish("key", "Set the fishing key, for example /sunder fish key SPACE")
+fish("lure on", "Apply lures automatically")
+fish("lure off", "Stop using lures")
+fish("auto on", "Follow the equipped fishing pole")
+fish("auto off", "Stop following the equipped pole")
+fish("equipment", "Open the equipment manager")
+fish("macro", "Create or update the Sunder Fish macro")
+
+local setup = section("Settings and support")
+setup("", "Open settings", settings())
+setup("chat", "Open chat settings", settings("chat"))
+setup("whispers", "Open Whispers settings", settings("whispers"))
+setup("opacity", "Adjust chat window opacity", settings("opacity"))
+setup("appearance", "Change fonts, frames and colors", settings("appearance"))
+setup("lock", "Start or finish editing the chat layout", toggleMover, layoutProblem)
+setup("minimap", "Show or hide the minimap button", function()
+  Core:GetModule("Minimap"):SetHidden(not Core.db.global.minimap.hide)
+end)
+setup("news", "Open version history", function() Core:Dispatch(OpenNews()) end)
+setup("debug", "Open a copyable layout report", function() C:OnDebugCommand() end)
+setup("debug 3", "Capture the layout after three seconds", function() C_Timer.After(3, commands.debug.run) end)
+
+function C:CommandAction(key)
+  return commands[key]
 end
 
 function C:OnEnable()
@@ -422,7 +520,9 @@ function C:OnEnable()
   local options = Core:BuildOptions()
   Core:LocalizeOptions(options)
   self.options=options;self:RefreshWindowSizeOptions()
-  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)if key=="font" or key=="bodyPadding" then self:RefreshWindowSizeOptions()end end)
+  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+    if key=="font" or key=="bodyPadding" or key=="whispers" then self:RefreshWindowSizeOptions()end
+  end)
 
   AceConfig:RegisterOptionsTable("Sunder", options)
   AceConfigDialog:SetDefaultSize("Sunder", 900, 650)
@@ -448,75 +548,95 @@ function C:OnEnable()
 end
 
 function C:OnSlashCommand(input)
-  input = input or ""
-
-  if input == "fish" or input:match("^fish%s") then
-    Core:GetModule("Fishing"):Command(input:match("^fish%s+(.*)$") or "toggle")
-  elseif input == "items" then
-    self:OpenSettings("itemProtection")
-  elseif input == "protect" then
-    Core:GetModule("ItemProtection"):ToggleHovered()
-  elseif input == "search" then
-    Core:GetModule("ChatCopy"):ShowAllSearch()
-  elseif input == "history" then
-    Core.Components.ConversationLog:Open()
-  elseif input == "messages" then
-    Core:GetModule("Whispers"):OpenMessages()
-  elseif input == "practice" then
-    Core.Components.ChatPractice:Toggle()
-  elseif input == "preview" then
-    Core:GetModule("Whispers"):StartPreview()
-  elseif input == "favorites" then
-    Core:GetModule("Whispers"):OpenFavoritesView()
-  elseif input == "guild" then
-    local guild=Core:GetModule("GuildChat",true)
-    if guild and guild.Open then guild:Open()
-    else self:Print("Guild Chat has not loaded yet. Restart the client once to discover the new module, then use /sunder guild.")end
-  elseif input == "party" or input == "raid" then
-    Core:GetModule("PartyChat"):Open()
-  elseif input == "whispers" then
-    self:OpenSettings("whispers")
-  elseif input == "appearance" then
-    self:OpenSettings("appearance")
-  elseif input == "nameplates" then
-    self:OpenSettings("nameplates")
-  elseif input == "chat" then
-    self:OpenSettings("chat")
-  elseif input == "minimap" then
-    Core:GetModule("Minimap"):SetHidden(not Core.db.global.minimap.hide)
-  elseif input == "lock" then
-    toggleMover()
-  elseif input == "debug" then
-    self:OnDebugCommand()
-  elseif input == "debug 3" then
-    C_Timer.After(3, function () self:OnDebugCommand() end)
-  elseif input == "news" then
-    Core:Dispatch(OpenNews())
-  elseif input == "demo" then
-    local demo = Core:GetModule("Demo")
-    demo:SetActive(not demo:IsActive())
-  else
-    self:OpenSettings()
-  end
+  input = (input or ""):match("^%s*(.-)%s*$")
+  local action = commands[input]
+  if action then return action.run() end
+  local argument = input:match("^fish%s+(.+)$")
+  if argument then return Core:GetModule("Fishing"):Command(argument) end
+  self:OpenSettings()
 end
 
 local settingsWindow
 
+-- Ace refreshes the originating container after running an execute callback.
+-- Close() already waits for the next frame. Kept containers must wait too.
+local function dismissAceSettings()
+  local dialog = AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder
+  if dialog and dialog.frame:IsShown() then
+    AceConfigDialog:Close("Sunder")
+  elseif settingsWindow and settingsWindow.frame:IsShown() then
+    C_Timer.After(0, function () settingsWindow:Hide() end)
+  elseif C.blizzardOptions and C.blizzardOptions:IsVisible() and _G.SettingsPanel and _G.HideUIPanel then
+    C_Timer.After(0, function ()
+      if C.blizzardOptions:IsVisible() then _G.HideUIPanel(_G.SettingsPanel) end
+    end)
+  end
+end
+
+-- Only explicit window links dismiss their settings host. Raw launcher and
+-- slash commands keep their normal behavior. Deferred opens report no success.
+function C:WindowAction(open)
+  return function (info)
+    if not open() then return end
+    if not info or info.appName ~= "Sunder" then return end
+    if info.uiName == "Sunder" then
+      Core:GetModule("Ellesmere"):DismissOptions(info)
+    elseif info.uiName == "AceConfigDialog-3.0" then
+      dismissAceSettings()
+    end
+  end
+end
+
+-- Ace's outer frame allows 400 px, leaving under 150 px inside a scrolling
+-- options group. Reserve room for the navigation tree and the paired fields.
+-- The pooled frame must give back its exact previous limits on release.
+local function fitSettingsDialog(widget)
+  local frame = widget.frame
+  if not (frame.GetResizeBounds and frame.SetResizeBounds) then return end
+  local minWidth, minHeight, maxWidth, maxHeight = frame:GetResizeBounds()
+  if not minWidth or not minHeight then return end
+  local available = math.min(UIParent:GetWidth(), maxWidth and maxWidth > 0 and maxWidth or math.huge)
+  local minimum = math.max(minWidth, math.min(680, available))
+  if not frame.sunderRestoreBounds then
+    frame.sunderRestoreBounds = true
+    frame:HookScript("OnHide", function (f)
+      if not f.sunderPriorBounds then return end
+      local bounds = f.sunderPriorBounds
+      f.sunderPriorBounds = nil
+      f:SetResizeBounds(unpack(bounds))
+    end)
+  end
+  if minWidth < minimum then
+    frame.sunderPriorBounds = frame.sunderPriorBounds or {minWidth, minHeight, maxWidth, maxHeight}
+    frame:SetResizeBounds(minimum, minHeight, maxWidth, maxHeight)
+  end
+  if frame:GetWidth() < minimum then
+    if widget.status then widget.status.width = minimum end
+    widget:SetWidth(minimum)
+  end
+end
+
 -- AceConfigDialog's own window returns to AceGUI's shared pool when closed, so EllesmereUI's permanent skin would
 -- reach other addons' windows. While EllesmereUI skins Sunder, settings open in a window Sunder keeps instead.
-function C:OpenSettings(section)
-  local path = Core:GetSettingsPath(section)
-  local pageName = path[2] and ({whispers = "Whispers", appearance = "Appearance",guild="Guild Chat"})[path[2]]
+function C:OpenSettings(section, subsection)
+  local path = Core:GetSettingsPath(section, subsection)
   local eui = _G.EllesmereUI
   local integration = Core:GetModule("Ellesmere")
   if eui and type(eui.OpenPlugin) == "function" and integration.optionsRegistered then
-    local ok, opened = pcall(eui.OpenPlugin, "Sunder", path[1], pageName)
+    local moduleKey, pageName = integration:GetOptionsDestination(path)
+    local ok, opened = pcall(eui.OpenPlugin, "Sunder", moduleKey, pageName)
     if ok and opened then return end
   end
-  local ellesmere = Core:GetModule("Ellesmere")
-  if not ellesmere:IsActive() then
+  -- SelectGroup updates Ace's saved path and schedules a redraw. Set it
+  -- before Open so the very first controls belong to this destination.
+  AceConfigDialog:SelectGroup("Sunder", unpack(path))
+  if not integration:IsActive() then
     AceConfigDialog:Open("Sunder")
-    AceConfigDialog:SelectGroup("Sunder", unpack(path))
+    local dialog=AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder
+    if dialog then
+      fitSettingsDialog(dialog)
+      Core.Components.WindowManager:PresentDialogBacking(dialog.frame,true)
+    end
     return
   end
   if settingsWindow == nil then
@@ -528,10 +648,10 @@ function C:OpenSettings(section)
     -- AceConfigDialog refreshes registered containers while they are visible.
     AceConfigDialog.BlizOptions.Sunder = AceConfigDialog.BlizOptions.Sunder or {}
     AceConfigDialog.BlizOptions.Sunder.SunderSettingsWindow = settingsWindow
-    ellesmere:SkinWindow(settingsWindow)
+    integration:SkinWindow(settingsWindow)
   end
   AceConfigDialog:Open("Sunder", settingsWindow)
-  AceConfigDialog:SelectGroup("Sunder", unpack(path))
+  fitSettingsDialog(settingsWindow)
   settingsWindow:Show()
   Core:GetModule("Fonts"):StyleTree(settingsWindow.frame)
 end
@@ -549,6 +669,7 @@ local function debugName(region)
 end
 
 local function debugNumber(value)
+  if canaccessvalue and not canaccessvalue(value) then return "restricted" end
   return value and string.format("%.1f", value) or "nil"
 end
 
@@ -643,6 +764,28 @@ local function showDebugReport(report)
   C:ShowCopyableText(L("Sunder: Debug report"), report)
 end
 
+local function appendDebugTranscript(report, messageFrame)
+  if not messageFrame or not messageFrame.slider then return end
+  local state = messageFrame.state
+  local pool = messageFrame.messageFramePool
+  local active = pool and pool.GetNumActive and pool:GetNumActive()
+  report[#report + 1] = "Transcript: "..debugName(messageFrame.chatFrame)
+  report[#report + 1] = string.format(
+    "  atBottom=%s index=%d readback=%s slide=%s animating=%s rows=%d active=%s liveQueue=%d historyQueue=%d",
+    tostring(state.scrollAtBottom), state.scrollIndex, debugNumber(state.messageOffset), debugNumber(state.slideOffset),
+    tostring(state.prevEasingHandle ~= nil), #state.messages, tostring(active), #state.incomingMessages, #state.incomingScrollbackMessages
+  )
+  report[#report + 1] = "  Viewport: "..debugGeometry(messageFrame.viewport)
+  report[#report + 1] = "  Slider: "..debugGeometry(messageFrame.slider)
+  for index = math.max(1, #state.messages - 5), #state.messages do
+    local row = state.messages[index]
+    local ok, geometry = pcall(debugGeometry, row)
+    report[#report + 1] = string.format("  Row %d shown=%s linked=%s measured=%s %s", index,
+      tostring(row:IsShown()), tostring(row.sunderChained == true), debugNumber(row.sunderHeight),
+      ok and geometry or "geometry unavailable")
+  end
+end
+
 function C:OnDebugCommand()
   local dock = _G.GeneralDockManager
   local scrollFrame = dock.scrollFrame
@@ -652,6 +795,21 @@ function C:OnDebugCommand()
   local report = {}
 
   report[#report + 1] = "Sunder "..Core.Version.." debug report"
+  local whispers=Core:GetModule("Whispers",true)
+  if whispers then
+    report[#report+1]="Last reply input: "..(whispers.lastReplyInput or "none this session")
+    local echo=whispers.lastReplyEvent
+    local failure=whispers.lastUndeliverableTime
+    report[#report+1]="Last Battle.net undeliverable report: "..(failure and string.format("%ds ago",GetTime()-failure) or "none this session")
+    report[#report+1]="Last outgoing whisper event: "..(echo and string.format("%s (%ds ago)",echo,GetTime()-whispers.lastReplyEventTime) or "none this session")
+    local tp=Core:GetModule("TextProcessing",true)
+    local observed,identified=0,0
+    for _,receipt in pairs(tp and tp.battleNetSenders or {}) do
+      observed=observed+1
+      if receipt.name then identified=identified+1 end
+    end
+    report[#report+1]=string.format("Recent Battle.net sender observations: %d/%d identified as WoW characters",identified,observed)
+  end
   report[#report + 1] = string.format(
     "Selected: chat=%s dock=%s selectedDock=%s",
     debugName(_G.SELECTED_CHAT_FRAME),
@@ -697,12 +855,15 @@ function C:OnDebugCommand()
   end
 
   local messageFrame = uiManager:GetVisibleSlidingMessageFrame(_G.SELECTED_CHAT_FRAME)
+  local general = uiManager:GetSlidingMessageFrame(_G.DEFAULT_CHAT_FRAME or _G.ChatFrame1)
+  appendDebugTranscript(report, general)
+  if messageFrame ~= general then appendDebugTranscript(report, messageFrame) end
   if messageFrame then
     local overlay = messageFrame.overlay
     local editBox = messageFrame.layoutEditBox
     local alert = overlay and overlay.newMessageAlertFrame
     report[#report + 1] = "Background diagnostic: "..debugName(messageFrame.chatFrame)
-    report[#report + 1] = "typing="..tostring(messageFrame.state.isTyping)..
+    report[#report + 1] = "typing="..tostring(messageFrame.state.typing)..
       " editBoxVisible="..tostring(messageFrame.state.editBoxVisible)..
       " entryVisible="..tostring(editBox and editBox.sunderEntryVisible)..
       " scrollAtBottom="..tostring(messageFrame.state.scrollAtBottom)
@@ -729,11 +890,11 @@ function C:OnDebugCommand()
 end
 
 function C:RefreshConfig()
+  Core:DiscardPendingOptionEdits()
   migrateSettings()
   normalizeBackgroundColors()
   normalizeBackgroundFades()
   normalizeFrameHeight()
-  normalizeTabMessageSpacing()
   normalizeTextLeftPadding()
   normalizeEditBox()
   normalizeCombatLogBar()
@@ -756,8 +917,8 @@ function C:RefreshConfig()
   Core:Dispatch(UpdateConfig("chatTabTooltips"))
   Core:Dispatch(UpdateConfig("tabUnreadCount"))
   Core:Dispatch(UpdateConfig("tabMessageSeparatorColor"))
-  Core:Dispatch(UpdateConfig("tabMessageSpacing"))
   Core:Dispatch(UpdateConfig("headerBackgroundColor"))
+  Core:Dispatch(UpdateConfig("windowFrameStyle"))
   Core:Dispatch(UpdateConfig("backgroundFade"))
   Core:Dispatch(UpdateConfig("combatLogVisibility"))
   Core:Dispatch(UpdateConfig("combatLogBarLayout"))
@@ -789,4 +950,5 @@ function C:RefreshConfig()
 
   -- For things that don't update using the config frame e.g. frame position
   Core:Dispatch(RefreshConfig())
+  Core.Components.WindowManager:RefreshChatOpacity()
 end

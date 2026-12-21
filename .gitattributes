@@ -5,6 +5,8 @@
 *.md text eol=lf
 *.py text eol=lf
 *.yml text eol=lf
+# Superpowers includes extensionless scripts that run under Bash and Node.
+.agents/skills/superpowers/** text=auto eol=lf
 *.tga binary
 *.png binary
 *.ogg binary

@@ -13,8 +13,16 @@ end
 assert(not unreadTab.dot and unreadTab.unreadTotal==0 and unreadTab.counter:GetText()=="0")
 W:RefreshConversationNavigation(false)
 assert(W.conversationNavigation.total>0 and W.conversationNavigation.all:GetText()=="0","conversation count presented as unread")
+local counter=W.conversationNavigation.all
+local color=counter:GetFontString().textColor
+local counterWidth=counter:GetWidth()
+assert(not counter.icon and color[4]<1 and counter.points.LEFT.x==W.hubMark.points.LEFT.x+W.hubMark:GetWidth()+3)
+assert(W.hubTitle.points.LEFT.x==counter.points.LEFT.x+counterWidth+3)
 W.records[f].unread=2;W:UpdateBadges();drain()
 assert(W.conversationNavigation.all:GetText()=="2" and W.hubTabs[f].unread:GetText()=="2")
+color=counter:GetFontString().textColor
+assert(color[1]==1 and color[2]>.7 and color[3]==0 and counter:GetWidth()==counterWidth)
+assert(W.hubTitle:GetText()==W:WorkspaceName(),"title duplicates the unread count")
 assert(W.hubTabs[f].unread.unreadPlate:IsShown(),"unread row missing visible badge")
 W:MarkRead(f);W:UpdateBadges();drain()
 assert(W.conversationNavigation.all:GetText()=="0" and not W.hubTabs[f].unread.unreadPlate:IsShown(),"read counter stayed stale")
@@ -25,9 +33,21 @@ W.records[f].unread=0;W:UpdateBadges();drain()
 assert(unreadTab.counter:GetText()=="0" and not W.hubTabs[f]:IsShown())
 W.records[f].unread=123;W:UpdateBadges();drain()
 assert(unreadTab.unreadTotal==123 and unreadTab.counter:GetText()=="99+")
+assert(counter:GetWidth()>counterWidth and counter:GetText()=="99+")
+assert(W.hubTitle.points.LEFT.x==counter.points.LEFT.x+counter:GetWidth()+3)
+local wm=Core.Components.WindowManager
+local pulse=wm.PulseUnreadIndicator
+local pulseCount=0
+function wm:PulseUnreadIndicator(button) assert(button==counter);pulseCount=pulseCount+1 end
+W:PulseHeaderUnread()
+assert(pulseCount==1)
 W:StartPreview();for _,p in ipairs(W.previewConversations) do p.unread=0 end
 W.previewConversations[1].unread=7;W:LayoutConversationStrip(true)
 assert(unreadTab.unreadTotal==7,"sample count drifted from visible data")
+W:RefreshConversationNavigation(true);W:PulseHeaderUnread()
+assert(not W.conversationNavigation:IsShown() and W.previewNavigation:IsShown())
+assert(W.previewNavigation.all:GetText()=="7" and counter:GetText()=="99+" and pulseCount==1)
+wm.PulseUnreadIndicator=pulse
 for _,width in ipairs({480,680,1000}) do
  W.hub:SetWidth(width);W:ApplyWorkspaceMetrics();W:LayoutConversationStrip(true)
  for _,b in ipairs(bar.buttons) do assert(b.icon:GetWidth()==12 and b:GetText()~=" ") end
@@ -37,6 +57,7 @@ for _,width in ipairs({480,680,1000}) do
  end
 end
 W:ClearPreviewData()
+assert(W.conversationNavigation:IsShown() and not W.previewNavigation:IsShown())
 ''')
 print('Full-width tab checks passed: equal widths at 480/680/1000, always-visible labels and 12px icons, no unread dot, live/zero/99+ and sample counters, click filtering and animated bounds.')
 

@@ -1,6 +1,6 @@
 # Typography
 
-Sunder's font controls live under **Chat → Appearance → Typography**. This behavior is implemented for the current WoW Forever client; native visual results still require an in-game check.
+Use `/sunder appearance` and select **Typography**. In standalone settings, open **Sunder Chat → Appearance**. In Ellesmere, open **Chat appearance**. This behavior is implemented for the current WoW Forever client; native visual results still require an in-game check.
 
 ## The cascade
 
@@ -13,14 +13,14 @@ Inheritance covers the typeface. Sunder retains role-specific sizes, outlines, s
 ## Surfaces
 
 - Messages, archives, samples and native Combat Log use the existing shared message font objects.
-- Headers, tabs, people lists, cards and notification text use the shared header policy. Unlinked Whispers headers still use the same cascade while retaining their existing size/outline choices.
+- Headers, tabs, people lists, cards and notification text use the shared font cascade. Saved title typography can still render from older profiles. The settings page has no dedicated title typography controls.
 - Sunder context menus, nested menus and Sunder-origin native chat/link menus use the context-menu role. Blizzard retains menu actions, fitting and pooling.
 - Supporting text covers Sunder settings, news, copy/search windows, movement help and Sunder tooltips. Tooltips restore the previous font when hidden. Settings rebuilds are scoped to Sunder; unrelated addons and global GameFont objects are not restyled.
 - Accessible native overhead chat bubbles have their own font, size and outline controls, plus an opt-out. Bubble visibility/channel CVars are unchanged. This styles text only, not bubble art.
 
 ## Ellesmere custom bubbles
 
-When Ellesmere's custom bubble renderer is enabled, it owns its bubbles. Sunder shows **Ellesmere bubble font**, **Ellesmere bubble size**, and **Ellesmere bubble outline** controls on the same Typography page. These are deliberate edits to that renderer's existing active-profile settings through its capability-checked API; there is no duplicate saved copy. Select **EUI Global Font** to inherit Ellesmere's global face or select its explicit bubble override. Native Sunder bubble preferences remain saved and resume when that renderer is disabled or absent. Native controls are disabled while custom bubbles are active, avoiding two misleading active sets.
+When Ellesmere's custom bubble renderer is enabled, it owns its bubbles. Sunder shows **Ellesmere bubble font**, **Ellesmere bubble size**, and **Ellesmere bubble outline** controls on the same Typography page. These are deliberate edits to that renderer's existing active-profile settings through its capability-checked API; there is no duplicate saved copy. Select **Inherit Ellesmere global font** to follow the global face. The label can vary with the installed Ellesmere version. Choose a specific font to override it for bubbles. Native Sunder bubble preferences remain saved and resume when that renderer is disabled or absent. Native controls are disabled while custom bubbles are active, avoiding two misleading active sets.
 
 Restricted instance bubbles cannot safely be styled by this feature. Sunder skips instance/forbidden frames; it does not read message contents, replace protected bubbles or change which channels display them. Other addons' independent replacement bubble renderers are not claimed as supported.
 

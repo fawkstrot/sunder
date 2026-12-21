@@ -98,7 +98,7 @@ function Adapter:RefreshLayoutGeometry()
   native.FontStringContainer:SetFrameLevel(self.viewport:GetFrameLevel()+1)
   WM:RaiseWindowResizer(root,{native,self.viewport,native.FontStringContainer})
   self:RetireNativeChrome()
-  Core.Components.SlidingMessageFrameMixin.DisableNativeScrollInput(self, native)
+  Core.Components.SlidingMessageFrameMixin.RetireReplacedNativeChatInput(self, native)
   if native.ScrollBar then native.ScrollBar:SetAlpha(0) end
   if native.ScrollToBottomButton then native.ScrollToBottomButton:SetAlpha(0) end
   local padding = WM:BodyPadding()
@@ -192,7 +192,7 @@ function Core.Components.CreateNativeCombatLog(parent, native)
   if buttons then buttons:Hide() end
   -- Native controls continue receiving their own update callbacks, but only the
   -- shared rail is interactive. Never replace the native onScrollChanged callback.
-  Core.Components.SlidingMessageFrameMixin.DisableNativeScrollInput(self, native)
+  Core.Components.SlidingMessageFrameMixin.RetireReplacedNativeChatInput(self, native)
   if native.ScrollBar then native.ScrollBar:SetAlpha(0) end
   if native.ScrollToBottomButton then native.ScrollToBottomButton:SetAlpha(0) end
   self:SetScript("OnMouseWheel", function(_, delta) native:ScrollByAmount(delta) end)
@@ -220,7 +220,7 @@ function Core.Components.CreateNativeCombatLog(parent, native)
       if key == "combatLogVisibility" then self:ApplyCombatLogVisibility()
       elseif key == "scrollbackLines" then native:SetMaxLines(Helpers.getScrollbackLimit())
       elseif key == "frameWidth" or key == "frameHeight" or key == "bodyPadding"
-        or key == "tabMessageSpacing" or key == "combatLogBarLayout" or key == "font"
+        or key == "combatLogBarLayout" or key == "font"
         or key == "messageFontSize" or key == "messageLeading" or key == "chatAlwaysVisible"
         or key == "chatHoldTime" or key == "chatFadeOutDuration" then
         self:RefreshLayoutGeometry()

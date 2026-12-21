@@ -1,12 +1,10 @@
-local Core, Constants = unpack(select(2, ...))
+local Core, Constants, Utils = unpack(select(2, ...))
 local C = Core:GetModule("Config")
 local L = function(text) return Core:Localize(text) end
 
 local LSM = Core.Libs.LSM
 local SettingsValues = C.SettingsValues
 
-local MAX_TAB_MESSAGE_OFFSET = SettingsValues.maxTabMessageOffset
-local MAX_TEXT_LEFT_PADDING = SettingsValues.maxTextLeftPadding
 local MAX_EDIT_BOX_VERTICAL_PADDING = SettingsValues.maxEditBoxVerticalPadding
 
 local UpdateConfig = Constants.ACTIONS.UpdateConfig
@@ -64,57 +62,8 @@ local function getGeneralOptions()
         inline = true,
         order = 3,
         args = {
-          tabHighlightTextColor = {
-            name = "Hover label color",
-            desc = L("Tabs")..", "..L("Combat Log")..", "..L("Unread messages")..", "..L("Jump to latest"),
-            type = "color",
-            hasAlpha = true,
-            order = 2,
-            get = function ()
-              local color = Core:GetThemeColor("tabHighlightTextColor")
-              return color.r, color.g, color.b, color.a
-            end,
-            set = function (_, r, g, b, a)
-              Core.db.profile.tabHighlightTextColor = {r = r, g = g, b = b, a = a}
-              Core:Dispatch(UpdateConfig("tabHighlightTextColor"))
-            end,
-          },
-          tabTextColor = {
-            name = "Label color",
-            desc = L("Tabs")..", "..L("Combat Log")..", "..L("Unread messages")..", "..L("Jump to latest"),
-            type = "color",
-            hasAlpha = true,
-            order = 1,
-            get = function ()
-              local color = Core:GetThemeColor("tabTextColor")
-              return color.r, color.g, color.b, color.a
-            end,
-            set = function (_, r, g, b, a)
-              Core.db.profile.tabTextColor = {r = r, g = g, b = b, a = a}
-              Core:Dispatch(UpdateConfig("tabTextColor"))
-            end,
-          },
-          textLeftPadding = {
-            name = "Left text padding",
-            desc = "Sets the space, in pixels, between the left edge and Sunder text. Applies to chat messages, tabs, Combat Log filters, and the edit box.\nDefault: "..
-              Core.defaults.profile.textLeftPadding.." px\nMin: 0\nMax: "..MAX_TEXT_LEFT_PADDING,
-            type = "range",
-            order = 3.3,
-            min = 0,
-            max = MAX_TEXT_LEFT_PADDING,
-            softMin = 0,
-            softMax = 50,
-            step = 1,
-            get = function ()
-              return Core.db.profile.textLeftPadding
-            end,
-            set = function (_, input)
-              Core.db.profile.textLeftPadding = input
-              Core:Dispatch(UpdateConfig("textLeftPadding"))
-            end,
-          },
           chatAlwaysVisible = {
-            name = "Always visible",
+            name = "Keep native chat visible",
             desc = "Keep chat messages, tabs, and headers visible instead of fading them out.\nDefault: off",
             type = "toggle",
             order = 4.1,
@@ -172,6 +121,15 @@ local function getGeneralOptions()
         inline = true,
         order = 4,
         args = {
+          showAllWindows = {
+            name = "Show all windows", type = "execute", order = 4.2,
+            func = function () Core.Components.WindowManager:RunChatWindowCommand("ShowAllChatWindows") end,
+          },
+          applySizeToAll = {
+            name = "Apply General's size to all windows", type = "execute", order = 4.3,
+            desc = "Copy General's width and height to unlocked chat windows. To use another window as the source, open its window menu.",
+            func = function () Core.Components.WindowManager:RunChatWindowCommand("ApplyChatSizeToAll") end,
+          },
           frameWidth = {
             name = "Width",
             desc = "Sets the width of the chat frame in pixels.\nDefault: "..Core.defaults.profile.frameWidth..
@@ -231,7 +189,7 @@ local function getGeneralOptions()
             end
           },
           frameYOfs = {
-            name = "Header / content gap",
+            name = "Vertical offset",
             desc = "Moves the chat frame vertically from its selected screen anchor. Positive values move it up; negative values move it down.\nDefault: "..
               Core.defaults.profile.positionAnchor.yOfs.."\nMin: -9999\nMax: 9999",
             type = "range",
@@ -282,25 +240,6 @@ local function getTabOptions()
         inline = true,
         order = 1,
         args = {
-          tabFontSize = {
-            name = "Font size",
-            type = "range",
-            order = 1.005,
-            min = 1,
-            max = 100,
-            softMin = 6,
-            softMax = 24,
-            step = 1,
-            get = function ()
-              return Core.db.profile.tabFontSize
-            end,
-            set = function (_, input)
-              Core.db.profile.tabFontSize = input
-              Core:Dispatch(UpdateConfig("tabFontSize"))
-            end,
-          },
-          tabFont = C.CreateFontOption("tabFont", 1),
-          tabFontFlags = C.CreateFontOutlineOption("tabFontFlags", 1.002),
           chatTabTooltips = {
             name = "Tooltips",
             desc = "Show interaction hints when hovering over chat tabs.\nDefault: off",
@@ -327,67 +266,6 @@ local function getTabOptions()
               Core:Dispatch(UpdateConfig("tabUnreadCount"))
             end,
           },
-          keepWhisperTabs = {
-            name = "Keep whisper tabs",
-            desc = "Reopen recent character and Battle.net conversations after reload or login. Older saved messages remain available in history.\nDefault: on",
-            type = "toggle",
-            order = 1.72,
-            get = function ()
-              return Core.db.profile.keepWhisperTabs
-            end,
-            set = function (_, input)
-              Core.db.profile.keepWhisperTabs = input
-            end,
-          },
-          headerBackgroundColor = {
-            name = "Background",
-            desc = "Choose the color and opacity behind the chat tabs and Combat Log filter bar.\nDefault: black at 50% opacity.",
-            type = "color",
-            hasAlpha = true,
-            order = 1.4,
-            get = function ()
-              local color = Core.db.profile.headerBackgroundColor
-              return color.r, color.g, color.b, color.a
-            end,
-            set = function (_, r, g, b, a)
-              Core.db.profile.headerBackgroundColor = {r = r, g = g, b = b, a = a}
-              Core:Dispatch(UpdateConfig("headerBackgroundColor"))
-            end,
-          },
-          tabMessageSeparatorColor = {
-            name = "Separator",
-            desc = "Choose the separator color and opacity between chat tabs and messages. Set opacity to 0 to hide it.\nDefault: gold at 0% opacity.",
-            type = "color",
-            hasAlpha = true,
-            order = 1.5,
-            get = function ()
-              local color = Core:GetThemeColor("tabMessageSeparatorColor")
-              return color.r, color.g, color.b, color.a
-            end,
-            set = function (_, r, g, b, a)
-              Core.db.profile.tabMessageSeparatorColor = {r = r, g = g, b = b, a = a}
-              Core:Dispatch(UpdateConfig("tabMessageSeparatorColor"))
-            end,
-          },
-          tabMessageSpacing = {
-            name = "Header / content gap",
-            desc = "Shared space between the title bar and content across every chat window. Keeps the bottom of the message area fixed.\nDefault: "..
-              Core.defaults.profile.tabMessageSpacing.." px\nMin: 0\nMax: "..MAX_TAB_MESSAGE_OFFSET,
-            type = "range",
-            order = 1.6,
-            min = 0,
-            max = MAX_TAB_MESSAGE_OFFSET,
-            softMin = 0,
-            softMax = 20,
-            step = 1,
-            get = function ()
-              return Core.db.profile.tabMessageSpacing
-            end,
-            set = function (_, input)
-              Core.db.profile.tabMessageSpacing = input
-              Core:Dispatch(UpdateConfig("tabMessageSpacing"))
-            end,
-          },
         },
       },
     },
@@ -396,7 +274,7 @@ end
 
 local function getEditBoxOptions()
   return {
-    name = "Edit box",
+    name = "Chat input",
     type = "group",
     order = 3,
     args = {
@@ -554,7 +432,7 @@ local function getEditBoxOptions()
             end
           },
           editBoxAnchorYOfs = {
-            name = "Header / content gap",
+            name = "Vertical offset",
             desc = "Moves the chat entry field vertically. Positive values move it up; negative values move it down.\nDefault: -2\nMin: -9999\nMax: 9999",
             type = "range",
             order = 2.2,
@@ -594,8 +472,118 @@ local function getEditBoxOptions()
   }
 end
 
+local function chatOpacitySettings()
+  return Core.Components.WindowManager:GetChatOpacitySettings()
+end
+
+local function chatOpacityValue(key)
+  local value = chatOpacitySettings()[key]
+  if value == nil then return Core.defaults.profile.chatOpacity[key] end
+  return value
+end
+
+local function opacityOption(key, name, order, desc, minimum)
+  local option = {type = "toggle", name = name, order = order, desc = desc, width = "full",
+    get = function () return chatOpacityValue(key) end,
+    set = function (_, value)
+      chatOpacitySettings()[key] = minimum and value / 100 or value
+      Core.Components.WindowManager:RefreshChatOpacity()
+    end}
+  if minimum then
+    option.type, option.min, option.max, option.step = "range", minimum, 100, 1
+    option.get = function () return math.floor(chatOpacityValue(key) * 100 + 0.5) end
+  end
+  return option
+end
+
+local function getOpacityWindows()
+  local windows = {}
+  local whispers = Core:GetModule("Whispers", true)
+  for _, group in ipairs(whispers and whispers:WorkspaceGroups() or {}) do
+    windows["workspace:"..group.id] = "Whisper group: "..group.name
+  end
+  local manager = Core.Components.WindowManager
+  local ui = Core:GetModule("UIManager", true)
+  for _, window in pairs(ui and ui.state and ui.state.windows or {}) do
+    if manager:IsOpenDetachedWindow(window) then
+      local frame = window.chatFrame
+      local id = manager:NativeChatOpacityID(frame)
+      if id and id ~= "detached-whispers" then
+        local nativeId = tonumber(id:match("^native:ChatFrame(%d+)$"))
+        local name
+        if nativeId then
+          if FCF_GetChatWindowInfo then name = FCF_GetChatWindowInfo(nativeId) end
+        else
+          if whispers then name = whispers:ConversationName(frame) end
+        end
+        windows[id] = "Detached: "..Utils.chatWindowLabel(frame, name)
+      end
+    end
+  end
+  return windows
+end
+
+local function idleWindowOption(id, name, order, desc)
+  return {type = "toggle", name = name, order = order, desc = desc, width = "full",
+    get = function () return Core.Components.WindowManager:GetChatIdleDim(id) end,
+    set = function (_, enabled) Core.Components.WindowManager:SetChatIdleDim(id, enabled) end}
+end
+
+local function getOpacityOptions()
+  local combatOpacity = opacityOption("combatOpacity", "Combat opacity (%)", 2,
+    "Whole-window opacity from entering combat until leaving it. Hover and typing can reveal the window. Default: 5%.", 0)
+  combatOpacity.disabled = function () return not chatOpacityValue("combatEnabled") end
+  return {type = "group", name = "Window opacity", order = 2.1, args = {
+    combat = {type = "group", name = "Combat", order = 1, inline = true, args = {
+      combatEnabled = opacityOption("combatEnabled", "Dim chat in combat", 1,
+        "Dim eligible chat windows on entering combat. Combat Log keeps its own display."),
+      combatOpacity = combatOpacity,
+    }},
+    idle = {type = "group", name = "Idle and active windows", order = 2, inline = true, args = {
+      activeOpacity = opacityOption("activeOpacity", "Normal opacity (%)", 1,
+        "Whole-window opacity while reading or typing. Default: 100%.", 1),
+      idleOpacity = opacityOption("idleOpacity", "Idle opacity (%)", 2,
+        "Whole-window opacity after the pointer leaves. Default: 35%. A dimmed window never exceeds normal opacity.", 0),
+      wakeOnHover = opacityOption("wakeOnHover", "Restore normal opacity on hover", 3,
+        "Reveal the window while the pointer is over it, including in combat. Its active text editor also restores normal opacity."),
+      wakeOnMessage = opacityOption("wakeOnMessage", "Restore normal opacity on new messages", 4,
+        "Outside combat, a new incoming message restores the window until you click, scroll or type in it."),
+    }},
+    standardWindows = {type = "group", name = "Dim when idle", order = 3, inline = true, args = {
+      main = idleWindowOption("main", "Main chat", 1, "Applies to General and docked tabs."),
+      messages = idleWindowOption("messages", "Whispers", 2),
+      guild = idleWindowOption("guild", "Guild Chat", 3),
+      party = idleWindowOption("party", "Party Chat", 4),
+      other = idleWindowOption("detached-whispers", "Detached whispers (default)", 5,
+        "Applies to detached whisper windows without an individual idle dimming preference."),
+    }},
+    windows = {type = "multiselect", name = "Whisper groups and detached windows", order = 4, width = "full",
+      desc = "Individual detached windows appear here while open.",
+      hidden = function () return next(getOpacityWindows()) == nil end,
+      values = getOpacityWindows,
+      get = function (_, id) return Core.Components.WindowManager:GetChatIdleDim(id) end,
+      set = function (_, id, enabled)
+        Core.Components.WindowManager:SetChatIdleDim(id, enabled)
+      end},
+    fallback = {type = "description", order = 5,
+      name = "Turning off idle dimming for a window restores its original message fading or automatic hiding settings."},
+    reset = {type = "execute", name = "Reset window opacity settings", order = 6,
+      confirm = Core.ConfirmCurrentProfile, confirmText = "Reset the shared opacity controls and every window's idle dimming preference?",
+      func = function (info)
+        if not Core.AcceptCurrentProfile(info) then return end
+        local restored = {windows = {}}
+        for key, value in pairs(Core.defaults.profile.chatOpacity) do
+          if key ~= "windows" then restored[key] = value end
+        end
+        Core.db.profile.chatOpacity = restored
+        Core.db.char.whisperOpacity = nil
+        Core.Components.WindowManager:RefreshChatOpacity()
+      end},
+  }}
+end
 
 
 C.Pages.general = getGeneralOptions
 C.Pages.tabs = getTabOptions
 C.Pages.editBox = getEditBoxOptions
+C.Pages.opacity = getOpacityOptions

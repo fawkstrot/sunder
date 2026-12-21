@@ -1,23 +1,27 @@
+from contextlib import chdir
+import os
 from pathlib import Path
+
 from lupa.lua51 import LuaRuntime
-import xml.etree.ElementTree as ET
 
 root = Path(os.environ['SUNDER_ADDON_ROOT']).resolve()
-lua = LuaRuntime(unpack_returned_tuples=True)
-compile_lua = lua.eval('function(s,n) local f,e=loadstring(s,n); assert(f,e) end')
-files = list(root.rglob('*.lua'))
-for p in files: compile_lua(p.read_text(encoding='utf-8-sig'), str(p))
+project = Path(__file__).resolve().parents[3]
 
-seen = set()
-def verify_file(p):
-    assert p.is_file(), p
-    if p in seen: return
-    seen.add(p)
-    if p.suffix == '.xml':
-        for el in ET.parse(p).iter():
-            if el.get('file'): verify_file(p.parent / el.get('file').replace('\\','/'))
-for line in (root/'Sunder.toc').read_text(encoding='utf-8').splitlines():
-    if line.strip() and not line.startswith('#'): verify_file(root/line.replace('\\','/'))
+# LibStub is the versioned registry for every Ace module Sunder loads.
+# Upstream tests use loadfile("../LibStub.lua") and fresh globals. Only the
+# library ships, so verify those exact bytes before running the source fixtures.
+libstub = project / 'addon/Sunder/libs/LibStub'
+assert (root / 'libs/LibStub/LibStub.lua').read_bytes() == (libstub / 'LibStub.lua').read_bytes(), (
+    'Target LibStub differs from the runtime loaded by its upstream tests'
+)
+with chdir(libstub / 'tests'):
+    cases = sorted(Path().glob('test*.lua'))
+    assert {'test.lua', 'test2.lua', 'test3.lua', 'test4.lua'} <= {case.name for case in cases}, 'Missing vendored LibStub tests'
+    for case in cases:
+        LuaRuntime().execute(case.read_text(encoding='utf-8-sig'), name=str(case))
+
+lua = LuaRuntime(unpack_returned_tuples=True)
+# The CLI checks syntax and resolves all manifest resources once per run.
 
 lua.execute('''
 modules = {}
@@ -63,24 +67,32 @@ SunderDB, GlassyDB = nil, nil
 core:OnInitialize()
 assert(core.db.profile.frameWidth == 600 and core.db.global.minimap.angle == 225)
 
-modules.Config.Pages = {profile = function() return {type = "group", name = "Profiles", args = {}} end}
+function core:Localize(text) return text end
+core.Libs.AceConfigDialog = {Open = function(_,app) openedApp = app end,
+  SelectGroup = function(_,app,group) openedGroup = group end}
+''')
+lua.execute((root/'Sunder/Modules/Config.lua').read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
+lua.execute('''
+modules.Config.Pages.profile = function() return {type = "group", name = "Profiles", args = {}} end
 ''')
 lua.execute((root/'Sunder/Features.lua').read_text(), 'Sunder', lua.globals().vars)
 lua.execute('''
-core:RegisterFeature("chat", {name = "Chat", order = 10, buildOptions = function()
+-- Exercise the extension contract with a synthetic module. The shipped Chat
+-- hierarchy is validated from the actual TOC in test_settings094.
+core:RegisterFeature("example", {name = "Example", order = 10, buildOptions = function()
   return {type = "group", args = {
-    general = {type = "group",name = "General",order = 1,args = {}},
-    tabs = {type = "group",name = "Tabs",order = 2,args = {}},
-    editor = {type = "group",name = "Editor",order = 3,args = {}},
-    messages = {type = "group",name = "Messages",order = 4,args = {}},
+    last = {type = "group",name = "Last",order = 4,args = {}},
+    first = {type = "group",name = "First",order = 1,args = {}},
+    third = {type = "group",name = "Third",order = 3,args = {}},
+    second = {type = "group",name = "Second",order = 2,args = {}},
     about = {},profile = {},
   }}
 end})
 options = core:BuildOptions()
-assert(options.name == "Sunder" and options.args.home and options.args.chat)
-assert(not options.args.chat.args.about and not options.args.chat.args.profile)
-assert(options.args.chat.childGroups == "tab")
-assert(not pcall(function() core:RegisterFeature("chat", {}) end), 'duplicate feature accepted')
+assert(options.name == "Sunder" and options.args.home and options.args.example)
+assert(not options.args.example.args.about and not options.args.example.args.profile)
+assert(options.args.example.childGroups == "tab")
+assert(not pcall(function() core:RegisterFeature("example", {}) end), 'duplicate feature accepted')
 core:RegisterFeature("future", {name = "Future", buildOptions = function() return {type = "group",args = {}} end})
 assert(core:BuildOptions().args.future, 'new feature missing from config')
 ''')
@@ -88,6 +100,9 @@ assert(core:BuildOptions().args.future, 'new feature missing from config')
 # Test optional skinning on the real integration module, including the absence case.
 lua.execute('''
 function core:SelectDefaultFont() self.fontRefreshed = true end
+function CreateFrame()
+  return {RegisterEvent=function()end,SetScript=function()end}
+end
 ''')
 lua.execute((root/'Sunder/Modules/Ellesmere.lua').read_text(), 'Sunder', lua.globals().vars)
 lua.execute('''
@@ -104,7 +119,7 @@ e:OnInitialize()
 assert(e:IsActive() and e:GetFontPath() == "EUIFont.ttf" and core.fontRefreshed)
 ''')
 
-# Native EUI pages retain the same feature schema and separate Chat tabs.
+# Native EUI pages preserve extension order from the shared feature schema.
 lua.execute('''
 core.Libs.AceConfigRegistry = {GetOptionsTable = function() return options end}
 ''')
@@ -112,26 +127,18 @@ lua.execute((root/'Sunder/Modules/EllesmereOptions.lua').read_text(), 'Sunder', 
 lua.execute('''
 local groups = modules.Ellesmere:BuildOptionModules(options)
 assert(groups[1].key == "home")
-local chat
-for _,g in ipairs(groups) do if g.key == "chat" then chat = g end end
-assert(chat and #chat.pages == 4 and chat.pages[1] == "General" and chat.pages[4] == "Messages")
+local example
+for _,g in ipairs(groups) do if g.key == "example" then example = g end end
+assert(example and table.concat(example.pages, ",") == "First,Second,Third,Last")
 EllesmereUI = nil
 modules.Ellesmere:RegisterOptions()
 assert(not modules.Ellesmere.optionsRegistered, 'absent EUI did not fall back')
 ''')
 
 # Actual OpenSettings method: native interface, unavailable API, and standalone fallback.
-config = (root/'Sunder/Modules/Config.lua').read_text(encoding='utf-8')
-opening = config[config.index('function C:OpenSettings'):config.index('local function debugName')]
 lua.execute('''
 C = modules.Config
-Core = core
-AceConfigDialog = {Open = function(_,app) openedApp = app end,
-  SelectGroup = function(_,app,group) openedGroup = group end}
 modules.Ellesmere.skin = nil
-''')
-lua.execute(opening)
-lua.execute('''
 C:OpenSettings("chat")
 assert(openedApp == "Sunder" and openedGroup == "chat")
 modules.Ellesmere.optionsRegistered = true
@@ -146,7 +153,7 @@ C:OpenSettings("home")
 assert(openedGroup == "home", 'native failure prevented fallback')
 ''')
 
-# Launcher: settings click, edit-mode click, round/square positioning and persisted drag.
+# Launcher: settings click, no-menu fallback, round/square positioning and persisted drag.
 lua.execute('''
 function CreateFrame()
   local f = {scripts = {}}
@@ -170,7 +177,7 @@ function IsMouseButtonDown() return true end
 C_Timer = {After = function(_,fn) fn() end}
 GameTooltip = setmetatable({}, {__index = function() return function() end end})
 modules.Config.OpenSettings = function() configClicks = (configClicks or 0) + 1 end
-modules.Config.OnSlashCommand = function(_,text) assert(text == "lock"); lockClicks = (lockClicks or 0) + 1 end
+modules.Config.OnSlashCommand = function(_,text) lastCommand = text end
 ''')
 lua.execute((root/'Sunder/Modules/Minimap.lua').read_text(), 'Sunder', lua.globals().vars)
 lua.execute('''
@@ -179,7 +186,13 @@ launcher:OnEnable()
 local b = launcher.button
 b.scripts.OnClick(b,"LeftButton")
 b.scripts.OnClick(b,"RightButton")
-assert(configClicks == 1 and lockClicks == 1)
+assert(configClicks == 2 and not lastCommand, "missing menu API should open settings without changing layout")
+IsShiftKeyDown = function() return true end
+b.scripts.OnClick(b,"LeftButton"); assert(lastCommand=="messages")
+IsShiftKeyDown = function() return false end
+IsControlKeyDown = function() return true end
+b.scripts.OnClick(b,"LeftButton"); assert(lastCommand=="guild")
+IsControlKeyDown = function() return false end
 launcher:SetHidden(true); assert(not b.shown and core.db.global.minimap.hide)
 launcher:SetHidden(false); assert(b.shown)
 shape = "ROUND"; core.db.global.minimap.angle = 45; launcher:UpdatePosition()
@@ -189,8 +202,8 @@ assert(math.abs(b.x - 75) < 0.01 and math.abs(b.y - 75) < 0.01)
 b.scripts.OnDragStart()
 b.scripts.OnUpdate()
 assert(core.db.global.minimap.angle == 0)
-b.scripts.OnClick(b,"LeftButton"); assert(configClicks == 1, 'drag opened config')
+b.scripts.OnClick(b,"LeftButton"); assert(configClicks == 2, 'drag opened config')
 b.scripts.OnDragStop()
 assert(not b.scripts.OnUpdate)
 ''')
-print(f'Platform checks passed: {len(files)} Lua files, {len(seen)} manifest resources, migration, event ownership, feature schema, EUI/fallback navigation, minimap controls.')
+print('Platform checks passed: migration, event ownership, feature schema, EUI/fallback navigation, minimap controls.')

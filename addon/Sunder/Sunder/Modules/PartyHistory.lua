@@ -307,10 +307,12 @@ function P:EnsureHistory()
 end
 function P:LayoutHistory()
   local panel=self.historyPanel;if not panel or not self.room then return end
-  panel:SetShown(not not self.historyMode)
-  if not self.historyMode then wm():UpdateListScrollIndicator(panel.list,panel.child,false);return end
+  if not self.historyMode then panel:Hide();wm():UpdateListScrollIndicator(panel.list,panel.child,false);return end
+  -- Only the shared collapse driver may size the root during a transition.
+  if self.room.minimized or self.room.collapseAnimation or not self.room.hub:IsShown() then return end
+  panel:Show()
   local h=self.room;local pad=theme():BodyPadding();local size=theme():InterfaceTextSize();local width,height=wm():ClampWindowSize(h.hub:GetWidth(),h.hub:GetHeight(),h);if width~=h.hub:GetWidth() or height~=h.hub:GetHeight() then h.hub:SetSize(width,height) end;local split=wm():PeopleSidebarWidth(width)
-  panel:ClearAllPoints();panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-h:HeaderHeight()-h:HeaderGap());panel:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT")
+  panel:ClearAllPoints();panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-h:HeaderHeight());panel:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT")
   panel.title:ClearAllPoints();panel.title:SetPoint("TOPLEFT",pad,-pad);theme():WorkspaceFont(panel.title,size+1);panel.title:SetWidth(math.max(1,width-148));panel.title:SetJustifyH("LEFT");panel.title:SetWordWrap(false)
   panel.back:ClearAllPoints();panel.back:SetPoint("TOPRIGHT",-pad,-pad);panel.back:SetSize(116,22)
   h:ApplyRoomStructure(split,ARCHIVE_TOOLBAR_HEIGHT)
@@ -325,12 +327,19 @@ function P:LayoutHistory()
   self.panel:Hide();self.conversationLabel:Hide();self.motdLabel:Hide();self.captionHelp:Hide()
 end
 function P:ToggleHistory(value)
-  if not self.room then self:Open()end
-  if self.room.minimized then self.room:SetMinimized(false,true)end
-  if value==nil then value=not self.historyMode end
+  if not self.room then
+    if value~=false then self:Open(false,true,true) end
+    return
+  end
+  local h,wasHistory=self.room,self.historyMode
+  if value==nil then value=h.minimized or not wasHistory end
+  -- Choose the destination before expansion so the shared restore policy sees it.
   self:SaveHistory(true);self.historyMode=value;self:EnsureHistory()
+  local expanding=h.minimized and h.hub:IsShown()
+  if expanding then h:SetMinimized(false,true)end
   if value then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame);self:SelectHistory(self.historySelected or archive()[1] and archive()[1].key)end
-  self.room:LayoutHub();self:LayoutHistory();wm():RefreshRoomActions(self.room)
+  h:LayoutHub();self:LayoutHistory();wm():RefreshRoomActions(h)
+  if wasHistory and not value and not expanding and h.hub:IsShown() then self:AcknowledgeMessages()end
 end
 local layout=P.LayoutWindow
 function P:LayoutWindow(window)

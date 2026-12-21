@@ -2,11 +2,29 @@
 
 ## Behavior
 
-History belongs to the current character. Closing a conversation hides its pane and keeps its transcript. Closed conversations with retained messages remain discoverable in the flat All list; contact-only favorites remain in Favorites until real messages exist. Reopening does not send a message or focus an editor automatically. New incoming whispers can reopen their existing archived transcript.
+In **Whispers → Conversations**, choose **Whispers window**, **Tabs in main chat** or **Native inline chat**. Go to **History** for reopening and saved data. Use **Chat windows → Messages → Content & timestamps** for the shared timestamp switch. When global scope is off, choose **Appearance → Whisper windows → Conversation text** for Whispers timestamps. Use `/sunder history` to browse the character's conversation log. Use `/sunder search` to search current and recorded chat.
+
+The people list keeps a bounded pool of saved rows. Scrolling to an older contact keeps that position through ordinary refreshes. A row press, drag, menu or confirmation must still identify the same recipient when the action finishes. Closing a conversation keeps its retained messages. Confirmed deletion targets that transcript only. Replacing a group or opening a new transcript under an old key invalidates any pending destructive action on the previous one.
+
+Live Battle.net routing can use a native recipient that resolves to the same account ID already verified in the current connection, including one confirmed by an incoming event. A reconnect clears this confirmation. You can still read or close an existing pane with the same accessible target while presence is unavailable. Sunder blocks actions that need a verified recipient until identity is confirmed again. If a lookup identifies a different account, losing presence afterward keeps that pane blocked until Sunder can verify the original identity or the pane is replaced. Durable history still requires the full BattleTag.
+
+Identified WoW characters appear by character name in Battle.net rows and notifications. The BN prefix is reserved for the fallback account label. Hover the row or open the conversation picker to check the full BattleTag. Character whispers from the same friend have their own recipient, history, favorites and unread state. If the account cannot be verified, reopen it from Friends.
+
+Click a live conversation and press Enter to reply to that person. Sunder uses the conversation's native character or Battle.net recipient even after another command changed the editor's channel. Incoming messages and automatic window restore do not take over Enter.
+
+Battle.net replies use the current native account name token. When reopening saved history, Sunder matches the full BattleTag against the current friends list and waits for a resolvable recipient. The saved identity stays tied to the full BattleTag across sessions.
+
+New incoming Battle.net whispers in the dedicated transcript show the sender's online WoW character when Battle.net provides one at receipt. Sunder checks the sender's game session, including when the desktop app is the primary account presence, and uses the event's character GUID when available. The sender link still opens the Battle.net contact. The observed name is retained separately in saved history and across renderer rebuilds. Older lines without an observation and ambiguous or unavailable character presence use the original Battle.net label.
+
+Each filter uses one people list. Confirmed-online contacts are bright and offline or unconfirmed contacts are dim. Presence comes from friend, Battle.net and available guild or group roster updates. Sending a whisper reveals and selects the conversation without opening the editor.
+
+To delete a custom whisper group, open it from **Whispers > Groups**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts. Built-in General, Guild, Party, and Whispers windows can be hidden or closed and reopened.
+
+History belongs to the current character. Closing a conversation hides its pane and keeps its transcript. Closed conversations with retained messages remain discoverable in All. Contact-only favorites remain in Favorites until real messages exist. Reopening does not send a message or focus an editor automatically. New incoming whispers can reopen their existing archived transcript.
 
 Right-click a person for **Browse / search saved history** or **Delete saved history…**. Deletion asks for confirmation and closes an open conversation before removing its transcript. A later new conversation with that person starts new history. Favorites/contact membership is separate from deleting message history.
 
-The existing search/copy shell browses the newest saved messages when the query is empty and searches the full retained transcript when a query is entered. It creates no native whisper recipient. Results are limited to 200 lines and 60,000 bytes. Original stored text, links, timestamps, directions and colors are retained; the search surface renders safe, selectable text.
+The message search window browses the newest saved messages when the query is empty and searches the full retained transcript as you type. Each page shows up to 30 read-only results with source and date. Click a result or use Copy page to select its text for copying. Opening search creates no whisper recipient and leaves the stored message data intact.
 
 ## Retention and performance
 
@@ -31,6 +49,19 @@ WoW writes SavedVariables on normal reload/logout. Checkpoints update the in-mem
 - `WhisperTabs` guards the delayed startup restore from early native saves. Missing/offline Battle.net contacts retain their archive; browsing works without resolving a current account ID. Opening waits for an available native contact.
 - Ordinary open/reopen lazily replays recent archived lines. Frame identity checks, cancellation on opt-out/forget, and per-frame replay guards prevent stale recipient reuse and double replay.
 - Confirmed delete removes saved checkpoints and suppresses stale pending snapshots; the global Forget action clears both stores and disables future saving. Samples remain session-only and never enter either store.
+
+## Identity audit — 2026-12-05
+
+| Situation | Expected behavior |
+| --- | --- |
+| Character also belongs to a Battle.net friend | A character whisper uses the original character target, including any realm or surname. The account pane has separate history and favorites. |
+| Friend switches characters or leaves WoW | Current labels may change. The native account recipient and full BattleTag stay authoritative. Historical sender labels use receipt observations. |
+| Accounts share a short name | Compare full BattleTags and verified native account IDs. The picker and tooltip expose the full tag. |
+| Account lookup fails or conflicts | A displayed selected pane warns on Enter. A conflicting event ID blocks account selection and archiving for that pane. Reopen from Friends. |
+| Saved conversation resumes | Resolve the current account and check identity on every replay chunk. A missing friend leaves durable history available. |
+| Native receiver missing | When WoW reports zero dedicated panes, allow the normal chat copy. |
+
+The archive regression runs Blizzard's SendText excerpt against synthetic transport callbacks. It verifies destination and message count. Parsing and network delivery are outside that fixture. Native reply shortcuts still own their recipients. Sunder verifies selected recipients when opening the editor. Blizzard resolves the name again at submission. An outgoing echo is insufficient to confirm remote receipt.
 
 ## Validation
 
@@ -61,7 +92,7 @@ Whispers title text and empty headers now drag like Guild Chat, with a persisten
 Whispers now uses the same WindowManager surface as Guild and native chat. Its former separate whisperSurface rendering path is retired; the internal alias points to the common body frame for transition compatibility. Common code owns blended backgrounds, outlines, header fill and sidebar divider. Explicit custom appearance overrides remain supported. History, favorites and archive behavior are unaffected.
 
 
-Saved/archived people now have a real star button beside the name. Favorite actions update archive metadata and saved contacts together, expand Favorites on addition and refresh the people list. Open-conversation stars also refresh after state changes and rebind their current frame callback on reuse; unfavoriting clears archived metadata so it cannot resurrect the favorite.
+Saved/archived people now have a real star button beside the name. Favorite actions update archive metadata and saved contacts together and refresh the active filter in place. Open-conversation stars also refresh after state changes and rebind their current frame callback on reuse; unfavoriting clears archived metadata so it cannot resurrect the favorite.
 
 
 Whispers header numbers now consistently show unread messages; open-person counts remain available in the navigation tooltip. Each unread open-person row has a dedicated numeric badge with reserved width and dark amber backing. Read rows hide it. Favorites and pins use shared filled selected artwork and remain highlighted after hover. Name row spacing is slightly tighter; durable history/archive behavior is unchanged.
@@ -71,7 +102,7 @@ Whispers header window controls use shared WindowManager command definitions: se
 
 ## People-list presentation — 2026-11-13
 
-All, Unread and Favorites remain filters over one flat list. Live and closed contacts share the Guild row component, with right-side filled favorite/pin controls and real per-conversation unread badges. Ordering is pinned favorites, favorites, pinned, then the existing normal order. Legacy collapsed section flags no longer hide contacts. Closed contacts can be pinned or unfavorited before reopening; pin state follows reopen/restore even with an empty archive. Opening, pinning and favoriting remain separate actions; organizing a row does not mark its messages read.
+All, Unread and Favorites filter the same people list. Live and closed contacts share the Guild row component, with right-side filled favorite/pin controls and per-conversation unread badges. Ordering is pinned favorites, favorites, pinned, then the normal order. Closed contacts can be pinned or unfavorited before reopening. Pin state persists through reopen and restore, including for empty archives. Opening, pinning and favoriting remain separate actions. Organizing a row leaves unread state intact.
 
 ## Last-known player identity — 2026-11-14
 
@@ -86,10 +117,10 @@ Migration also unions pre-existing character favorites saved only in archive/ope
 2026-11-14 contact/conversation distinction: starring in Guild/Party adds a saved contact only to Favorites when no messages exist. All excludes empty favorite archives and active empty favorite contacts. First real incoming/outgoing text promotes it to All. Selecting an empty favorite keeps the Favorites filter and shows “No messages yet.” with Enter guidance; it does not send/focus automatically. Known display-name casing is retained with class/level metadata, avoiding lowercase legacy contact labels when native names are available.
 
 
-Known-offline names retain class color with shared .45 roster opacity; unknown presence stays normal. Presence is session-only and passive from current group, Guild or friends. Active and saved contact menus share eligibility-checked Inspect.
+Offline and unconfirmed Whispers names retain class color with shared .45 roster opacity. Presence is session-only and passive from current group, Guild or friends. Active and saved contact menus share eligibility-checked Inspect.
 
 
-Shared timestamps: Chat > Chat windows > Messages > Content & timestamps > All chat windows (including Whispers) enables a common global 12/24-hour format across new/retained messages and room types. Existing per-conversation timestamp preferences resume when global scope is off. Receipt timestamps and saved message contents remain unchanged; gray is the default display color.
+Open **Sunder Chat → Chat windows** in standalone settings or **Chat windows** in Ellesmere. Under **Messages → Content & timestamps**, **All chat windows (including Whispers)** applies a shared 12- or 24-hour format to live and saved messages across rooms. Existing per-conversation timestamp preferences resume when global scope is off. Receipt timestamps and saved message contents remain unchanged; gray is the default display color.
 
 
 All-chat timestamps are enabled by default, including existing profiles through a one-time policy upgrade. Show timestamps is the shared on/off switch, including Whispers; off remains off after reload. All-window scope retains the common 12/24-hour format.
@@ -99,11 +130,11 @@ Rendered Whispers use Name: message for incoming lines and message-only dim styl
 
 WhisperWorkspace owns the open/minimized checkpoint for each workspace. Startup shows the remembered shell before applying collapse geometry and leaves the active native editor and conversation acknowledgement alone. Explicit Close records a closed window. A temporary hide of an open shell retains its checkpoint so a notification can show it in the same state when incoming visibility or keep-open is enabled. The shared tray still supports notifications above a closed workspace and acknowledges the sender when clicked.
 
-Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. The separate five-minute Whispers stress test remains in Samples & testing.
+Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Whispers → Samples**.
 
-The Whispers header reserves only the unread counter and conversation picker beside its window actions. Use the wheel or people-list scrollbar to browse, or click the counter to search and jump to a person. The same controls apply to sample conversations.
+The unread count sits between the Whispers icon and name. Zero is dim, unread messages are gold, and a new unread whisper slowly pulses the number once. Click the count to search and jump to a person, or to expand a collapsed window. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
 
-Battle.net conversation labels resolve the current online WoW character through the account API and refresh on friend presence events. Offline and other-game accounts use the BattleTag label. Naming changes preserve the Battle.net recipient and stable archive key. Character and Battle.net conversations remain distinct routes.
+Battle.net conversation labels resolve the current online WoW character through the account and game-session APIs and refresh on friend presence events. If several WoW sessions are active, the received character GUID can identify the sender. Offline, ambiguous and other-game accounts use the BattleTag label. Naming changes preserve the Battle.net recipient and stable archive key. Character and Battle.net conversations remain distinct routes.
 
 ## Calendar dates in conversations
 
@@ -111,10 +142,24 @@ Native conversations and read-only transcripts use centered muted date labels be
 
 Known character names use the shared class-color policy in conversation labels, picker rows, cards, previews, tooltips and saved-history views. New checkpoints retain sender/class tokens per message and class metadata on archived contacts, separately from original text and receipt times. Native backfill carries these fields into the next save and renderer. Unknown legacy classes stay neutral. Class coloring does not change conversation identity, recipients, native link payloads or the plain-text copy action.
 
-Expanded people panes use the shared 130 px target. Header/content spacing comes from WindowManager:HeaderGap even with optional custom Whispers typography/surfaces. Shared configurable minimum dimensions apply to normal and detached windows, restore and edit-mode sizing; large headers/content may require additional room. Collapsed title bars keep their compact height.
+Expanded people panes use the shared 130 px target. The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
 Whispers workspaces can minimize into tabs above General with the shared minus action. Tabs show nonzero unread counts and restore their original window. Whispers toasters anchor above General and its tab strip while tabbed, then return to the Whispers window on restore. Per-character window state preserves tab minimization across reload; simulation restores the prior real tab state.
 
+## Verifying whisper delivery on Forever
+
+The regression harness sends ordinary synthetic replies through the native SendText fixture and inspects the transport, destination and body at dispatch. It changes the owner of a short alias between editor selection and submission, expires the native token while typing, and exercises character and Battle.net conversations that display the same character name. When available, the editor uses the account's verified native target even if the pane opened with a short name.
+
+For an end-to-end release check, use two consenting accounts. On one account open both a character whisper and a Battle.net conversation with the other player. Send a distinct test phrase in each direction on each channel and compare the phrases and channels on the receiving client. Repeat the Battle.net reply after the friend switches characters and after reopening the conversation from saved history. Record the client build, channel, and pass/fail for each receiver. A missing phrase alongside a local outgoing event is still a failed live test. Capture the three session diagnostics before reload. Keep real names and messages out of test fixtures.
+
 ## Search across saved conversations
 
-Use /sunder search, Ctrl+F over a visible transcript, or All saved conversations in the existing search window. Search covers this character's conversation log, saved Whisper archives, Guild recall and current/previous groups, plus currently retained native Combat Log messages. Combat events remain session-only. Results carry source/date labels, with Date unknown for legacy missing receipts. Sources are traversed newest-first within each source; exact text/receipt duplicates across sources are suppressed; repeated messages within a source remain distinct. Previous/Next navigate result pages (up to 200 matches and 60,000 display bytes each); stored history is not truncated. Searches yield after 200 records and cancel on query changes/close. Existing per-conversation search remains available.
+The title-bar magnifier searches a specific window or conversation. A selected Whisper includes both its live pane and saved archive. General and Whispers with no selection open **All history**.
+
+`/sunder search` opens **All history**. Outside combat you can also press Ctrl+F over a transcript while no field has keyboard focus. This scope includes the character's conversation log, Whisper archives, Guild recall, current and previous groups, and the current session's Combat Log.
+
+Search ignores case. Enter several words to match all of them, or use quotes around a phrase. Results highlight the matches and sort newest first across sources. Undated legacy messages follow dated results. Exact dated copies are combined when both sources refer to the same known conversation or group session. Distinct messages and repeated occurrences remain searchable.
+
+All history also recognizes matching journal and archived room entries when one wraps the sender in brackets or uses the native whisper prefix. Matching uses the precise receipt time, message body and channel or whisper direction, with sender or peer identity. Each journal entry accounts for one archive occurrence. Genuine repeats remain searchable. This comparison runs when searching existing history and leaves saved transcripts intact.
+
+Use the arrows to browse pages without restarting the search. The search window uses Sunder's shared surface, movement, resize grip and scrollbar. It cancels old searches when the query, scope or window changes.

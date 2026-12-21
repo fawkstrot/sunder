@@ -7,12 +7,12 @@ lua.execute(r'''
 F={};E={}; subscriptions={};timers={};hooks={}
 profile={font="Saved",messageFont="Message",tabFont="",editBoxFont="",messageFontSize=13,tabFontSize=13,editBoxFontSize=13,messageLeading=2,bubbleFontSize=15}
 media={Saved="saved.ttf",Message="message.ttf",Menu="menu.ttf",Bubble="bubble.ttf"}
-Core={db={profile=profile},Libs={LSM={Fetch=function(_,_,name) return media[name] end}}}
+Core={Components={},db={profile=profile},Libs={LSM={Fetch=function(_,_,name) return media[name] end}}}
 function Core:GetModule(name) if name=="Fonts" then return F elseif name=="Ellesmere" then return E else return {RefreshHubStyle=function()end} end end
 function Core:GetThemeColor() return {r=1,g=1,b=1} end
 function Core:Subscribe(_,fn) subscriptions[#subscriptions+1]=fn end
 function Core:SelectDefaultFont() for _,fn in ipairs(subscriptions) do fn("font") end end
-Constants={EVENTS={UPDATE_CONFIG="config"},ACTIONS={UpdateConfig=function()end},COLORS={apache={r=1,g=1,b=1}}};vars={Core,Constants}
+Constants={DOCK_ROW_HEIGHT=22,EVENTS={UPDATE_CONFIG="config"},ACTIONS={UpdateConfig=function()end},COLORS={apache={r=1,g=1,b=1}}};vars={Core,Constants}
 function font(path,size)
  local f={path=path,size=size or 12,flags="",color={.2,.3,.4,1},h="RIGHT",v="TOP"}
  function f:GetFont()return self.path,self.size,self.flags end
@@ -58,27 +58,102 @@ function face(f) return f:GetFontObjectForAlphabet("roman"):GetFont() end
 ''')
 root=Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder'
 lua.execute((root/'Modules/Ellesmere.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute((root/'Components/WindowManager.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute((root/'Modules/Fonts.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute(r'''
+local updates=0
+local previous=Core.Dispatch
+function Core:Dispatch()updates=updates+1 end
+EllesmereUI={RenderedLook=function()return "forever" end}
+E:OnInitialize()
+assert(E.frameLookEvents.events.PLAYER_ENTERING_WORLD)
+E.frameLookEvents.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD")
+drain()
+assert(E.renderedWindowLook=="forever" and updates==1 and not E:IsActive())
+E.frameLookEvents.scripts.OnEvent(nil,"PLAYER_ENTERING_WORLD")
+drain()
+assert(updates==1)
+EllesmereUI.RenderedLook=function()return false end
+EllesmereUI._ModuleNS={EllesmereUIDamageMeters={DMForever=function()return true end}}
+E:RefreshFrameLook()
+assert(E.renderedWindowLook=="forever" and updates==1)
+EllesmereUI._ModuleNS=nil
+E:RefreshFrameLook()
+assert(E.renderedWindowLook==nil and updates==2)
+EllesmereUI.BlizzStyle={Forever=function(key)return key=="minimap" end}
+E.frameLookEvents.scripts.OnEvent(nil,"ADDON_LOADED","UnrelatedAddon")
+assert(#timers==0)
+E.frameLookEvents.scripts.OnEvent(nil,"ADDON_LOADED","EllesmereUIOptions")
+drain()
+assert(E.renderedWindowLook=="forever" and updates==3)
+EllesmereUI.BlizzStyle=nil
+EllesmereUI.RenderedLook=function()error("provider unavailable")end
+E:RefreshFrameLook()
+assert(E.renderedWindowLook==nil and updates==4)
+-- Optional skin failures must preserve a usable standalone dialog.
+local function unavailable() error("optional skin unavailable") end
+EllesmereUI.RegisterSkin=unavailable
+E:OnInitialize()
+assert(not E:IsActive())
+local backing={SetPoint=function()end,SetColorTexture=function()end,
+ Show=function(self)self.visible=true end,Hide=function(self)self.visible=false end}
+local window={frame={CreateTexture=function()return backing end,GetChildren=function()end}}
+local registered
+EllesmereUI.RegisterSkin=function(name,fn)assert(name=="Sunder");registered=fn end
+E:OnInitialize()
+E:SkinWindow(window)
+assert(backing.visible)
+registered({IsEnabled=unavailable,Shell=unavailable,OnLooksChanged=unavailable})
+assert(not E:IsActive() and backing.visible and #E.pendingWindows==0)
+registered({GetAccentColor=unavailable,Shell=unavailable})
+assert(E:IsActive() and E:GetAccentColor()==nil and E:GetActiveAccent()==nil)
+backing:Hide()
+E:SkinWindow(window)
+assert(backing.visible,"failed skin lost standalone backing")
+E.skin.GetAccentColor=function()return .2,.5,nil end
+assert(E:GetAccentColor()==nil)
+E.skin.Shell=function()end
+E:SkinWindow(window)
+assert(not backing.visible,"successful skin left duplicate backing")
+E.skin.IsEnabled=function()return false end
+E:SkinWindow(window)
+assert(backing.visible and not E:IsActive())
+E.skin=nil
+Core.Dispatch=previous
+EllesmereUI=nil
+''')
 lua.execute(r'''
 assert(F:ResolvePath("messageFont")=="message.ttf")
 assert(F:ResolvePath("tabFont")=="saved.ttf")
 EllesmereUI={GetFontPath=function()return "external-unregistered.ttf"end,InvalidateFontCache=function()end}
-assert(not E:IsActive() and F:ResolvePath("messageFont")=="external-unregistered.ttf")
+local path,provider=F:ResolvePath("messageFont")
+assert(not E:IsActive() and path=="external-unregistered.ttf" and provider=="Ellesmere",
+ "an external font must identify its provider even when window skinning is inactive")
 assert(profile.messageFont=="Message" and profile.font=="Saved")
-profile.followEllesmereFont=false;assert(F:ResolvePath("messageFont")=="message.ttf")
+profile.followEllesmereFont=false
+path,provider=F:ResolvePath("messageFont")
+assert(path=="message.ttf" and provider=="Sunder")
 profile.followEllesmereFont=true
 profile.tabTextColor={r=1,g=1,b=1};profile.tabHighlightTextColor={r=1,g=1,b=1}
 F:OnInitialize();F:OnEnable()
 assert(face(F.fonts.SunderMessageFont)=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFont()=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFontObjectForAlphabet("russian"):GetFont()=="russian.ttf")
+profile.tabFontSize=32
+for _,fn in ipairs(subscriptions)do fn("tabFontSize")end
+assert(select(2,face(F.fonts.SunderWindowTitleFont))==18,"title text outgrew its fixed row")
+assert(select(2,face(F.fonts.SunderChatDockFont))==32 and profile.tabFontSize==32,"title cap overwrote shared type settings")
+profile.tabFontSize=13
+for _,fn in ipairs(subscriptions)do fn("tabFontSize")end
 EllesmereUI.GetFontPath=function()return "bad.ttf"end
 Core:SelectDefaultFont();assert(face(F.fonts.SunderMessageFont)=="message.ttf")
 EllesmereUI.GetFontPath=function()error("optional provider failed")end
 assert(F:ResolvePath("messageFont")=="message.ttf")
 EllesmereUI=nil;media.Message="bad.ttf";Core:SelectDefaultFont();assert(face(F.fonts.SunderMessageFont)=="saved.ttf");media.Message="message.ttf"
 profile.messageFont="Missing";assert(F:ResolvePath("messageFont")=="saved.ttf")
-profile.font="Missing";assert(F:ResolvePath("messageFont")=="native.ttf")
+profile.font="Missing"
+path,provider=F:ResolvePath("messageFont")
+assert(path=="native.ttf" and provider=="Game")
 profile.font="Saved";profile.messageFont="Message"
 -- Settings changes update shared objects, retaining role sizes and non-Roman members.
 local label=font("old.ttf",18);F:ApplyLabel(label,18,"interfaceFont")

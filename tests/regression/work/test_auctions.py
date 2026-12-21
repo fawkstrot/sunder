@@ -1,0 +1,519 @@
+"""Exercise the optional Auctions controller and both player-facing AceGUI tabs."""
+import os
+from pathlib import Path
+
+from lupa.lua51 import LuaRuntime
+
+modules = Path(os.environ["SUNDER_ADDON_ROOT"]) / "Sunder" / "Modules"
+lua = LuaRuntime(unpack_returned_tuples=True)
+lua.execute('Core = {}; assert(loadstring(...))("Sunder", {Core})',
+            (modules / "AuctionReader.lua").read_text(encoding="utf-8"))
+lua.execute("""
+Auctions = {}
+Reader = Core.AuctionReader
+Reader.open, Reader.starts, Reader.handoffs = false, 0, 0
+function Reader:Available() return true end
+function Reader:IsOpen() return self.open end
+function Reader:CanRefresh() return self.open end
+function Reader:Start(ids, item, done)
+  assert(self.open)
+  self.starts = self.starts + 1
+  self.request = {ids=ids, item=item, done=done}
+  return true
+end
+function Reader:Cancel() self.request = nil end
+function Reader:OpenItem(id, quantity)
+  assert(self.open and not self.request)
+  if self.busy then return nil, "Native AH busy.", "busy" end
+  self.handoffs = self.handoffs + 1
+  self.lastItem, self.lastQuantity = id, quantity
+  return true
+end
+function Reader:OpenSale(id, quantity, price)
+  assert(self.open and not self.request)
+  self.staged = {id, quantity, price}
+  return true
+end
+
+local defaults = {
+  enabled=true, watchlist="", duration=8, minimumProfit=100,
+  maxTradePercent=5, maxExposurePercent=15, maxSessionPercent=10, maxUnits=20,
+}
+local profile = {}
+for key, value in pairs(defaults) do profile[key] = value end
+setmetatable(profile, {__index=defaults})
+local callbacks = {}
+Core = {
+  defaults={profile={auctions=defaults}}, AuctionReader=Reader, Libs={},
+  db={profile={auctions=profile}, char={}, RegisterCallback=function(owner, event, method)
+    callbacks[event] = function() owner[method](owner) end
+  end},
+}
+Trades = {}
+function Trades:SetEnabled(enabled) self.enabled=enabled end
+function Trades:IsBusy() return false end
+function Trades:ArmBuy(id, market) self.armed={id=id, market=market} end
+Receipts = {}
+function Receipts:SetEnabled(enabled) self.enabled=enabled end
+function Receipts:CloseReturned(store, lot) end
+Core.AuctionTrades, Core.AuctionReceipts = Trades, Receipts
+setmetatable(Core.db.profile, {__index=function(_, key)
+  if key=="auctions" then
+    local values = setmetatable({}, {__index=defaults})
+    Core.db.profile.auctions = values
+    return values
+  end
+end})
+function Core:RegisterFeature(id, feature) assert(id=="auctions"); self.feature=feature end
+Config = {}
+function Config:OpenSettings(key) self.opened = key end
+Ellesmere = {}
+function Ellesmere:SkinWindow(window) window.skinned = true end
+function Core:GetModule(name)
+  return assert(({Auctions=Auctions, Config=Config, Ellesmere=Ellesmere})[name], name)
+end
+function fireProfile(event) callbacks[event]() end
+
+clock = 100000
+local elapsed, timers = 0, {}
+date = os.date
+function GetServerTime() return clock end
+function GetTime() return elapsed end
+function newTimer(delay, callback)
+  local timer = {at=elapsed+delay, callback=callback}
+  function timer:Cancel() self.cancelled=true end
+  timers[#timers+1] = timer
+  return timer
+end
+C_Timer = {After=newTimer, NewTimer=newTimer}
+function advance(delta)
+  local endAt=elapsed+delta
+  while true do
+    local nextIndex
+    for index,timer in ipairs(timers) do
+      if not timer.cancelled and timer.at<=endAt and (not nextIndex or timer.at<timers[nextIndex].at) then nextIndex=index end
+    end
+    if not nextIndex then break end
+    local timer=table.remove(timers,nextIndex)
+    elapsed=timer.at
+    timer.callback()
+  end
+  elapsed=endAt
+end
+function GetMoney() return 100000 end
+function UnitFactionGroup() return "Alliance" end
+function GetNormalizedRealmName() return "FixtureRealm" end
+function GetCurrentRegion() return 1 end
+C_Item = {
+  GetItemCount=function() return 0 end,
+  GetItemNameByID=function(itemID) return itemID==2592 and "Wool Cloth" or "Silk Cloth" end,
+  GetItemInfo=function() return nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,100 end,
+}
+C_AuctionHouse = {
+  CalculateCommodityDeposit=function(itemID, duration, count)
+    assert(itemID==2592 and duration==2)
+    return count*5
+  end,
+  StartCommoditiesPurchase=function() error("Sunder tried to buy an item") end,
+  ConfirmCommoditiesPurchase=function() error("Sunder tried to confirm a purchase") end,
+  PostCommodity=function() error("Sunder tried to post an item") end,
+}
+function CreateFrame()
+  local frame = {events={}}
+  function frame:SetScript(script, handler) self[script]=handler end
+  function frame:RegisterEvent(event) self.events[event]=true end
+  function frame:UnregisterAllEvents() self.events={} end
+  return frame
+end
+function fireAuction(event)
+  local frame = Auctions.events
+  if frame and frame.events[event] then frame:OnEvent(event) end
+end
+UIParent = {GetWidth=function() return 1280 end, GetHeight=function() return 720 end}
+
+GameFontHighlight, GameFontNormal = {}, {}
+function Core:GetThemeColor(key)
+  assert(key=="tabHighlightTextColor")
+  return {r=.92,g=.73,b=.4}
+end
+local methods = {}
+function methods:SetColor(r,g,b) self.tint={r,g,b} end
+function methods:SetFontObject(font) self.font=font end
+function methods:SetJustifyH(value) self.justify=value end
+for _, name in ipairs({"SetWidth", "SetHeight", "SetLayout", "SetMaxLetters", "DisableButton", "DoLayout"}) do
+  methods[name] = function() end
+end
+function methods:SetFullWidth(value) self.fills=value end
+function methods:SetTitle(title) self.title=title end
+function methods:SetLabel(label) self.label=label end
+function methods:SetText(text) self.text=text end
+function methods:GetText() return self.text end
+function methods:SetValue(value) self.value=value end
+function methods:GetValue() return self.value end
+function methods:SetList(list, order) self.list,self.order=list,order end
+function methods:SetTabs(tabs) self.tabs=tabs end
+function methods:SetCallback(event, handler) self.callbacks[event]=handler end
+function methods:SetDisabled(disabled) self.disabled=disabled end
+function methods:Fire(event, ...)
+  local callback = self.callbacks[event]
+  if callback then callback(self,event,...) end
+end
+function methods:SelectTab(key) self:Fire("OnGroupSelected",key) end
+function methods:Click()
+  assert(not self.disabled,"Clicked disabled widget: "..tostring(self.text))
+  self:Fire("OnClick")
+end
+function methods:AddChild(child) self.children[#self.children+1]=child end
+function methods:ReleaseChildren() self.children={} end
+function methods:Show() self.frame:Show() end
+function methods:Hide()
+  if self.frame.shown then
+    self.frame.shown=false
+    self:Fire("OnClose")
+  end
+end
+Core.Libs.AceGUI = {Create=function(_, kind)
+  local frame = {shown=false, SetClampedToScreen=function() end}
+  function frame:IsShown() return self.shown end
+  function frame:Show() self.shown=true end
+  return setmetatable({kind=kind, frame=frame, children={}, callbacks={}}, {__index=methods})
+end}
+function findWidget(root, kind, caption)
+  if root.kind==kind and (root.label==caption or root.text==caption) then return root end
+  for _, child in ipairs(root.children) do
+    local match = findWidget(child,kind,caption)
+    if match then return match end
+  end
+end
+function tabs() return Auctions.window.children[1] end
+function field(caption, value)
+  local widget = assert(findWidget(tabs(), "EditBox", caption), caption)
+  widget:SetText(value)
+end
+function click(caption)
+  assert(findWidget(tabs(), "Button", caption),caption):Click()
+end
+function deliver(levels)
+  local request = assert(Reader.request)
+  Reader.request = nil
+  for _, id in ipairs(request.ids) do
+    request.item(id,{itemID=id, complete=true, observedAt=clock, levels=levels})
+  end
+  request.done()
+end
+vars = {Core}
+""")
+for name in ("AuctionLedger.lua", "AuctionModel.lua", "AuctionRefresh.lua", "Auctions.lua", "AuctionView.lua"):
+    lua.execute((modules / name).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
+lua.execute("""
+Auctions:OnEnable()
+assert(Trades.enabled and Receipts.enabled and Auctions.events)
+local options = Core.feature.buildOptions().args
+options.enabled.set({"enabled"},false)
+Auctions:Scan()
+assert(not options.open.func(),"disabled Auctions reported a successful launch")
+assert(Reader.starts==0 and not next(Auctions.events.events) and not Auctions.window)
+assert(not Trades.enabled and not Receipts.enabled)
+assert(Config.opened=="auctions" and not Auctions:Market())
+
+local links = "2592, |cffffffff|Hitem:2592:0|h[Wool Cloth]|h|r"
+assert(options.watchlist.validate(nil,links)==true)
+assert(type(options.watchlist.validate(nil,"2592 Broken"))=="string")
+options.watchlist.set({"watchlist"},links)
+assert(#Auctions:Watchlist()==1 and Auctions:Watchlist()[1]==2592)
+options.enabled.set({"enabled"},true)
+assert(options.open.func(),"visible Auctions failed to report launch success")
+assert(Auctions.window.frame:IsShown() and Auctions.window.skinned)
+assert(Auctions.watchView.scan.disabled and Reader.starts==0)
+assert(tabs().tabs[1].value=="watch" and tabs().tabs[2].value=="ledger")
+assert(tabs().tabs[1].text=="Scan results" and Auctions.watchView.rows[1].itemID==2592)
+
+Reader.open = true
+fireAuction("AUCTION_HOUSE_SHOW")
+assert(not Auctions.watchView.scan.disabled)
+Auctions.watchView.scan:Click()
+local staleRequest = Reader.request
+Reader.open = false
+fireAuction("AUCTION_HOUSE_CLOSED")
+assert(not Auctions.scanning and not Reader.request)
+staleRequest.item(2592,{itemID=2592, complete=true, observedAt=clock, levels={{unitPrice=1000,quantity=20}}})
+staleRequest.done()
+assert(not next(Auctions.results) and not Auctions:CanOpenQuote(2592))
+
+Reader.open = true
+fireAuction("AUCTION_HOUSE_SHOW")
+for index=1,3 do
+  if index==1 then Auctions.watchView.scan:Click()
+  else Auctions.watchView.refresh:Click() end
+  assert(Reader.request.ids[1]==2592 and #Reader.request.ids==1)
+  deliver({{unitPrice=1000,quantity=25}})
+  local progress=Auctions:ResultsStatus()
+  assert(progress.done==1 and progress.total==1 and progress.scannedAt==clock and not progress.checking)
+  if index==1 then
+    assert(Auctions.watchView.rows[1].text:find("10s each",1,true))
+    assert(Auctions.watchView.rows[1].text:find("1 of 3",1,true))
+    assert(Auctions.watchView.overview.text:find("0",1,true))
+  end
+  clock = clock + 1200
+end
+-- The simulator returns fractional epoch seconds. Model and ledger inputs
+-- still use the same whole second as the native book and saved samples.
+function GetServerTime() return clock + .875 end
+assert(select(2,Auctions:TradingSettings())==clock, "fractional clock reached the trading model")
+Auctions.watchView.recheck:Click()
+deliver({{unitPrice=500,quantity=4},{unitPrice=1000,quantity=25}})
+assert(Auctions.watchView.detail.text:find("4 units for 20s total",1,true))
+assert(Auctions.watchView.detail.text:find("3 earlier price samples",1,true))
+assert(Auctions.watchView.rows[1].itemID==2592 and Auctions.watchView.rows[1].text:find("Relist candidate",1,true))
+assert(Auctions.watchView.paper.text:find("Paper observation",1,true))
+assert(Auctions:CanOpenQuote(2592))
+clock = clock + 46
+Reader.busy = true
+Auctions:OpenQuote(2592)
+assert(Reader.handoffs==0 and Auctions.pendingQuote)
+Reader.busy = false
+advance(0.25)
+assert(Reader.handoffs==1 and Reader.lastItem==2592 and not Reader.lastQuantity)
+clock = clock + 45
+Auctions:RefreshView()
+assert(Auctions.watchView.overview.text:find("fresh quote",1,true) and not Auctions.watchView.rows[1].text:find("Buy 4",1,true)
+  and not Auctions.watchView.detail.text:find("Relist candidate",1,true), "expired prices should request a fresh quote")
+Auctions.watchView.recheck:Click()
+deliver({{unitPrice=500,quantity=4},{unitPrice=1000,quantity=25}})
+Auctions.watchView.open:Click()
+assert(Reader.handoffs==2 and Reader.lastItem==2592 and Reader.lastQuantity==4 and Auctions.window.frame:IsShown())
+assert(Trades.armed.id==2592 and Trades.armed.market==Auctions:Market())
+
+local currentMarket = Trades.armed.market
+local samples, signals = #currentMarket.history[2592], #currentMarket.paper
+local recorded = assert(Auctions:RecordObservedPurchase(Trades.armed.market,2592,4,2000))
+local view = Auctions.watchView
+assert(view.detail.text:find("Pass",1,true))
+assert(view.rows[1].text:find("Pass",1,true) and not view.rows[1].text:find("Buy 4",1,true),
+       "a purchased lot is still recommended in scan results")
+assert(view.overview.text:find("0 deals",1,true) and not view.overview.text:find("relist candidate",1,true))
+assert(#currentMarket.history[2592]==samples and #currentMarket.paper==signals)
+tabs():SelectTab("ledger")
+assert(Auctions.ledgerView and not Auctions.watchView)
+assert(recorded.target==1000 and Auctions.selectedLotID==recorded.id)
+field("Price per unit","10s")
+click("Prepare in Sell tab")
+assert(Reader.staged[1]==2592 and Reader.staged[2]==4 and Reader.staged[3]==1000)
+assert(Auctions.window.frame:IsShown() and Auctions.ledgerView)
+assert(Auctions:RecordObservedListing(Trades.armed.market,recorded.id,4,1000,20,8,531,true))
+assert(recorded.listing.auctionID==531 and recorded.listing.autoReceipt and recorded.listing.itemName=="Wool Cloth")
+Auctions:ObserveAuctionRemoved(531,"expired")
+assert(recorded.listing.removedAt==clock and recorded.listing.removedKind=="expired" and recorded.state=="listed")
+click("Enter manually")
+field("Units sold on this listing","3")
+field("Net sale proceeds, excluding deposit","28s 50c")
+field("Deposit returned","15c")
+click("Record paid sales")
+click("Record returned stock")
+field("Total recovered for the remainder, if liquidated","1s")
+click("Record liquidation")
+
+local market = Auctions:Market()
+local lot = Core.AuctionLedger.Lots(market.ledger)[1]
+assert(lot.state=="closed" and lot.sold==3 and lot.lostDeposit==5 and lot.realized==945)
+assert(Auctions.sessionSpend==2000, "the paid amount was not counted toward the session budget")
+local summary = Core.AuctionLedger.Summary(market.ledger,2592,clock)
+assert(summary.completed==1 and summary.fastSold==3 and summary.minPrice==1000)
+Auctions:KeepReceiptForReview(market,{kind="sale",name="Wool Cloth",count=1,gross=1000,fee=50,refund=5},clock)
+assert(#market.receiptReview==1 and lot.realized==945)
+assert(findWidget(tabs(),"Dropdown","Collected receipts to review"))
+click("Mark reviewed")
+assert(market.receiptReview[1].reviewed and lot.realized==945)
+tabs():SelectTab("watch")
+assert(Auctions.watchView and not Auctions.ledgerView)
+
+-- A second quote stays actionable when the first item fills the inventory cap.
+Core.db.profile.auctions.watchlist="2592,4306"
+Auctions.watchView.refresh:Click()
+local request=assert(Reader.request)
+Reader.request=nil
+for _,id in ipairs(request.ids) do
+  local levels = id==2592 and {{unitPrice=500,quantity=4},{unitPrice=1000,quantity=25}}
+    or {{unitPrice=40,quantity=3}}
+  request.item(id,{itemID=id, complete=true, observedAt=clock, levels=levels})
+end
+request.done()
+view=Auctions.watchView
+assert(view.rows[1].itemID==2592 and view.rows[2].itemID==4306)
+assert(findWidget(tabs(),"Heading","Watchlist").fills,"The heading needs the whole row to fit")
+assert(view.rows[1].font==GameFontHighlight and view.rows[1].justify=="LEFT")
+assert(view.rows[1].text:find("Selected",1,true) and view.rows[1].tint[1]==.92)
+assert(not view.rows[2].text:find("Selected",1,true),"Only mark the active row")
+view.rows[1]:Click()
+local counts={}
+C_Item.GetItemCount=function(id)
+  counts[id]=(counts[id] or 0)+1
+  return id==2592 and 5 or 0
+end
+Auctions:RefreshView()
+assert(counts[2592]==1 and counts[4306]==1, "resolve each quoted item once per refresh")
+assert(view.rows[1].itemID==4306 and view.rows[2].itemID==2592 and view.rows[2].selected)
+assert(view.rows[2].text:find("Selected",1,true) and view.rows[2].tint[1]==.92)
+assert(not view.rows[1].text:find("Selected",1,true) and view.rows[1].tint[1]==1,"Reordered selection leaked")
+assert(view.rows[2].text:find("Pass",1,true) and view.detail.text:find("Pass",1,true))
+assert(view.overview.text:find("1 vendor deal",1,true) and not view.overview.text:find("relist",1,true))
+local region=GetCurrentRegion
+GetCurrentRegion=function() end
+Auctions:RefreshView()
+assert(view.overview.text:find("2 unavailable",1,true) and view.open.disabled)
+assert(not view.rows[1].text:find("Buy",1,true) and not view.detail.text:find("Relist candidate",1,true),
+  "losing the current market revived stale guidance")
+GetCurrentRegion=region
+C_Item.GetItemCount=function() return 0 end
+Core.db.profile.auctions.watchlist="2592"
+Auctions:RefreshView()
+Auctions.watchView.recheck:Click()
+deliver({{unitPrice=40,quantity=3}})
+assert(Auctions:CurrentResult(2592).decision=="vendor")
+assert(Auctions.watchView.rows[1].text:find("Vendor",1,true))
+Auctions.watchView.open:Click()
+assert(Reader.lastQuantity==3)
+-- A purchase can arrive while another request waits for the native Buy tab.
+-- Keep the existing reviewed offer until the purchase uses it.
+local handoffs=Reader.handoffs
+Reader.busy=true
+Auctions:OpenQuote(2592)
+assert(Auctions.pendingQuote and Reader.handoffs==handoffs)
+local vendor = assert(Auctions:RecordObservedPurchase(market,2592,3,120))
+assert(vendor.exit=="vendor" and vendor.vendorPrice==100 and not vendor.target)
+Reader.busy=false
+advance(.25)
+assert(Auctions.watchView.rows[1].text:find("Pass",1,true))
+assert(Reader.handoffs==handoffs+1 and not Reader.lastQuantity and not Auctions.reviewedOffer,
+  "a pending quote prefilled or reviewed a purchased vendor lot")
+tabs():SelectTab("ledger")
+assert(not findWidget(tabs(),"Button","Prepare in Sell tab"))
+click("Record vendor sale")
+assert(vendor.state=="closed" and vendor.realized==180 and not vendor.firstListing)
+tabs():SelectTab("watch")
+
+-- The original market must still own the request when the throttle lifts.
+local armed=Trades.armed
+handoffs=Reader.handoffs
+Reader.busy=true
+Auctions:OpenQuote(2592)
+assert(Auctions.pendingQuote)
+Auctions:Scan()
+local oldScan=assert(Reader.request)
+GetCurrentRegion=function() return 2 end
+local secondMarket=assert(Auctions:Market(true))
+assert(secondMarket~=market)
+Reader.busy=false
+advance(.25)
+assert(not Auctions.pendingQuote and Reader.handoffs==handoffs and Trades.armed==armed
+  and not Auctions.reviewedOffer, "a pending quote followed the player into another market")
+view=Auctions.watchView
+assert(view.open.disabled and not view.rows[1].text:find("Buy",1,true)
+  and view.overview.text:find("0 deals",1,true), "old market prices still offered after canceling a quote")
+assert(view.status.text:find("Recheck",1,true) and not Auctions.scanning and not Reader.request
+  and not next(Auctions.results) and not next(Auctions:ResultsStatus()))
+oldScan.item(2592,{itemID=2592,complete=true,observedAt=clock,levels={{unitPrice=40,quantity=2}}})
+oldScan.done()
+assert(view.open.disabled and not next(Auctions.results) and not secondMarket.history[2592])
+
+C_Map = {GetBestMapForUnit=function() return 84 end}
+Auctions:OpenQuote(2592)
+assert(Reader.handoffs==handoffs, "a faction city allowed a quote without a current-market book")
+Auctions:Scan()
+deliver({{unitPrice=40,quantity=2},{unitPrice=1000,quantity=25}})
+assert(not view.open.disabled and view.rows[1].text:find("Buy 2",1,true))
+assert(#secondMarket.history[2592]==1)
+-- The market can also change between seeing a result and clicking Open.
+GetCurrentRegion=region
+Auctions:RefreshView()
+assert(view.open.disabled and not view.rows[1].text:find("Buy",1,true) and not Auctions:ResultsStatus().scannedAt,
+  "a redraw reused another market's prices or scan progress")
+Auctions:OpenQuote(2592)
+assert(Reader.handoffs==handoffs and not next(Auctions.results) and view.status.text:find("Recheck",1,true))
+-- A changed market must reject late replies even without a pending quote.
+clock=clock+1200
+Auctions:Scan()
+local historySize=#market.history[2592]
+GetCurrentRegion=function() return 2 end
+deliver({{unitPrice=1000,quantity=25}})
+assert(#market.history[2592]==historySize and #secondMarket.history[2592]==1
+  and not Auctions.scanning and not next(Auctions.results) and view.open.disabled,
+  "a stale scan updated price history after a market change")
+GetCurrentRegion=region
+fireAuction("AUCTION_HOUSE_SHOW")
+Auctions.resumeScanAfter=nil
+Core.AuctionRefresh:Stop()
+Core.AuctionRefresh:Sync(Auctions)
+local starts=Reader.starts
+advance(0)
+assert(Reader.starts==starts+1 and Auctions.scanning)
+deliver({{unitPrice=1000,quantity=25}})
+advance(59)
+assert(Reader.starts==starts+1)
+advance(1)
+assert(Reader.starts==starts+2 and Auctions.scanning)
+Auctions.watchView.scan:Click()
+assert(Auctions.autoPaused and not Auctions.scanning and not Core.AuctionRefresh.timer)
+Auctions.watchView.scan:Click()
+advance(0)
+assert(not Auctions.autoPaused and Reader.starts==starts+3)
+Reader.open=false
+fireAuction("AUCTION_HOUSE_CLOSED")
+assert(not Auctions.scanning and not Core.AuctionRefresh.timer)
+
+-- An interrupted watchlist scan must not replace the last full scan clock.
+C_Map=nil
+options.watchlist.set({"watchlist"},"2592,4306")
+Reader.open=true
+fireAuction("AUCTION_HOUSE_SHOW")
+local function firstResult()
+  Auctions:Scan()
+  local request=assert(Reader.request)
+  Reader.request=nil
+  assert(#request.ids==2 and request.ids[1]==2592)
+  request.item(2592,{itemID=2592,complete=true,observedAt=clock,levels={{unitPrice=1000,quantity=25}}})
+  return request
+end
+local partial=firstResult()
+partial.done("Scan timed out.")
+assert(not Auctions:ResultsStatus().scannedAt and not Auctions.watchView.overview.text:find("Last full scan",1,true),
+  "first partial scan was presented as a complete watchlist")
+local full=firstResult()
+full.item(4306,nil,"No quote available.")
+full.done()
+local lastComplete=clock
+assert(Auctions:ResultsStatus().scannedAt==lastComplete)
+clock=clock+120
+firstResult().done("The auction house closed.")
+assert(Auctions:ResultsStatus().scannedAt==lastComplete
+  and Auctions.watchView.overview.text:find(date("%H:%M:%S", lastComplete),1,true),
+  "an interrupted scan advanced the last full scan clock")
+Reader.open=false
+fireAuction("AUCTION_HOUSE_CLOSED")
+
+Core.db.profile.auctions.enabled = false
+fireProfile("OnProfileReset")
+assert(not next(Auctions.events.events) and not Auctions.window.frame:IsShown())
+assert(Auctions:Market()==market and #Core.AuctionLedger.Lots(market.ledger)==2)
+""")
+print("Optional Auctions settings, scan lifecycle, handoff, and trade forms passed.")
+
+# Replay the simulator's synthetic auction scenario against the same real
+# modules so it cannot silently drift from the controller's scan contract.
+lua.execute("""
+Core.db.profile.auctions=nil
+Core.db.char={}
+C_Map=nil
+fireProfile("OnProfileReset")
+A_Admin=true
+function LibStub() return {GetAddon=function(_,name) assert(name=="Sunder"); return Core end} end
+Core.features={auctions=Core.feature}
+Core.Libs.AceConfigRegistry={ValidateOptionsTable=function() end}
+Core.Libs.AceConfigDialog={Close=function() end}
+local getModule=Core.GetModule
+function Core:GetModule(name)
+  if name=="Whispers" then return {CloseMessages=function() end} end
+  return getModule(self,name)
+end
+""")
+lua.execute((Path(__file__).resolve().parents[2] / "simulator/auctions.lua").read_text(encoding="utf-8"))

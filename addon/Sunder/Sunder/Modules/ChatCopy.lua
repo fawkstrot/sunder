@@ -30,6 +30,7 @@ local function stripChatMarkup(text)
   clean = clean:gsub("||", "|")
   return clean
 end
+ChatCopy.PlainMessageText = stripChatMarkup
 
 local function getSelectedChatFrame()
   return _G.SELECTED_CHAT_FRAME or
@@ -37,16 +38,8 @@ local function getSelectedChatFrame()
     DEFAULT_CHAT_FRAME
 end
 
-local function getFrameLabel(chatFrame)
-  local tab = chatFrame and _G[chatFrame:GetName().."Tab"]
-  local label = tab and tab.Text and tab.Text:GetText()
-
-  if label == nil or label == "" then
-    label = chatFrame and chatFrame:GetName() or L("Chat")
-  end
-
-  return label
-end
+ChatCopy.GetFrameLabel = Utils.chatWindowLabel
+ChatCopy.GetSelectedFrame = getSelectedChatFrame
 
 local function datedText(chatFrame,index,count,text)
   local receipt=Utils.frameReceipt(chatFrame,index,count,text)
@@ -131,207 +124,7 @@ function ChatCopy:Show(chatFrame)
     return
   end
 
-  self:ShowText(L("Sunder: Copy chat — ")..getFrameLabel(chatFrame), readChatFrame(chatFrame))
-end
-
-local SEARCH_RESULT_LIMIT = 200
-local searchFrame
-local searchInput
-local searchResults
-local previousResults,nextResults
-
-local function toHex(value)
-  return string.format("%02x", math.floor(math.max(0, math.min(1, value or 1)) * 255 + 0.5))
-end
-
--- Newest first, in each message's chat color. Secret and blocked lines are never searched.
-local function searchChatFrame(chatFrame, query)
-  local lines, found, bytes = {}, 0, 0
-  query = query:lower()
-  for index = chatFrame:GetNumMessages(), 1, -1 do
-    local text, red, green, blue = chatFrame:GetMessageInfo(index)
-    local plain = (not _G.canaccessvalue or _G.canaccessvalue(text)) and stripChatMarkup(text)
-    if plain and plain:lower():find(query, 1, true) and not TP:IsMessageBlacklisted(plain) then
-      found = found + 1
-      if found <= SEARCH_RESULT_LIMIT then
-        if not chatFrame.sunderDated and (not canaccessvalue or canaccessvalue(text)) then plain=stripChatMarkup(datedText(chatFrame,index,chatFrame:GetNumMessages(),text)) end
-        local display=plain:gsub("|", "||")
-        if TP.ColorPersonNames then
-          local person=chatFrame.GetPersonInfo and chatFrame:GetPersonInfo(index)
-          display=TP:ColorPersonNames(display,person)
-        end
-        local result="|cff"..toHex(red)..toHex(green)..toHex(blue)..display.."|r"
-        if bytes+#result+1<=MAX_COPY_BYTES then lines[#lines+1]=result;bytes=bytes+#result+1 end
-      end
-    end
-  end
-  return lines, found
-end
-
--- Search references existing records; no transcript is copied into SavedVariables.
--- Work is chunked and generation-cancelled when the query or view changes.
-function ChatCopy:SearchSaved(query,page,complete)
-  self.searchGeneration=(self.searchGeneration or 0)+1
-  local generation=self.searchGeneration
-  local sources={}
-  local function add(label,record)
-    if record and type(record.lines)=="table" then sources[#sources+1]={label=label,lines=record.lines,count=#record.lines}end
-  end
-  add("Conversation log",SunderConversationLog)
-  local char=Core.db.char or {}
-  for _,record in pairs(char.whisperArchive or {})do add("Whisper: "..(record.displayName or record.target or record.battleTag or "Unknown"),record)end
-  add("Guild",char.guildRoomHistory)
-  add("Current group",char.partyRoomHistory)
-  for _,record in ipairs(char.partyRoomArchive or {})do add("Previous group",record)end
-  if ChatFrame2 and ChatFrame2.GetNumMessages then
-    sources[#sources+1]={label="Combat Log (this session)",native=ChatFrame2,count=ChatFrame2:GetNumMessages()}
-  end
-  query=query:lower();page=math.max(1,page or 1)
-  local sourceIndex,index=1,nil
-  local found,bytes,results,seen=0,0,{},{}
-  local function scan()
-    if generation~=self.searchGeneration then return end
-    local work=0
-    while sourceIndex<=#sources and work<200 do
-      local source=sources[sourceIndex]
-      index=index or source.count
-      if index<1 then sourceIndex=sourceIndex+1;index=nil
-      else
-        local line=source.lines and source.lines[index]
-        local text=line and line[1] or source.native and source.native:GetMessageInfo(index)
-        local receipt=line and line.receivedAt
-        if source.native and text and (not canaccessvalue or canaccessvalue(text))then receipt=Utils.frameReceipt(source.native,index,source.count,text)end
-        local plain=(not canaccessvalue or canaccessvalue(text)) and stripChatMarkup(text)
-        if plain and not plain:find("<protected>",1,true) and plain:lower():find(query,1,true) and not TP:IsMessageBlacklisted(plain)then
-          local identity=tostring(receipt).."\031"..plain
-          if not seen[identity] or seen[identity]==sourceIndex then
-            seen[identity]=sourceIndex;found=found+1
-            if found>(page-1)*SEARCH_RESULT_LIMIT and found<=page*SEARCH_RESULT_LIMIT then
-              local stamp=type(receipt)=="number" and date("%Y-%m-%d %H:%M",receipt) or "Date unknown"
-              local result=("["..source.label.." · "..stamp.."] "..plain):gsub("|","||")
-              if TP.ColorPersonNames then result=TP:ColorPersonNames(result,line)end
-              if bytes+#result+1<=MAX_COPY_BYTES then results[#results+1]=result;bytes=bytes+#result+1 end
-            end
-          end
-        end
-        index=index-1;work=work+1
-      end
-    end
-    if sourceIndex<=#sources then C_Timer.After(0,scan) else complete(results,found,page)end
-  end
-  C_Timer.After(.15,scan)
-end
-local function updateSearch()
-  local query = searchInput:GetText() or ""
-  if searchFrame.allSaved then
-    if query=="" then
-      ChatCopy.searchGeneration=(ChatCopy.searchGeneration or 0)+1
-      searchResults:SetLabel(L("Type to search all saved conversations"));searchResults:SetText("")
-      previousResults:SetDisabled(true);nextResults:SetDisabled(true);return
-    end
-    if searchFrame.lastQuery~=query then searchFrame.page=1;searchFrame.lastQuery=query end
-    searchResults:SetLabel(L("Searching…"))
-    previousResults:SetDisabled(true);nextResults:SetDisabled(true)
-    ChatCopy:SearchSaved(query,searchFrame.page,function(lines,count,page)
-      searchResults:SetLabel(count==0 and L("No messages found") or string.format("%d matches · Page %d of %d · %d displayed",count,page,math.max(1,math.ceil(count/SEARCH_RESULT_LIMIT)),#lines))
-      searchResults:SetText(table.concat(lines,"\n"))
-      previousResults:SetDisabled(page<=1);nextResults:SetDisabled(page*SEARCH_RESULT_LIMIT>=count)
-    end)
-    return
-  end
-  if query == "" and not searchFrame.archive then
-    searchResults:SetLabel(L("Type to search"))
-    searchResults:SetText("")
-    return
-  end
-  local lines, found = searchChatFrame(searchFrame.chatFrame, query)
-  if found == 0 then
-    searchResults:SetLabel(L("No messages found"))
-  elseif found > #lines then
-    local shown = " ("..L("showing the newest").." "..#lines..")"
-    searchResults:SetLabel(L("Messages found:").." "..found..shown)
-  else
-    searchResults:SetLabel(L("Messages found:").." "..found)
-  end
-  searchResults:SetText(table.concat(lines, "\n"))
-end
-
-local function ensureSearchWindow()
-  if searchFrame ~= nil then
-    return
-  end
-
-  searchFrame = AceGUI:Create("Frame")
-  searchFrame:SetWidth(640)
-  searchFrame:SetHeight(460)
-  searchFrame:SetStatusText(L("Results can be selected and copied with Ctrl+C."))
-  searchFrame:SetCallback("OnClose", function (widget)
-    ChatCopy.searchGeneration=(ChatCopy.searchGeneration or 0)+1
-    widget:Hide()
-  end)
-  searchFrame:SetLayout("Flow")
-
-  searchInput = AceGUI:Create("EditBox")
-  searchInput:SetLabel(L("Search messages"))
-  searchInput:SetFullWidth(true)
-  searchInput:DisableButton(true)
-  searchInput:SetCallback("OnTextChanged", updateSearch)
-  searchFrame:AddChild(searchInput)
-
-  local all=AceGUI:Create("Button");all:SetText("All saved conversations");all:SetWidth(190)
-  all:SetCallback("OnClick",function()ChatCopy:ShowAllSearch()end);searchFrame:AddChild(all)
-  previousResults=AceGUI:Create("Button");previousResults:SetText("Previous");previousResults:SetWidth(100)
-  previousResults:SetCallback("OnClick",function()searchFrame.page=math.max(1,(searchFrame.page or 1)-1);updateSearch()end);searchFrame:AddChild(previousResults)
-  nextResults=AceGUI:Create("Button");nextResults:SetText("Next");nextResults:SetWidth(100)
-  nextResults:SetCallback("OnClick",function()searchFrame.page=(searchFrame.page or 1)+1;updateSearch()end);searchFrame:AddChild(nextResults)
-  searchResults = AceGUI:Create("MultiLineEditBox")
-  searchResults:SetFullWidth(true)
-  searchResults:SetFullHeight(true)
-  searchResults:DisableButton(true)
-  searchFrame:AddChild(searchResults)
-  Core:GetModule("Ellesmere"):SkinWindow(searchFrame, {searchInput, searchResults})
-end
-
-function ChatCopy:ShowSearch(chatFrame)
-  chatFrame = chatFrame or getSelectedChatFrame()
-  if chatFrame == nil then
-    return
-  end
-
-  ensureSearchWindow()
-  ChatCopy.searchGeneration=(ChatCopy.searchGeneration or 0)+1
-  searchFrame.allSaved=false;previousResults:SetDisabled(true);nextResults:SetDisabled(true)
-  searchFrame.archive=nil
-  searchFrame.chatFrame = chatFrame
-  searchFrame:SetTitle(L("Sunder: Search — ")..getFrameLabel(chatFrame))
-  searchFrame:Show()
-  updateSearch()
-  searchInput:SetFocus()
-end
-
-function ChatCopy:ShowAllSearch()
-  ensureSearchWindow()
-  searchFrame.allSaved=true;searchFrame.archive=nil;searchFrame.page=1
-  searchFrame:SetTitle("Sunder: Search all saved conversations")
-  searchFrame:SetStatusText("Current character · Combat Log is session-only · Ctrl+C copies results")
-  searchFrame:Show();updateSearch();searchInput:SetFocus()
-end
-
--- Reuse the bounded search/copy shell; opening history creates no native chat
--- window, reply recipient or rendered message frames.
-function ChatCopy:ShowArchive(entry)
-  ensureSearchWindow()
-  ChatCopy.searchGeneration=(ChatCopy.searchGeneration or 0)+1
-  searchFrame.allSaved=false;previousResults:SetDisabled(true);nextResults:SetDisabled(true)
-  searchFrame.archive=true
-  searchFrame.chatFrame={sunderDated=true,GetPersonInfo=function(_,index)return entry.lines[index]end,GetNumMessages=function() return #(entry.lines or {}) end,
-    GetMessageInfo=function(_,index)
-      local line=entry.lines[index]
-      local stamp=type(line.receivedAt)=="number" and date("[%Y-%m-%d %H:%M] ",line.receivedAt) or "[Date unknown] "
-      return stamp..line[1],line[2],line[3],line[4]
-    end}
-  searchFrame:SetTitle(L("Sunder: Saved history — ")..Core.Components.WindowManager:FormatPersonName(entry.displayName or entry.target or entry.battleTag or "Whisper",entry))
-  searchInput:SetText("");searchFrame:Show();updateSearch();searchInput:SetFocus()
+  self:ShowText(L("Sunder: Copy chat — ")..self.GetFrameLabel(chatFrame), readChatFrame(chatFrame))
 end
 
 -- A page is bounded independently of how much history the player keeps.
@@ -347,12 +140,12 @@ function ChatCopy:ShowLog(db,requestClear)
     local function button(label)
       local control=AceGUI:Create("Button")
       control:SetText(label)
-      control:SetWidth(125)
+      control:SetRelativeWidth(.33)
       logFrame:AddChild(control)
       return control
     end
-    older=button("Older messages")
-    newer=button("Newer messages")
+    older=button("Older")
+    newer=button("Newer")
     clear=button("Clear log…")
     logText=AceGUI:Create("MultiLineEditBox")
     logText:SetFullWidth(true)
@@ -377,6 +170,7 @@ function ChatCopy:ShowLog(db,requestClear)
     logText:SetLabel(last==0 and "No saved messages." or first.."–"..last.." of "..#db.lines.." messages")
     older:SetDisabled(first<=1)
     newer:SetDisabled(last>=#db.lines)
+    clear:SetDisabled(#db.lines==0)
     older:SetCallback("OnClick",function() show(math.max(0,first-1)) end)
     newer:SetCallback("OnClick",function() show(math.min(#db.lines,last+50)) end)
   end
@@ -384,4 +178,5 @@ function ChatCopy:ShowLog(db,requestClear)
   logFrame:SetStatusText("Times are local. Clearing requires confirmation.")
   show(#db.lines)
   logFrame:Show()
+  return true
 end

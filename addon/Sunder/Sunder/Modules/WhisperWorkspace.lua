@@ -1,7 +1,7 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
-W.CONVERSATION_NAV_WIDTH = 50
 local ICONS = "Interface\\AddOns\\Sunder\\Media\\Icons\\"
+local BUILTIN_WINDOWS = { main = true, general = true, messages = true, whispers = true, favorites = true, guild = true, party = true }
 
 function W:EnsureWorkspaces()
   W:MigratePersonFavorites()
@@ -16,8 +16,7 @@ end
 function W:HubSettings()
   if self.transientSettings then return self.transientSettings end
   if not self.hostId or self.hostId == "messages" then return W:Settings() end
-  local saved = Core.db.char.messageWorkspaces[self.hostId]
-  return saved
+  return Core.db.char.messageWorkspaces[self.hostId] or self.retiredWorkspaceSettings
 end
 
 function W:GetWorkspace(id)
@@ -29,8 +28,11 @@ function W:GetWorkspace(id)
   local host = W.retiredWorkspaces and W.retiredWorkspaces[id]
   if host then
     W.retiredWorkspaces[id] = nil
+    host.retiredWorkspaceSettings = nil
     host.selected, host.lastTitle = nil, nil
     W.workspaces[id] = host
+    -- An empty group opens without a selection or badge refresh.
+    if host.hubTitle then host.hubTitle:SetText(host:WorkspaceName()) end
     if host.hub then
       host.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(saved.hubWidth,saved.hubHeight,host))
       host.hub:ClearAllPoints(); host.hub:SetPoint(saved.hubPoint, UIParent, saved.hubPoint, saved.hubX, saved.hubY)
@@ -53,10 +55,34 @@ function W:HubFor(frame)
   return W:GetWorkspace(r and r.workspace or "messages")
 end
 
+local function workspaceLabel(id, settings)
+  local name = settings and settings.name
+  local number = id:match("^group(%d+)$")
+  if type(name) == "string" and (not _G.canaccessvalue or _G.canaccessvalue(name)) and name:find("%S") then
+    -- Only translate the old defaults. A group can itself be named "Messages".
+    if id == "messages" and (name == "Messages" or name:match("^Messages %d+$")) then
+      return (name:gsub("^Messages", "Whispers"))
+    end
+    if not number or name ~= "Messages "..number then return name end
+  end
+  if number then return "Whispers "..number end
+  return id == "messages" and "Whispers" or "Unnamed group"
+end
+
 function W:WorkspaceName()
-  local name = self:HubSettings().name
-  if name and name:match("^Messages ?%d*$") then name = name:gsub("^Messages", "Whispers") end
-  return name or "Whispers"
+  return workspaceLabel(self.hostId or "messages", self:HubSettings())
+end
+
+local function workspaceInput(value)
+  if type(value) ~= "string" or _G.canaccessvalue and not _G.canaccessvalue(value) then return "" end
+  value = value:match("^%s*(.-)%s*$")
+  -- Match the popup's 32-letter limit by counting UTF-8 leading bytes.
+  local count = 0
+  for start in value:gmatch("()[^\128-\191]") do
+    if count == 32 then return value:sub(1, start - 1) end
+    count = count + 1
+  end
+  return value
 end
 
 function W:CreateWorkspace(name)
@@ -67,41 +93,128 @@ function W:CreateWorkspace(name)
   local index = 1
   while Core.db.char.messageWorkspaces["group"..index] do index = index + 1 end
   local id = "group"..index
-  name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+  name = workspaceInput(name)
   if name == "" then name = "Whispers "..index end
-  Core.db.char.messageWorkspaces[id] = {name = name:sub(1, 32), hubWidth = 540, hubHeight = 340,
+  Core.db.char.messageWorkspaces[id] = {name = name, hubWidth = 540, hubHeight = 340,
     hubPoint = "CENTER", hubX = 40 * index, hubY = 60 - 30 * index, keepMessagesOpen = true}
   local host = W:GetWorkspace(id)
   host:OpenMessages()
+  if W.WorkspaceSettingsChanged then W:WorkspaceSettingsChanged() end
   return host
 end
 
+function W:IsCustomWorkspace(id)
+  local groups = Core.db.char.messageWorkspaces
+  return type(id) == "string" and not BUILTIN_WINDOWS[id] and groups and type(groups[id]) == "table"
+end
+
+-- Reading menu and settings labels must not create or reopen a window.
+function W:WorkspaceGroups()
+  local groups = {}
+  for id, saved in pairs(Core.db.char.messageWorkspaces or {}) do
+    if W:IsCustomWorkspace(id) then
+      groups[#groups + 1] = {id = id, saved = saved, name = workspaceLabel(id, saved)}
+    end
+  end
+  table.sort(groups, function (a, b)
+    local first, second = a.name:lower(), b.name:lower()
+    if first == second then return a.id < b.id end
+    return first < second
+  end)
+  return groups
+end
+
+function W:PromptRemoveWorkspace(id)
+  if not W:IsCustomWorkspace(id) then return end
+  StaticPopupDialogs.SUNDER_DELETE_WHISPER_GROUP = StaticPopupDialogs.SUNDER_DELETE_WHISPER_GROUP or {
+    text = "Delete this whisper group? Its conversations and history will stay in Whispers.",
+    button1 = DELETE or ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
+    OnAccept = function (_, data)
+      if Core.db.char.messageWorkspaces[data.id] == data.settings then W:RemoveWorkspace(data.id) end
+    end,
+  }
+  StaticPopup_Show("SUNDER_DELETE_WHISPER_GROUP", nil, nil, {id = id, settings = Core.db.char.messageWorkspaces[id]})
+end
+
 function W:RemoveWorkspace(id)
-  if not id or id == "messages" or id == "favorites" then return end
-  local host = W:GetWorkspace(id)
-  if host == W then return end
-  local states = Core.db.char.messageWindowStates
-  local frames = {}
-  for frame, r in pairs(W.records or {}) do if r.workspace == id and r.placement == "hub" then frames[#frames + 1] = frame end end
-  -- Keep membership intact until protected chat frames can be moved safely.
-  if InCombatLockdown() then Core:GetModule("Config"):Print("Finish combat before removing a whisper group."); return end
-  for _, frame in ipairs(frames) do W:MoveToWorkspace(frame, "messages") end
-  for _, r in pairs(W.records or {}) do if r.workspace == id then r.workspace = "messages" end end
-  for _, saved in pairs(Core.db.char.whisperLayouts or {}) do if saved.workspace == id then saved.workspace = "messages" end end
-  if host.hub then host.hub:Hide() end
-  Core.Components.WindowManager:RemoveMinimizedTab(host)
-  -- Reuse retired window shells instead of leaking new frames on repeated create/remove.
-  W.retiredWorkspaces = W.retiredWorkspaces or {}
-  W.retiredWorkspaces[id] = host
-  W.workspaces[id], Core.db.char.messageWorkspaces[id], W.managedWorkspace = nil, nil, "messages"
-  if states then states[id] = nil end
-  if Core.db.char.messageTabOrders then Core.db.char.messageTabOrders[id] = nil end
+  if not W:IsCustomWorkspace(id) then return end
+  -- Keep membership intact during protected operations and the Edit Mode snapshot.
+  if InCombatLockdown() or Core.sunderEllesmereEditing then
+    Core:GetModule("Config"):Print("Leave combat and Edit Mode before deleting a whisper group.")
+    return
+  end
+  local char = Core.db.char
+  local host = W.workspaces and W.workspaces[id]
+  local history = Core:GetModule("WhisperTabs", true)
+  local function rehome(layout)
+    if type(layout) == "table" and layout.workspace == id then layout.workspace = "messages" end
+  end
+  local function rehomeCheckpoints(entries)
+    for _, entry in pairs(entries or {}) do
+      if type(entry) == "table" then rehome(entry.layout) end
+    end
+  end
+
+  for frame, record in pairs(W.records or {}) do
+    if record.workspace == id then
+      if host and record.placement == "hub" then host:RemoveHubTab(frame) end
+      rehome(record)
+      if record.placement == "hub" then W:Place(frame, "hub", false) end
+    end
+    rehome(record.saved)
+  end
+  for _, layout in pairs(char.whisperLayouts or {}) do rehome(layout) end
+  for _, placement in pairs(W.deferredPlacements or {}) do rehome(placement) end
+  rehomeCheckpoints(char.whisperTabs)
+  rehomeCheckpoints(char.whisperArchive)
+  if history then
+    rehomeCheckpoints(history.pendingHistory)
+    rehomeCheckpoints(history.restoreArchive)
+  end
+
+  if host then
+    if host.finishCollapse then host.finishCollapse() end
+    if host.minimized and host.hub then host:SetMinimized(false, true) end
+    host.selected = nil
+    host:CloseMessages()
+    if host.previewActive then host:StopPreview() end
+    if host.minimizedWhispers then
+      for _, entry in ipairs(host.minimizedWhispers) do
+        if not entry.sample and W.records and W.records[entry.person] then
+          W.minimizedWhispers = W.minimizedWhispers or {}
+          W.minimizedWhispers[#W.minimizedWhispers + 1] = entry
+        end
+      end
+      if W.minimizedWhispers then
+        table.sort(W.minimizedWhispers, function(a, b) return a.received > b.received end)
+        while #W.minimizedWhispers > 50 do table.remove(W.minimizedWhispers) end
+      end
+    end
+    if host.minimizedWhisperTray then host.minimizedWhisperTray:Hide() end
+    host.minimizedWhispers, host.pendingWhisperToast, host.whisperToastOffset = nil, nil, nil
+    -- Existing frame callbacks can finish against the old options. Reuse the shell for
+    -- the next group with this ID, using that group's new settings.
+    host.retiredWorkspaceSettings = char.messageWorkspaces[id]
+    W.retiredWorkspaces = W.retiredWorkspaces or {}
+    W.retiredWorkspaces[id], W.workspaces[id] = host, nil
+  end
+  char.messageWorkspaces[id] = nil
+  if char.messageWindowStates then char.messageWindowStates[id] = nil end
+  local manager = Core.Components.WindowManager
+  if manager.SetChatIdleDim then manager:SetChatIdleDim("workspace:"..id, true) end
+  if W.WorkspaceSettingsChanged then W:WorkspaceSettingsChanged() end
+  if char.messageTabOrders then char.messageTabOrders[id] = nil end
+  if W.pendingWindowStates then W.pendingWindowStates[id] = nil end
+  if history and history.ScheduleSave then history:ScheduleSave() end
+  local ellesmere = Core:GetModule("Ellesmere", true)
+  if ellesmere and ellesmere.RefreshEditElements then ellesmere:RefreshEditElements() end
   W:PreviewSettingsChanged()
+  return true
 end
 
 function W:MoveToWorkspace(frame, id)
   if not frame or not W:Record(frame) then return end
-  id = id == "favorites" and "messages" or id or "messages"
+  id = W:IsCustomWorkspace(id) and id or "messages"
   if InCombatLockdown() and frame:IsProtected() then
     W.deferredPlacements = W.deferredPlacements or {}
     W.deferredPlacements[frame] = {destination = "hub", selectIt = true, workspace = id, record = W.records[frame]}
@@ -193,6 +306,10 @@ end
 function W:StyleWindowIcon(button)
   if not button then return end
   button.iconOpacity = self:UsesChatAppearance() and (Core.db.profile.chatTitleIconOpacity or 0.5) or 1
+  if button.sunderHeaderAction then
+    Core.Components.WindowManager:StyleHeaderAction(button)
+    return
+  end
   local disabled = button.IsEnabled and not button:IsEnabled() or button.disabled
   if button.icon then button.icon:SetAlpha(disabled and 0.25 or button.iconOpacity) end
   if button.plate then button.plate:SetColorTexture(1, 1, 1, self:UsesChatAppearance() and 0 or 0.035) end
@@ -259,41 +376,61 @@ function W:SetTabAppearance(tab, selected, unread)
   -- Own this lightweight tab chrome; optional skins supply fonts and accent only.
 end
 
+-- A removed group's shell and ID are reusable. Its settings table is unique.
+local function currentWorkspace(host, settings)
+  return settings and (host == W or W.workspaces[host.hostId] == host) and host:HubSettings() == settings
+end
+
+function W:CreateWorkspaceMenu(owner, build)
+  local settings = self:HubSettings()
+  local function guarded(menu)
+    return {
+      CreateDivider = function () return menu:CreateDivider() end,
+      CreateButton = function (_, label, action)
+        if not action then return guarded(menu:CreateButton(label)) end
+        return menu:CreateButton(label, function (...)
+          if currentWorkspace(self, settings) and not self.previewActive then return action(...) end
+        end)
+      end,
+    }
+  end
+  Core:GetModule("Fonts"):CreateContextMenu(owner, function (_, menu)
+    if currentWorkspace(self, settings) and not self.previewActive then build(guarded(menu)) end
+  end)
+end
+
 function W:WorkspaceMenu(owner, frame)
   if self.previewActive then return self:PreviewConversationMenu(owner, self.previewConversations[self.previewSelected or 1]) end
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
   W:EnsureWorkspaces()
-  Core:GetModule("Fonts"):CreateContextMenu(owner, function (_, menu)
+  self:CreateWorkspaceMenu(owner, function (menu)
+    local add=W:ConversationMenuButton(menu,frame)
     menu:CreateButton("Open Whispers", function () W:OpenMessages() end)
-    menu:CreateButton(self.maximized and "Restore window size" or "Maximize window",function()Core.Components.WindowManager:ToggleMaximized(self)end)
+    Core.Components.WindowManager:AddRoomMenuActions(menu,self)
     menu:CreateButton("Rename this window", function () self:PromptWorkspaceName() end)
-    menu:CreateButton(self.minimized and "Restore window" or "Minimize window", function () self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime();self:SetMinimized(not self.minimized) end)
-    menu:CreateButton("New whisper group", function ()
+    add("New whisper group", function ()
       local host = W:CreateWorkspace()
       if host and frame then W:MoveToWorkspace(frame, host.hostId) end
     end)
-    for id, saved in pairs(Core.db.char.messageWorkspaces) do
-      if id ~= "favorites" then
-      local destination = id
-      menu:CreateButton(frame and ("Move to "..saved.name) or ("Open "..saved.name), function ()
+    for _, group in ipairs(W:WorkspaceGroups()) do
+      local destination,settings = group.id,group.saved
+      add((frame and "Move to " or "Open ")..group.name, function ()
+        if Core.db.char.messageWorkspaces[destination]~=settings then return end
         if frame then W:MoveToWorkspace(frame, destination) else W:GetWorkspace(destination):OpenMessages() end
       end)
-      end
     end
-    if frame then menu:CreateButton("Move to Whispers", function () W:MoveToWorkspace(frame, "messages") end) end
+    if frame then add("Move to Whispers", function () W:MoveToWorkspace(frame, "messages") end) end
     self:AddConversationSortMenu(menu)
     menu:CreateDivider()
-    menu:CreateButton("Message settings", function () Core:GetModule("Config"):OpenSettings("whispers") end)
+    if W:IsCustomWorkspace(self.hostId) then
+      menu:CreateButton("Delete this group", function () W:PromptRemoveWorkspace(self.hostId) end)
+    end
+    menu:CreateButton("Whispers settings", function () Core:GetModule("Config"):OpenSettings("whispers") end)
   end)
 end
 
 
--- Window manipulation is distinct from layout editing: the grip always moves;
--- the blue edit overlay alone permits resizing.
 function W:CreateWindowControls(chrome)
-  local grip=Core.Components.WindowManager:CreateGrip(chrome,function()self:BeginHubMove(true)end,function()self:UpdateHubMove();self:StopHubMove()end)
-  grip:SetPoint("TOPLEFT",8,-6)
-  self.hubGrip = grip
   self.movementLockButton=Core.Components.WindowManager:CreateLock(chrome,function()return self:HubSettings()end,function()
     self:StopHubMove()
     if self.roomResize then self.roomResize:FinishResize() end
@@ -302,9 +439,10 @@ function W:CreateWindowControls(chrome)
     self:PresentCollapsedHeader()
   end,function(button)self:StyleWindowIcon(button)end)
   self.hubTitle:ClearAllPoints()
-  self.hubTitle:SetPoint("TOPLEFT", chrome, "TOPLEFT", 64, -6)
-  self.hubTitle:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -272, -6)
+  self.hubTitle:SetPoint("LEFT", chrome, "LEFT", self:HeaderPadding(), 0)
+  self.hubTitle:SetPoint("RIGHT", chrome, "RIGHT", -272, 0)
   local rename = CreateFrame("Button", nil, chrome)
+  self.hubTitleButton = rename
   rename:SetPoint("TOPLEFT", self.hubTitle); rename:SetPoint("BOTTOMRIGHT", self.hubTitle)
   rename:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   rename:SetScript("OnClick", function (_, mouse) self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime();if mouse == "LeftButton" and self.minimized then self:SetMinimized(false) elseif mouse == "RightButton" then self:WorkspaceMenu(rename) elseif self.roomController then self.roomController:SelectInput() end end)
@@ -312,35 +450,41 @@ function W:CreateWindowControls(chrome)
   rename:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(rename, "ANCHOR_TOP"); GameTooltip:AddLine(self:WorkspaceName(), 1, 1, 1)
     if self.previewActive then GameTooltip:AddLine("Local sample conversations. No whispers are sent.", 0.7, 0.75, 0.8) end
-    GameTooltip:AddLine(self.roomController and "Drag to move • Double-click to maximize • Right-click for window actions" or "Double-click to maximize  •  Right-click for window actions", 0.7, 0.75, 0.8); Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    GameTooltip:AddLine("Drag to move • Double-click to maximize • Right-click for window actions", 0.7, 0.75, 0.8); Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   rename:SetScript("OnLeave", function () GameTooltip:Hide() end)
-  do
-    rename:RegisterForDrag("LeftButton")
-    rename:SetScript("OnDragStart",function()self:BeginHubMove(true)end)
-    rename:SetScript("OnDragStop",function()self:UpdateHubMove();self:StopHubMove()end)
-  end
+  Core.Components.WindowManager:BindDrag(rename,function()self:BeginHubMove(true)end,function()self:UpdateHubMove();self:StopHubMove()end)
 end
 
 function W:RenameWorkspace(value)
-  value = type(value) == "string" and value:match("^%s*(.-)%s*$"):sub(1, 32) or ""
+  value = workspaceInput(value)
   if value == "" then return end
   self:HubSettings().name = value
   self.lastTitle = nil
   W:UpdateBadges()
+  if not self.transientSettings and W.WorkspaceSettingsChanged then W:WorkspaceSettingsChanged() end
 end
 
 function W:PromptWorkspaceName()
   if not StaticPopupDialogs.SUNDER_GROUP_NAME then
+    local function accept(dialog, data)
+      if not currentWorkspace(data.host, data.settings) then return end
+      local edit = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox
+      data.host:RenameWorkspace(edit:GetText())
+    end
     StaticPopupDialogs.SUNDER_GROUP_NAME = {
       text = "Name this message window", button1 = ACCEPT, button2 = CANCEL,
       hasEditBox = true, maxLetters = 32, timeout = 0, whileDead = true, hideOnEscape = true,
-      OnShow = function (dialog, data) local edit = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox; edit:SetText(data:WorkspaceName()); edit:HighlightText(); edit:SetFocus() end,
-      OnAccept = function (dialog, data) local edit = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox; data:RenameWorkspace(edit:GetText()) end,
-      EditBoxOnEnterPressed = function (edit) local dialog = edit:GetParent(); dialog.data:RenameWorkspace(edit:GetText()); dialog:Hide() end,
+      OnShow = function (dialog, data)
+        if not currentWorkspace(data.host, data.settings) then dialog:Hide(); return end
+        local edit = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox
+        edit:SetText(data.host:WorkspaceName()); edit:HighlightText(); edit:SetFocus()
+      end,
+      OnAccept = accept,
+      EditBoxOnEnterPressed = function (edit) local dialog = edit:GetParent(); accept(dialog, dialog.data); dialog:Hide() end,
     }
   end
-  StaticPopup_Show("SUNDER_GROUP_NAME", nil, nil, self)
+  StaticPopup_Show("SUNDER_GROUP_NAME", nil, nil, {host = self, settings = self:HubSettings()})
 end
 
 -- The compact header remains interactive while its body is collapsed.
@@ -350,15 +494,11 @@ end
 
 function W:PresentCollapsedHeader()
   local inline = self:SingleRowHeader()
+  if self.minimized and self.conversationPicker then self.conversationPicker:Hide() end
   self.tabScroll:SetShown(not self.previewActive and (not self.minimized or inline))
   if self.previewFrame then self.previewFrame:SetShown(not not self.previewActive) end
   if self.previewTabScroll then self.previewTabScroll:SetShown(not self.minimized or inline) end
   self:LayoutConversationStrip(not not self.previewActive)
-  local nav = self.previewActive and self.previewNavigation or self.conversationNavigation
-  if nav then nav:SetShown(true) end
-  if not inline then
-    self.hubTitle:SetPoint("RIGHT", self.hubChrome, "RIGHT", -(self.headerActionWidth or 220) - (self.minimized and self:NavigationWidth() or 0), 0)
-  end
   self:RefreshConversationNavigation(not not self.previewActive)
 end
 
@@ -417,19 +557,32 @@ function W:RestoreConversationOrder()
   end)
 end
 
+local function conversationPriority(item, preview)
+  local record = preview and item or W.records[item] or {}
+  local favorite = preview and item.favorite or not preview and W:IsFavorite(item)
+  return Core.Components.WindowManager:PersonPriority(favorite, record.pinned), record
+end
+
 function W:KeepPinnedFirst(preview)
   local list = preview and self.previewConversations or self.hubOrder
-  if not list then return end
+  if not list or #list<2 then return end
   local selected = preview and list[self.previewSelected or 1]
-  local ordered={};local positions={}
-  for i,item in ipairs(list)do ordered[i]=item;positions[item]=i end
-  table.sort(ordered,function(a,b)
-    local ar=preview and a or W.records[a] or {};local br=preview and b or W.records[b] or {}
-    local ap=Core.Components.WindowManager:PersonPriority(preview and a.favorite or not preview and W:IsFavorite(a),ar.pinned)
-    local bp=Core.Components.WindowManager:PersonPriority(preview and b.favorite or not preview and W:IsFavorite(b),br.pinned)
-    if ap~=bp then return ap<bp end;return positions[a]<positions[b]
-  end)
-  for i, item in ipairs(ordered) do list[i] = item; if preview and item == selected then self.previewSelected = i end end
+  -- Preserve the player's order within the four shared priority groups.
+  local groups={}
+  for _,item in ipairs(list) do
+    local priority=conversationPriority(item,preview)
+    local group=groups[priority] or {}
+    groups[priority]=group
+    group[#group+1]=item
+  end
+  local index=0
+  for priority=0,3 do
+    for _,item in ipairs(groups[priority] or {}) do
+      index=index+1
+      list[index]=item
+      if preview and item==selected then self.previewSelected=index end
+    end
+  end
 end
 
 function W:ReorderConversation(value, gap, preview)
@@ -454,40 +607,55 @@ function W:ReorderConversation(value, gap, preview)
   else self:SaveConversationOrder(); self:LayoutHubTabs(); self:EnsureHubTabVisible(value) end
 end
 
-function W:SortConversationTabs(mode)
-  local preview = self.previewActive
-  local list = preview and self.previewConversations or self.hubOrder
-  if not list then return end
-  local selected = preview and list[self.previewSelected or 1] or self.selected
-  local before = {}; for i, item in ipairs(list) do before[item] = i end
-  local function record(item) return preview and item or W.records[item] or {} end
-  local function name(item)
-    local r = record(item)
-    local value = preview and r.name or r.key
-    if not value and not preview then
-      local native = _G[item:GetName().."Tab"]
-      local text = native and native.Text and native.Text:GetText()
-      if (not _G.canaccessvalue or _G.canaccessvalue(text)) and type(text) == "string" then
-        value = text:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-      end
+-- The unified list supplies an offset for each open row in its current filter.
+-- Saved contacts have their own order, and hidden conversations keep their slots.
+local function sortFilter(host)
+  if host.UsesUnifiedPeople and host:UsesUnifiedPeople() then return host.peopleFilter or "all" end
+end
+
+local function sortableRows(host)
+  local preview = host.previewActive
+  local list = host.hubOrder
+  if preview then list = host.previewConversations end
+  local offsets = sortFilter(host) and host.peopleOffsets
+  local rows, seen, sortable = {}, {}
+  for index, item in ipairs(list or {}) do
+    if not offsets or offsets[index] then
+      local priority, record = conversationPriority(item, preview)
+      if seen[priority] then sortable = true end
+      seen[priority] = true
+      rows[#rows + 1] = {index = index, item = item, priority = priority, record = record}
     end
-    return (value or item:GetName()):lower()
   end
-  table.sort(list, function (a, b)
-    local ar, br = record(a), record(b)
-    local ap=Core.Components.WindowManager:PersonPriority(preview and ar.favorite or not preview and W:IsFavorite(a),ar.pinned)
-    local bp=Core.Components.WindowManager:PersonPriority(preview and br.favorite or not preview and W:IsFavorite(b),br.pinned)
-    if ap~=bp then return ap<bp end
-    if mode == "unread" and (ar.unread or 0) ~= (br.unread or 0) then return (ar.unread or 0) > (br.unread or 0) end
-    if mode == "recent" then
-      local x = preview and ar.lines[#ar.lines] and ar.lines[#ar.lines].time or ar.lastActivity or 0
-      local y = preview and br.lines[#br.lines] and br.lines[#br.lines].time or br.lastActivity or 0
-      if x ~= y then return x > y end
+  if sortable then return rows, list end
+end
+
+function W:SortConversationTabs(mode)
+  local rows, list = sortableRows(self)
+  if not rows then return end
+  local preview = self.previewActive
+  local selected = preview and list[self.previewSelected or 1] or self.selected
+  local slots = {}
+  for i, row in ipairs(rows) do
+    slots[i] = row.index
+    local record = row.record
+    local name = preview and record.name or W:ConversationName(row.item)
+    if (_G.canaccessvalue and not _G.canaccessvalue(name)) or type(name) ~= "string" then
+      name = record.key or ""
     end
-    if mode == "pinned" and not not ar.pinned ~= not not br.pinned then return not not ar.pinned end
-    if name(a) ~= name(b) then return name(a) < name(b) end
-    return before[a] < before[b]
+    row.name = name:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()
+    local last = preview and record.lines[#record.lines]
+    row.activity = last and last.time or record.lastActivity or 0
+    row.unread = record.unread or 0
+  end
+  table.sort(rows, function (a, b)
+    if a.priority ~= b.priority then return a.priority < b.priority end
+    if mode == "unread" and a.unread ~= b.unread then return a.unread > b.unread end
+    if mode == "recent" and a.activity ~= b.activity then return a.activity > b.activity end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.index < b.index
   end)
+  for i, row in ipairs(rows) do list[slots[i]] = row.item end
   if preview then
     for i, item in ipairs(list) do if item == selected then self.previewSelected = i end end
     self:RenderPreview(); self:EnsurePreviewTabVisible(self.previewSelected)
@@ -495,10 +663,24 @@ function W:SortConversationTabs(mode)
 end
 
 function W:AddConversationSortMenu(menu)
+  local samples=self.previewActive and self.previewConversations or nil
+  local filter = sortFilter(self)
   menu:CreateDivider()
-  for _, info in ipairs({{"name", "Sort by name"}, {"unread", "Unread first"}, {"recent", "Recent messages first"}, {"pinned", "Pinned first"}}) do
+  local label = "Sort open conversations"
+  if not sortableRows(self) then
+    local button = menu:CreateButton(label, function () end)
+    if button and button.SetEnabled then button:SetEnabled(false) end
+    if button and button.SetTooltip then button:SetTooltip(function (tooltip)
+      tooltip:SetText("Show two open conversations with the same favorite and pin status to sort them.")
+    end) end
+    return
+  end
+  local submenu = menu:CreateButton(label)
+  for _, info in ipairs({{"name", "Sort by name"}, {"unread", "Most unread first"}, {"recent", "Recent activity first"}}) do
     local mode = info[1]
-    menu:CreateButton(info[2], function () self:SortConversationTabs(mode) end)
+    submenu:CreateButton(info[2], function ()
+      if samples == self.previewConversations and filter == sortFilter(self) then self:SortConversationTabs(mode) end
+    end)
   end
 end
 
@@ -533,7 +715,8 @@ function W:EnableTabTransfer(tab, frame, preview)
     return target
   end
   tab:SetScript("OnDragStart", function ()
-    if not preview and (self.previewActive or not W.records[frame]) then return end
+    local current = not preview and (tab.pressedConversationGuard or W:ConversationGuard(frame))
+    if current and (self.previewActive or not current()) then return end
     GameTooltip:Hide(); tab.suppressClick = true; tab:SetAlpha(0.45)
     local prior
     tab.transferCleanup = function ()
@@ -567,8 +750,8 @@ function W:EnableTabTransfer(tab, frame, preview)
       local x, y = GetCursorPosition(); local target = targetAt(x, y)
       local index = target and target:TabInsertionIndex(preview ~= nil, x, y)
       tab.transferCleanup(); tab.transferCleanup = nil
-      if target then
-        target:SetMinimized(false, true)
+      if target and (not current or current()) then
+        if not preview or target==self then target:SetMinimized(false, true) end
         if target ~= self then
           if preview then W:MovePreviewConversation(preview, target) else W:MoveToWorkspace(frame, target.hostId); self:SaveConversationOrder() end
         end
@@ -600,43 +783,44 @@ function W:ApplyHubAppearance()
 end
 
 
--- Navigation lives outside the clipped scroll child so it is always reachable.
+function W:ConversationNavigation(preview)
+  if preview then return self.previewNavigation end
+  return self.conversationNavigation
+end
+
+-- Each view has its own counter state, but both use the same header position.
 function W:CreateConversationNavigation(scroll, child, preview)
-  local nav = CreateFrame("Frame", nil, scroll:GetParent())
-  nav:SetSize(W.CONVERSATION_NAV_WIDTH, self:ConversationTabHeight()); nav:SetPoint("TOPLEFT", scroll, "TOPRIGHT")
-  nav:SetFrameLevel(scroll:GetFrameLevel() + 4)
-  nav.scroll, nav.child, nav.preview = scroll, child, preview
+  local chrome = self.hubChrome
+  local nav = CreateFrame("Frame", nil, chrome)
+  nav:SetFrameLevel(chrome:GetFrameLevel() + 5)
+  nav.scroll, nav.child, nav.preview = scroll, child, not not preview
   if preview then self.previewNavigation = nav else self.conversationNavigation = nav end
   local all = Core.Components.WindowManager:CreateUnreadIndicator(nav)
-  local label = all:GetFontString()
-  label:ClearAllPoints(); label:SetPoint("LEFT", 30, 0); label:SetPoint("RIGHT", -8, 0); label:SetJustifyH("CENTER")
-  local plate = all:CreateTexture(nil, "BACKGROUND")
-  plate:SetAllPoints(); plate:SetColorTexture(1, 1, 1, 0.035)
-  local icon = all.icon
-  icon:SetSize(16, 16); icon:SetPoint("LEFT", 8, 0)
-  all.icon, all.plate = icon, plate
-  local divider = nav:CreateTexture(nil, "BORDER")
-  divider:SetSize(1, 18); divider:SetPoint("LEFT", 0, 0); divider:SetColorTexture(1, 1, 1, 0.1)
-  nav.divider = divider
-  all:SetHighlightTexture("Interface\\Buttons\\WHITE8X8"); all:GetHighlightTexture():SetVertexColor(0.5, 0.7, 1, 0.12)
-  self:StyleWindowIcon(all)
-  divider:SetShown(not self:UsesChatAppearance())
-  all:SetScript("OnClick", function () self:ShowConversationPicker(preview, all) end)
+  nav.all = all
+  all:RegisterForClicks("LeftButtonUp")
+  if all.SetMotionScriptsWhileDisabled then all:SetMotionScriptsWhileDisabled(true) end
+  all:SetScript("OnClick", function ()
+    self.hubOpenedAt=GetTime(); self.lastUserInteraction=GetTime()
+    GameTooltip:Hide()
+    if self.minimized then self:SetMinimized(false) else self:ShowConversationPicker(preview, all) end
+  end)
   all:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(all, "ANCHOR_TOP")
-    GameTooltip:AddLine("All conversations ("..(nav.total or 0)..")", 1, 1, 1)
-    GameTooltip:AddLine((nav.unreadTotal or 0).." unread messages", 1, 0.75, 0.25)
-    GameTooltip:AddLine("Click to search and jump to any person", 0.7, 0.75, 0.8)
+    GameTooltip:AddLine((nav.unreadTotal or 0).." unread messages", 1, 1, 1)
+    GameTooltip:AddLine("All conversations ("..(nav.total or 0)..")", 0.7, 0.75, 0.8)
+    if self.minimized then GameTooltip:AddLine("Click to expand this window", 0.7, 0.75, 0.8)
+    elseif (nav.total or 0) > 0 then GameTooltip:AddLine("Click to find a conversation", 0.7, 0.75, 0.8) end
     if (nav.hiddenUnread or 0) > 0 then GameTooltip:AddLine(nav.hiddenUnread.." unread conversations outside this view", 1, 0.75, 0.25) end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   all:SetScript("OnLeave", function () GameTooltip:Hide() end)
-  nav.all = all
-  scroll:HookScript("OnHide", function () nav:Hide(); if self.conversationPicker then self.conversationPicker:Hide() end end)
-  scroll:HookScript("OnShow", function () nav:Show() end)
+  all:HookScript("OnHide", function ()
+    local picker = self.conversationPicker
+    if picker and not not picker.preview == nav.preview then picker:Hide() end
+  end)
+  nav:SetShown(nav.preview == not not self.previewActive)
   scroll:HookScript("OnSizeChanged", function () self:RefreshConversationNavigation(preview) end)
   self:LayoutConversationStrip(preview)
-  nav:SetShown(scroll:IsShown())
 end
 
 function W:ConversationEntries(preview)
@@ -649,15 +833,15 @@ function W:ConversationEntries(preview)
     for index, frame in ipairs(self.hubOrder or {}) do
       local native = _G[frame:GetName().."Tab"]
       local record = W.records[frame]
-      if native and record then out[#out + 1] = {name = W:ConversationName(frame), unread = record.unread or 0,
-        favorite = W:IsFavorite(frame), pinned = record.pinned, index = index, value = frame} end
+      if native and record then out[#out + 1] = {name = W:ConversationLabel(frame)..(record.battleTag and " · "..record.battleTag or ""), unread = record.unread or 0,
+        favorite = W:IsFavorite(frame), pinned = record.pinned, index = index, value = frame, current = W:ConversationGuard(frame)} end
     end
   end
   return out
 end
 
 function W:RefreshConversationNavigation(preview)
-  local nav = preview and self.previewNavigation or self.conversationNavigation
+  local nav = self:ConversationNavigation(preview)
   if not nav then return end
   local scroll, child = nav.scroll, nav.child
   local width = scroll:GetWidth()
@@ -669,15 +853,31 @@ function W:RefreshConversationNavigation(preview)
   local step = self:TabStep()
   for index, entry in ipairs(entries or {}) do
     count = count + 1
-    local unread = preview and entry.unread or (W.records[entry] and W.records[entry].unread or 0)
+    local record = preview and entry or W.records[entry]
+    local unread = record and record.unread or 0
     unreadTotal = unreadTotal + unread
     local left = (index - 1) * step
     if unread > 0 and (left < position or left + step > position + width + 1) then hidden = hidden + 1 end
   end
-  nav.total, nav.hiddenUnread = count, hidden
-  nav.unreadTotal = unreadTotal
-  Core.Components.WindowManager:StyleUnreadIndicator(nav.all,unreadTotal,self:InterfaceAccent())
-  nav.all:SetEnabled(count > 0)
+  self:UpdateConversationCounter(nav,count,unreadTotal,hidden)
+end
+
+function W:UpdateConversationCounter(nav,count,unread,hidden)
+  nav.total, nav.unreadTotal, nav.hiddenUnread = count,unread,hidden
+  local widthChanged=Core.Components.WindowManager:StyleUnreadIndicator(nav.all,unread)
+  nav.all:SetEnabled(self.minimized or count > 0)
+  local active=self:ConversationNavigation(self.previewActive)
+  if self.headerConversationNavigation~=active or (widthChanged and nav==active) then
+    self:LayoutHeaderStrip()
+    if self:SingleRowHeader() then self:LayoutConversationStrip(self.previewActive) end
+  end
+end
+
+function W:PulseHeaderUnread()
+  local nav = self.conversationNavigation
+  if not self.previewActive and nav and nav:IsVisible() then
+    Core.Components.WindowManager:PulseUnreadIndicator(nav.all)
+  end
 end
 
 function W:ShowConversationPicker(preview, owner)
@@ -687,7 +887,9 @@ function W:ShowConversationPicker(preview, owner)
     picker:SetSize(300, 350); picker:SetFrameStrata("DIALOG"); picker:SetClampedToScreen(true); picker:EnableMouse(true)
     local bg = picker:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.025, 0.03, 0.045, 0.98)
     local title = picker:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
-    title:SetPoint("TOPLEFT", 12, -10); title:SetText("FIND A CONVERSATION")
+    title:SetPoint("TOPLEFT", 12, -10); title:SetText("Find a conversation")
+    title:SetWidth(252); title:SetJustifyH("LEFT"); title:SetWordWrap(false)
+    picker.title=title
     local close = self:IconButton(picker, "close", "Close conversation picker", function () picker:Hide() end)
     close:SetSize(22, 22); close:SetPoint("TOPRIGHT", -6, -4)
     local search = CreateFrame("EditBox", nil, picker, "InputBoxTemplate")
@@ -696,27 +898,40 @@ function W:ShowConversationPicker(preview, owner)
     search:SetMaxLetters(64)
     search:SetScript("OnEscapePressed", function () picker:Hide() end)
     search:SetScript("OnTextChanged", function () picker.offset = 0; self:RefreshConversationPicker() end)
-    search:SetScript("OnEnterPressed", function () if picker.matches and picker.matches[1] then self:ChoosePickerConversation(picker.matches[1]) end end)
+    search:SetScript("OnEnterPressed", function ()
+      local first=picker.rows[1]
+      if first.entry and first:IsShown() then self:ChoosePickerConversation(first.entry) end
+    end)
     picker.rows = {}
     for i = 1, 9 do
       local row = CreateFrame("Button", nil, picker)
       row:SetSize(276, 27); row:SetPoint("TOPLEFT", 12, -66 - (i - 1) * 28)
-      row:SetNormalFontObject("SunderChatDockFont"); row:SetText(" "); row:SetText(" ")
+      row:SetNormalFontObject("SunderChatDockFont"); row:SetText(" ")
       row:GetFontString():SetJustifyH("LEFT"); row:GetFontString():SetWidth(264)
+      if i==1 then
+        picker.selection=row:CreateTexture(nil,"BACKGROUND")
+        picker.selection:SetAllPoints()
+      end
       row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8"); row:GetHighlightTexture():SetVertexColor(0.5, 0.7, 1, 0.12)
-      row:SetScript("OnClick", function () if row.entry then self:ChoosePickerConversation(row.entry) end end)
+      row:SetScript("OnMouseDown",function() row.pressed=row.entry end)
+      row:SetScript("OnClick", function ()
+        local entry=row.pressed or row.entry
+        row.pressed=nil
+        if row.entry and entry.value==row.entry.value then self:ChoosePickerConversation(entry) end
+      end)
       picker.rows[i] = row
     end
     picker.status = picker:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
     picker.status:SetPoint("BOTTOMLEFT", 12, 10); picker.status:SetTextColor(0.65, 0.7, 0.8)
+    picker.status:SetWidth(276); picker.status:SetWordWrap(false); picker.status:SetJustifyH("LEFT")
     picker.setRailOffset=function(_,offset)
       picker.offset=math.floor(offset+.5)
-      self:RefreshConversationPicker()
+      self:RenderConversationPicker()
     end
     picker:EnableMouseWheel(true)
     picker:SetScript("OnMouseWheel", function (_, delta)
-      picker.offset = math.max(0, math.min(math.max(0, #(picker.matches or {}) - 9), (picker.offset or 0) - delta * 3))
-      self:RefreshConversationPicker()
+      picker.offset = (picker.offset or 0) - delta * 3
+      self:RenderConversationPicker()
     end)
     picker:SetScript("OnHide", function () search:ClearFocus() end)
     local skin = Core:GetModule("Ellesmere").skin
@@ -724,7 +939,7 @@ function W:ShowConversationPicker(preview, owner)
   end
   local picker = self.conversationPicker
   picker.preview, picker.offset = preview, 0
-  picker:ClearAllPoints(); picker:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -4)
+  picker:ClearAllPoints(); picker:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -4)
   picker.search:SetText(""); picker:Show(); picker.search:SetFocus()
   self:RefreshConversationPicker()
 end
@@ -744,32 +959,52 @@ function W:RefreshConversationPicker()
     return a.name < b.name
   end)
   picker.matches = matches
-  picker.offset = math.max(0, math.min(picker.offset or 0, math.max(0, #matches - 9)))
+  self:RenderConversationPicker()
+end
+
+function W:RenderConversationPicker()
+  local picker=self.conversationPicker
+  local matches,page=picker.matches,#picker.rows
+  local r,g,b=self:InterfaceAccent()
+  picker.selection:SetColorTexture(r,g,b,.12)
+  self:WorkspaceFont(picker.title,self:InterfaceTextSize(),true)
+  self:WorkspaceFont(picker.status,math.max(10,self:InterfaceTextSize()-1),true)
+  picker.offset = math.max(0, math.min(picker.offset or 0, math.max(0, #matches - page)))
   for i, row in ipairs(picker.rows) do
     local entry = matches[picker.offset + i]
     row.entry = entry; row:SetShown(entry ~= nil)
     if entry then
+      self:WorkspaceFont(row:GetFontString(),self:InterfaceTextSize(),true)
+      row:GetFontString():SetWordWrap(false)
       local flags = (entry.favorite and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\favorite.tga:12|t " or "")
         ..(entry.pinned and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\pin.tga:12|t " or "")
       row:SetText(flags..Core.Components.WindowManager:FormatPersonName(entry.name)..(entry.unread > 0 and "  |cffffcc66("..entry.unread..")|r" or ""))
     end
   end
-  Core.Components.WindowManager:UpdateScrollRail(picker,#matches>9,9*28,#matches,9,picker.offset,picker.setRailOffset,62)
-  picker.status:SetText(#matches == 0 and "No conversations match" or (#matches.." conversations · Scroll for more"))
+  Core.Components.WindowManager:UpdateScrollRail(picker,#matches>page,page*28,#matches,page,picker.offset,picker.setRailOffset,62)
+  local status=#matches==0 and "No matching conversations." or #matches==1 and "1 conversation" or #matches.." conversations"
+  if #matches>page then status=("%d–%d of %d"):format(picker.offset+1,picker.offset+page,#matches) end
+  picker.status:SetText(status)
 end
 
 function W:ChoosePickerConversation(entry)
   local picker = self.conversationPicker
+  if not picker:IsShown() then return end
   picker:Hide()
+  if not not picker.preview~=not not self.previewActive then return end
   if picker.preview then
     for index, c in ipairs(self.previewConversations or {}) do if c == entry.value then self:SelectPreviewConversation(index); break end end
-  elseif W.records[entry.value] then self:SelectConversation(entry.value, false) end
+  elseif entry.current and self.hubTabs[entry.value] then
+    local accepted,skipInput=entry.current(true)
+    if accepted then self:SelectConversation(entry.value, false, skipInput) end
+  end
 end
 
 
 function W:SaveMessageWindowState()
   if not self.hubReady or self.transientSettings or W.restoringWindowState or W.windowStateShutdown
-    or W.startingSimulation or W.previewSimulation or self.previewActive or not W:Settings().enabled or not UIParent:IsShown() then return end
+    or W.startingSimulation or W.previewSimulation or self.previewActive or self.previewWindowState
+    or not W:Settings().enabled or not UIParent:IsShown() then return end
   Core.db.char.messageWindowStates = Core.db.char.messageWindowStates or {}
   Core.db.char.messageWindowStates[self.hostId or "messages"] = {
     open = self.hub:IsShown() or self.tabMinimized or self.windowManuallyClosed == false, minimized = not not self.minimized, tabMinimized=not not self.tabMinimized,
@@ -779,6 +1014,7 @@ end
 function W:CloseMessages()
   Core.Components.WindowManager:RemoveMinimizedTab(self)
   self.windowManuallyClosed = true
+  if self.selected then Core:GetModule("UIManager"):ReleaseMessageInput(self.selected) end
   if self.hub then self.hub:Hide() end
   self:SaveMessageWindowState()
 end
@@ -797,7 +1033,7 @@ function W:ShowRememberedWindow(minimized)
   self:EnsureHub()
   self.hubOpenedAt = GetTime()
   self.hub:Show()
-  self.hub:SetAlpha(1)
+  Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1)
   self:SetMinimized(not not minimized, true)
   self:LayoutHub()
 end
@@ -840,72 +1076,59 @@ end
 function W:HeaderPadding()
   return self:UsesChatAppearance() and math.max(4, math.min(12, tonumber(Core.db.profile.textLeftPadding) or 4)) or metric("headerPadding", 7, 4, 16)
 end
-function W:HeaderGap()
-  return Core.Components.WindowManager:HeaderGap()
-end
 function W:SingleRowHeader() return self:UsesChatAppearance() and self:Settings().singleRowHeader ~= false end
-function W:ContentTop() return self:SingleRowHeader() and math.max(0, self:HeaderHeight() - self:ConversationTabHeight()) or self:HeaderHeight() end
+function W:ContentTop() return self:SingleRowHeader() and 0 or self:HeaderHeight() end
 function W:PreviewTop() return self:SingleRowHeader() and 0 or self:HeaderHeight() end
-function W:PreviewBodyTop() return (self:SingleRowHeader() and self:HeaderHeight() or self:ConversationTabHeight()) + self:HeaderGap() end
-function W:NavigationWidth() return W.CONVERSATION_NAV_WIDTH end
-
+function W:PreviewBodyTop() return self:SingleRowHeader() and self:HeaderHeight() or self:ConversationTabHeight() end
 function W:LayoutConversationStrip(preview)
   local scroll = preview and self.previewTabScroll or self.tabScroll
-  local nav = preview and self.previewNavigation or self.conversationNavigation
   if not scroll then return end
+  local manager=Core.Components.WindowManager
   scroll:ClearAllPoints()
   if self:SingleRowHeader() or self.minimized then
-    local y = -(self:HeaderHeight() - self:ConversationTabHeight()) / 2
+    local y = -(manager:HeaderHeight() - self:ConversationTabHeight()) / 2
     scroll:SetPoint("TOPLEFT", self.hub, "TOPLEFT", self.headerTitleEnd or 118, y)
-    scroll:SetPoint("TOPRIGHT", self.hub, "TOPRIGHT", -(self.headerActionWidth or 92) - self:NavigationWidth(), y)
+    scroll:SetPoint("TOPRIGHT", self.hub, "TOPRIGHT", -(self.headerActionWidth or 92), y)
   elseif preview then
     scroll:SetPoint("TOPLEFT", self.previewFrame, "TOPLEFT")
-    scroll:SetPoint("TOPRIGHT", self.previewFrame, "TOPRIGHT", -self:NavigationWidth(), 0)
+    scroll:SetPoint("TOPRIGHT", self.previewFrame, "TOPRIGHT")
   else
     scroll:SetPoint("TOPLEFT", self.hubContent, "TOPLEFT")
-    scroll:SetPoint("TOPRIGHT", self.hubContent, "TOPRIGHT", -self:NavigationWidth(), 0)
-  end
-  if nav then
-    nav:ClearAllPoints()
-    if self.minimized and not self:SingleRowHeader() then nav:SetPoint("RIGHT", self.hubChrome, "RIGHT", -(self.headerActionWidth or 220), 0)
-    else nav:SetPoint("TOPLEFT", scroll, "TOPRIGHT") end
-    nav:SetWidth(self:NavigationWidth())
-    nav.all:ClearAllPoints(); nav.all:SetPoint("CENTER",nav,"CENTER")
-    Core.Components.WindowManager:LayoutUnreadIndicator(nav.all,self:NavigationWidth(),self:ConversationTabHeight(),math.min(14,self:ToolbarIconSize()))
+    scroll:SetPoint("TOPRIGHT", self.hubContent, "TOPRIGHT")
   end
 end
 
 function W:HeaderHeight()
-  -- Match the chat tab row: no extra vertical padding beneath centered labels.
-  if self:UsesChatAppearance() then return math.max(self:ConversationTabHeight(), self:ToolbarIconSize() + 6) end
-  return math.max(metric("toolbarIconSize", 19, 12, 22) + 7, metric("headerFontSize", 14, 10, 22))
-    + metric("headerPadding", 7, 4, 16) * 2
+  return Core.Components.WindowManager:HeaderHeight()
 end
 function W:ConversationTabHeight()
+  if self:SingleRowHeader() then return Core.Components.WindowManager:HeaderRowHeight() end
   if self:UsesChatAppearance() then return math.max(Constants.DOCK_HEIGHT, self:InterfaceTextSize() + 8) end
   return math.max(Constants and Constants.DOCK_HEIGHT or 28, metric("conversationTabHeight", 28, 28, 44))
 end
 function W:TabWidth() if self:UsesChatAppearance() then return math.max(110, math.min(240, self:InterfaceTextSize() * 10 + 40)) end; return metric("conversationTabWidth", 170, 130, 260) end
 function W:TabStep() return self:TabWidth() + 1 end
 
-function W:WorkspaceFont(label, size)
+function W:WorkspaceFont(label, size, header)
   if not label then return end
+  local manager=Core.Components.WindowManager
   if self:UsesChatAppearance() then
-    -- A previous skin can leave an explicit font on this FontString. Copy the
-    -- rendered native label face/size as well as its FontObject to clear that difference.
-    local native = _G.ChatFrame1Tab and _G.ChatFrame1Tab.Text or _G.SunderChatDockFont
+    -- Copy the font face as well as its object to replace earlier explicit styling.
+    local dockFont = _G.SunderChatDockFont
+    local nativeTab = _G.ChatFrame1Tab and _G.ChatFrame1Tab.Text
+    local native = header and (nativeTab or dockFont) or dockFont or nativeTab
     if native and native.GetFontObjectForAlphabet then native = native:GetFontObjectForAlphabet("roman") end
-    label:SetFontObject(native and native.GetFontObject and native:GetFontObject() or _G.SunderChatDockFont or "SunderChatDockFont")
+    label:SetFontObject(native and native.GetFontObject and native:GetFontObject() or dockFont or "SunderChatDockFont")
     if native and native.GetFont then
       local path, height, flags = native:GetFont()
-      if path and height then label:SetFont(path, height, flags or "") end
+      if path and height then label:SetFont(path, header and manager:HeaderFontSize(height) or height, flags or "") end
       if native.GetShadowColor and label.SetShadowColor then label:SetShadowColor(native:GetShadowColor()) end
       if native.GetShadowOffset and label.SetShadowOffset then label:SetShadowOffset(native:GetShadowOffset()) end
     end
     return
   end
   local fonts = Core:GetModule("Fonts")
-  fonts:ApplyLabel(label, size, "headerFont")
+  fonts:ApplyLabel(label, header and manager:HeaderFontSize(size) or size, "headerFont")
 end
 
 function W:ConfigureTabPin(tab, record, action)
@@ -928,19 +1151,23 @@ end
 
 function W:StyleConversationTab(tab)
   local pad = self:UsesChatAppearance() and self:HeaderPadding() or metric("tabPadding", 6, 4, 12)
+  local manager=Core.Components.WindowManager
+  local inline=self:SingleRowHeader()
   local fontSize = self:InterfaceTextSize()
+  if inline then fontSize=manager:HeaderFontSize(fontSize) end
   local icon = self:UsesChatAppearance() and math.max(10, math.min(16, fontSize + 1)) or math.max(15, fontSize)
   tab:SetSize(self:TabWidth(), self:ConversationTabHeight())
   local label = tab:GetFontString()
   if label then
     label:ClearAllPoints(); label:SetPoint("LEFT", pad + (icon + 4) * 2 + 4, 0)
     label:SetWordWrap(false)
+    if inline then manager:CenterHeaderLabel(label) end
     label:SetWidth(math.max(30, self:TabWidth() - pad * 2 - (icon + 4) * 2 - math.max(24,fontSize*2.2+8)))
-    self:WorkspaceFont(label, fontSize)
+    self:WorkspaceFont(label, fontSize, inline)
   end
   if tab.unread then
-    self:WorkspaceFont(tab.unread,fontSize)
-    Core.Components.WindowManager:UpdateUnreadBadge(tab.unread,self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0,fontSize)
+    self:WorkspaceFont(tab.unread,fontSize,inline)
+    manager:UpdateUnreadBadge(tab.unread,self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0,fontSize)
   end
   if tab.pinControl then
     local pin = tab.pinControl
@@ -958,62 +1185,62 @@ function W:StyleConversationTab(tab)
 end
 
 function W:LayoutHeaderStrip()
+  local manager=Core.Components.WindowManager
   local pad,icon=self:HeaderPadding(),self:ToolbarIconSize()
-  local size=icon+(self:UsesChatAppearance() and 6 or 7)
-  local gap=self:UsesChatAppearance() and 2 or metric("toolbarSpacing",3,2,8)
-  local right = pad
+  local nav=self:ConversationNavigation(self.previewActive)
+  self.headerConversationNavigation=nav
+  if self.conversationNavigation then self.conversationNavigation:SetShown(nav==self.conversationNavigation) end
+  if self.previewNavigation then self.previewNavigation:SetShown(nav==self.previewNavigation) end
+  if nav then
+    self:WorkspaceFont(nav.all:GetFontString(),self:InterfaceTextSize(),true)
+  end
+  self.hubMark:SetSize(icon, icon)
+  self.hubMark:SetShown(not self:UsesChatAppearance() or Core.db.profile.chatTitleIcons ~= false)
+  local titleInset,countInset=manager:LayoutTitleLead(self.hubChrome,nav and nav.all,self.hubMark,pad)
+  if nav then
+    nav:ClearAllPoints(); nav:SetPoint("LEFT",self.hubChrome,"LEFT",countInset,0)
+    nav:SetSize(nav.all:GetWidth(),manager:HeaderRowHeight())
+  end
+  self.hubTitle:ClearAllPoints(); self.hubTitle:SetPoint("LEFT",self.hubChrome,"LEFT",titleInset,0)
   self.hubActionButtons.Favorite:Hide(); self.hubActionButtons.Pin:Hide()
   local conversationActions=not self:SingleRowHeader() and not (self.IsConversationList and self:IsConversationList())
-  for _, name in ipairs({"Detach", "Search", "Reply"}) do self.hubActionButtons[name]:SetShown(conversationActions) end
-  self.headerActionWidth=Core.Components.WindowManager:LayoutHeaderActions(self,self.hubChrome,right,size,icon,gap)+pad
+  for _, name in ipairs({"Detach", "Reply"}) do self.hubActionButtons[name]:SetShown(conversationActions) end
+  local reserved=manager:RoomHeaderMinimumWidth(self,titleInset)
+  if self:SingleRowHeader() then
+    local titleWidth=math.max(52,math.min(100,self:InterfaceTextSize()*7))
+    self.hubTitle:SetWidth(titleWidth)
+    self.headerTitleEnd=titleInset+titleWidth+pad
+    reserved=self.headerTitleEnd+48+pad
+  end
+  local actionWidth,minimumActionWidth=manager:LayoutHeaderActions(self,self.hubChrome,pad,reserved)
+  self.headerActionWidth=actionWidth+pad
+  self.minimumWorkspaceWidth=minimumActionWidth+reserved
+  if not self:SingleRowHeader() then
+    self.hubTitle:SetPoint("RIGHT",self.hubChrome,"RIGHT",-self.headerActionWidth,0)
+  end
 end
 function W:ApplyWorkspaceMetrics()
   if not self.hubChrome then return end
-  local pad, icon = self:HeaderPadding(), self:ToolbarIconSize()
   local height = self:HeaderHeight()
+  local manager=Core.Components.WindowManager
   self.hubChrome:SetHeight(height)
   self:LayoutHeaderStrip()
-  local right=self.headerActionWidth
-  for _, nav in pairs({self.conversationNavigation, self.previewNavigation}) do
-    local controlHeight = math.min(22, self:ConversationTabHeight())
-    nav.all:SetHeight(controlHeight); self:StyleWindowIcon(nav.all)
-    if nav.divider then nav.divider:SetShown(not self:UsesChatAppearance()) end
-    self:WorkspaceFont(nav.all:GetFontString(), self:InterfaceTextSize())
-
-  end
   if self.conversationPicker then
     for _, row in ipairs(self.conversationPicker.rows) do self:WorkspaceFont(row:GetFontString(), metric("tabFontSize", 12, 10, 18)) end
   end
-  self.hubGrip:ClearAllPoints(); self.hubGrip:SetPoint("LEFT", self.hubChrome, "LEFT", pad, 0)
-  self.hubMark:ClearAllPoints(); self.hubMark:SetPoint("LEFT", self.hubGrip, "RIGHT", pad, 0)
-  self.hubGrip:SetHeight(height)
-  self.hubMark:SetSize(icon, icon)
-  self.hubMark:SetShown(not self:UsesChatAppearance() or Core.db.profile.chatTitleIcons ~= false)
-  self.hubTitle:ClearAllPoints(); self.hubTitle:SetPoint("LEFT", self.hubMark, "RIGHT", pad, 0)
-  if self:SingleRowHeader() then
-    local titleWidth = math.max(52, math.min(100, self:InterfaceTextSize() * 7))
-    self.hubTitle:SetWidth(titleWidth)
-    self.headerTitleEnd = pad * 4 + 18 + icon + titleWidth
-  else self.hubTitle:SetPoint("RIGHT", self.hubChrome, "RIGHT", -right, 0) end
-  self.hubTitle:SetHeight(height - pad * 2)
-  self:WorkspaceFont(self.hubTitle, metric("headerFontSize", 14, 10, 22))
-  -- Reserve a readable title between the grip and toolbar even with large controls.
-  local manager=Core.Components.WindowManager
-  local inlineTabs=self:SingleRowHeader() and not (self.IsConversationList and self:IsConversationList())
-  self.minimumWorkspaceWidth = inlineTabs and (right+self.headerTitleEnd+self:NavigationWidth()+120)
-    or manager:RoomHeaderMinimumWidth(self,right)
+  manager:CenterHeaderLabel(self.hubTitle)
+  self:WorkspaceFont(self.hubTitle, metric("headerFontSize", 14, 10, 22), true)
   if not self.minimized and not self.collapseAnimation then
     local w,h=manager:ClampWindowSize(self.hub:GetWidth(),self.hub:GetHeight(),self)
     if w~=self.hub:GetWidth() or h~=self.hub:GetHeight() then self.hub:SetSize(w,h)end
   end
   self.hubRule:ClearAllPoints(); self.hubRule:SetPoint("BOTTOMLEFT", self.hubChrome, "BOTTOMLEFT")
   self.hubRule:SetPoint("BOTTOMRIGHT", self.hubChrome, "BOTTOMRIGHT")
-  self.tabScroll:SetHeight(self:ConversationTabHeight()); self.tabChild:SetHeight(self:ConversationTabHeight())
-  if self.conversationNavigation then self.conversationNavigation:SetHeight(self:ConversationTabHeight()) end
+  local list = self.IsConversationList and self:IsConversationList()
+  if not list then self.tabScroll:SetHeight(self:ConversationTabHeight()); self.tabChild:SetHeight(self:ConversationTabHeight()) end
   if self.previewFrame and self.previewTabScroll and self.previewBody then
     self.previewFrame:ClearAllPoints(); self.previewFrame:SetPoint("TOPLEFT", self.hub, "TOPLEFT", 0, -self:PreviewTop()); self.previewFrame:SetPoint("BOTTOMRIGHT")
-    self.previewTabScroll:SetHeight(self:ConversationTabHeight()); self.previewTabChild:SetHeight(self:ConversationTabHeight())
-    if self.previewNavigation then self.previewNavigation:SetHeight(self:ConversationTabHeight()) end
+    if not list then self.previewTabScroll:SetHeight(self:ConversationTabHeight()); self.previewTabChild:SetHeight(self:ConversationTabHeight()) end
     self.previewBody:ClearAllPoints(); self.previewBody:SetPoint("TOPLEFT", self.previewFrame, "TOPLEFT", self:BodyPadding(), -self:PreviewBodyTop()-self:BodyPadding())
     self.previewBody:SetPoint("BOTTOMRIGHT", self.previewFrame, "BOTTOMRIGHT", -Core.Components.WindowManager:ScrollRightInset(self:BodyPadding()), self:BodyPadding())
     if self.previewActive then self:UpdatePreviewBadges() end

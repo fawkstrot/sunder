@@ -1,0 +1,47 @@
+test("Dungeon names preference defers a health-bar change until combat ends", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local module = core:GetModule("Nameplates")
+    local cfg = core.db.profile.nameplates
+    A_Admin.SetPartySize(4)
+    for i=1,4 do A_Admin.SetPartyMember(i,"Sunder Test "..i,i,60) end
+    cfg.enabled=true; cfg.mode="bars"; cfg.instanceMode="names"
+    A_Admin.SetInstanceInfo("Sunder Test Dungeon","party",1,5)
+    A_Admin.FireEvent("ZONE_CHANGED_NEW_AREA")
+    module:Reapply()
+    assertEquals("1", GetCVar("nameplateShowOnlyNameForFriendlyPlayerUnits"))
+    A_Admin.SetInCombat(true)
+    cfg.instanceMode="bars"; module:Refresh()
+    assertTrue(module.pending)
+    assertEquals("1", GetCVar("nameplateShowOnlyNameForFriendlyPlayerUnits"))
+    A_Admin.SetInCombat(false)
+    A_Admin.FireEvent("PLAYER_REGEN_ENABLED")
+    assertEquals("0", GetCVar("nameplateShowOnlyNameForFriendlyPlayerUnits"))
+    A_Admin.SetPartyMemberHealth(1,500,1000)
+    assertEquals(500, UnitHealth("party1"))
+    assertEquals(1000, UnitHealthMax("party1"))
+end)
+
+async_test("Party Chat opens with an ordinary transcript renderer", function(done)
+    C_Timer.After(0, function()
+        done(function()
+            local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+            local party = core:GetModule("PartyChat")
+            -- v0.1.41 reports zero reserved slots. Exercise that unsafe proposal
+            -- before modelling a player with the native Combat Log open.
+            if FCF_GetNextOpenChatWindowIndex() == 2 then
+                local title = FCF_GetChatWindowInfo(2)
+                party:Open(false)
+                assertNil(party.frame)
+                assertEquals(title, FCF_GetChatWindowInfo(2))
+                assertEquals(2, FCF_GetNextOpenChatWindowIndex())
+                SetChatWindowShown(2, true)
+            end
+            party:Open(false)
+            assertNotNil(party.frame)
+            assertNotEquals(ChatFrame2, party.frame)
+            local window = core:GetModule("UIManager"):GetChatWindow(party.frame)
+            assertNotNil(window)
+            assertType("function", window.slidingMessageFrame.RefreshLayout)
+        end)
+    end)
+end)

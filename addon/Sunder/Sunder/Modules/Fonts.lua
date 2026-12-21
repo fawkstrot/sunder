@@ -142,6 +142,10 @@ function Fonts:OnEnable()
   setJustify(self.fonts.SunderChatDockFont)
   setSpacing(self.fonts.SunderChatDockFont, 3)
 
+  self.fonts.SunderWindowTitleFont = createChatFont("SunderWindowTitleFont")
+  setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:HeaderFontSize(Core.db.profile.tabFontSize), "tabFont")
+  setJustify(self.fonts.SunderWindowTitleFont)
+
   -- Combat Log filter buttons
   self.fonts.SunderCombatLogNormalFont = createChatFont("SunderCombatLogNormalFont")
   setFont(self.fonts.SunderCombatLogNormalFont, Core.db.profile.tabFontSize, "tabFont")
@@ -176,6 +180,7 @@ function Fonts:OnEnable()
 
     if key == "font" or key == "tabFontSize" then
       setFont(self.fonts.SunderChatDockFont, Core.db.profile.tabFontSize, "tabFont")
+      setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:HeaderFontSize(Core.db.profile.tabFontSize), "tabFont")
       setFont(self.fonts.SunderCombatLogNormalFont, Core.db.profile.tabFontSize, "tabFont")
       setFont(self.fonts.SunderCombatLogHighlightFont, Core.db.profile.tabFontSize, "tabFont")
       setFont(self.fonts.SunderCombatLogActiveFont, Core.db.profile.tabFontSize, "tabFont")
@@ -194,7 +199,7 @@ function Fonts:OnEnable()
     end
 
     if key == "font" or key == "messageFontSize" or key == "messageLeading" or key == "tabHighlightTextColor" or key == "backgroundFade" or key == "headerBackgroundColor" or key == "chatBackgroundColor"
-      or key == "tabMessageSpacing" or key == "tabFontSize" or key == "textLeftPadding" or key == "bodyPadding" or key == "chatHeaderStyle" or key == "tabMessageSeparatorColor" then
+      or key == "tabFontSize" or key == "textLeftPadding" or key == "bodyPadding" or key == "chatHeaderStyle" or key == "tabMessageSeparatorColor" then
       local whispers = Core:GetModule("Whispers")
       local function refresh(host)
         if host.previewBody then host:ApplyPreviewFont(host.previewBody) end

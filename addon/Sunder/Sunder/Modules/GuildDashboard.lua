@@ -112,7 +112,7 @@ function G:LayoutGuildDashboard(width,pad,size)
   end
   p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-top);p.viewport:SetPoint("BOTTOMRIGHT",-pad,pad)
   p.child:SetWidth(available)
-  self.room.minimumContentHeight=self.room:HeaderHeight()+wm():HeaderGap()+top+pad+(size*2+8)*2
+  self.room.minimumContentHeight=self.room:HeaderHeight()+top+pad+(size*2+8)*2
 end
 function G:GuildDashboardModel()
   if self.infoRosterSource==self.members and self.infoRosterModel then return self.infoRosterModel end

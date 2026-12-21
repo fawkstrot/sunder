@@ -42,6 +42,43 @@ function Launcher:SetHidden(hidden)
   if self.button then self.button:SetShown(not hidden) end
 end
 
+function Launcher:OpenMenu(owner)
+  local config = Core:GetModule("Config")
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return config:OpenSettings() end
+  local windows = Core.Components.WindowManager
+  Core:GetModule("Fonts"):CreateContextMenu(owner, function(_, menu)
+    local function add(parent, key, label)
+      local action = config:CommandAction(key)
+      -- Menu callbacks return MenuResponse values. Keep the command's
+      -- success flag private so Blizzard closes the menu normally.
+      local button = parent:CreateButton(label or action.label, function() action.run() end)
+      local problem = action.unavailable and action.unavailable()
+      if problem and button then
+        if button.SetEnabled then button:SetEnabled(false) end
+        if button.SetTooltip then button:SetTooltip(function(tooltip) tooltip:SetText(problem) end) end
+      end
+    end
+    menu:CreateTitle(Core.DisplayName)
+    add(menu, "messages")
+    add(menu, "guild")
+    add(menu, "party")
+    add(menu, "search")
+    add(menu, "history")
+    menu:CreateDivider()
+    local layout = menu:CreateButton("Chat windows")
+    layout:CreateButton("Show all windows", function() windows:RunChatWindowCommand("ShowAllChatWindows") end)
+    windows:AddApplyWindowSizeAction(layout)
+    add(layout, "lock", config.IsEditingLayout() and "Finish editing layout" or "Edit chat layout")
+    add(menu, "auctions")
+    local meters = menu:CreateButton("Stun Meters")
+    add(meters, "stuns", "Settings")
+    add(meters, "stuns preview")
+    add(meters, "stuns move")
+    menu:CreateDivider()
+    add(menu, "", "Sunder settings")
+  end)
+end
+
 function Launcher:OnEnable()
   if self.button then return end
   local button = CreateFrame("Button", "SunderMinimapButton", Minimap)
@@ -64,12 +101,11 @@ function Launcher:OnEnable()
   button:SetScript("OnClick", function (_, mouseButton)
     if self.suppressClick then self.suppressClick = nil; return end
     if mouseButton == "RightButton" then
-      Core:GetModule("Config"):OnSlashCommand("lock")
+      self:OpenMenu(button)
     elseif IsControlKeyDown and IsControlKeyDown() then
       Core:GetModule("Config"):OnSlashCommand("guild")
     elseif IsShiftKeyDown and IsShiftKeyDown() then
-      local whispers = Core:GetModule("Whispers", true)
-      if whispers and whispers.OpenMessages then whispers:OpenMessages() end
+      Core:GetModule("Config"):OnSlashCommand("messages")
     else
       Core:GetModule("Config"):OpenSettings()
     end
@@ -100,7 +136,7 @@ function Launcher:OnEnable()
     GameTooltip:AddLine("Left-click: settings", 1, 1, 1)
     GameTooltip:AddLine("Shift-left-click: Whispers window", 1, 1, 1)
     GameTooltip:AddLine("Control-left-click: Guild Chat room", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: lock/unlock chat windows", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: Sunder menu", 1, 1, 1)
     GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
     local whispers = Core:GetModule("Whispers", true)
     if whispers and whispers.ready then

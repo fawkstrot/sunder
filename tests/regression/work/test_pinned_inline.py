@@ -4,18 +4,19 @@ lua.execute('''
 cfg.singleRowHeader=true; cfg.hubMatchChat=true
 W:RefreshHubStyle()
 assert(W:SingleRowHeader() and W:PreviewTop()==0)
-assert(W:PreviewBodyTop()==W:HeaderHeight()+W:HeaderGap())
-assert(W:ContentTop()+W:ConversationTabHeight()==W:HeaderHeight())
+assert(W:PreviewBodyTop()==W:HeaderHeight())
+assert(W:ContentTop()==0 and W:ConversationTabHeight()==22)
 assert(W.previewTabScroll.points.TOPLEFT.relative==W.hub)
-assert(W.previewTabScroll.points.TOPRIGHT.x==-W.headerActionWidth-W:NavigationWidth())
-assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:HeaderGap()-W:BodyPadding())
-assert(not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Search:IsShown())
+assert(W.previewTabScroll.points.TOPLEFT.y==-3 and W.previewTabScroll.points.TOPRIGHT.y==-3)
+assert(W.previewTabScroll.points.TOPRIGHT.x==-W.headerActionWidth)
+assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:BodyPadding())
+assert(not W.hubActionButtons.Detach:IsShown() and W.hubActionButtons.Search:IsShown() and W.hubActionButtons.Search.disabled)
 assert(W.hubActionButtons.Windows:IsShown() and W.hubActionButtons.CollapseTop:IsShown() and W.hubActionButtons.CollapseBottom:IsShown())
-if W.IsConversationList and W:IsConversationList() then
- assert(W.minimumWorkspaceWidth==Core.Components.WindowManager:RoomHeaderMinimumWidth(W,W.headerActionWidth),"people list reserved hidden inline tabs")
-else
- assert(W.minimumWorkspaceWidth>=W.headerTitleEnd+W.headerActionWidth+W:NavigationWidth()+120)
-end
+local width=W.hub:GetWidth()
+W.hub:SetWidth(370);W:RefreshHubStyle()
+local tabSpace=W.hub:GetWidth()-W.headerTitleEnd-W.headerActionWidth
+assert(W.hub:GetWidth()<400 and tabSpace>=48,"compact inline header does not leave room for conversation tabs")
+W.hub:SetWidth(width);W:RefreshHubStyle()
 local active=W.previewConversations[W.previewSelected]
 local last=W.previewConversations[#W.previewConversations]
 W:PreviewAction('Pin',last)
@@ -38,6 +39,21 @@ W:PreviewAction('Pin',last);assert(not last.pinned)
 local host=W:GetWorkspace('sortTest')
 local frame=conversation('ChatFramePinCheck','PinCheck-Realm')
 W:OnWindowOpened(frame);W:MoveToWorkspace(frame,'sortTest')
+local getModule=Core.GetModule
+local opened
+local search={ShowSearch=function(_,value)opened=value end,ShowAllSearch=function()opened="all"end}
+function Core:GetModule(name,...)
+ if name=="ChatCopy" then return search end
+ return getModule(self,name,...)
+end
+local function click(button)button:GetScript("OnClick")(button,"LeftButton")end
+click(W.hubActionButtons.Search);assert(not opened,"sample conversation reached real-message search")
+local selected=host.selected
+host.selected=frame
+click(host.hubActionButtons.Search);assert(opened==frame,"Whispers search missed the selected native conversation")
+host.selected=nil
+click(host.hubActionButtons.Search);assert(opened=="all","empty Whispers search did not open all saved messages")
+host.selected=selected;Core.GetModule=getModule
 if W.records[frame].pinned then W:ToggleConversationPin(frame) end
 W:ToggleConversationPin(frame)
 assert(host.hubOrder[1]==frame and Core.db.char.messageTabOrders.sortTest[1]==W.records[frame].key)
@@ -46,7 +62,7 @@ host:ReorderConversation(frame,50,false);assert(W.records[host.hubOrder[1]].pinn
 -- Native and sample geometry can return to two rows without losing settings.
 cfg.singleRowHeader=false;W:RefreshHubStyle()
 assert(W:PreviewTop()==W:HeaderHeight())
-assert(W:NavigationWidth()==W.CONVERSATION_NAV_WIDTH)
+assert(W.previewNavigation.all.points.LEFT.x<W.hubTitle.points.LEFT.x)
 assert(W.hubActionButtons.Detach:IsShown())
 cfg.singleRowHeader=true;W:RefreshHubStyle()
 ''')

@@ -1,4 +1,4 @@
-local Core,Constants=unpack(select(2,...))
+local Core,Constants,Utils=unpack(select(2,...))
 local E=Core:GetModule("Ellesmere")
 local function copy(t)
   if type(t)~="table" then return t end
@@ -18,63 +18,71 @@ local function canonical(frame)
 end
 local function refresh(key)Core:Dispatch(Constants.ACTIONS.UpdateConfig(key))end
 
-function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize)
+-- The mover can register before the plugin. Resolve the same localized page
+-- as OpenSettings again on refresh, including for reused native slots.
+local function elementOptions(api,section)
+  if not (api.GetPluginModuleKey and E.GetOptionsDestination and Core.GetSettingsPath) then return end
+  local key,page=E:GetOptionsDestination(Core:GetSettingsPath(section))
+  if type(page)~="string" then return end
+  local ok,module=pcall(api.GetPluginModuleKey,"Sunder",key)
+  if ok and type(module)=="string" then return {module=module,page=page} end
+end
+
+function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize,getOwner)
   local api=_G.EllesmereUI
-  if api._ELEMENT_SETTINGS_MAP and api.GetPluginModuleKey then
-    local module=api.GetPluginModuleKey("Sunder","chat")
-    if module then api._ELEMENT_SETTINGS_MAP[key]={module=module,page=section}end
-  end
+  local destination=elementOptions(api,section)
   local existing=self.editElements[key]
+  -- Preserve the original geometry through refreshes, but never across owners.
+  local snapshots=self.editSession and self.editSession.snapshots
+  if snapshots then
+    local owner=getOwner and getOwner() or frame
+    if not snapshots[key] or snapshots[key].owner~=owner then
+      snapshots[key]={owner=owner,position=copy(load()),width=frame:GetWidth(),height=frame:GetHeight()}
+    end
+  end
   if existing and existing.frame==frame then
     existing.element.label=label
-    if self.editSession and not self.editSession.snapshots[key] then
-      self.editSession.snapshots[key]={position=copy(load()),width=frame:GetWidth(),height=frame:GetHeight()}
-    end
+    existing.element.elementOptions=destination
     return
   end
   local manager=Core.Components.WindowManager
   clampSize=clampSize or function(w,h)return manager:ClampWindowSize(w,h,frame.sunderWindowHost)end
+  local function canEdit()
+    return not InCombatLockdown() and not (hidden and hidden()) and not (locked and locked())
+  end
   local element={key=key,label=label,group="Sunder",order=700,ownsPosition=true,noSpecLayout=true,
+    elementOptions=destination,
     getFrame=function()return frame end,getSize=function()return frame:GetWidth(),frame:GetHeight()end,
     isHidden=hidden or function()return false end,
-    setWidth=function(_,value)if not InCombatLockdown() and not (locked and locked())then setWidth((clampSize(math.min(UIParent:GetWidth(),tonumber(value) or 0),frame:GetHeight())))end end,
-    setHeight=function(_,value)if not InCombatLockdown() and not (locked and locked())then local _,height=clampSize(frame:GetWidth(),math.min(UIParent:GetHeight(),tonumber(value) or 0));setHeight(height)end end,
+    setWidth=function(_,value)
+      if not canEdit() then return end
+      setWidth((clampSize(math.min(UIParent:GetWidth(),tonumber(value) or frame:GetWidth()),frame:GetHeight())))
+    end,
+    setHeight=function(_,value)
+      if not canEdit() then return end
+      local _,height=clampSize(frame:GetWidth(),math.min(UIParent:GetHeight(),tonumber(value) or frame:GetHeight()))
+      setHeight(height)
+    end,
     savePosition=function(_,point,relPoint,x,y)
-      if InCombatLockdown() or locked and locked()then return end
+      if not canEdit() then return end
       place(frame,{point=point,relPoint=relPoint,x=x,y=y});save(canonical(frame))
     end,
-    loadPosition=function()return copy(load())end,
-    clearPosition=function()if locked and locked()then return end;place(frame,{point="CENTER",x=0,y=0});save(canonical(frame))end,
-    applyPosition=function()if not InCombatLockdown() then apply()end end,
+    -- Ellesmere's normal-mode OnSizeChanged hook re-applies saved CENTER
+    -- positions even for ownsPosition elements. During a grip drag the live
+    -- TOPLEFT anchor is authoritative; saved geometry is committed on release.
+    loadPosition=function()return frame.sunderResizeState and position(frame) or copy(load())end,
+    clearPosition=function()if not canEdit()then return end;place(frame,{point="CENTER",x=0,y=0});save(canonical(frame))end,
+    applyPosition=function()if not InCombatLockdown() and not frame.sunderResizeState and not (hidden and hidden()) then apply()end end,
     onLiveMove=function()if live then live()end end,
   }
   frame:SetClampedToScreen(true)
-  self.editElements[key]={element=element,frame=frame,section=section}
+  self.editElements[key]={element=element,frame=frame,getOwner=getOwner}
   api:RegisterUnlockElements({element},"Sunder")
-  if self.editSession then
-    local w,h=frame:GetWidth(),frame:GetHeight()
-    self.editSession.snapshots[key]={position=copy(load()),width=w,height=h}
-  end
 end
 
 -- UIManager prepares every built-in slot; active means initialized, not open.
 function E:IsDetachedEditWindow(window)
-  local frame=window and window.chatFrame
-  if not window or not window.active or not frame or frame.isDocked or not window.detachedLayout then return false end
-  if Core.Components.WindowManager:GetChatRoom(frame)then return false end
-  local W=Core:GetModule("Whispers")
-  local record=W.records and W.records[frame]
-  if record then return record.placement=="detached" and frame.inUse~=false end
-  if window.temporary or frame.isTemporary then return frame.inUse==true end
-  if frame==_G.ChatFrame2 and Core.db.profile.combatLogHidden then return false end
-  local id=tonumber((frame:GetName() or ""):match("^ChatFrame(%d+)$"))
-  if id and FCF_GetChatWindowInfo then
-    local ok,_,_,_,_,_,_,shown=pcall(FCF_GetChatWindowInfo,id)
-    if ok then return shown==true or shown==1 end
-  end
-  -- Without native slot metadata, require a visible real tab instead of guessing.
-  local tab=_G[(frame:GetName() or "").."Tab"]
-  return not not (tab and tab:IsShown() and window.detachedLayout.container and window.detachedLayout.container:IsShown())
+  return Core.Components.WindowManager:IsOpenDetachedWindow(window)
 end
 
 function E:RefreshEditElements()
@@ -87,7 +95,7 @@ function E:RefreshEditElements()
   local main=ui.moverFrame
   if main then
     local key="Sunder_Chat";seen[key]=true
-    self:AddEditElement(key,"Chat",main,"Chat windows",
+    self:AddEditElement(key,"Chat",main,"windows",
       function(value)Core.db.profile.frameWidth=value;refresh("frameWidth");main:UpdateLayoutBounds()end,
       function(value)local extra=main:GetHeight()-Core.db.profile.frameHeight;local _,minimum=Core.Components.WindowManager:MinimumWindowSize();Core.db.profile.frameHeight=math.max(minimum,value-extra);refresh("frameHeight");main:UpdateLayoutBounds()end,
       function(p)Core.db.profile.positionAnchor={point=p.point,xOfs=p.x,yOfs=p.y};refresh("framePosition")end,
@@ -97,26 +105,32 @@ function E:RefreshEditElements()
   end
   for _,window in pairs(ui.state and ui.state.windows or {})do
     local frame=window.chatFrame
-    local record=W.records and W.records[frame]
     if self:IsDetachedEditWindow(window) then
       local key="Sunder_"..frame:GetName();seen[key]=true
+      local function hidden()
+        local current=ui:GetChatWindow(frame)
+        return not current or current.chatFrame~=frame or not self:IsDetachedEditWindow(current)
+      end
       local function save(p)
+        if hidden() then return end
         place(frame,p)
+        -- A native slot can outlive the conversation that registered its mover.
+        local record=W.records and W.records[frame]
         if record then record.saved=record.saved or {};record.saved.point=p.point;record.saved.x=p.x;record.saved.y=p.y;record.saved.width=frame:GetWidth();record.saved.height=frame:GetHeight()end
         if not frame.isTemporary and FCF_SavePositionAndDimensions then FCF_SavePositionAndDimensions(frame)end
         if W.Save then W:Save()end
       end
-      local nativeTab=_G[frame:GetName().."Tab"]
-      local label=nativeTab and nativeTab.Text and nativeTab.Text:GetText() or frame.name or frame:GetName()
-      if _G.canaccessvalue and not _G.canaccessvalue(label) then label="Chat window" end
+      local label=Utils.chatWindowLabel(frame)
       local room=Core.Components.WindowManager:GetChatRoom(frame)
-      local section=room and room.roomLabel or "Chat windows"
+      local record=W.records and W.records[frame]
+      local section=room and room.roomSettings or record and "whispers" or "windows"
       self:AddEditElement(key,label,frame,section,
         function(value)frame:SetWidth(value);ui:RefreshChatFrameLayout(frame);save(canonical(frame))end,
         function(value)frame:SetHeight(value);ui:RefreshChatFrameLayout(frame);save(canonical(frame))end,
         save,function()return position(frame)end,function()ui:RefreshChatFrameLayout(frame)end,
-        function()return not self:IsDetachedEditWindow(window) end,nil,function()return Core.Components.WindowManager:Settings(frame:GetName()).movementLocked end,
-        function(w,h)Core.Components.WindowManager:ApplyNativeWindowMinimums(frame);return Core.Components.WindowManager:ClampNativeWindowSize(w,h)end)
+        hidden,nil,function()return Core.Components.WindowManager:Settings(frame:GetName()).movementLocked end,
+        function(w,h)Core.Components.WindowManager:ApplyNativeWindowMinimums(frame);return Core.Components.WindowManager:ClampNativeWindowSize(w,h)end,
+        function()return W.records and W.records[frame] or ui:GetChatWindow(frame)end)
       self.editElements[key].element.getInsets=function()
         local dock=window.detachedLayout and window.detachedLayout.dock
         local overlay=dock and dock.moverOverlay
@@ -142,7 +156,7 @@ function E:RefreshEditElements()
         if host.finishCollapse then host.finishCollapse()end
         if host.minimized then host:SetMinimized(false,true)end
       end
-      self:AddEditElement(key,host:WorkspaceName(),frame,room and room.roomLabel or "Whispers",
+      self:AddEditElement(key,host:WorkspaceName(),frame,room and room.roomSettings or "whispers",
         function(value)frame:SetWidth((Core.Components.WindowManager:ClampWindowSize(value,frame:GetHeight(),host)));host:SaveHubGeometry();host:LayoutHub()end,
         function(value)local _,height=Core.Components.WindowManager:ClampWindowSize(frame:GetWidth(),value,host);frame:SetHeight(height);host:SaveHubGeometry();host:LayoutHub()end,
         function(p)place(frame,p);host:SaveHubGeometry()end,
@@ -156,7 +170,6 @@ function E:RefreshEditElements()
   for key,entry in pairs(self.editElements)do
     if not seen[key] then
       if api.UnregisterUnlockElement then api:UnregisterUnlockElement(key)end
-      if api._ELEMENT_SETTINGS_MAP then api._ELEMENT_SETTINGS_MAP[key]=nil end
       self.editElements[key]=nil
     end
   end
@@ -184,7 +197,7 @@ function E:OnEllesmereEditSession(active,action)
     if action=="discard" and not InCombatLockdown() then
       for key,snapshot in pairs(session.snapshots)do
         local entry=self.editElements[key]
-        if entry then
+        if entry and (entry.getOwner and entry.getOwner() or entry.frame)==snapshot.owner then
           local element=entry.element;element.setWidth(key,snapshot.width);element.setHeight(key,snapshot.height)
           local p=snapshot.position;if p then element.savePosition(key,p.point,p.relPoint,p.x,p.y);element.applyPosition(key)end
         end
@@ -232,7 +245,6 @@ function E:OnDisable()
     if api.UnregisterUnlockModeListener then api:UnregisterUnlockModeListener("Sunder")end
     for key in pairs(self.editElements or {})do
       if api.UnregisterUnlockElement then api:UnregisterUnlockElement(key)end
-      if api._ELEMENT_SETTINGS_MAP then api._ELEMENT_SETTINGS_MAP[key]=nil end
     end
   end
   if self.editEvents then self.editEvents:UnregisterAllEvents()end

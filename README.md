@@ -1,60 +1,66 @@
 # Sunder
 
-Ancient craft. Modern utility.
-
-Sunder is a modular World of Warcraft addon focused on clear messaging today and optional quality-of-life tools as it grows. It combines smooth chat, unified Whispers, Guild and Party/Raid rooms, saved conversations, notifications and per-copy item protection. EllesmereUI styling and Edit UI integration are optional.
+Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conversations and per-copy item protection to WoW Forever. Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Use the standalone controls or open the same settings through EllesmereUI.
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-Current preview: **0.10.0-alpha.3**, an Alpha for WoW Forever 1.60.1. See the [changelog](addon/Sunder/CHANGELOG.md) and [release guide](docs/RELEASING.md) for status and limits.
+The latest recorded upload is **0.10.0-alpha.4** for WoW Forever 1.60.1. Local changes are listed under **Unreleased** in the [changelog](addon/Sunder/CHANGELOG.md). Other clients still require direct validation.
 
-To try the chat windows solo, type `/sunder practice`. Choose Whispers, Groups, or Windows, then pause or step through the sample messages. Use the same command to return to normal chat.
+## Get started
 
-## Repository layout
+Extract the clean ZIP into `Interface/AddOns`. For an existing ROTBOT Forever installation, use the manual upgrade bundle once to replace the previous addon with a data-only loader. Leave that loader enabled through the first Sunder login and a successful logout or reload. Restart WoW to discover a new folder. Later Lua updates can use `/reload`. See [migration](docs/MIGRATION.md).
 
-| Path | Purpose |
+Type `/sunder` or click the minimap emblem to open Home. Right-click the emblem for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. Drag to reposition it. The short alias `/sun` registers when available. Previous aliases and item protection bindings still work.
+
+**Sunder Chat** contains the overview, windows, opacity, Whispers, Guild, Party and appearance settings. In Ellesmere, **Chat windows**, **Whispers** and **Chat appearance** have their own sidebar entries. Both interfaces use one profile. **Help & about** has the complete command list and shortcuts.
+
+| What you want to do | Where to start |
 | --- | --- |
-| `addon/Sunder/` | Installable addon; production source |
-| `compat/ROTBOTForever/` | Data-only upgrade loader |
-| `assets/branding/` | Emblem master and project icon |
-| `tools/` | Checks, tests, packaging and backed-up deployment |
-| `tests/` | Lua 5.1 regressions and migration checks |
-| `docs/` | Architecture, branding, migration and release guides |
-
-Start with [AGENTS.md](AGENTS.md) and the dated [session context](docs/CONTEXT.md) for agent work and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for local setup.
+| Read a conversation | `/sunder messages` opens [Whispers](addon/Sunder/WHISPERS.md). `/sunder favorites` selects Favorites in the people list. `/sunder whispers` opens settings. |
+| Join a chat room | `/sunder guild` opens [Guild Chat](docs/GUILD_CHAT.md). `/sunder party` and `/sunder raid` open the same [group room](docs/PARTY_CHAT.md). |
+| Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
+| Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
+| Arrange chat | `/sunder lock` toggles layout editing. Use a room menu or a native tab's context menu to [apply a window size](docs/WINDOW_MANAGEMENT.md) to other windows. The minimap menu uses General as the source. |
+| Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` controls dimming in combat and at rest. Combat Log is exempt. |
+| Protect a copy of an item | `/sunder items` opens [Item Protection](docs/ITEM_PROTECTION.md). Unprotect the copy before using or moving it. Verify before selling, trading or destroying it. |
+| Choose who can request a reset | Open [Whitelist](docs/WHITELIST.md), type a few letters and press Tab to complete the full character name. Invite and reset permissions start off and are granted separately. |
+| Fish with a chosen key | `/sunder fish` toggles [Fishing Mode](docs/FISHING.md). Choose keys, pole detection, gear, lures and auto-loot with `/sunder fish options`. |
+| Adjust nameplates | `/sunder nameplates` opens [friendly names, health bars and native overrides](docs/NAMEPLATES.md). |
+| Check auction listings | `/sunder auctions` opens the [watchlist and ledger](docs/AUCTIONS.md). Use `/sunder auctions options` to configure it. |
+| Track crowd control | `/sunder stuns` opens [Stun Meters](docs/STUN_METERS.md). Add `preview` to see sample effects or `move` to position the stack. |
 
 ## Local development
+
+Use Python 3.11 or newer in the repository root. The [development guide](docs/DEVELOPMENT.md) covers setup. [Testing Sunder](docs/TESTING.md) maps all regression scripts to their current behavior. See the [interface review](docs/INTERFACE_REVIEW.md) for visual checks and remaining in-game observations.
 
 ```powershell
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+.venv/Scripts/python.exe tools/sunder.py test --list
+.venv/Scripts/python.exe tools/sunder.py test --focus entry_points settings094
 .venv/Scripts/python.exe tools/sunder.py test
 .venv/Scripts/python.exe tools/sunder.py deploy --dry-run
 .venv/Scripts/python.exe tools/sunder.py deploy
+.venv/Scripts/python.exe tools/sunder.py package
 ```
 
-Deployment defaults to `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`. Override with `--addons ".../Interface/AddOns"`. Edit repository files, not installed copies. Every deployment backs up both addon folders under ignored `.local/backups/` and verifies installed hashes. SavedVariables are untouched. Use `rollback` to restore the last folder backup.
+Use focused tests during development. The full suite runs up to four workers by default. A dry run checks the source and target. A real deploy repeats full validation, compares the installable files with the initial snapshot, backs up both addon folders under `.local/backups/` and verifies installed hashes. SavedVariables stay untouched. Use `rollback` to restore the last folder backup.
 
-## Install and commands
+The default target is `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`. Override it with `--addons ".../Interface/AddOns"`. Edit only repository sources. Packaging creates the clean and manual upgrade ZIPs locally. See [releasing](docs/RELEASING.md) and [CurseForge setup](docs/CURSEFORGE.md).
 
-A clean install uses the `Sunder/` folder from the normal release ZIP. Existing installations should use the manual upgrade bundle once; it also replaces the old addon with a data-only loader. Keep the loader enabled through the first Sunder login and logout, then it may be disabled. Restart the client for the new folder; later Lua edits can use `/reload`.
+| Path | Purpose |
+| --- | --- |
+| `addon/Sunder/` | Installable addon and production source |
+| `compat/ROTBOTForever/` | Data-only upgrade loader |
+| `assets/branding/` | Emblem master and project icon |
+| `tools/`, `tests/` | Validation, release tooling and fixtures |
+| `docs/` | Architecture, feature guides and validation records |
+| `tests/simulator/`, `tools/simulator.py` | [Isolated Forever simulator](docs/SIMULATOR.md) scenarios and launcher |
+| `.agents/skills/superpowers/` | Project workflow skills and their [MIT license](.agents/skills/superpowers/LICENSE) |
+| `experiments/WowSoundTrigger/` | [Standalone Windows experiment](experiments/WowSoundTrigger/README.md), excluded from addon packages |
 
-- `/sunder`: settings; `/sun` when that alias is available.
-- `/sunder whispers`, `/sunder appearance`, `/sunder items`: feature settings.
-- `/sunder messages`: open Whispers; `/sunder favorites`: its Favorites filter.
-- `/sunder guild`: open Guild Chat; `/sunder party` or `/sunder raid`: open the shared group room.
-- `/sunder fish`: toggle Fishing Mode; `/sunder fish options`: key, pole detection and fishing auto-loot settings (alpha).
-- `/sunder lock`: standalone layout editing; Ellesmere Edit UI is also supported.
-- Previous slash commands and saved item-lock bindings remain compatible.
-
-See [migration](docs/MIGRATION.md), [releases](docs/RELEASING.md), and [CurseForge setup](docs/CURSEFORGE.md). The current development target is WoW Forever; other WoW clients still need direct validation.
+For agent work, start with [AGENTS.md](AGENTS.md) and [session context](docs/CONTEXT.md).
 
 ## License and provenance
 
-MIT; retain bundled notices. Chat began as Glassy/Glass. Original contributors and library licenses are preserved in the addon. See [LICENSE](LICENSE) and `addon/Sunder/UPSTREAM_README.md`.
-
-Feature guides: [window management](docs/WINDOW_MANAGEMENT.md), [Whispers history](docs/WHISPER_HISTORY.md), [Guild Chat](docs/GUILD_CHAT.md), [Party/Raid Chat](docs/PARTY_CHAT.md), [item protection](docs/ITEM_PROTECTION.md), and [Fishing](docs/FISHING.md).
-
-Font inheritance, menu typography and native/Ellesmere bubble controls: [Typography guide](docs/TYPOGRAPHY.md).
-
-Friendly player visibility: [Nameplates](docs/NAMEPLATES.md) offers opt-in native names/health bars, class colors and dungeon preferences through `/sunder nameplates`.
+Sunder is licensed under [MIT](LICENSE). Chat began as Glassy/Glass. Keep the [original credits](addon/Sunder/UPSTREAM_README.md) and bundled library notices.

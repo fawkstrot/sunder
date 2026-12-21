@@ -50,6 +50,76 @@ local body="look |Hitem:123|h[Item]|h [Guild] whispers: unchanged"
 local whisper={chatType="WHISPER"}
 assert(TP:CompactMessageLabels(sender.." whispers: "..body,whisper,ChatTypeInfo.WHISPER.id)==sender:gsub("|h%[","|h"):gsub("%]|h","|h")..": "..body)
 assert(TP:CompactMessageLabels("To "..sender..": "..body,whisper,80)==body)
+local bn={chatType="BN_WHISPER"}
+CHAT_BN_WHISPER_GET="%s whispers: "
+local bnLink="|HBNplayer:BattleTag:42:101:WHISPER:0|h"
+local native=bnLink.."[BattleTag]|h whispers: "..body
+local whispers=Core:GetModule("Whispers")
+local accountLookup=C_BattleNet
+local current="First Last"
+local oldChatUtil=ChatFrameUtil
+local filters={}
+ChatFrameUtil={AddMessageEventFilter=function(event,callback)filters[event]=callback end}
+TP:OnEnable()
+C_BattleNet={GetAccountInfoByID=function(id)
+  assert(id==42)
+  return {gameAccountInfo={isOnline=true,clientProgram="WoW",characterName=current}}
+end}
+assert(whispers:ConversationName({chatType="BN_WHISPER",chatTarget=42})=="First Last")
+assert(filters.CHAT_MSG_BN_WHISPER(nil,"CHAT_MSG_BN_WHISPER",body,"BattleTag",nil,nil,nil,nil,nil,nil,nil,nil,101,nil,42)==nil)
+current="Second Last"
+TP:RememberBattleNetSender(101,42)
+assert(TP:CompactMessageLabels(native,bn,ChatTypeInfo.BN_WHISPER.id,false,101)==bnLink.."First Last|h: "..body)
+assert(TP:CompactMessageLabels(native,bn,ChatTypeInfo.BN_WHISPER.id,false,100)==bnLink.."BattleTag|h: "..body)
+assert(TP:CompactMessageLabels(native:gsub(":42:",":43:"),bn,ChatTypeInfo.BN_WHISPER.id,false,101)==bnLink:gsub(":42:",":43:").."BattleTag|h: "..body)
+-- The live client can show the desktop app as the primary game and use an
+-- opaque account-name token in the native hyperlink.
+local oldFriendIndex=BNGetFriendIndex
+local oldPlayerInfo=GetPlayerInfoByGUID
+local mage={isOnline=true,clientProgram="WoW",characterName="Mage",playerGuid="Player-1-123"}
+GetPlayerInfoByGUID=function(guid)
+  if guid==mage.playerGuid then return "Mage","MAGE","Human","Human",2,"Mage Player","Forever" end
+end
+local app={isOnline=true,clientProgram="App"}
+local account={bnetAccountID=42,battleTag="BattleTag#1234",gameAccountInfo=app}
+local sessions={app,mage}
+C_BattleNet={GetAccountInfoByID=function(id,guid) assert(id==42 and guid==nil);return account end,
+  GetFriendNumGameAccounts=function(index) assert(index==7);return #sessions end,
+  GetFriendGameAccountInfo=function(index,i) assert(index==7);return sessions[i] end}
+BNGetFriendIndex=function(id) assert(id==42);return 7 end
+assert(whispers:ConversationName({chatType="BN_WHISPER",chatTarget=42})=="Mage Player")
+assert(whispers:ConversationLabel({chatType="BN_WHISPER",chatTarget=42})=="Mage Player")
+local tokenLink="|HBNplayer:|Kq9|k:42:103:WHISPER:0|h"
+local tokenNative=tokenLink.."[|Kq9|k]|h whispers: "..body
+filters.CHAT_MSG_BN_WHISPER(nil,"CHAT_MSG_BN_WHISPER",body,"|Kq9|k",nil,nil,nil,nil,nil,nil,nil,nil,103,mage.playerGuid,42)
+assert(TP:CompactMessageLabels(tokenNative,bn,ChatTypeInfo.BN_WHISPER.id,false,103)==tokenLink.."Mage Player|h: "..body)
+local receiptName=TP:BattleNetReceiptName(tokenNative,103)
+assert(receiptName=="Mage Player")
+assert(TP:BattleNetReceiptName(tokenNative,nil)==receiptName,"native link line ID did not recover the receipt observation")
+assert(TP:CompactMessageLabels("BattleTag whispers: "..body,bn,ChatTypeInfo.BN_WHISPER.id,false,nil,{battleNetCharacter=receiptName})=="Mage Player: "..body)
+sessions[3]={isOnline=true,clientProgram="WoW",characterName="Other Alt",playerGuid="Player-1-456"}
+assert(whispers:ConversationName({chatType="BN_WHISPER",chatTarget=42})=="BattleTag","ambiguous WoW sessions guessed a character")
+TP:RememberBattleNetSender(104,42,mage.playerGuid)
+TP:RememberBattleNetSender(105,42,"Player-1-999")
+assert(TP.battleNetSenders[104].name=="Mage Player" and not TP.battleNetSenders[105].name)
+-- A GUID lookup can identify a secondary game even without a friend index.
+BNGetFriendIndex=nil
+C_BattleNet.GetAccountInfoByGUID=function() return account end
+C_BattleNet.GetGameAccountInfoByGUID=function(guid) if guid==mage.playerGuid then return mage end end
+assert(whispers:BattleNetCharacterName(42,mage.playerGuid)=="Mage Player")
+C_BattleNet.GetAccountInfoByGUID=function()return {bnetAccountID=99}end
+assert(not whispers:BattleNetCharacterName(42,mage.playerGuid),"a different account supplied the character label")
+assert(TP:CompactMessageLabels(tokenNative,bn,ChatTypeInfo.BN_WHISPER.id,false,103)==tokenLink.."Mage Player|h: "..body)
+BNGetFriendIndex=oldFriendIndex
+GetPlayerInfoByGUID=oldPlayerInfo
+C_BattleNet={GetAccountInfoByID=function()
+  return {battleTag="BattleTag#1234",gameAccountInfo={isOnline=true,clientProgram="App",characterName="Unknown"}}
+end}
+assert(whispers:ConversationName({chatType="BN_WHISPER",chatTarget=42})=="BattleTag")
+TP:RememberBattleNetSender(102,42)
+assert(TP:CompactMessageLabels(native,bn,ChatTypeInfo.BN_WHISPER.id,false,102)==bnLink.."BattleTag|h: "..body)
+C_BattleNet=accountLookup
+ChatFrameUtil=oldChatUtil
 assert(TP:CompactMessageLabels("[Guild] "..sender..": "..body,{roomId="guild"},40)==sender..": "..body)
 assert(TP:CompactMessageLabels("[Party] "..sender..": "..body,{roomId="party"},41)==sender..": "..body)
 assert(TP:CompactMessageLabels("[Guild] "..sender..": "..body,{},40)=="[Guild] "..sender..": "..body,"General lost channel context")

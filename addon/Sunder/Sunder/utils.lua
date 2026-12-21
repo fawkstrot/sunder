@@ -20,12 +20,83 @@ function Utils.hookPresentation(owner, object, method, handler)
   owner.hooks[object][method] = original
 end
 
--- Native buffers may expose either wall time or seconds on the client clock.
--- A backfilled entry's new native timestamp describes replay, not receipt.
 local function readable(value)
   return not canaccessvalue or canaccessvalue(value)
 end
 
+-- The frame name identifies a native slot, not its player-facing title.
+function Utils.chatWindowLabel(frame, preferred)
+  if not frame then return Core:Localize("Chat") end
+  local key = frame:GetName()
+  local slot = key and key:match("^ChatFrame(%d+)$")
+  local fallback = slot and "Chat window "..slot or "Chat window"
+  if not readable(preferred) then return fallback end
+  if type(preferred) == "string" and preferred:find("%S") then return preferred end
+  local tab = key and _G[key.."Tab"]
+  local title = tab and tab.Text and tab.Text:GetText()
+  if not readable(title) then return fallback end
+  if type(title) == "string" and title:find("%S") then return title end
+  local name = frame.name
+  if readable(name) and type(name) == "string" and name ~= key and name:find("%S") then return name end
+  return fallback
+end
+
+function Utils.battleNetAccountID(target)
+  if not readable(target) then return end
+  if type(target)=="number" and target>0 then return target end
+  if type(target)~="string" or target=="" or not _G.BNet_GetBNetIDAccount then return end
+  local ok,id=pcall(_G.BNet_GetBNetIDAccount,target)
+  if ok and readable(id) and type(id)=="number" and id>0 then return id end
+end
+
+function Utils.battleNetAccountInfo(id)
+  if not id or not C_BattleNet or not C_BattleNet.GetAccountInfoByID then return end
+  local ok,info=pcall(C_BattleNet.GetAccountInfoByID,id)
+  if ok and readable(info) and type(info)=="table" then return info end
+end
+
+-- The native send path resolves a name token through Battle.net autocomplete.
+function Utils.battleNetNativeTarget(info)
+  if not info then return end
+  local id=info.bnetAccountID
+  if not readable(id) or type(id)~="number" or id<=0 then return end
+  if not _G.BNet_GetBNetIDAccount then return id end
+  local name=info.accountName
+  if readable(name) and type(name)=="string" and Utils.battleNetAccountID(name)==id then return name end
+  local tag=info.battleTag
+  if readable(name) and name=="" and readable(tag) and type(tag)=="string" then
+    local shortTag=tag:match("^[^#]+")
+    if Utils.battleNetAccountID(shortTag)==id then return shortTag end
+  end
+end
+
+function Utils.battleNetInputTarget(target)
+  if not readable(target) then return end
+  local named=type(target)=="string" and target~=""
+  if named and (target:find("|K",1,true) or not _G.BNet_GetBNetIDAccount) then return target end
+  local id=Utils.battleNetAccountID(target)
+  if not id then return end
+  if not _G.BNet_GetBNetIDAccount then return id end
+  local info=Utils.battleNetAccountInfo(id)
+  if info and readable(info.bnetAccountID) and info.bnetAccountID==id then
+    local native=Utils.battleNetNativeTarget(info)
+    if native then return native end
+  end
+  if named then return target end
+end
+
+function Utils.sameWhisperTarget(kind,first,second)
+  if not readable(first) or not readable(second) then return false end
+  if first==second then return true end
+  if kind=="BN_WHISPER" then
+    local id=Utils.battleNetAccountID(first)
+    return id~=nil and id==Utils.battleNetAccountID(second)
+  end
+  return type(first)=="string" and type(second)=="string" and first:lower()==second:lower()
+end
+
+-- Native buffers may expose either wall time or seconds on the client clock.
+-- A backfilled entry's new native timestamp describes replay, not receipt.
 function Utils.getMessageReceipt(entry)
   if not readable(entry) or not entry or entry.sunderUndated then return end
   local stamp=entry.serverTime
@@ -84,10 +155,11 @@ function Utils.restoreChatLine(frame,line)
     entry.serverTime=receipt
     entry.sunderUndated=not receipt or nil
   end
-  if after>before or entry and entry~=previous then Utils.trackReceipt(frame,line[1],receipt,true,{sender=line.sender,classFile=line.classFile}) end
+  if after>before or entry and entry~=previous then Utils.trackReceipt(frame,line[1],receipt,true,{sender=line.sender,classFile=line.classFile,battleNetCharacter=line.battleNetCharacter}) end
   if pending and #pending>count then
     pending[#pending].receivedAt=receipt
     pending[#pending].sender,pending[#pending].classFile=line.sender,line.classFile
+    pending[#pending].battleNetCharacter=line.battleNetCharacter
   end
 end
 
@@ -166,6 +238,8 @@ Utils.notify = function (message)
   print("|c00DFBA69Sunder|r: ", message)
 end
 
+-- Same release forms as tools/release.py, ordered within each numeric version.
+local releaseStage = {alpha = 1, beta = 2, rc = 3}
 local function parseVersion(version)
   if type(version) ~= "string" then
     return nil
@@ -176,12 +250,9 @@ local function parseVersion(version)
     return nil
   end
 
-  return {
-    tonumber(major),
-    tonumber(minor),
-    tonumber(patch),
-    prerelease = suffix ~= ""
-  }
+  local stage, build = suffix:match("^%-(%a+)%.(%d+)$")
+  local rank = suffix == "" and 4 or releaseStage[stage] or 0
+  return {tonumber(major), tonumber(minor), tonumber(patch), rank, tonumber(build) or 0}
 end
 
 ---
@@ -194,12 +265,8 @@ Utils.versionGreaterThan = function (current, previous)
     return tostring(current) ~= tostring(previous)
   end
 
-  for index = 1, 3 do
-    if cur[index] ~= prev[index] then
-      return cur[index] > prev[index]
-    end
+  for index = 1, #cur do
+    if cur[index] ~= prev[index] then return cur[index] > prev[index] end
   end
-
-  -- A stable release is newer than a prerelease with the same numbers.
-  return prev.prerelease and not cur.prerelease
+  return false
 end

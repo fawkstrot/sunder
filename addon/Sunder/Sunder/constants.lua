@@ -8,7 +8,8 @@ local FCF_UpdateChatFrameParent = FCF_UpdateChatFrameParent
 -- luacheck: pop
 
 -- Constants
-Constants.DOCK_HEIGHT = 20
+Constants.DOCK_HEIGHT = 28
+Constants.DOCK_ROW_HEIGHT = 22
 Constants.COMBAT_LOG_BAR_HEIGHT = 20
 Constants.EDIT_BOX_TRANSITION_DURATION = 0.2
 Constants.TEXT_RIGHT_PADDING = 15

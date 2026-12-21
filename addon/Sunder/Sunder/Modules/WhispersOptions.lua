@@ -2,6 +2,16 @@ local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
 
 local function settings() return Core.db.profile.whispers end
+local function setWindowDimension(key, value)
+  local cfg = settings()
+  local width, height = cfg.hubWidth, cfg.hubHeight
+  if key == "hubWidth" then width=value else height=value end
+  cfg.hubWidth,cfg.hubHeight=Core.Components.WindowManager:ClampWindowSize(width,height,W)
+  if not W.hub then return end
+  if W.finishCollapse then W.finishCollapse() end
+  W.hub:SetSize(cfg.hubWidth,W.minimized and W:HeaderHeight() or cfg.hubHeight)
+  W:ApplyWorkspaceMetrics()
+end
 local function field(key, kind, name, order, extra)
   local option = {type = kind, name = name, order = order,
     get = function () return settings()[key] end,
@@ -21,6 +31,75 @@ local function sounds()
   return values
 end
 
+local function workspaceCollapse(id, order, currentSettings)
+  return {type = "select", name = "Collapse toward", order = order,
+    values = {TOP = "Top edge", BOTTOM = "Bottom edge"},
+    get = function ()
+      local cfg = currentSettings()
+      return cfg and cfg.minimizeEdge or "TOP"
+    end,
+    set = function (_, value)
+      local cfg = currentSettings()
+      if not cfg then return end
+      local host = W.workspaces and W.workspaces[id]
+      if host and host.collapseAnimation and host.finishCollapse then host.finishCollapse() end
+      if host and host.minimized then host:SetMinimized(false, true) end
+      cfg.minimizeEdge = value
+    end}
+end
+
+local function workspaceOptions()
+  local args = {
+    name = {type = "input", name = "New group name", order = 1,
+      get = function () return W.newWorkspaceName or "" end,
+      set = function (_, value) W.newWorkspaceName = value end},
+    create = {type = "execute", name = "Create whisper group", order = 2, width = "full",
+      func = function () if W:CreateWorkspace(W.newWorkspaceName) then W.newWorkspaceName = nil end end},
+    help = {type = "description", order = 3,
+      name = "To rename, sort or delete a group, open the menu in its title bar. To move a conversation, use its menu or drag it onto another group's title bar."},
+  }
+  for index, group in ipairs(W:WorkspaceGroups()) do
+    local id, saved = group.id, group.saved
+    -- Both hosts can retain controls after deletion. IDs and shells are reused.
+    local function currentSettings()
+      local groups = Core.db.char.messageWorkspaces
+      if groups and groups[id] == saved then return saved end
+    end
+    local function openDisabled() return not settings().enabled or not currentSettings() end
+    args["workspace_"..id] = {type = "group", name = group.name, nameLocalized = true, inline = true, order = 3 + index, args = {
+      open = {type = "execute", name = "Open group", order = 1, width = "full", arg = "openWindow",
+        disabled = openDisabled,
+        func = function ()
+          if openDisabled() then return end
+          return W:GetWorkspace(id):OpenMessages()
+        end},
+      keep = {type = "toggle", name = "Keep group window open", order = 2,
+        desc = "Prevents the group from hiding automatically when idle dimming is off.",
+        get = function () return currentSettings() and saved.keepMessagesOpen or false end,
+        set = function (_, value)
+          if not currentSettings() then return end
+          saved.keepMessagesOpen = value
+          local host = W.workspaces and W.workspaces[id]
+          if host then host.hubOpenedAt = GetTime() end
+        end},
+      collapse = workspaceCollapse(id, 3, currentSettings),
+    }}
+  end
+  return args
+end
+
+function W:WorkspaceSettingsChanged()
+  local config = Core:GetModule("Config")
+  local chat = config.options and config.options.args.chat
+  local whispers = chat and chat.args.whispers
+  if not whispers then return end
+  local groups = {args = workspaceOptions()}
+  Core:PrepareOptions(groups)
+  Core:LocalizeOptions(groups)
+  whispers.args.workspaces.args = groups.args
+  W:PreviewSettingsChanged()
+end
+
 Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
   resetOptions = function ()
     local function copy(value)
@@ -36,33 +115,13 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
   buildOptions = function ()
   return {type = "group", args = {
     appearance = {name = "Appearance", type = "group", order = 2.5, args = {
-      intro = {type = "description", order = 0, name = "Live styling for Whispers and custom groups, including preview windows. Fonts inherit EllesmereUI when available, with a native fallback. Chat message text and editors use the shared controls under Chat."},
-      shared = {type = "group", name = "Message text (shared with Chat)", inline = true, order = 0.5,
-        args = (function ()
-          local page = Core:GetModule("Config").Pages.messages()
-          local source, result = page.args.section1.args, {}
-          for _, key in ipairs({"messageFont", "messageFontFlags", "messageFontSize", "messageLeading", "messageLinePadding"}) do result[key] = source[key] end
-          return result
-        end)()},
-      header = {type = "header", name = "Header & toolbar", order = 1},
-      headerFont = field("headerFont", "select", "Interface font", 2, {values = function ()
-        local fonts = {INHERIT = "Automatic — Ellesmere / native"}
-        for name in pairs(Core.Libs.LSM:HashTable("font")) do fonts[name] = name end
-        return fonts
-      end}),
-      headerFontFlags = field("headerFontFlags", "select", "Interface text outline", 2.5,
-        {values = {[""] = "None", OUTLINE = "Thin outline", THICKOUTLINE = "Thick outline"}}),
-      headerFontSize = field("headerFontSize", "range", "Title font size", 3, {min = 10, max = 22, step = 1}),
       tabFontSize = field("tabFontSize", "range", "Conversation tab font size", 4, {min = 10, max = 18, step = 1}),
-      toolbarIconSize = field("toolbarIconSize", "range", "Toolbar icon size", 5, {min = 12, max = 22, step = 1}),
-      headerPadding = field("headerPadding", "range", "Header padding", 6, {min = 4, max = 16, step = 1}),
-      toolbarSpacing = field("toolbarSpacing", "range", "Toolbar button spacing", 7, {min = 2, max = 8, step = 1}),
-      tabs = {type = "header", name = "Conversation strip", order = 8},
+      tabs = {type = "header", name = "Conversation strip", order = 3},
       conversationTabWidth = field("conversationTabWidth", "range", "Tab width", 9, {min = 130, max = 260, step = 5}),
       conversationTabHeight = field("conversationTabHeight", "range", "Tab height", 10, {min = 28, max = 44, step = 1}),
       tabPadding = field("tabPadding", "range", "Tab content padding", 11, {min = 4, max = 12, step = 1}),
-      reset = {type = "execute", name = "Reset typography & spacing", order = 12, func = function ()
-        for _, key in ipairs({"headerFont", "headerFontSize", "tabFontSize", "headerFontFlags", "toolbarIconSize", "headerPadding", "toolbarSpacing", "conversationTabWidth", "conversationTabHeight", "tabPadding"}) do
+      reset = {type = "execute", name = "Reset conversation strip", order = 12, func = function ()
+        for _, key in ipairs({"tabFontSize", "conversationTabWidth", "conversationTabHeight", "tabPadding"}) do
           settings()[key] = Core.defaults.profile.whispers[key]
         end
         W:ApplySettings(false, "appearance")
@@ -71,14 +130,17 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
     routing = {name = "Conversations", type = "group", order = 1, args = {
       enabled = field("enabled", "toggle", "Enable whisper manager", 1),
       mode = field("mode", "select", "Conversation destination", 2, {values = {
-        tabs = "Tabs in main chat", hub = "Separate Whispers window", inline = "Native inline chat"},
-        desc = "Separate Whispers window uses the people list and conversation body. Tabs in main chat uses the original chat tab strip. Changing this moves existing managed conversations too; individually detached windows keep their position."}),
+        tabs = "Tabs in main chat", hub = "Whispers window", inline = "Native inline chat"},
+        desc = "Choose where to read whispers. Changing the destination also moves existing managed conversations. Individually detached windows keep their position."}),
       suppress = field("suppress", "toggle", "Suppress whispers in other chat windows", 3,
         {desc = "Display incoming and outgoing whispers only in their dedicated conversation. Does not suppress GM messages. Inline mode always leaves normal chat delivery unchanged."}),
       autoSelect = field("autoSelect", "toggle", "Select incoming conversations automatically", 4,
-        {desc = "Off by default: new whispers do not switch away from the conversation you are reading. Automatic selection never interrupts an active text field."}),
+        {desc = "Off by default. Turn this on to switch conversations when whispers arrive. Automatic selection leaves active text fields alone."}),
       showOnIncoming = field("showOnIncoming", "toggle", "Reveal window on new incoming message", 5),
-      open = {type = "execute", name = "Open Whispers window", order = 6, func = function () W:OpenMessages() end},
+      unreadBadges = field("unreadBadges", "toggle", "Show unread count badges", 5.5),
+      open = {type = "execute", name = "Open Whispers window", order = 6, arg = "openWindow",
+        disabled = function () return not settings().enabled end,
+        func = function () return W:OpenMessages() end},
       read = {type = "execute", name = "Mark all conversations read", order = 7, func = function ()
         for frame in pairs(W.records or {}) do W:MarkRead(frame) end; W:UpdateBadges()
       end},
@@ -89,78 +151,24 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
           for _, frame in ipairs(close) do FCF_Close(frame) end
         end},
       tips = {type = "description", order = 9,
-        name = "Each conversation uses native WoW chat: replies, links, scrolling and search work normally. Right-click a main chat whisper tab for placement options. In Whispers, right-click a person or tab for reply, pin, detach, search/copy and close. Shift-click pins; middle-click closes. Character and Battle.net whispers are supported."},
+        name = "Right-click a whisper tab to move it. In Whispers, right-click a person for conversation actions, Shift-click to pin or middle-click to close. Click the unread count to find an open conversation. Enter opens the highlighted result."},
     }},
-    workspaces = {name = "Windows & groups", type = "group", order = 1.5, args = {
-      name = {type = "input", name = "Group name", order = 3,
-        get = function () return W.newWorkspaceName or "" end,
-        set = function (_, value) W.newWorkspaceName = value end},
-      create = {type = "execute", name = "Create whisper group", order = 4,
-        func = function () W:CreateWorkspace(W.newWorkspaceName); W.newWorkspaceName = nil; W:PreviewSettingsChanged() end},
-      selected = {type = "select", name = "Manage window", order = 5,
-        values = function ()
-          W:EnsureWorkspaces(); local names = {messages = W:WorkspaceName()}
-          for id, saved in pairs(Core.db.char.messageWorkspaces) do if id~="favorites" then names[id] = saved.name end end
-          return names
-        end,
-        get = function () return W.managedWorkspace or "messages" end,
-        set = function (_, id) W.managedWorkspace = id end},
-      open = {type = "execute", name = "Open selected window", order = 6,
-        func = function () W:GetWorkspace(W.managedWorkspace):OpenMessages() end},
-      keep = {type = "toggle", name = "Keep selected window visible", order = 7,
-        get = function () return W:GetWorkspace(W.managedWorkspace):HubSettings().keepMessagesOpen end,
-        set = function (_, value) local host = W:GetWorkspace(W.managedWorkspace); host:HubSettings().keepMessagesOpen = value; host.hubOpenedAt = GetTime() end},
-      rename = {type = "input", name = "Rename selected group", order = 8,
-        get = function () return W:GetWorkspace(W.managedWorkspace):WorkspaceName() end,
-        set = function (_, value)
-          value = value:match("^%s*(.-)%s*$"):sub(1, 32)
-          W:GetWorkspace(W.managedWorkspace):RenameWorkspace(value)
-        end},
-      minimizeEdge = {type = "select", name = "Selected window: collapse toward", order = 8.3,
-        values = {TOP = "Top — restore downward", BOTTOM = "Bottom — restore upward"},
-        get = function () return W:GetWorkspace(W.managedWorkspace):HubSettings().minimizeEdge or "TOP" end,
-        set = function (_, value)
-          local host = W:GetWorkspace(W.managedWorkspace)
-          if host.collapseAnimation and host.finishCollapse then host.finishCollapse() end
-          -- Expand using the old edge before changing direction to preserve the full window rectangle.
-          if host.minimized then host:SetMinimized(false, true) end
-          host:HubSettings().minimizeEdge = value
-        end},
-      remove = {type = "execute", name = "Remove group and return its chats to Whispers", order = 8.5, confirm = true,
-        disabled = function () return not W.managedWorkspace or W.managedWorkspace == "messages" end,
-        func = function () W:RemoveWorkspace(W.managedWorkspace) end},
-      arrange = {type = "select", name = "Arrange tabs in selected window", order = 8.6,
-        values = {name = "Name", unread = "Unread first", recent = "Recent messages first", pinned = "Pinned first"},
-        get = function () return W.pendingTabSort or "name" end,
-        set = function (_, value) W.pendingTabSort = value end},
-      sort = {type = "execute", name = "Sort selected window", order = 8.7,
-        func = function () W:GetWorkspace(W.managedWorkspace):SortConversationTabs(W.pendingTabSort or "name") end,
-        desc = "Sort once, then drag tabs to fine-tune their order. Character conversation order is remembered across reloads."},
-      help = {type = "description", order = 9,
-        name = "Whispers is the default window. Favorites live in its All / Unread / Favorites filters; starring a person never moves their conversation to another window. Saved favorites can reopen conversations without sending a message. Optional named groups and detached conversations keep their own position, size and visibility. Use a conversation's menu to move it between groups, or drag it onto another group's header. Drag names to reorder them; the window menu can also sort by name, unread, recent messages or pins. Double-click a window title to rename it. Use the dotted grip to move, the minus button to minimize, and Chat's layout toggle to resize."},
-    }},
-    visibility = {name = "Window & visibility", type = "group", order = 2, args = {
+    workspaces = {name = "Groups", type = "group", order = 1.5, args = workspaceOptions()},
+    visibility = {name = "Window behavior", type = "group", order = 2, args = {
       minimizedPreviews = field("minimizedPreviews", "toggle", "Show recent whisper navigator", 0.1,
-        {desc = "Recent individual whispers stay above expanded and minimized windows. Click to jump to a message; wheel or page through up to 50 session-only messages."}),
+        {desc = "Show waiting whispers above the window. Click to jump to a message or scroll through up to 50 recent messages."}),
       minimizedPreviewUntilRead = field("minimizedPreviewUntilRead", "toggle", "Keep recent whispers until dismissed", 0.15,
-        {desc = "Keep recent message rows after opening a conversation. Turn off to expire each row after the chosen duration. Closing the window hides its navigator; clearing test data removes all test rows."}),
+        {desc = "Keep notifications until you open the conversation or dismiss them. Turn this off to let notifications expire after the chosen duration."}),
       minimizedPreviewRows = field("minimizedPreviewRows", "range", "Visible whisper navigator rows", 0.2, {min=1,max=10,step=1}),
-      minimizedPreviewTime = field("minimizedPreviewTime", "range", "Toast duration (when not kept)", 0.3, {min=5,max=60,step=1}),
-      idleWhisperAction = field("idleWhisperAction", "select", "After inactivity", 0.4,
-        {values={minimize="Collapse to header and whisper navigator",hide="Fade window away"}}),
+      minimizedPreviewTime = field("minimizedPreviewTime", "range", "Seconds before navigator rows expire", 0.3, {min=5,max=60,step=1,
+        disabled = function () return not settings().minimizedPreviews or settings().minimizedPreviewUntilRead end}),
       keepMessagesOpen = field("keepMessagesOpen", "toggle", "Keep Whispers window open", 0.5,
-        {desc = "Enabled by default. Keeps the Whispers window visible, including when empty, until you close it. Turn off to use the inactivity timer. Detached conversations retain their own visibility policy."}),
-      visibility = field("visibility", "select", "Visibility policy", 2,
-        {values = {always = "Stay visible", timer = "Fade after inactivity"}}),
-      holdTime = field("holdTime", "range", "Seconds after last message", 3, {min = 5, max = 1800, step = 5}),
-      fadeTime = field("fadeTime", "range", "Fade duration", 4, {min = 0.1, max = 3, step = 0.1}),
-      resetOnInteraction = field("resetOnInteraction", "toggle", "Restart timer when opening / selecting a conversation", 4.5,
-        {desc = "Turn off to measure inactivity strictly from the last message. Hovering and typing still keep the window visible."}),
-      keepUnread = field("keepUnread", "toggle", "Keep unread conversations visible", 5),
-      hubWidth = field("hubWidth", "range", "Whispers window width", 6, {min = 420, max = 1600, step = 5,
-        set = function (_, value) settings().hubWidth = value; if W.hub then W.hub:SetWidth(value); W:LayoutHub() end end}),
-      hubHeight = field("hubHeight", "range", "Whispers window height", 7, {min = 180, max = 1000, step = 5,
-        set = function (_, value) settings().hubHeight = value; if W.hub then W.hub:SetHeight(value); W:LayoutHub() end end}),
+        {desc = "Open Whispers at startup in separate-window mode and prevent automatic hiding when idle dimming is off."}),
+      collapse = workspaceCollapse("messages", 0.6, settings),
+      hubWidth = field("hubWidth", "range", "Whispers window width", 6, {min = Core.Components.WindowManager.MINIMUM_WIDTH_FLOOR, max = 1600, step = 1,
+        set = function (_, value) setWindowDimension("hubWidth",value) end}),
+      hubHeight = field("hubHeight", "range", "Whispers window height", 7, {min = Core.Components.WindowManager.MINIMUM_HEIGHT_FLOOR, max = 1000, step = 1,
+        set = function (_, value) setWindowDimension("hubHeight",value) end}),
       reset = {type = "execute", name = "Reset Whispers window position", order = 8, func = function ()
         settings().hubPoint, settings().hubX, settings().hubY = "CENTER", 0, 100
         if W.hub then W.hub:ClearAllPoints(); W.hub:SetPoint("CENTER", UIParent, "CENTER", 0, 100); W:SaveHubGeometry() end
@@ -172,15 +180,21 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
           set = function (_, r, g, b) settings().hubBackgroundColor = {r = r, g = g, b = b}; W:RefreshHubStyle() end},
         opacity = field("hubBackgroundOpacity", "range", "Background opacity", 2,
           {min = 0, max = 1, step = 0.01, isPercent = true}),
-        headerOpacity = field("hubHeaderOpacity", "range", "Title bar opacity", 3,
-          {min = 0, max = 1, step = 0.01, isPercent = true}),
         borderOpacity = field("hubBorderOpacity", "range", "Border opacity", 4,
           {min = 0, max = 1, step = 0.01, isPercent = true}),
         help = {type = "description", order = 5,
-          name = "Applies to Whispers and custom whisper groups, including previews. Text and controls stay readable as the background becomes transparent. Choose each window's collapse direction under Windows & groups."},
+          name = "These colors and surface opacities apply to Whispers and custom groups when shared styling is off."},
       }},
-      tips = {type = "description", order = 9,
-        name = "Unlocked windows have blue move/resize overlays. Locking ends and saves an active drag or resize. Keep Whispers window open overrides the timer for Whispers only; turn it off to use timed fading. Detached conversations retain their own timer; main-dock tabs follow that dock's visibility. Hovering, typing, pins, and (optionally) unread messages prevent timeout. Manually opening Whispers starts a fresh timer even when empty."},
+      fallback = {type = "group", name = "Automatic hiding without idle dimming", inline = true, order = 9, args = {
+        visibility = field("visibility", "select", "Window visibility", 1,
+          {values = {always = "Stay visible", timer = "Use inactivity timer"}}),
+        idleWhisperAction = field("idleWhisperAction", "select", "After inactivity", 2,
+          {values = {minimize = "Collapse to header", hide = "Fade away"}}),
+        holdTime = field("holdTime", "range", "Idle delay (seconds)", 3, {min = 5, max = 1800, step = 5}),
+        fadeTime = field("fadeTime", "range", "Fade duration (seconds)", 4, {min = 0.1, max = 3, step = 0.1}),
+        resetOnInteraction = field("resetOnInteraction", "toggle", "Restart timer when selecting a conversation", 5),
+        keepUnread = field("keepUnread", "toggle", "Keep unread conversations visible", 6),
+      }},
     }},
     notifications = {name = "Sounds", type = "group", order = 3, args = {
       soundEnabled = field("soundEnabled", "toggle", "Play incoming-message sound", 1),
@@ -206,27 +220,28 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       help = {type = "description", order = 10,
         name = "Sounds play for new incoming messages, once per event, with throttling. Outgoing replies and restored history stay silent. Preview bypasses notification suppression so you can test your selection. Normal WoW audio settings still apply."},
     }},
-    display = {name = "Display & history", type = "group", order = 4, args = {
+    display = {name = "History", type = "group", order = 4, args = {
       distinguishReplies = field("distinguishReplies", "toggle", "Different color for my messages (all chat)", 0.1),
       replyColor = {type="color",name="My message color",order=0.2,hasAlpha=false,
         get=function() return unpack(settings().replyColor or {0.70,0.73,0.78}) end,
         set=function(_,r,g,b) settings().replyColor={r,g,b};W:ApplySettings(false,"replyColor") end},
       replyMarker = field("replyMarker", "toggle", "Show reply chevron", 0.3),
-      unreadBadges = field("unreadBadges", "toggle", "Unread count badges", 1),
       timestamps = field("timestamps", "toggle", "Conversation timestamps", 2,
         {disabled=function()return Core.db.profile.timestampAllWindows end,desc="Uses the shared timestamp settings while All chat windows is enabled."}),
       timestampFormat = field("timestampFormat", "select", "Timestamp format", 3,
         {disabled=function()return Core.db.profile.timestampAllWindows end, values = {["[%H:%M]"] = "24-hour", ["[%H:%M:%S]"] = "24-hour with seconds", ["[%I:%M %p]"] = "12-hour"}}),
-      keepHistory = {type = "toggle", name = "Remember conversations across reloads", order = 4,
+      keepHistory = {type = "toggle", name = "Save and reopen conversations", order = 4,
         get = function () return Core.db.profile.keepWhisperTabs end,
         set = function (_, value) Core.db.profile.keepWhisperTabs = value end},
       historyLines = field("historyLines", "range", "Recent lines loaded on reopen", 5,
         {min = 20, max = 200, step = 10}),
       historyConversations = field("historyConversations", "range", "Maximum reopened conversations", 5.5,
         {min = 5, max = 50, step = 1}),
-      archiveStatus = {type="description",order=5.8,name="Saved conversations remain until you clear them. Use /sunder history to browse recorded chat by date."},
-      clear = {type = "execute", name = "Forget saved conversation history", order = 6, confirm = true,
-        func = function ()
+      archiveStatus = {type="description",order=5.8,name="These limits apply when reopening conversations. Saved messages stay on this character until you clear them. Use /sunder history to browse recorded chat by date."},
+      clear = {type = "execute", name = "Forget saved conversation history", order = 6, confirm = Core.ConfirmCurrentProfile,
+        confirmText = "Delete all saved whispers for this character, clear conversation layouts and tab order, and turn off saving? Open messages remain visible until you close them. This cannot be undone.",
+        func = function (info)
+          if not Core.AcceptCurrentProfile(info) then return end
           Core.db.char.whisperTabs, Core.db.char.whisperLayouts, Core.db.char.messageTabOrders = nil, nil, nil
           Core.db.char.whisperArchive=nil;Core.db.char.whisperArchiveTrimmed=nil
           local history=Core:GetModule("WhisperTabs",true)
@@ -235,17 +250,13 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
           Core.db.profile.keepWhisperTabs = false
         end},
       help = {type = "description", order = 7,
-        name = "Pins keep conversations visible until you unpin or close them. Read state does not clear while you are scrolled back. Saved history is local to this character. Battle.net history uses stable BattleTags and waits for the friend list before restoring. Session-only name tokens are replaced before saving. Protected message content is left to native chat rendering. Closing a pane keeps its transcript in the per-character archive. Favorites remain in Favorites; other closed people appear under Archived. Browse/search saved history includes older archived lines beyond the recent native pane. Forget disables future saving and clears both the checkpoint and archive; currently open session messages remain available until closed."},
+        name = "All includes closed conversations with saved messages. Favorites also includes starred contacts you haven’t messaged. Right-click a person to search older messages or delete that conversation’s history. Battle.net conversations reopen when the matching BattleTag is available. Forget saved conversation history turns off saving and leaves current messages visible until you close them."},
     }},
-    preview = {name = "Samples & testing", type = "group", order = 5, args = {
-      practice = {type = "execute", name = "Toggle chat practice", order = 0,
-        func = function () Core.Components.ChatPractice:Toggle() end},
+    preview = {name = "Samples", type = "group", order = 5, args = {
       simulation = {type = "execute", name = "Run five-minute message test", order = 0.1,
         func = function () W:StartMessageSimulation() end},
       simulationStatus = {type = "description", order = 0.2,
-        name = function () return W.previewSimulation and "Five-minute test running. New people arrive in waves with two-way exchanges, quiet fade periods and final replies. The countdown above Whispers shows the phase. It clears automatically when finished." or "The five-minute test uses a 12-second idle delay and your fade duration. Hover or pin to keep a window visible; minimized bars stay visible. Only sample windows use these temporary rules. No sample messages or test state are saved." end},
-      cancelSimulation = {type = "execute", name = "Stop test and clear all samples", order = 0.3,
-        func = function () W:ClearPreviewData() end},
+        name = function () return W.previewSimulation and "The five-minute test is running. Watch the countdown above Whispers for arrivals, quiet periods and final replies. The samples clear automatically." or "The test pauses between conversations. Sample windows fade after 12 idle seconds. Hover, pin or minimize to keep one visible." end},
       active = {type = "toggle", name = "Show sample conversations", order = 1,
         get = function () return not not W.previewActive end,
         set = function (_, value) if value then W:StartPreview() else W:StopPreview() end end},
@@ -262,7 +273,7 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       previewBatchSize = field("previewBatchSize", "range", "Incoming messages per batch", 2.5, {min = 5, max = 200, step = 5}),
       stop = {type = "execute", name = "Clear all sample data", order = 7, func = function () W:ClearPreviewData() end},
       help = {type = "description", order = 8,
-        name = "Generates 10 distinct sample people with 40 messages each by default (up to 30 conversations and 200 messages each). Adjust counts, then Generate / reset. Incoming batches add 50 messages by default across tabs, with one sound per batch. Mouse-wheel over the people list or tabs to browse. Clear all sample data removes samples and disables automatic generation, preserving real conversations. Select tabs or generate incoming samples to test sounds and layout. Move/resize works normally in unlock mode. Samples never create real whisper recipients, sends messages, or saves sample history or favorites. Star individual people, use the pin next to a name (or shift-click), detach with the toolbar, and drag names between regular group lists or headers to test organization. Reply and search remain disabled. Clear all sample data also clears samples from all groups and detached sample windows. A real incoming whisper stops the samples so it cannot hide real messages. Preview sounds use the selected sound and bypass normal notification muting/cooldowns, just like Sound Preview."},
+        name = "Adjust the counts, then generate samples. Right-click a person to try favorites, pins, temporary groups or detached windows. Sample messages stay local and never reach a real recipient. Reply and search are disabled. Real whispers end the preview. Each batch plays one sound if enabled, even while normal notifications are muted. Clear all sample data also turns off automatic sample notifications."},
     }},
   }}
 end})

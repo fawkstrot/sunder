@@ -1,0 +1,480 @@
+"""Character-level grants and event/timer behavior without a running client."""
+import os
+from pathlib import Path
+from lupa.lua51 import LuaRuntime
+
+lua = LuaRuntime(unpack_returned_tuples=True)
+root = Path(os.environ["SUNDER_ADDON_ROOT"]) / "Sunder"
+lua.execute("""
+groups = {}
+core = {db={char={}}}
+function core:GetModule(id)
+  if id=="GroupAccess" then return groups end
+  return {Print=function(_,text) notice=text end}
+end
+function core:RegisterFeature(id, spec) assert(id=="whitelist"); feature=spec end
+function CreateFrame()
+  return {SetScript=function(_,_,fn) event=fn end, RegisterEvent=function()end, UnregisterAllEvents=function()end}
+end
+function GetNormalizedRealmName() return "Home" end
+function InCombatLockdown() return combat end
+function IsInInstance() return inside end
+function UnitIsDeadOrGhost() return false end
+function IsInGroup(cat) return cat==nil or instance end
+LE_PARTY_CATEGORY_INSTANCE=2
+function IsInRaid() return raid end
+function GetNumGroupMembers() return 2 end
+function UnitGUID() return member end
+function GetUnitName() return "Ada Vale" end
+function UnitIsGroupLeader(unit) return (unit=="player")==leader end
+function UnitIsConnected() return online end
+function canaccessvalue(value) return value~="secret" end
+function AcceptGroup() invites=invites+1 end
+function StaticPopup_Hide(which) assert(which=="PARTY_INVITE"); hidden=true end
+function GetTime() return now end
+serverOrigin=1728000000
+function GetServerTime() return serverOrigin+now end
+function GetGameTime() return (math.floor(GetServerTime()/3600)+11)%24,math.floor(GetServerTime()/60)%60 end
+function SendChatMessage(msg,channel) assert(channel=="PARTY" and #msg<=255); table.insert(sent,msg) end
+function ResetInstances()
+  assert(online==false and leader and not combat and not inside)
+  local h,m=GetGameTime()
+  lastStamp=string.format("%02d:%02d:%02d server time",h,m,GetServerTime()%60)
+  resets=resets+1
+end
+INSTANCE_RESET_SUCCESS="%1$s wurde zurückgesetzt."
+INSTANCE_RESET_FAILED="Cannot reset %s."
+C_Timer={After=function(delay,fn) assert(delay==1); timer=fn end}
+function step(n)
+  for i=1,n do now=now+1; local fn=timer; timer=nil; if fn then fn() end end
+end
+function ask(msg,id)
+  event(nil,"CHAT_MSG_PARTY_LEADER",msg or "Sunder Reset","Ada Vale-Home",3,4,5,6,7,8,9,10,11,id or "A")
+end
+function fresh()
+  if groups.events then groups:OnDisable() end; groups:OnEnable()
+  now=now+400; sent={}; timer=nil; online=true; member="A"; leader=true; resets=0
+  combat=false; inside=false; raid=false; instance=false
+end
+now=0; invites=0; vars={core}
+""")
+for module in ("Whitelist", "Modules/GroupResetReport", "Modules/GroupAccess"):
+    lua.execute((root / (module + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
+lua.execute("""
+fresh()
+local a=feature.buildOptions().args
+local function invite(name,native) event(nil,"PARTY_INVITE_REQUEST",name,false,false,false,native) end
+assert(a.acceptInvite.disabled() and a.add.validate(nil,"Ada Vale")==true)
+a.add.set(nil,"Ada Vale")
+invite("Ada Vale"); assert(invites==0)
+a.acceptInvite.set(nil,true)
+invite("Ada Vale-Other"); invite("Ada Vale",false); invite("secret"); assert(invites==0)
+invite("ada vale-Home"); assert(invites==1 and not hidden)
+event(nil,"GROUP_JOINED"); assert(hidden)
+ask(); assert(#sent==0)
+a.resetInstances.set(nil,true); a.acceptInvite.set(nil,false); invite("Ada Vale"); assert(invites==1)
+a.add.set(nil,"Ada Vale-Other"); assert(not a.resetInstances.get())
+a.person.set(nil,"ada vale-home")
+ask("Sunder Reset!"); ask(nil,"B"); ask("secret"); assert(#sent==0)
+leader=false; ask(); ask(); step(8)
+assert(#sent==1 and sent[1]:find("Ada Vale") and sent[1]:find("offline") and resets==0)
+online=false; step(2); assert(resets==0)
+leader=true; event(nil,"GROUP_ROSTER_UPDATE"); assert(resets==1)
+for _,line in ipairs({"Maraudon was reset.","Maraudon was reset.","unrelated","Test wurde zurückgesetzt.","Cannot reset Keep."}) do
+  event(nil,"CHAT_MSG_SYSTEM",line)
+end
+step(6); assert(resets==1 and #sent==1)
+event(nil,"CHAT_MSG_SYSTEM","Late was reset.")
+online=true; event(nil,"UNIT_CONNECTION"); step(2); assert(#sent==1)
+-- A brief connection during loading must not lose the report.
+online=false; event(nil,"UNIT_CONNECTION"); step(5); assert(#sent==1 and resets==1)
+online=true; event(nil,"UNIT_CONNECTION"); step(2); assert(#sent==1)
+step(1); assert(#sent==2 and sent[2]=="Ada Vale-Home: Maraudon was reset at "..lastStamp..". Test wurde zurückgesetzt. ("..lastStamp..") Cannot reset Keep.")
+assert(not core.db.char.groupResetHistory)
+event(nil,"GROUP_ROSTER_UPDATE"); step(5); assert(resets==1 and #sent==2 and not timer)
+fresh(); ask(); step(59); assert(#sent==1 and resets==0)
+step(1); online=false; step(2); assert(#sent==2 and sent[2]:find("canceled") and resets==0 and not timer)
+fresh(); ask(); online=nil; step(6); assert(resets==0)
+fresh(); ask(); online=false; step(1); online=true; step(4)
+assert(resets==1 and sent[2]=="Ada Vale-Home: No instance reset was confirmed.")
+fresh(); ask(); online=false; step(306); online=true; event(nil,"UNIT_CONNECTION"); assert(#sent==1 and not timer)
+fresh(); ask(); online=false; step(5); member="B"; online=true; step(6)
+assert(resets==1 and #sent==1 and not timer)
+fresh(); ask(); online=false; step(1)
+for i=1,20 do event(nil,"CHAT_MSG_SYSTEM","Dungeon "..i.." was reset.") end
+online=true; step(4); assert(#sent==2 and #sent[2]<=255 and sent[2]:find("Additional"))
+fresh(); local original=ResetInstances; ResetInstances=function() error("blocked") end
+ask(); online=false; step(5); online=true; step(4)
+assert(sent[2]:find("could not run")); ResetInstances=original
+-- Instant logout and return: still collect later notices before reporting.
+fresh(); ask(); online=false; event(nil,"UNIT_CONNECTION","party1",false)
+assert(resets==1 and #sent==1)
+online=true; event(nil,"UNIT_CONNECTION","party1",true); step(3)
+assert(#sent==1); event(nil,"CHAT_MSG_SYSTEM","Another Keep was reset.")
+step(1); assert(#sent==2 and sent[2]=="Ada Vale-Home: Another Keep was reset at "..lastStamp..".")
+fresh(); ask(); online=false; step(299); online=true; event(nil,"UNIT_CONNECTION")
+step(3); assert(#sent==2 and not timer)
+fresh(); ask(); online=false; step(6); online=true; step(2)
+a.resetInstances.set(nil,false); step(4); assert(#sent==1 and resets==1 and not timer)
+a.resetInstances.set(nil,true)
+fresh(); local send=SendChatMessage; SendChatMessage=function()return false end
+ask(); online=false; step(5); assert(not timer and resets==0 and notice:find("confirmation"))
+SendChatMessage=send
+for _,stop in ipairs({
+  function() member="B" end, function() combat=true end, function() raid=true end,
+  function() instance=true end, function() inside=true end, function() event(nil,"GROUP_LEFT") end,
+  function() a.resetInstances.set(nil,false); a.resetInstances.set(nil,true) end,
+  function() groups:OnDisable() end
+}) do
+  fresh(); ask(); step(2); assert(#sent==1); stop(); online=false; step(10); assert(resets==0 and not timer)
+end
+a.remove.func(); assert(not core.Whitelist:Allows("Ada Vale","resetInstances"))
+function GetNormalizedRealmName() return "" end
+function GetRealmName() return "Home" end
+assert(core.Whitelist:Identity("Ada Vale")=="ada vale-home")
+function GetRealmName() return "" end
+function RegionalUniqueNamesEnabled() return true end
+assert(a.add.validate(nil,"Ada Vale")==true)
+a.add.set(nil,"Ada Vale")
+assert(a.person.values()[a.person.get()]=="Ada Vale" and notice:find("Added Ada Vale"))
+a.acceptInvite.set(nil,true)
+a.add.set(nil,"ada vale")
+assert(notice:find("Selected Ada Vale") and a.acceptInvite.get())
+assert(not core.Whitelist:Allows("Ada","acceptInvite"))
+assert(not core.Whitelist:Allows("Ada Vale-Other","acceptInvite"))
+assert(core.Whitelist:Allows("Ada Vale-","acceptInvite"))
+fresh(); invite("Ada Vale"); assert(invites==2)
+a.resetInstances.set(nil,true)
+event(nil,"CHAT_MSG_PARTY","Sunder Reset","Ada Vale",3,4,5,6,7,8,9,10,11,"A")
+assert(#sent==1)
+
+-- A previously saved -Forever grant must work before opening settings, even
+-- if the client omits its regional API and only exposes the project ID.
+RegionalUniqueNamesEnabled=nil
+WOW_PROJECT_CAMELOT=18; WOW_PROJECT_ID=18
+core.db.char={whitelist={
+  ["ada vale-forever"]={name="Ada Vale-Forever",grants={resetInstances=true,acceptInvite=true}},
+  ["ada vale-other"]={name="Ada Vale-Other",grants={}},
+}}
+local function command(channel, text, name, guid)
+  event(nil,channel,text,name,"Common","","","",0,0,"",1,114,guid,0,false,false,false,false,{})
+end
+fresh(); invite("Ada Vale",false); assert(invites==3)
+assert(not core.Whitelist:Allows("Ada","resetInstances"))
+assert(not core.Whitelist:Allows("Ada Vale-Other","resetInstances"))
+assert(not core.Whitelist:Allows("Ada Field","resetInstances"))
+assert(core.Whitelist:Identity("Ada Vale-Other-Forever")=="ada vale-other-forever")
+assert(core.Whitelist:Identity("Ada Vale-fOrEvEr")=="ada vale")
+assert(core.Whitelist:Identity("Ada Vale--")==nil)
+fresh()
+event(nil,"CHAT_MSG_PARTY","sunder reset","Ada Vale","Common","","","",0,0,"",1,115,"A",0,false,false,false,false,{userID=123})
+assert(#sent==0 and not timer and notice:find("in%-game party member"))
+local requests = 0
+for _, text in ipairs({"sunder reset","Sunder Reset","  SuNdEr   ReSet "}) do
+  for _, channel in ipairs({"CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER"}) do
+    fresh()
+    command(channel,text,"Ada Vale","A")
+    assert(#sent==1 and sent[1]=="Ada Vale: All instances will be reset when you log off. Waiting to see you go offline...")
+    step(1); assert(#sent==1 and resets==0)
+    online=false; event(nil,"UNIT_CONNECTION","party1",false); assert(resets==1)
+    event(nil,"CHAT_MSG_SYSTEM","Maraudon was reset.")
+    step(5); assert(#sent==1)
+    online=true; event(nil,"UNIT_CONNECTION","party1",true)
+    step(2); assert(#sent==1)
+    step(1); requests=requests+1
+    local result="Ada Vale: Maraudon was reset at "..lastStamp.."."
+    assert(#sent==2 and sent[2]:sub(1,#result)==result)
+    if requests<4 then assert(sent[2]==result)
+    elseif requests==4 then assert(sent[2]:find("4/5 tracked"))
+    elseif requests==5 then assert(sent[2]:find("5/5 tracked"))
+    else assert(sent[2]:find("6 resets tracked")) end
+  end
+end
+assert(not core.db.char.whitelist["ada vale-forever"])
+a.add.set(nil,"Ada Vale-Forever")
+assert(a.person.get()=="ada vale" and a.resetInstances.get() and a.acceptInvite.get())
+assert(#a.person.sorting()==2)
+fresh(); command("CHAT_MSG_PARTY","sunder reset","Ada Vale-Other","A")
+assert(#sent==0 and notice:find("permission"))
+fresh(); command("CHAT_MSG_PARTY","Sunder Reset","Ada Vale-Forever","B")
+assert(#sent==0 and notice:find("verified"))
+fresh(); command("CHAT_MSG_PARTY","Sunder Reset","Ada Vale","")
+assert(#sent==0 and notice:find("player ID"))
+fresh(); command("CHAT_MSG_PARTY","sunder reset now","Ada Vale","A")
+command("CHAT_MSG_RAID","sunder reset","Ada Vale","A")
+command("CHAT_MSG_WHISPER","sunder reset","Ada Vale","A")
+assert(#sent==0 and not timer)
+fresh(); inside=true; command("CHAT_MSG_PARTY","sunder reset","Ada Vale","A")
+assert(#sent==1 and sent[1]:find("outside") and not timer)
+fresh(); NameUtil={GetUnmodifiedUnitFullName=function() return "Ada Reed" end}
+command("CHAT_MSG_PARTY","sunder reset","Ada Vale","A")
+assert(#sent==0 and notice:find("roster name"))
+fresh(); NameUtil.GetUnmodifiedUnitFullName=function() return "Ada Vale" end
+leader=false
+command("CHAT_MSG_PARTY_LEADER","sunder reset","Ada Vale-Forever","A")
+step(6); assert(#sent==1 and sent[1]:find("offline") and resets==0)
+online=false; step(1); assert(resets==0)
+leader=true; event(nil,"PARTY_LEADER_CHANGED"); assert(resets==1)
+fresh(); a.remove.func()
+assert(not core.Whitelist:Allows("Ada Vale-Forever","resetInstances"))
+assert(not core.Whitelist:Allows("Ada Vale","acceptInvite"))
+core.db.char.whitelist={
+  ["ada vale-forever"]={name="Ada Vale-Forever",grants={resetInstances=true}},
+  ["ada vale"]={name="Ada Vale",grants={acceptInvite=true}},
+}
+assert(#a.person.sorting()==1 and core.Whitelist:Allows("Ada Vale","resetInstances"))
+assert(core.Whitelist:Allows("Ada Vale-Forever","acceptInvite"))
+""")
+
+# Clock, rolling windows and reconnect behavior through the real event handler.
+lua.execute("""
+fresh()
+local originalChar,originalServer,originalName=core.db.char,serverOrigin,NameUtil.GetUnmodifiedUnitFullName
+core.db.char={}
+local a=feature.buildOptions().args
+for _,name in ipairs({"Ada Vale","Ada Reed"}) do
+  a.add.set(nil,name); a.resetInstances.set(nil,true)
+end
+local player
+NameUtil.GetUnmodifiedUnitFullName=function()return player end
+local base=now+20
+serverOrigin=1728000000+13*3600-3-base
+local mara="Maraudon was reset."
+local function run(offset,id,name,lines,away)
+  assert(not timer and base+offset-2>=now)
+  now=base+offset-2; sent={}; online=true; player=name; member=id
+  local before=resets
+  event(nil,"CHAT_MSG_PARTY","sunder reset",name.."-Forever",3,4,5,6,7,8,9,10,11,id)
+  assert(sent[1]==name..": All instances will be reset when you log off. Waiting to see you go offline...")
+  step(2); assert(resets==before)
+  online=false; event(nil,"UNIT_CONNECTION","party1",false)
+  assert(resets==before+1)
+  step(2)
+  for _,line in ipairs(lines) do event(nil,"CHAT_MSG_SYSTEM",line) end
+  step((away or 5)-2)
+  event(nil,"CHAT_MSG_SYSTEM","Late was reset.")
+  assert(#sent==1)
+  online=true; event(nil,"UNIT_CONNECTION","party1",true)
+  step(2); assert(#sent==1)
+  step(1); assert(#sent==2 and not timer and resets==before+1)
+  return sent[2]
+end
+local first=run(0,"A","Ada Vale",{mara,mara,"Maraudon has been reset.","secret","|cffff0000Fake was reset."},75)
+assert(first=="Ada Vale: Maraudon was reset at 23:59:57 server time.")
+local history=core.db.char.groupResetHistory
+assert(#history==1 and history[1].at==serverOrigin+base and history[1].guid=="A")
+assert(history[1].dungeons.maraudon and not history[1].dungeons.late)
+for key in pairs(history[1]) do assert(key=="at" or key=="guid" or key=="dungeons") end
+-- A second player, a different GUID with the same name and another dungeon
+-- must never inflate the first requester's count.
+assert(run(120,"B","Ada Reed",{mara})=="Ada Reed: Maraudon was reset at 00:01:57 server time.")
+run(180,"C","Ada Vale",{mara})
+run(240,"A","Ada Vale",{"Blackrock Depths was reset."})
+assert(run(300,"A","Ada Vale",{"Cannot reset Maraudon."})=="Ada Vale: Cannot reset Maraudon.")
+assert(run(360,"A","Ada Vale",{})=="Ada Vale: No instance reset was confirmed.")
+assert(#history==4)
+local second=run(600,"A","Ada Vale",{mara,"Blackrock Depths was reset."})
+assert(not second:find("tracked") and #history==5 and history[5].dungeons["blackrock depths"])
+assert(not run(1200,"A","Ada Vale",{mara}):find("tracked"))
+-- Cycling the module preserves completed timestamps without replaying a job.
+groups:OnDisable(); groups:OnEnable()
+local fourth=run(1800,"A","Ada Vale",{mara})
+assert(fourth=="Ada Vale: Maraudon was reset at 00:29:57 server time. Near the hourly limit (4/5 tracked). Oldest reset expires in 29m 52s.")
+assert(not run(1860,"B","Ada Reed",{mara}):find("tracked"))
+local fifth=run(2400,"A","Ada Vale",{mara})
+assert(fifth:find("5/5 tracked") and fifth:find("~19m 52s"))
+-- Advisory only. Above five, use the second oldest to get back below five.
+local sixth=run(3000,"A","Ada Vale",{mara})
+assert(sixth:find("6 resets tracked") and sixth:find("~19m 52s"))
+-- Expire the first record exactly at 3600s. Other records remain.
+now=base+3599; event(nil,"PLAYER_LOGOUT"); assert(history[1].at==serverOrigin+base)
+now=base+3600; event(nil,"PLAYER_LOGOUT"); assert(history[1].guid=="B")
+assert(#history==9)
+-- A record expiring during logout must not produce an obsolete warning.
+local late=run(5350,"A","Ada Vale",{mara},60)
+assert(late=="Ada Vale: Maraudon was reset at 01:29:07 server time.")
+now=base+9000; event(nil,"PLAYER_LOGOUT"); assert(not core.db.char.groupResetHistory)
+-- A synchronous success survives a canceled report. A rejected call and
+-- later unrelated success must not enter the count.
+local native=ResetInstances
+ResetInstances=function() native(); event(nil,"CHAT_MSG_SYSTEM",mara) end
+sent={}; player="Ada Vale"; member="A"; online=true
+event(nil,"CHAT_MSG_PARTY","sunder reset",player,3,4,5,6,7,8,9,10,11,member)
+online=false; step(1); event(nil,"GROUP_LEFT"); step(20)
+assert(#sent==1 and #core.db.char.groupResetHistory==1)
+ResetInstances=function() event(nil,"CHAT_MSG_SYSTEM",mara); return false end
+sent={}; online=true
+event(nil,"CHAT_MSG_PARTY","sunder reset",player,3,4,5,6,7,8,9,10,11,member)
+online=false; step(1); event(nil,"CHAT_MSG_SYSTEM",mara); online=true; step(4)
+assert(#sent==2 and sent[2]:find("could not run") and #core.db.char.groupResetHistory==1)
+ResetInstances=native
+local oldGame=GetGameTime; GetGameTime=function()return -1,-1 end
+local report=groups:NewResetReport("A","Ada Vale")
+report:FinishCall(true); report:Capture("Krol'dok Stronghold was reset.")
+assert(report:Summary():find("UTC"))
+GetGameTime=oldGame
+-- Keep warnings ahead of routine notices even when a full list cannot fit.
+for i=1,4 do
+  step(20)
+  local results=groups:NewResetReport("D","Tala Stone")
+  results:FinishCall(true)
+  if i==4 then
+    results:Capture("Cannot reset "..string.rep("a",215)..".")
+    results:Capture("Bastion was reset.")
+  end
+  results:Capture(mara)
+  if i==4 then
+    local msg=results:Summary()
+    assert(#msg<=255 and msg:find("^Tala Stone: Maraudon was reset at ") and msg:find("4/5 tracked"))
+    assert(msg:find("Bastion was reset") and msg:find("Additional"))
+  end
+end
+-- Use only bounded valid history on login, without carrying actions between local characters.
+local rows={}
+for i=1,250 do rows[i]={guid="A",at=GetServerTime()-251+i,dungeons={keep=true}} end
+core.db.char={groupResetHistory=rows}; groups:OnEnable()
+assert(#rows==240 and rows[1].at==GetServerTime()-240)
+rows[1].at=GetServerTime()+60; rows[2].at=GetServerTime()-3600; rows[3].dungeons=nil
+groups:OnEnable(); assert(#rows==237)
+core.db.char={}; groups:OnEnable(); assert(not core.db.char.groupResetHistory)
+core.db.char,serverOrigin,NameUtil.GetUnmodifiedUnitFullName=originalChar,originalServer,originalName
+""")
+
+# Exercise the real input row and Accept button, rather than calling the setter.
+lua.execute("""
+core.db.char={whisperPersonDetails={cached={name="Ada Reed"}}}
+local gui={WidgetRegistry={}}
+function gui:GetWidgetVersion() end
+function gui:RegisterWidgetType(key,make) self.WidgetRegistry[key]=make end
+function gui:RegisterAsWidget(widget) return widget end
+function gui:GetNextWidgetNum() return 1 end
+function LibStub() return gui end
+core.Libs={AceGUI=gui,AceConfigRegistry={
+  GetOptionsTable=function() return options end,
+  NotifyChange=function() changes=changes+1 end}}
+core.features={whitelist=feature}; core.defaults={profile={}}
+vars[2]={EVENTS={}}
+function core:GetModule(id)
+  if id=="Ellesmere" then return host end
+  return {Print=function(_,msg) notice=msg end,ApplyLabel=function()end,StyleTree=function()end}
+end
+host={}; changes=0
+local methods={}
+function methods:SetScript(k,f) self.scripts[k]=f end
+function methods:GetScript(k) return self.scripts[k] end
+function methods:HookScript(k,f)
+  local old=self.scripts[k]
+  self.scripts[k]=function(...) if old then old(...) end; f(...) end
+end
+function methods:SetText(value,user)
+  self.value=value
+  if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,user) end
+end
+function methods:GetText() return self.value end
+function methods:ClearFocus() self.scripts.OnEditFocusLost(self) end
+function methods:GetStringHeight() return 14 end
+function methods:GetWidth() return 860 end
+function methods:CreateFontString() return CreateFrame("Label") end
+function methods:CreateTexture() return CreateFrame("Texture") end
+function methods:SetShown(shown) self.shown=shown end
+function methods:Show() self.shown=true end
+function methods:Hide() self.shown=false end
+function methods:SetFrameStrata(strata) if strata=="TOOLTIP" then popup=self end end
+function CreateFrame(kind,_,parent,template)
+  local f=setmetatable({scripts={}}, {__index=function(_,k) return methods[k] or function()end end})
+  if kind=="EditBox" then input=f elseif kind=="Button" and template then accept=f end
+  return f
+end
+local function empty() return nil,50 end
+EllesmereUI={Widgets={Toggle=empty,Button=empty,SectionHeader=empty,Dropdown=empty}}
+Enum={AutoCompletePriority={Other=0}}
+AUTOCOMPLETE_LIST={WHISPER_EXTRACT={include=12,exclude=4}}
+C_AutoComplete={GetAutoCompleteResults=function(text,n,pos,full,inc,exc)
+  assert(inc==12 and exc==4)
+  return {{name="Ada Vale",priority=1},{name="Ada#1234"},{name="Ada Vale",priority=1}}
+end}
+""")
+for path in (root.parent / "libs/AceGUI-3.0/widgets/AceGUIWidget-EditBox.lua",
+             root / "CharacterInput.lua", root / "Modules/EllesmereOptions.lua"):
+    lua.execute(path.read_text(encoding="utf-8-sig"), "Sunder", lua.globals().vars)
+lua.execute("""
+local group=feature.buildOptions()
+group.name="Whitelist"; options={type="group",args={whitelist=group}}
+local page=host:BuildOptionModules(options)[1]
+page.buildPage(page.pages[1],CreateFrame("Frame"),0)
+input:SetText("Ad",true)
+assert(popup.shown and #popup.matches==2 and popup.matches[2]=="Ada Reed")
+input.scripts.OnEnterPressed(input)
+assert(input:GetText()=="Ada Vale" and changes==0)
+input:ClearFocus(); assert(changes==0)
+accept.scripts.OnClick()
+assert(input:GetText()=="" and changes==1 and group.args.person.get()=="ada vale")
+input:SetText("Bad#123",true); accept.scripts.OnClick()
+assert(input:GetText()=="Bad#123" and changes==1 and notice:find("Enter a character"))
+input:SetText("Zed Wind",true); input.scripts.OnEnterPressed(input)
+assert(changes==2 and group.args.person.get()=="zed wind")
+input:ClearFocus()
+-- No native autocomplete globals. Use direct saved contacts, never account
+-- labels, hidden tokens, or text from the conversation.
+C_AutoComplete=nil; AUTOCOMPLETE_LIST=nil; Enum=nil
+core.db.char.whisperArchive={
+  ["WHISPER:roan lake"]={kind="WHISPER",target="Roan Lake",lines={{"Roan Transcript"}}},
+  ["BN_WHISPER:roan"]={kind="BN_WHISPER",displayName="Roan Account",target="Roan Account"},
+}
+core.db.char.whisperFavorites={one="Roan Lake-Forever",two="Roan Oak"}
+input:SetText("R",true); input:SetText("roan ",true)
+assert(popup.shown and #popup.matches==2 and popup.matches[1]=="Roan Lake")
+input.scripts.OnTabPressed(input)
+assert(input:GetText()=="Roan Lake" and changes==2)
+input.scripts.OnTabPressed(input); assert(input:GetText()=="Roan Oak")
+IsShiftKeyDown=function()return true end
+input.scripts.OnTabPressed(input); assert(input:GetText()=="Roan Lake")
+IsShiftKeyDown=nil
+input.scripts.OnEnterPressed(input)
+assert(changes==3 and group.args.person.get()=="roan lake" and not popup.shown)
+assert(not group.args.acceptInvite.get() and not group.args.resetInstances.get())
+input:SetText("Roan ",true)
+input.scripts.OnArrowPressed(input,"DOWN")
+input.scripts.OnEnterPressed(input)
+assert(input:GetText()=="Roan Oak" and changes==3)
+input:SetText("Roan L",true); popup.rows[1].scripts.OnClick()
+assert(input:GetText()=="Roan Lake" and changes==3 and not popup.shown)
+input:SetText("Ro",true); input:ClearFocus(); assert(not popup.shown and changes==3)
+input:SetText("Ro",true); input.scripts.OnHide(input)
+assert(not popup.shown and changes==3)
+core.db.char.whisperFavorites={}
+input:SetText("roan l",true)
+assert(#popup.matches==1)
+input.scripts.OnTabPressed(input)
+assert(input:GetText()=="Roan Lake" and not popup.shown)
+accept.scripts.OnClick()
+assert(changes==4 and group.args.person.get()=="roan lake")
+input:SetText("Roan Lake-Forever",true); accept.scripts.OnClick()
+assert(group.args.person.get()=="roan lake" and #group.args.person.sorting()==3)
+-- A current group member is available even with the Party Chat room closed.
+GetNumSubgroupMembers=function()return 1 end
+NameUtil.GetUnmodifiedUnitFullName=function(unit) assert(unit=="party1"); return "Tala Stone" end
+input:SetText("tal",true)
+assert(popup.shown and #popup.matches==1 and popup.matches[1]=="Tala Stone")
+input.scripts.OnTabPressed(input); input.scripts.OnEnterPressed(input)
+assert(group.args.person.get()=="tala stone" and not group.args.resetInstances.get())
+-- An exact typed name takes priority over a similar native suggestion.
+AUTOCOMPLETE_LIST={WHISPER={include=6,exclude=4}}
+C_AutoComplete={GetAutoCompleteResults=function(text,n,pos,full,inc,exc)
+  assert(inc==6 and exc==4 and full and n==5)
+  return {{name="Tala Stoner"}}
+end}
+input:SetText("Tala Stone",true)
+assert(popup.matches[1]=="Tala Stone" and popup.matches[2]=="Tala Stoner")
+input.scripts.OnEnterPressed(input)
+assert(input:GetText()=="" and group.args.person.get()=="tala stone" and #group.args.person.sorting()==4)
+C_AutoComplete=nil; AUTOCOMPLETE_LIST=nil
+local registry=core.Libs.AceGUI.WidgetRegistry
+local widget=registry[group.args.add.dialogControl]()
+assert(widget.type=="SunderCharacterInput" and widget.editbox.scripts.OnHide)
+function widget:Fire() end
+widget.editbox:SetText("Roan L",true)
+widget.editbox.scripts.OnTabPressed(widget.editbox)
+assert(widget.editbox:GetText()=="Roan Lake")
+assert(not registry.EditBox().editbox.scripts.OnHide)
+""")

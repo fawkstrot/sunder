@@ -23,7 +23,8 @@ function DetachedChatDockMixin:UpdateFadeSettings()
 end
 
 function DetachedChatDockMixin:UpdateAutomaticVisibility()
-  if Core.db.profile.chatAlwaysVisible or self.typing or self.keepRoomVisible or self.dragFrame then
+  if Core.db.profile.chatAlwaysVisible or self.typing or self.keepRoomVisible or self.dragFrame
+    or Core.Components.WindowManager:IsChatIdleDimEnabled(self) then
     self:QuickShow()
   else
     self:HideDelay(Core.db.profile.chatHoldTime)
@@ -210,17 +211,23 @@ function DetachedChatDockMixin:SetTab(tab)
   self:SetEditMode(self.editMode)
   tab:SetParent(self)
   tab:SetFrameStrata(self:GetFrameStrata());tab:SetFrameLevel(self:GetFrameLevel()+2)
-  tab:ClearAllPoints()
-  tab:SetPoint("LEFT", self, "LEFT", 30, 0)
   Core.Components.WindowManager:CreateNativeHeader(self,{
     settings=function()return self:WindowSettings()end,
     dockAction=function()Core:GetModule("UIManager"):DockWindow(self.tab.chatFrame)end,
+    searchAction=function()
+      local frame=self.tab and self.tab.chatFrame
+      if frame then Core:GetModule("ChatCopy"):ShowSearch(frame) end
+    end,
     start=function()self:StartWindowDrag()end,stop=function()self:StopWindowDrag()end,
   })
-  if tab.SetWidth then tab:SetWidth(math.max(40,math.min(tab:GetWidth(),self:GetWidth()-86)))end
+  tab:ClearAllPoints()
+  tab:SetPoint("LEFT", self, "LEFT", self.windowTitleInset, 0)
+  local titleSpace=self:GetWidth()-self.windowActionWidth-self.windowTitleInset
+  if tab.SetWidth then tab:SetWidth(math.max(40,math.min(tab:GetWidth(),titleSpace)))end
   if tab.UpdateVisualState then
     tab:UpdateVisualState()
   end
+  if Core.Components.WindowManager:IsChatIdleDimEnabled(self) then self:QuickShow() end
 end
 
 function DetachedChatDockMixin:Init(parent)
@@ -231,10 +238,6 @@ function DetachedChatDockMixin:Init(parent)
   self:SetPoint("TOPLEFT", parent, "TOPLEFT")
   self:SetPoint("TOPRIGHT", parent, "TOPRIGHT")
   self:UpdateFadeSettings()
-  self:EnableMouse(true)
-  self:RegisterForDrag("LeftButton")
-  self:SetScript("OnDragStart", function () self:StartWindowDrag() end)
-  self:SetScript("OnDragStop", function () self:StopWindowDrag() end)
   self:CreateMoverOverlay(parent)
 
   self.messageSeparator = CreateSeparatorFrame(self)
@@ -262,7 +265,8 @@ function DetachedChatDockMixin:Init(parent)
         self:UpdateStyle()
       elseif key == "chatFadeInDuration" or key == "chatFadeOutDuration" or key == "chatFadeEasing" then
         self:UpdateFadeSettings()
-      elseif key == "chatAlwaysVisible" and (Core.db.profile.chatAlwaysVisible or not self.mouseOver) then
+      elseif (key == "chatAlwaysVisible" or key == "chatOpacity")
+        and (Core.db.profile.chatAlwaysVisible or Core.Components.WindowManager:IsChatIdleDimEnabled(self) or not self.mouseOver) then
         self:UpdateAutomaticVisibility()
       elseif key == "chatShowWhileTyping" then
         self:SetTyping(self.editBoxVisible)
@@ -270,7 +274,7 @@ function DetachedChatDockMixin:Init(parent)
     end),
   }
 
-  if Core.db.profile.chatAlwaysVisible then
+  if Core.db.profile.chatAlwaysVisible or Core.Components.WindowManager:IsChatIdleDimEnabled(self) then
     self:QuickShow()
   else
     self:QuickHide()

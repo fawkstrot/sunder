@@ -142,7 +142,7 @@ function log:Start()
 end
 function log:Open()
   local db=store()
-  Core:GetModule("ChatCopy"):ShowLog(db,function()
+  return Core:GetModule("ChatCopy"):ShowLog(db,function()
     StaticPopupDialogs.SUNDER_CLEAR_CONVERSATION_LOG={
       text="Clear this character's conversation log? Whisper and room histories can be managed separately. Recording will continue.",
       button1="Clear log",button2=CANCEL or "Cancel",timeout=0,whileDead=true,hideOnEscape=true,

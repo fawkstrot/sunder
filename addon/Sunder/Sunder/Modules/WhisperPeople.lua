@@ -1,4 +1,4 @@
-local Core, Constants = unpack(select(2, ...))
+local Core, Constants, Utils = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
 
 -- One set of person controls serves both layouts; real chat renderers/editors stay native.
@@ -7,7 +7,7 @@ function W:ConversationListWidth()
   local width = self.hub and self.hub:GetWidth() or self:HubSettings().hubWidth or 540
   return Core.Components.WindowManager:PeopleSidebarWidth(width)
 end
-function W:ConversationBodyLeft() return self:ConversationListWidth() + self:HeaderGap() end
+function W:ConversationBodyLeft() return self:ConversationListWidth() end
 function W:ConversationRowHeight() return Core.Components.WindowManager:PersonRowHeight(self) end
 function W:ConversationRowStep() return self:ConversationRowHeight() end
 local function scrollFor(host, preview)
@@ -21,7 +21,7 @@ local singleRow, contentTop, previewTop, previewBodyTop, tabWidth = W.SingleRowH
 function W:SingleRowHeader() return not self:IsConversationList() and singleRow(self) end
 function W:ContentTop() return self:IsConversationList() and 0 or contentTop(self) end
 function W:PreviewTop() return self:IsConversationList() and 0 or previewTop(self) end
-function W:PreviewBodyTop() return self:IsConversationList() and self:HeaderHeight() + self:HeaderGap() or previewBodyTop(self) end
+function W:PreviewBodyTop() return self:IsConversationList() and self:HeaderHeight() or previewBodyTop(self) end
 function W:TabWidth() return self:IsConversationList() and self:ConversationListWidth() - self:BodyPadding() - Core.Components.WindowManager:ScrollRightInset(self:BodyPadding()) or tabWidth(self) end
 
 local strip = W.LayoutConversationStrip
@@ -30,22 +30,13 @@ function W:LayoutConversationStrip(preview)
   local scroll = scrollFor(self, preview)
   if not scroll then return end
   scroll:ClearAllPoints()
-  local top = self:HeaderHeight() + self:HeaderGap() + (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0)
+  local top = self:HeaderHeight() + (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0)
   scroll:SetPoint("TOPLEFT", self.hub, "TOPLEFT", 0, -top)
   -- A collapsed root is shorter than these insets. Never anchor a ScrollFrame
   -- across that inverted rectangle, including the first frames of restoration.
   scroll:SetHeight(self.minimized and not self.collapseAnimation and 1 or math.max(1,self.hub:GetHeight()-top))
   scroll:SetWidth(self:ConversationListWidth())
   scroll:SetShown((not self.minimized or self.collapseAnimation) and (preview and self.previewActive or not preview and not self.previewActive))
-  -- The unread counter and picker stay in the title bar, never adds a second row above the body.
-  local nav = preview and self.previewNavigation or self.conversationNavigation
-  if nav then
-    nav:ClearAllPoints(); nav:SetPoint("RIGHT", self.hubChrome, "RIGHT", -(self.headerActionWidth or 160), 0)
-    nav:SetSize(self:NavigationWidth(),self:HeaderHeight())
-    nav.all:ClearAllPoints();nav.all:SetPoint("CENTER",nav,"CENTER")
-    Core.Components.WindowManager:LayoutUnreadIndicator(nav.all,self:NavigationWidth(),self:HeaderHeight(),math.min(14,self:ToolbarIconSize()))
-    nav:SetShown(preview and self.previewActive or not preview and not self.previewActive)
-  end
   scroll:SetScript("OnMouseWheel", function (_, delta)
     if not self:IsConversationList() then
       local _, child = scrollFor(self, preview)
@@ -69,9 +60,23 @@ function W:StyleConversationTab(tab)
   self:LayoutPersonDetails(tab)
 end
 function W:SetTabAppearance(tab,selected,unread)
-  if not self:IsConversationList()then return tabAppearance(self,tab,selected,unread)end
+  if not self:IsConversationList() then
+    if tab.listIndicator then
+      -- A list row hides its left accent when read. Horizontal tabs keep
+      -- the underline shown and use its color alpha to indicate selection.
+      tab.listIndicator,tab.appearanceStamp=nil,nil
+      tab.underline:ClearAllPoints()
+      tab.underline:SetPoint("BOTTOMLEFT",4,0)
+      tab.underline:SetPoint("BOTTOMRIGHT",-4,0)
+      tab.underline:Show()
+    end
+    return tabAppearance(self,tab,selected,unread)
+  end
+  -- List selection is part of the shared row layout. Only horizontal tabs
+  -- still need a separate style pass after changing their appearance.
   tab.rowSelected=not not selected;tab.rowUnread=not not unread
   self:StyleConversationTab(tab)
+  tab.listIndicator=true
 end
 
 function W:LayoutPeopleRows(preview)
@@ -85,10 +90,6 @@ function W:LayoutPeopleRows(preview)
     if tab then
       tab:ClearAllPoints(); tab:SetPoint("TOPLEFT", child, "TOPLEFT", pad, -pad-(i-1)*step)
       self:StyleConversationTab(tab)
-      if self.LayoutPersonDetails then
-        local record=tab.pinRecord
-        self:LayoutPersonDetails(tab,record and (record.target or record.key),preview and tab.previewBound or nil)
-      end
     end
   end
   local rows = #list
@@ -109,24 +110,27 @@ end
 local navigation, revealNative, revealSample = W.RefreshConversationNavigation, W.EnsureHubTabVisible, W.EnsurePreviewTabVisible
 function W:RefreshConversationNavigation(preview)
   if not self:IsConversationList() then return navigation(self, preview) end
-  local nav = preview and self.previewNavigation or self.conversationNavigation
+  local nav = self:ConversationNavigation(preview)
   if not nav then return end
   local scroll, child = scrollFor(self, preview)
   local pos = math.max(0, math.min(verticalMaximum(scroll,child), scroll:GetVerticalScroll()))
-  self:UpdatePeopleScrollIndicator(scroll,child)
   scroll:SetVerticalScroll(pos)
+  if not preview and self.RefreshSavedPeopleRows then self:RefreshSavedPeopleRows() end
+  self:UpdatePeopleScrollIndicator(scroll,child)
   local count, unread, hidden = 0,0,0
   for i, item in ipairs(listFor(self,preview) or {}) do
     local record = preview and item or W.records[item]
     local n = record and record.unread or 0
     count=count+1; unread=unread+n
-    local top=(i-1)*self:ConversationRowStep()
-    if n>0 and (self.minimized or top<pos or top+self:ConversationRowHeight()>pos+scroll:GetHeight()) then hidden=hidden+1 end
+    local top
+    if self.UsesUnifiedPeople and self:UsesUnifiedPeople() and self.peopleOffsets then
+      top=self.peopleOffsets[i]
+    else
+      top=(i-1)*self:ConversationRowStep()
+    end
+    if n>0 and (self.minimized or not top or top<pos or top+self:ConversationRowHeight()>pos+scroll:GetHeight()) then hidden=hidden+1 end
   end
-  nav.total,nav.unreadTotal,nav.hiddenUnread=count,unread,hidden
-  local r,g,b=self:InterfaceAccent()
-  Core.Components.WindowManager:StyleUnreadIndicator(nav.all,unread,r,g,b)
-  nav.all:SetEnabled(count>0)
+  self:UpdateConversationCounter(nav,count,unread,hidden)
 end
 function W:RevealPerson(preview,index)
   local scroll=scrollFor(self,preview);if not scroll or not index then return end
@@ -183,7 +187,10 @@ function W:ScrollListEdge(preview,x,y,elapsed)
   local scroll,child=scrollFor(self,preview);if not scroll then return end
   local offset=scroll:GetTop()-y/scroll:GetEffectiveScale()
   local delta=offset<22 and -1 or offset>scroll:GetHeight()-22 and 1 or 0
-  if delta~=0 then scroll:SetVerticalScroll(math.max(0,math.min(verticalMaximum(scroll,child),scroll:GetVerticalScroll()+delta*260*math.min(.05,elapsed or .016)))) end
+  if delta~=0 then
+    scroll:SetVerticalScroll(math.max(0,math.min(verticalMaximum(scroll,child),scroll:GetVerticalScroll()+delta*260*math.min(.05,elapsed or .016))))
+    self:RefreshConversationNavigation(preview)
+  end
 end
 
 local applyAppearance,metrics,layout,collapsed,body=W.ApplyHubAppearance,W.ApplyWorkspaceMetrics,W.LayoutHub,W.PresentCollapsedHeader,W.PresentWindowBody
@@ -202,7 +209,7 @@ function W:PositionConversationBody()
     return
   end
   self.previewFrame:ClearAllPoints();self.previewFrame:SetPoint("TOPLEFT",self.hub,"TOPLEFT");self.previewFrame:SetPoint("BOTTOMRIGHT",self.hub,"BOTTOMRIGHT")
-  local top=self:HeaderHeight()+self:HeaderGap()+(self.PeopleFilterHeight and self:PeopleFilterHeight() or 0)
+  local top=self:HeaderHeight()+(self.PeopleFilterHeight and self:PeopleFilterHeight() or 0)
   self.previewBody:ClearAllPoints();self.previewBody:SetPoint("TOPLEFT",self.hub,"TOPLEFT",self:ConversationBodyLeft()+self:BodyPadding(),-top-self:BodyPadding())
   self.previewBody:SetPoint("TOPRIGHT",self.hub,"TOPRIGHT",-Core.Components.WindowManager:ScrollRightInset(self:BodyPadding()),-top-self:BodyPadding())
   self.previewBody:SetHeight(math.max(1,self.hub:GetHeight()-top-self:BodyPadding()*2))
@@ -210,14 +217,12 @@ end
 function W:ApplyWorkspaceMetrics()
   metrics(self)
   if self:IsConversationList() then
-    self.hubTitle:SetPoint("RIGHT",self.hubChrome,"RIGHT",-(self.headerActionWidth or 160)-self:NavigationWidth()-self:HeaderPadding(),0)
     self:PositionConversationBody();self:LayoutConversationStrip(false);self:LayoutConversationStrip(true)
-    self:LayoutPeopleRows(not not self.previewActive)
   else
-    for _,tab in pairs(self.hubTabs or {}) do if tab.underline then tab.appearanceStamp=nil;tab.underline:ClearAllPoints();tab.underline:SetPoint("BOTTOMLEFT",4,0);tab.underline:SetPoint("BOTTOMRIGHT",-4,0) end end
-    for _,tab in ipairs(self.previewTabs or {}) do if tab.underline then tab.appearanceStamp=nil;tab.underline:ClearAllPoints();tab.underline:SetPoint("BOTTOMLEFT",4,0);tab.underline:SetPoint("BOTTOMRIGHT",-4,0) end end
     self.tabScroll:SetVerticalScroll(0);if self.previewTabScroll then self.previewTabScroll:SetVerticalScroll(0) end
   end
+  -- Switching to tabs also retires any controls owned by the unified list.
+  self:LayoutPeopleRows(not not self.previewActive)
 end
 function W:LayoutHub()
   layout(self)
@@ -232,7 +237,6 @@ function W:PresentCollapsedHeader()
     self.hubChrome:Show();self.hubChrome:SetAlpha(1)
     if self.previewFrame then self.previewFrame:SetShown(self.previewActive and (not self.minimized or self.collapseAnimation)) end
     if self.minimized and not self.collapseAnimation then self.hubContent:Hide();if self.previewBody then self.previewBody:Hide() end end
-    self.hubTitle:SetPoint("RIGHT",self.hubChrome,"RIGHT",-(self.headerActionWidth or 160)-self:NavigationWidth()-self:HeaderPadding(),0)
   end
 end
 function W:PresentWindowBody(shown,alpha)
@@ -240,13 +244,21 @@ function W:PresentWindowBody(shown,alpha)
   if self:IsConversationList() then
     local scroll=scrollFor(self,not not self.previewActive)
     if scroll then scroll:SetShown(shown);scroll:SetAlpha(alpha or 1) end
-    -- Hiding the list must not hide the independent header navigation.
-    local nav=self.previewActive and self.previewNavigation or self.conversationNavigation
-    if nav then nav:Show() end
   end
 end
 
 local function plain(value)return type(value)=="string" and (not _G.canaccessvalue or _G.canaccessvalue(value)) and value or nil end
+local function readable(value)
+  return not _G.canaccessvalue or _G.canaccessvalue(value)
+end
+local function localNameAlias(key)
+  local realm=GetNormalizedRealmName and plain(GetNormalizedRealmName()) or GetRealmName and plain(GetRealmName())
+  if not realm or realm=="" then return end
+  local name,suffix=key:match("^(.+)%-(.+)$")
+  realm=realm:gsub("%s",""):lower()
+  if not suffix then return key.."-"..realm end
+  if suffix:gsub("%s","")==realm then return name end
+end
 -- Retain only bounded last-known identity, never roster presence or public notes.
 function W:RememberPersonDetails(name,person)
   name=plain(name);if not name or not person or not Core.db then return end
@@ -267,19 +279,24 @@ end
 function W:PersonDetails(name)
   name=plain(name);if not name then return end
   local key=name:lower()
+  local alias=localNameAlias(key)
   local party=Core:GetModule("PartyChat",true)
   if party and party.grouped then
     for _,member in ipairs(party.members or {})do
-      if member.key==key then return member end
+      if member.key==key or alias and member.key==alias then return member end
     end
   end
   local guild=Core:GetModule("GuildChat",true)
-  if guild and guild.memberByName and guild.memberByName[key]then
-    local member=guild.memberByName[key];self:RememberPersonDetails(member.name or name,member)
+  local member=guild and guild.memberByName and (guild.memberByName[key] or guild.memberByName[alias])
+  if member then
+    self:RememberPersonDetails(member.name or name,member)
     local saved=Core.db.char.whisperPersonDetails and Core.db.char.whisperPersonDetails[key]
-    return {name=member.name,level=member.level and member.level>0 and member.level or saved and saved.level,classFile=plain(member.classFile) and member.classFile~="" and member.classFile or saved and saved.classFile,class=member.class,online=member.online}
+    local friend=W.personMetadata and (W.personMetadata[key] or W.personMetadata[alias])
+    local online
+    if friend and friend.online~=nil then online=friend.online elseif not guild.rosterDirty then online=member.online end
+    return {name=member.name,level=member.level and member.level>0 and member.level or saved and saved.level,classFile=plain(member.classFile) and member.classFile~="" and member.classFile or saved and saved.classFile,class=member.class,online=online}
   end
-  local known=W.personMetadata and W.personMetadata[key]
+  local known=W.personMetadata and (W.personMetadata[key] or W.personMetadata[alias])
   if known then return known end
   local saved=Core.db.char.whisperPersonDetails and Core.db.char.whisperPersonDetails[key]
   if saved then return saved end
@@ -290,6 +307,18 @@ function W:PersonDetails(name)
   local token=W.whisperClasses and W.whisperClasses[key]
   if token then return {classFile=token,class=(_G.LOCALIZED_CLASS_NAMES_MALE or {})[token] or token}end
 end
+function W:PersonPresence(frame,contact,person)
+  if frame and frame.chatType=="BN_WHISPER" then
+    local id=Utils.battleNetAccountID(frame.chatTarget)
+    if id and W.battleNetPresence then return W.battleNetPresence[id] end
+    return
+  end
+  if contact and contact.battleTag then
+    if W.battleNetPresence then return W.battleNetPresence[contact.battleTag:lower()] end
+    return
+  end
+  if person then return person.online end
+end
 function W:LayoutPersonDetails(row,name,person)
   local record=row.pinRecord
   local preview=row.previewBound
@@ -297,31 +326,59 @@ function W:LayoutPersonDetails(row,name,person)
   local frame=record and record.frame
   local favorite
   if preview then favorite=preview.favorite elseif frame then favorite=W:IsFavorite(frame)else favorite=row.savedFavorite end
-  local onFavorite=preview and function()self:PreviewAction("Favorite",preview)end or frame and function()W:ToggleFavorite(frame)end or row.savedFavoriteAction
-  local onPin=preview and function()self:PreviewAction("Pin",preview)end or frame and function()W:ToggleConversationPin(frame)end or row.savedPinAction
-  person=person or preview or self:PersonDetails(name)
+  person=person or preview or not (row.contact and row.contact.battleTag) and self:PersonDetails(name)
   local label=row:GetFontString()
   local color=Core.Components.WindowManager:PersonColor(name,person)
   if label then
     local r,g,b=self:ConversationLabelColor(row.rowSelected,frame or preview)
-    Core.Components.WindowManager:StylePersonName(label,color and color.r or r,color and color.g or g,color and color.b or b,person and person.online)
+    local online=preview or W:PersonPresence(frame,row.contact,person)==true
+    Core.Components.WindowManager:StylePersonName(label,color and color.r or r,color and color.g or g,color and color.b or b,not not online)
   end
-  Core.Components.WindowManager:LayoutPersonRow(self,row,{identity=preview or frame or row.contact and (row.contact.archiveKey or row.contact.key),person=person,selected=row.rowSelected,unread=row.rowUnread,
+  Core.Components.WindowManager:LayoutPersonRow(self,row,{identity=preview or record or row.contact and (row.contact.archiveKey or row.contact.key),person=person,selected=row.rowSelected,unread=row.rowUnread,
     unreadCount=self:Settings().unreadBadges and ((preview or record or {}).unread or 0) or 0,
-    favorite=favorite,pinned=(preview or record or {}).pinned or row.savedPinned,onFavorite=onFavorite,onPin=onPin})
+    favorite=favorite,pinned=(preview or record or {}).pinned or row.savedPinned,
+    onFavorite=row.favoriteAction or row.savedFavoriteAction,onPin=row.pinAction or row.savedPinAction})
 end
 function W:RefreshPersonMetadata()
   W.personMetadata={}
+  W.battleNetPresence={}
+  W.battleNetCharacterNames={}
+  local bn=_G.C_BattleNet
+  if _G.BNGetNumFriends and bn and bn.GetFriendAccountInfo then
+    local ok,n=pcall(_G.BNGetNumFriends)
+    if ok and readable(n) and type(n)=="number" then
+      for i=1,n do
+        local success,info=pcall(bn.GetFriendAccountInfo,i)
+        if success and readable(info) and type(info)=="table" then
+          local game=info.gameAccountInfo
+          if readable(game) and type(game)=="table" then
+            local online,id,tag=game.isOnline,info.bnetAccountID,plain(info.battleTag)
+            if readable(id) and type(id)=="number" and id>0 and tag and tag~="" then
+              local name,current=W:BattleNetCharacterName(id)
+              if name and current and readable(current.battleTag) and current.battleTag==tag then
+                W.battleNetCharacterNames[tag:lower()]=name
+                online=true
+              end
+            end
+            if readable(online) and type(online)=="boolean" then
+              if readable(id) and type(id)=="number" and id>0 then W.battleNetPresence[id]=online end
+              if tag and tag~="" then W.battleNetPresence[tag:lower()]=online end
+            end
+          end
+        end
+      end
+    end
+  end
   local api=_G.C_FriendList
   local count=api and api.GetNumFriends or _G.GetNumFriends
   local get=api and api.GetFriendInfoByIndex
   if count then
     local ok,n=pcall(count)
-    if ok and type(n)=="number" then for i=1,math.min(200,n)do
+    if ok and readable(n) and type(n)=="number" then for i=1,math.min(200,n)do
       local name,level,class,online
       if get then
         local success,info=pcall(get,i)
-        if success and type(info)=="table"then name,level,class,online=info.name,info.level,info.className,info.connected end
+        if success and readable(info) and type(info)=="table"then name,level,class,online=info.name,info.level,info.className,info.connected end
       elseif _G.GetFriendInfo then
         local success,a,b,c,_,e=pcall(GetFriendInfo,i)
         if success then name,level,class,online=a,b,c,e end
@@ -349,16 +406,37 @@ function W:QueuePersonRefresh()
   C_Timer.After(0,function()
     W.personRefreshPending=nil
     W:UpdateBadges()
-    for _,host in pairs(W.workspaces or {W})do if host.hub and host.hub:IsShown()then host:LayoutPeopleRows(not not host.previewActive)end end
+    for _,host in pairs(W.workspaces or {W}) do
+      if host.hub and host.hub:IsShown() and host:IsConversationList() then
+        local preview=not not host.previewActive
+        host:LayoutPeopleRows(preview)
+        host:RefreshConversationNavigation(preview)
+      end
+    end
   end)
 end
 function W:EnablePersonMetadata()
   if self.personMetadataEvents then return end
   local events=CreateFrame("Frame");self.personMetadataEvents=events
   events:RegisterEvent("FRIENDLIST_UPDATE")
-  for _,event in ipairs({"BN_CONNECTED","BN_FRIEND_INFO_CHANGED","BN_FRIEND_LIST_SIZE_CHANGED","BN_FRIEND_ACCOUNT_ONLINE","BN_FRIEND_ACCOUNT_OFFLINE"}) do
+  for _,event in ipairs({"BN_CONNECTED","BN_DISCONNECTED","BN_FRIEND_INFO_CHANGED","BN_FRIEND_LIST_SIZE_CHANGED","BN_FRIEND_ACCOUNT_ONLINE","BN_FRIEND_ACCOUNT_OFFLINE"}) do
     pcall(events.RegisterEvent,events,event)
   end
-  events:SetScript("OnEvent",function()W:RefreshPersonMetadata()end)
+  events:SetScript("OnEvent",function(_,event)
+    if event:find("BN_",1,true)==1 then
+      for _,record in pairs(W.records or {}) do record.receiptCharacter=nil;record.receiptAccountID=nil end
+    end
+    if event=="BN_DISCONNECTED" or event=="BN_CONNECTED" then
+      for _,record in pairs(W.records or {}) do record.verifiedAccountID=nil end
+      local tp=Core:GetModule("TextProcessing",true)
+      if tp then tp.battleNetSenders=nil;tp.battleNetSenderOrder=nil end
+    end
+    if W.personMetadataPending then return end
+    W.personMetadataPending=true
+    C_Timer.After(0,function()
+      W.personMetadataPending=nil
+      W:RefreshPersonMetadata()
+    end)
+  end)
   self:RefreshPersonMetadata()
 end

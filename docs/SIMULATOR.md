@@ -1,0 +1,142 @@
+# Sunder simulator workflow
+
+Use the simulator for repeatable addon startup, Lua-error discovery, screenshots and interactive experiments without controlling WoW. Its UI is an approximation; protected behavior, nameplate visibility, pointer geometry and combat behavior still need the real Forever client.
+
+## Current validation
+
+See [Testing Sunder](TESTING.md) for test ownership and [the dated results](CONTEXT.md) for the latest baseline comparison. Use `tests --wsl` to exercise the native controls and separate `smoke` runs to compare structured diagnostics. A named run must report a positive count with every test passing. A Sunder callback error in the log fails the run even with a green summary. An explicit scenario execution error fails screenshots too. Keep the PNG and logs for diagnosis.
+
+Run the eleven named checks, then replay all six smoke scenarios against a fresh Blizzard-only baseline. The Auctions smoke test passes synthetic price levels through the live scan and ranking code. It checks the leading candidate, lot size, all eleven rows and prior sample count. Its simulated auction house closes before display. No transaction is sent.
+
+## Preferred Linux/WSL workflow
+
+The double-click launcher now uses **Ubuntu-26.04 / sunderdev in WSL2**, running the official Forever v0.1.41 Linux binary. The Windows binary remains available by omitting `--wsl`. This keeps the release constant for platform comparisons; it does not track unreleased master.
+
+On the configured WSL machine, install the pinned simulator once and sync Blizzard UI sources before the first run. Re-sync when the client changes. The launcher expects the distribution and user named above.
+
+```powershell
+.venv/Scripts/python.exe tools/simulator.py setup --wsl
+.venv/Scripts/python.exe tools/simulator.py sync --wsl --timeout 900
+```
+
+For [automated checks](#automated-checks), run the named suite and make a new baseline. Open the GUI separately for interactive work. With the GUI running, `inspect --wsl` sends a read-only diagnostic script through wow-cli. The latest isolated Linux session must be the only available server. The diagnostic reports initialization, simulated location, time, reported FPS and Party slot. Reported Lua FPS cannot establish interaction latency. Close the GUI when done. A fresh launch resets session data.
+
+**What the scripts mean:** `startup.lua` is an initialization/settings-opening smoke check and GUI setup; `dungeon.lua` supplies fake party/instance/combat/health state and checks CVar behavior. They are neither simulated dungeon gameplay nor visual health-bar assertions. The original wrapper checked a completion marker and collected a separate Lua-error report. These supported startup hooks remain useful for reproduction and screenshots.
+
+**Official named tests:** `tests` now calls `wow-sim ... run-tests Sunder`, loading the bundled TestFramework and discovering named `test`/`async_test` cases with upstream assertions. Source tests live in `tests/simulator/suite/`; each run stages a disposable production-source copy with a `Sunder/tests` directory. Tests never ship in the production addon. Linux staging lives in `/home/sunderdev/.cache/sunder-simulator/test-runs/` to avoid Windows-mounted-file metadata failures. Logs/results remain in the repository's ignored run directory. A summary must exist with at least one test and zero failures to pass. Upstream runner assertions do not replace the separate baseline/smoke error inventory.
+
+Our existing `tools/sunder.py test` remains the fast Lua mock/regression, packaging and workflow layer. Simulator tests load actual Sunder plus Blizzard Lua against the simulator's API implementation. Actual Forever observation is a separate third layer. The eleven named tests cover startup, AceConfigDialog navigation and pool cleanup, canceling and accepting a scoped reset, Home actions and search focus, binding labels, an actual update link and window reuse, dungeon preferences and synthetic health, and asynchronous Party Chat renderer selection. They also toggle Combat Log through the registered settings control, check draft retention and editor space in General, and exercise scrollback, unread feedback and a click to jump to the newest message. Manual-clock tests are an upstream option for future timed scenarios; this suite uses the runner's async callback mechanism and does not claim manual-clock coverage.
+
+**Installation on this machine:** WSL2 and WSLg were available, but no distribution was installed. Ubuntu 26.04 supplies glibc 2.43/ICU78 required by the release. The initial Ubuntu 24.04 attempt could not load the binary and was removed after replacement; it had no pre-existing user data. Runtime packages installed: libicu78, libasound2t64, libudev1, libvulkan1, mesa-vulkan-drivers, libxkbcommon0, libwayland-client0, libx11-6, libxcursor1, libxi6, libxrandr2 and libxinerama1. Linux binary location: `/home/sunderdev/.local/share/sunder-simulator/v0.1.41/`; archive SHA-256 `6958e8c0b6e24d56970637996a5dd4a0c97c39462542b13a673263eec81a8fff`. `setup --wsl` verifies/extracts the archive; `sync --wsl --timeout 900` synced 4,493 UI files into the Linux user's cache. The launcher assumes this named distro/user exists; it does not silently install a distribution.
+
+**Historical baseline on November 19**. Three of four named tests passed on both Windows and Linux. The Party test exposed ChatFrame2 reuse. It remains enabled and now checks refusal of an unsafe allocation as well as opening an ordinary slot. Linux baseline retains the SocialToast errors; startup comparison adds none. Linux live IPC query and connected screenshot succeeded; rendered screenshot still shows clipping/layering. WSL graphics initialization logged EGL warnings. One five-second idle Linux sample used 159% of a CPU core and about 1.72 GiB RSS; different sampling/rendering conditions prevent a direct performance ranking against Windows. No lag fix claimed. Diagnostic GUI was closed after inspection.
+
+References: [upstream test workflow](https://github.com/Osso/wow-ui-sim#writing-tests), [release](https://github.com/Osso/wow-ui-sim/releases/tag/v0.1.41), [debug tools](https://github.com/Osso/wow-ui-sim/blob/master/docs/debug-tools.md). Raw Linux run evidence is under `.local/wow-ui-sim/runs/20261119T221139390360Z-linux-tests-startup`, baseline `20261119T221122516349Z-linux-baseline-startup`, smoke `20261119T221217040895Z-linux-smoke-startup`, and `linux-live.png`.
+
+## Open and interact
+
+Double-click `tools/Open Sunder Simulator.cmd`, or run:
+
+```powershell
+.venv/Scripts/python.exe tools/simulator.py gui --wsl
+```
+
+The window is titled **WoW UI Simulator**. It opens Sunder's Nameplates settings. Interact with this window, not WoW. `Ctrl+Shift+F11` opens the simulator's controls (shown in its title bar). Close and relaunch for a fresh test session after code changes. A new run intentionally starts without the previous run's settings. To inspect the latest interactive logs:
+
+```powershell
+.venv/Scripts/python.exe tools/simulator.py status --wsl
+.venv/Scripts/python.exe tools/simulator.py inspect --wsl
+```
+
+Repository logs and results use `.local/wow-ui-sim/runs/<timestamp>-<platform>-<action>-<scenario>/`. Each run has its own session storage and logs. Completed checks write `result.json`. The latest GUI metadata records a PID and log folder, which may outlive the process. Use `status --wsl` for a Linux GUI so the recorded Linux paths resolve. Omit `--wsl` for a Windows GUI. Keep personal data out of synthetic scenarios.
+
+## Windows installation and UI source
+
+```powershell
+.venv/Scripts/python.exe tools/simulator.py setup
+.venv/Scripts/python.exe tools/simulator.py sync --timeout 900
+```
+
+Pinned official release: [wow-ui-sim v0.1.41](https://github.com/Osso/wow-ui-sim/releases/tag/v0.1.41), Forever Windows portable ZIP. SHA-256 checked against release asset digest: `1a051a65eac00f6603e6918403f226100ed9a87d9d8e5f4e6393887722238c9c`. Binaries and original archive stay ignored under `.local/wow-ui-sim/`; no installer/global registration is required. Setup also records provenance. Do not run setup while a simulator process is using those binaries.
+
+The installed client is read as a source of UI code and artwork. The launcher defaults to `C:/Program Files (x86)/World of Warcraft`; `--install` accepts another root containing `Data/data`. Runtime source is the simulator's profile cache under `%LOCALAPPDATA%/wow-ui-sim/blizzard-ui/wowforever/AddOns`. The earlier GitHub reference remains separately under `.local/references/wow-ui-source-forever`.
+
+On 2026-11-19 the installed UI was **1.60.1.70959**, while the simulator expected **1.60.1.70707**. The wrapper explicitly allows the mismatch; 4,493 UI files were extracted from the installed client. This prevents the initial version-mismatch error dialog but does not establish compatibility. Re-sync and collect a fresh baseline after a game or simulator update. Do not silently compare against a stale baseline.
+
+## Isolation contract
+
+- Explicit exclusive addon root: repository `addon/`. Existing installed addons are not discovered.
+- `--no-saved-vars` plus a fresh `--session-wtf-path` and `WOW_SIM_STORAGE_DIR` on every launch. Initial startup logs confirmed SavedVariables disabled and no WoW WTF directory found for EditMode import.
+- Ambient `WOW_SIM_*`, `WOW_PRODUCT` and `WOW_DATA_PATH` overrides are cleared. The wrapper sets only its selected install, silent audio, solo startup and isolated storage controls.
+- Source files are read from `addon/Sunder`; no simulation helper ships in the addon. Scenarios live in `tests/simulator` and assert the simulator-only `A_Admin` interface before proceeding.
+- No real account/conversation files are copied. This is workflow isolation, not an OS security sandbox for arbitrary third-party Lua. Do not widen addon discovery or import real WTF files.
+- Simulator setup/control does not authorize controlling WoW, reloading the client, publishing, or sending real messages.
+
+## Automated checks
+
+Run these commands from the repository root. For the Windows binary omit `--wsl` consistently, including on the baseline command.
+
+```powershell
+.venv/Scripts/python.exe tools/simulator.py tests --wsl
+if ($LASTEXITCODE -ne 0) { throw 'Named tests failed' }
+.venv/Scripts/python.exe tools/simulator.py baseline --wsl
+```
+
+Review the new baseline's exit status, raw logs and `.local/wow-ui-sim/latest-baseline.json`. Confirm the run timestamp, platform, version, UI source and no-addon command. Stop if the run was interrupted, lacks results or has unexplained errors. A baseline with recorded Lua errors exits with code 1, including the known Blizzard SocialToast reports on this setup.
+
+When that fresh baseline contains only understood errors, explicitly pass its path to each smoke run. For a clean baseline set `$comparison = @()` instead. A clean baseline cannot be passed to `--baseline`. A bare `smoke` runs startup alone and never compares automatically.
+
+```powershell
+$comparison = @('--baseline', '.local/wow-ui-sim/latest-baseline.json')
+foreach ($scenario in 'startup', 'dungeon', 'auctions', 'stun_meters', 'chat_opacity', 'whitelist') {
+    .venv/Scripts/python.exe tools/simulator.py smoke --wsl --scenario $scenario @comparison
+    if ($LASTEXITCODE -ne 0) { throw "Smoke scenario failed for $scenario" }
+}
+```
+
+For a separate visual check use `.venv/Scripts/python.exe tools/simulator.py screenshot --wsl --scenario startup`.
+
+Baseline uses Blizzard UI alone. Smoke loads real Sunder and executes the scenario. Startup verifies database/feature initialization and opens settings. Dungeon creates four synthetic party members, sets a dungeon, checks names-only mode, changes to health bars in combat, checks deferral and applies after combat, then changes synthetic health. The `SUNDER_SIM_PASS` marker establishes only those scenario assertions; additional Lua errors still fail the run.
+
+The Whitelist scenario opens standalone settings, checks a visible surname suggestion, presses Tab, accepts a saved `-Forever` alias and checks that its permissions survive. It also builds Sunder's Ellesmere input with stand-ins for the external plugin's other widgets and adds a contact known only from a synthetic whisper archive. Five synthetic requests exercise the exact acknowledgement, early logout, duplicate success notices and a brief reconnect. The scenario intercepts outgoing party chat and Reset All Instances. It sets different game clock readings at request, reset, notice and return, then checks that the result uses the reset time. Only the fourth and fifth reports should carry an hourly warning. It leaves suggestions open for `screenshot --scenario whitelist`.
+
+The Whitelist fixture supplies an uncensored result for each synthetic command when the simulator lacks Blizzard's `C_ChatInfo.IsChatLineCensored` query. It restores the API immediately afterward.
+
+The dungeon smoke scenario logs the Party frame after checking nameplate preferences. The named Party test in `tests/simulator/suite/02_dungeon.lua` checks slot allocation. If the client proposes slot two, the test checks that Sunder leaves it intact, then marks Combat Log open. Party must open with its own transcript renderer on an ordinary slot.
+
+Stun Meters opens its settings, exercises the native container and source-group transitions, then runs a deterministic preview with overlapping Rogue and Mage effects and a separate focus. The pinned simulator supports player debuff injection and treats the native crowd-control filter as a no-op. Native widget allocation and configuration can be checked separately from server classification, caster identity and PvP durations. Use `screenshot --scenario stun_meters --wsl` for the synthetic preview.
+
+Chat opacity opens General and Whispers, toggles simulated combat, and sends a synthetic line through General's native AddMessage hook. It checks hover, message wake, per-window overrides, and the exemption for both docked and detached Combat Log. It then opens the standalone Window opacity panel. Use the current no-addons baseline for the error comparison.
+
+Logs and JSON errors are retained even when the simulator exits zero. Missing scenario completion or missing JSON fails a smoke check. A timeout terminates only that launched simulator process. Screenshots provide visual evidence, not a clean Lua-error result; inspect their logs too.
+
+An explicit comparison reports new messages and increased occurrence counts. A result with **no additional errors** can still have known baseline errors. Raw failures remain in the report. Never reuse a baseline across simulator, platform or UI source changes.
+
+`tests/test_simulator.py` runs through the standard Sunder CLI and verifies isolated command construction, GUI-only window sizing, ambient environment cleanup, diagnostic parsing and baseline comparison. Installing/running the simulator is an opt-in local integration layer, not a mandatory network dependency for CI.
+
+## Interpreting the room regression
+
+Forever selects a native slot before clearing its chat groups and filters. The v0.1.41 simulator can report zero reserved slots. Sunder now checks the proposed index before opening a new window. It leaves General and Combat Log alone and reports the conflict. The suite tests both that refusal and successful construction on an ordinary slot. See [the current validation record](CONTEXT.md) for later runs.
+
+## Initial results and limitations — 2026-11-19
+
+- Download checksum verified; source sync completed. Two launcher issues were corrected: explicit version mismatch permission and omitting GUI-only `--window-size` on headless checks. Unicode console output was fixed after screenshot capture.
+- Startup and settings opening passed with no extra Lua errors relative to baseline.
+- Baseline contains two unique reports/four occurrences attributed to Blizzard_SocialToast; the installed UI calls `GetEvictionTimeRemaining`, absent from this simulator. Do not patch Sunder or suppress native code to disguise this simulator gap.
+- Dungeon preference assertions passed, but the overall dungeon run **failed** with two additional reports of `RosterRoom.lua:445`, missing `RefreshLayout`. The subsequent investigation traced this to a reserved slot. The scenario remains enabled. The named Party test covers refusal and recovery.
+- Screenshot captured and inspected. Interactive simulator was observed displaying Sunder settings; layering/layout differ visibly from the native client. Not a visual approval of the in-game UI.
+- No production Lua changes or deployment were made for simulator setup. No real-client input or account-data changes.
+
+Use this layer to find reproducible failures and propose specific user interactions in **the simulator window**. Maintain separate evidence for our Lua harness, simulator scenarios/screenshots, and actual Forever observations.
+
+## Lag and error investigation — 2026-11-19
+
+The November Windows build was useful for limited startup checks, but was not a reliable interactive substitute for the client. Investigation used the official v0.1.41 source in ignored `.local/references/wow-ui-sim-v0.1.41` and isolated runs under `.local/wow-ui-sim/performance`.
+
+- Sequential 1600×1000 idle runs, after startup, consumed 14.19 CPU seconds without addons and 14.41 with Sunder over 15 seconds each (94.6% and 96.0% of one core). The prior long-running GUI used approximately 3.6 GiB working memory. No repeated Lua-error flood appeared in its log.
+- Separate verbose timing runs (`WOW_SIM_VERBOSE` and `WOW_SIM_LOG_TICK_STAGES`) measured the last 300 logged ticks: baseline mean total/preload 13.11/12.11 ms; Sunder 13.91/12.55 ms. The source labels texture warmup/request handling as preload. This identifies a substantial simulator-side cost, not a proven complete explanation of interactive lag. Final idle FPS samples were about 60 without addons and 54–60 with Sunder; these do not measure click latency or the previously resized window.
+- Tracing PartyChat ConfigureFrame reproduced selection of **ChatFrame2**, already hosted by Sunder's native Combat Log adapter. That adapter intentionally has no ordinary transcript RefreshLayout method, explaining the dungeon error. Simulator chat defaults expose only window 1 as shown/docked. The later correction rejects the reserved slot before opening a new room. This simulator trace did not establish a native-client failure.
+- `src/lua_server_windows.rs` explicitly implements no-op/error stubs: live wow-cli IPC is unavailable on Windows in this release. A connection attempt returned “No wow-sim server found.” Startup scripts/headless reports remain usable; live command injection/tree queries cannot be promised.
+- Actual simulator inspection showed clipped text/layering artifacts. Those are not evidence of equivalent native rendering defects.
+
+All investigation processes were closed afterward to release resources. No production Lua changes, deployment, real-client input or SavedVariables access. Prefer headless checks for now; interactive sessions should be short and their failures checked against a no-addon baseline. Existing tests were not rerun for this documentation-only investigation; raw measurement/trace logs are retained locally.

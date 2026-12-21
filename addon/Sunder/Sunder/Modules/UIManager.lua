@@ -56,43 +56,191 @@ function UIManager:GetVisibleSlidingMessageFrame(preferredChatFrame)
   end
 end
 
--- Explicit surface clicks select the next native Enter destination. They never
--- open an editor, rewrite a draft, or take focus from non-chat controls.
+function UIManager:CanSelectMessageInput()
+  if Core.sunderMoverUnlocked or Core.sunderEllesmereEditing then return false end
+  local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if not focus then return true end
+  for _,window in pairs(self.state.windows) do
+    if window.active and window.editBox==focus then return true end
+  end
+  return false
+end
+
+-- Surface clicks choose the next Enter destination without opening the editor.
 function UIManager:SelectMessageInput(chatFrame,plainClick)
   if plainClick and ((IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) or (IsAltKeyDown and IsAltKeyDown())) then return false end
-  if Core.sunderMoverUnlocked or Core.sunderEllesmereEditing then return false end
-  local window=self:GetChatWindow(chatFrame)
-  if not window then return false end
-  local room=Core.Components.WindowManager:GetChatRoom(chatFrame)
-  if room and room.CanSend and not room:CanSend()then return false end
-  local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
-  if focus then
-    local chatFocus=false
-    for _,candidate in pairs(self.state.windows) do if candidate.editBox==focus then chatFocus=true;break end end
-    if not chatFocus then return false end
+  if not self:GetChatWindow(chatFrame) or not self:CanSelectMessageInput() then return false end
+  local whispers=Core:GetModule("Whispers",true)
+  if whispers and whispers.IsWhisper and whispers:IsWhisper(chatFrame)
+    and whispers.records and whispers.records[chatFrame] and whispers:Settings().enabled then
+    return not not whispers:SelectConversation(chatFrame,false)
+  end
+  return self:ClaimMessageInput(chatFrame)
+end
+
+function UIManager:ApplyMessageInputDestination(frame,input)
+  local room=Core.Components.WindowManager:GetChatRoom(frame)
+  if room then
+    if room.CanSend and not room:CanSend() then return false end
+    room:ApplyInputChannel(input)
+  else
+    local whispers=Core:GetModule("Whispers",true)
+    if not whispers or not whispers.GetInputDestination or not whispers:IsWhisper(frame) then return true end
+    local kind,target=whispers:GetInputDestination(frame)
+    if not kind then return false end
+    if input.SetChatType then input:SetChatType(kind) else input:SetAttribute("chatType",kind) end
+    if input.SetStickyType then input:SetStickyType(kind) else input:SetAttribute("stickyType",kind) end
+    if input.SetTellTarget then input:SetTellTarget(target) else input:SetAttribute("tellTarget",target) end
+  end
+  if input.UpdateHeader then input:UpdateHeader() end
+  return true
+end
+
+function UIManager:ClaimMessageInput(frame)
+  local window=self:GetChatWindow(frame)
+  local input=window and (window.replyEditBox or window.editBox)
+  if not input or input.disableActivate or not self:CanSelectMessageInput()
+    or (InCombatLockdown() and input:IsProtected()) then return false end
+  if not self:ApplyMessageInputDestination(frame,input) then
+    if frame.chatType=="BN_WHISPER" then self.inputFrame=frame end
+    return false
+  end
+  self.inputFrame=frame
+  _G.SELECTED_CHAT_FRAME=frame
+  if not self.chatInputBindingsInstalled then
+    local util=_G.ChatFrameUtil
+    local setLast=util and util.SetLastActiveWindow or _G.ChatEdit_SetLastActiveWindow
+    if setLast then
+      setLast(input)
+      self:ApplyMessageInputDestination(frame,input)
+    end
+  end
+  return true
+end
+
+function UIManager:IsMessageInputAvailable(frame)
+  local window=self:GetChatWindow(frame)
+  if not window or not window.editBox or window.editBox.disableActivate then return false end
+  if frame==_G.ChatFrame1 then return true end
+  local room=Core.Components.WindowManager:GetChatRoom(frame)
+  if room then
+    local host=room.room
+    return host and host.hub:IsShown() and not host.minimized and not host.tabMinimized
+      and (not room.CanSend or room:CanSend())
   end
   local whispers=Core:GetModule("Whispers",true)
-  if whispers and whispers.IsWhisper and whispers:IsWhisper(chatFrame) then
-    whispers:SelectConversation(chatFrame,false)
+  if whispers and whispers.IsMessageInputAvailable and whispers:IsWhisper(frame) then
+    return whispers:IsMessageInputAvailable(frame)
+  end
+  return window.slidingMessageFrame and window.slidingMessageFrame:IsVisible()
+end
+
+function UIManager:OpenMessageInput(frame,command)
+  local window=self:GetChatWindow(frame)
+  local input=window and window.editBox
+  if not input or input.disableActivate or (InCombatLockdown() and input:IsProtected()) then return false end
+  local util=_G.ChatFrameUtil
+  local activate=util and util.ActivateChat or _G.ChatEdit_ActivateChat
+  if not activate then
+    local open=util and util.OpenChat or _G.ChatEdit_OpenChat
+    if not open then return false end
+    open(command and "/" or "",frame)
     return true
   end
-  local input=self:GetLayoutEditBox(window)
-  if not input then return false end
-  local util=_G.ChatFrameUtil
-  local selectInput=util and util.SetLastActiveWindow or _G.ChatEdit_SetLastActiveWindow
-  if not selectInput then return false end
-  _G.SELECTED_CHAT_FRAME=chatFrame
-  selectInput(input)
+  local whispers=Core:GetModule("Whispers",true)
+  if window.replyEditBox then
+    if window.replyEditBox:HasFocus() then return true end
+    whispers:ReleaseReplyEditor(window.replyEditBox,true)
+  elseif frame==_G.ChatFrame1 then
+    if whispers and whispers.replyEditors and whispers.replyEditors[input] then
+      whispers:ReleaseReplyEditor(input,true)
+      if input.ResetChatTypeToSticky then input:ResetChatTypeToSticky() end
+    end
+  end
+  _G.SELECTED_CHAT_FRAME=frame
+  activate(input)
+  self:ApplyMessageInputDestination(frame,input)
+  if command then
+    -- Use the same pending text path as Blizzard's slash binding.
+    input.text="/"
+    input.setText=1
+    input.desiredCursorPosition=nil
+  end
   return true
+end
+
+function UIManager:HandleChatInputBinding(command)
+  local util=_G.ChatFrameUtil
+  local override=util and util.GetChatFocusOverride and util.GetChatFocusOverride() or _G.CHAT_FOCUS_OVERRIDE
+  if override and (not command or override.supportsSlashCommands) then
+    local open=util and util.OpenChat or _G.ChatEdit_OpenChat
+    if open then open(command and "/" or nil) end
+    return
+  end
+  if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end
+  local frame=not command and self.inputFrame or nil
+  if frame and frame.inUse and frame.chatType=="BN_WHISPER" then
+    local whispers=Core:GetModule("Whispers",true)
+    if whispers and whispers:IsConversationDisplayed(frame,true) and not whispers:GetInputDestination(frame) then
+      Core:GetModule("Config"):Print("Battle.net recipient unavailable. Reopen the conversation from Friends.")
+      return
+    end
+  end
+  if frame and not self:IsMessageInputAvailable(frame) then
+    self:ReleaseMessageInput(frame)
+    frame=nil
+  end
+  self:OpenMessageInput(frame or _G.ChatFrame1,command)
+end
+
+function _G.SunderOpenChatInput(command)
+  UIManager:HandleChatInputBinding(command)
+end
+
+function UIManager:InstallChatInputBindings()
+  -- The two stock actions share the last-active editor. Route their existing
+  -- keys for this session and leave Blizzard's chat functions and saved keys intact.
+  if not (GetBindingKey and SetOverrideBinding and ClearOverrideBindings)
+    or not (_G.ChatFrameUtil and _G.ChatFrameUtil.ActivateChat) then return end
+  if not self.chatInputBinding then
+    local owner=CreateFrame("Frame")
+    self.chatInputBinding=owner
+    owner:RegisterEvent("UPDATE_BINDINGS")
+    owner:SetScript("OnEvent",function()self:InstallChatInputBindings()end)
+  end
+  local owner=self.chatInputBinding
+  if InCombatLockdown() then
+    owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return
+  end
+  owner:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  ClearOverrideBindings(owner)
+  local function bind(action,...)
+    for index=1,select("#",...) do
+      local key=select(index,...)
+      if key and key~="" then
+        SetOverrideBinding(owner,false,key,action)
+      end
+    end
+  end
+  bind("SUNDER_OPEN_CHAT",GetBindingKey("OPENCHAT"))
+  bind("SUNDER_OPEN_CHAT_SLASH",GetBindingKey("OPENCHATSLASH"))
+  self.chatInputBindingsInstalled=true
 end
 
 -- Retire an unavailable room as the next Enter destination without moving drafts.
 function UIManager:ReleaseMessageInput(frame)
-  if _G.SELECTED_CHAT_FRAME~=frame then return end
+  if not frame or (self.inputFrame~=frame and _G.SELECTED_CHAT_FRAME~=frame) then return end
+  if self.inputFrame==frame then self.inputFrame=nil end
   local window=self:GetChatWindow(frame)
   local input=window and self:GetLayoutEditBox(window)
-  if input and input.ClearFocus then input:ClearFocus()end
-  if _G.ChatFrame1 and frame~=ChatFrame1 then self:SelectMessageInput(ChatFrame1)end
+  if input and input:HasFocus() and not (InCombatLockdown() and input:IsProtected()) then input:ClearFocus()end
+  if _G.SELECTED_CHAT_FRAME==frame then
+    _G.SELECTED_CHAT_FRAME=_G.ChatFrame1
+    if not self.chatInputBindingsInstalled and _G.ChatFrame1 and frame~=_G.ChatFrame1 then
+      self:ClaimMessageInput(_G.ChatFrame1)
+    end
+  end
 end
 
 function UIManager:DockWindow(frame)
@@ -160,6 +308,7 @@ function UIManager:ReleaseChatWindow(chatFrame)
   self.slidingMessageFramePool:Release(slidingMessageFrame)
   if window.detachedLayout then
     window.detachedLayout.container:Hide()
+    Core.Components.WindowManager:RegisterChatOpacity(window.detachedLayout.container)
   end
   window.active = false
   window.slidingMessageFrame = nil
@@ -185,6 +334,8 @@ function UIManager:CreateDetachedLayout(window)
   container:SetPoint("BOTTOMRIGHT", chatFrame, "BOTTOMRIGHT")
   container:SetFrameStrata(chatFrame:GetFrameStrata())
   container:SetFrameLevel(chatFrame:GetFrameLevel() + 1)
+  local wm = Core.Components.WindowManager
+  wm:RegisterChatOpacity(container, wm:NativeChatOpacityID(chatFrame))
 
   local layout = {
     chatFrame = chatFrame,
@@ -202,7 +353,7 @@ function UIManager:CreateDetachedLayout(window)
   chatFrame:HookScript("OnSizeChanged", function(frame)
     self:RefreshDetachedLayoutSize(window, frame:GetWidth(), frame:GetHeight() + Constants.DOCK_HEIGHT)
   end)
-  Core.Components.WindowManager:RegisterNativeSurface(container,layout.dock)
+  wm:RegisterNativeSurface(container,layout.dock)
   return layout
 end
 
@@ -212,15 +363,23 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
     return
   end
 
-  if window.slidingMessageFrame.DisableNativeScrollInput then window.slidingMessageFrame:DisableNativeScrollInput(chatFrame)end
-  local room=Core.Components.WindowManager:GetChatRoom(chatFrame)
-  if room and room.LayoutWindow and room:LayoutWindow(window) then return end
+  if window.slidingMessageFrame.RetireReplacedNativeChatInput then window.slidingMessageFrame:RetireReplacedNativeChatInput(chatFrame)end
+  local wm = Core.Components.WindowManager
+  local room=wm:GetChatRoom(chatFrame)
+  local layout = window.detachedLayout
+  if room and room.LayoutWindow and room:LayoutWindow(window) then
+    if layout then wm:RegisterChatOpacity(layout.container) end
+    return
+  end
   local whispers = Core:GetModule("Whispers", true)
-  if whispers and whispers.LayoutWindow and whispers:LayoutWindow(window) then return end
+  if whispers and whispers.LayoutWindow and whispers:LayoutWindow(window) then
+    if layout then wm:RegisterChatOpacity(layout.container) end
+    return
+  end
   local slidingMessageFrame = window.slidingMessageFrame
   local editBox = self:GetLayoutEditBox(window)
-  local layout = window.detachedLayout
   if chatFrame.isDocked then
+    if layout then wm:RegisterChatOpacity(layout.container) end
     if editBox then
       editBox:SetSunderParent(self.container, false)
     end
@@ -240,6 +399,7 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   if layout == nil then
     layout = self:CreateDetachedLayout(window)
   else
+    wm:RegisterChatOpacity(layout.container, wm:NativeChatOpacityID(chatFrame))
     layout.dock:SetTab(window.tab)
   end
 
@@ -403,6 +563,11 @@ function UIManager:CreateRootFrames()
   self.dock = CreateChatDock(self.container)
   local wm=Core.Components.WindowManager
   wm:RegisterNativeSurface(self.container,self.dock)
+  wm:RegisterChatOpacity(self.container, "main", function()
+    local dock = _G.GENERAL_CHAT_DOCK
+    local selected = dock and (FCFDock_GetSelectedWindow and FCFDock_GetSelectedWindow(dock) or dock.selected)
+    return selected ~= nil and selected == _G.ChatFrame2
+  end)
   self.container:AddHoverRegion(self.dock.overflowButton.list)
   self.slidingMessageFramePool = CreateSlidingMessageFramePool(self.container)
 end
@@ -426,6 +591,13 @@ function UIManager:InstallMainControls()
     end,
     settings=function()return wm:Settings("main")end,
     settingsAction=function()Core:GetModule("Config"):OpenSettings("windows")end,
+    searchAction=function()
+      local search=Core:GetModule("ChatCopy")
+      local dock=_G.GENERAL_CHAT_DOCK
+      local selected=dock and dock.selected
+      if selected and selected~=_G.ChatFrame1 then search:ShowSearch(selected)
+      else search:ShowAllSearch(_G.ChatFrame1)end
+    end,
     start=function()if wm:CanMove(wm:Settings("main"))then self.moverFrame:StartDragging()end end,
     stop=function()self.moverFrame:StopDragging()end,
   })
@@ -451,6 +623,7 @@ function UIManager:InstallMainControls()
     if visible and box and box.sunderParent==self.container and box:HasFocus() and host.minimized then
       self:SetMainMinimized(false,true)
     end
+    wm:SampleChatOpacity()
   end)
   self.dock:ScheduleTabOrder()
 end
@@ -477,7 +650,7 @@ function UIManager:InitializeChatWindows()
 
   self.dock:RestoreSelectedTab(initiallyShownChatFrame)
   -- Restoring Blizzard's selected chat window can show the dock again. Reapply the configured persistent state without waiting for the normal hide delay.
-  if Core.db.profile.chatAlwaysVisible then
+  if Core.db.profile.chatAlwaysVisible or Core.Components.WindowManager:IsChatIdleDimEnabled(self.container) then
     self.dock:QuickShow()
   else
     self.dock:QuickHide()
@@ -547,7 +720,7 @@ function UIManager:ConfigureNativeChat()
   -- New version alert
   --@non-debug@
   if Core.db.global.version == nil or Utils.versionGreaterThan(Core.Version, Core.db.global.version) then
-    Utils.notify("Sunder has just been updated. |cFFFFFF00|Hgarrmission:Sunder:opennews|h[See what's new]|h|r")
+    Utils.notify("Sunder has been updated. "..Core:GetModule("Hyperlinks"):NewsLink())
     Core.db.global.version = Core.Version
   end
   --@end-non-debug@--
@@ -611,6 +784,7 @@ function UIManager:HookChatWindowLifecycle()
         return
       end
     end
+    self:ReleaseMessageInput(chatFrame)
     self.hooks["FCF_Close"](chatFrame)
     self:ReleaseChatWindow(chatFrame)
   end, true)
@@ -633,11 +807,13 @@ function UIManager:OnEnable()
   self:InitializeChatWindows()
   self:InitializeCombatLog()
   self:ConfigureNativeChat()
+  self:InstallChatInputBindings()
   self:HookChatWindowLifecycle()
 
   -- Poll hover state at a low rate. Message queues use the work-driven render frame above.
   self.mouseoverTicker = C_Timer.NewTicker(0.05, function ()
     self.container:OnFrame()
+    Core.Components.WindowManager:SampleChatOpacity()
     if Core.sunderMoverUnlocked then
       self.moverFrame:UpdateBounds()
       for _, window in pairs(self.state.windows) do

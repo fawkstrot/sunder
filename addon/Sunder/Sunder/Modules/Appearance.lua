@@ -1,7 +1,8 @@
 local Core, Constants = unpack(select(2, ...))
 Core.AppearanceWhisperKeys = {"headerFont", "headerFontFlags", "headerFontSize", "tabFontSize", "toolbarIconSize",
   "headerPadding", "toolbarSpacing", "conversationTabWidth", "conversationTabHeight", "tabPadding",
-  "hubBackgroundColor", "hubBackgroundOpacity", "hubHeaderOpacity", "hubBorderOpacity", "hubUseChatFade", "hubMatchChat", "singleRowHeader", "conversationLayout", "conversationListRatio"}
+  "hubBackgroundColor", "hubBackgroundOpacity", "hubHeaderOpacity", "hubBorderOpacity", "hubUseChatFade", "hubMatchChat", "singleRowHeader", "conversationLayout", "conversationListRatio",
+  "distinguishReplies", "replyColor", "replyMarker", "timestamps", "timestampFormat"}
 local function group(name, order, args)
   return {type = "group", name = name, order = order, args = args or {}}
 end
@@ -29,15 +30,12 @@ end
 -- Each setting has one owner, so a shared text change is never presented as whisper-only.
 function Core:BuildAppearanceOptions(chat, whispers)
   local message = chat.args.messages.args.section1.args
-  local tabs = chat.args.tabs.args.appearance.args
   local general = chat.args.general.args.section2.args
   local editor = chat.args.editBox.args.section1.args
   local windows = whispers.args.appearance
   windows.name, windows.order = "Whisper windows", 4
-  windows.args.shared = nil
-  windows.args.intro.name = "Whispers and custom groups follow chat by default: compact labels and icons, shared fading surfaces, a subtle header/body gap and no outer border. Unlink below to use separate window typography and surfaces. The people list uses one compact shared width below the title. Choose tabs below to restore the previous layout. Your previous custom values are retained."
-  windows.args.follow = {type = "toggle", name = "Match chat styling (default)", order = 0.1, width = "full",
-    desc = "Use shared header fonts, icon sizes, colors, background opacity, edge fades and header/body spacing. Keeps groups, favorites, drag, resize and minimize controls.",
+  windows.args.follow = {type = "toggle", name = "Match shared chat styling", order = 0.2, width = "full",
+    desc = "Use the shared chat appearance for Whispers and custom groups.",
     get = function () return Core:GetModule("Whispers"):UsesChatAppearance() end,
     set = function (_, value) Core.db.profile.whispers.hubMatchChat = value; Core:GetModule("Whispers"):ApplySettings(false, "hubMatchChat") end}
   for key, option in pairs(windows.args) do
@@ -45,26 +43,17 @@ function Core:BuildAppearanceOptions(chat, whispers)
       option.disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end
     end
   end
-  windows.args.compact = {type = "toggle", name = "Single-row Whispers header", order = 0.2, width = "full",
-    desc = "Place the title, conversation tabs and navigation on one compact row. Right-click a tab or the window title for conversation actions. Turn off for a separate tab row.",
-    disabled = function () local w = Core:GetModule("Whispers"); return not w:UsesChatAppearance() or w:IsConversationList() end,
-    get = function () return Core.db.profile.whispers.singleRowHeader ~= false end,
-    set = function (_, value) Core.db.profile.whispers.singleRowHeader = value; Core:GetModule("Whispers"):ApplySettings(false, "singleRowHeader") end}
   windows.args.layout = {type = "select", name = "Conversation layout", order = 0.15, width = "full",
-    values = {list = "People list & conversation (default)", tabs = "Conversation tabs"},
-    desc = "A left people list and right conversation pane, or the previous horizontal tabs. Selection, pins and order are preserved when switching.",
+    values = {list = "People list and transcript", tabs = "Conversation tabs"},
+    desc = "Choose how to select a conversation in Whispers and custom groups.",
     get = function () return Core.db.profile.whispers.conversationLayout or "list" end,
     set = function (_, value) Core.db.profile.whispers.conversationLayout = value; Core:GetModule("Whispers"):ApplySettings(false, "conversationLayout") end}
   local text = group("Chat & conversation text", 1, take(message,
     {"messageFont", "messageFontFlags", "messageFontSize", "messageLeading", "messageLinePadding"}))
   text.inline = true
-  local label = group("Shared header labels", 2, take(tabs, {"tabFont", "tabFontFlags", "tabFontSize"})); label.inline = true
   local input = group("Typing / editor", 3, take(editor, {"editBoxFont", "editBoxFontFlags", "editBoxFontSize", "editBoxVerticalPadding"})); input.inline = true
-  if general.textLeftPadding then general.textLeftPadding.name = "Header text padding" end
-  local inset = group("Header alignment", 4, take(general, {"textLeftPadding"})); inset.inline = true
   local typography = group("Typography", 1, {
-    intro = explain("One font cascade covers chat, rooms, menus, supporting text and native bubbles: Ellesmere, then the saved Sunder role font, then Sunder fallback, then the game font. Sizes and outlines have their own controls. Your saved preferences are preserved."),
-    text = text, labels = label, editor = input, inset = inset,
+    text = text, editor = input,
   })
   local config = Core:GetModule("Config")
   typography.args.cascade = group("Font inheritance", 0.1, {
@@ -104,7 +93,6 @@ function Core:BuildAppearanceOptions(chat, whispers)
       func=function()Core.db.profile[key]="";refresh()end}
   end
   text.args.inherit=inheritButton("messageFont",1.01)
-  label.args.inherit=inheritButton("tabFont",1.01)
   input.args.inherit=inheritButton("editBoxFont",1.01)
   typography.args.interface.args.interfaceInherit=inheritButton("interfaceFont",1.01)
   typography.args.interface.args.menuInherit=inheritButton("menuFont",3.01)
@@ -128,13 +116,30 @@ function Core:BuildAppearanceOptions(chat, whispers)
   for _,key in ipairs({"enabled","font","outline","size","inherit"})do
     bubbleOptions[key].disabled=function()return fonts:BubbleOwner() and true or false end
   end
-  local surfaces = group("Surfaces & colors", 3, {
-    intro = explain("Shared backgrounds style chat, Whispers and custom groups together by default. Compact headers, edge fades and borderless surfaces keep everything in the same visual family. Unlink Whispers on the Whisper windows page to use the custom overrides below."),
-    labels = group("Labels & selection accent", 1, take(general, {"tabTextColor", "tabHighlightTextColor"})),
-    chat = group("Shared message backgrounds", 2, take(message, {"chatBackgroundColor", "unreadMessageBackgroundColor"})),
-    header = group("Shared headers", 3, take(tabs, {"headerBackgroundColor", "tabMessageSeparatorColor"})),
+  local surfaces = group("Frames & colors", 3, {
+    chat = group("Message colors and backgrounds", 2, take(message, {"chatBackgroundColor", "unreadMessageBackgroundColor", "unreadMessageSeparatorColor"})),
     editor = group("Editor surfaces", 4, take(editor, {"editBoxBackgroundColor", "editBoxMessageSeparatorColor"})),
-    windows = whispers.args.visibility.args.appearance,
+  })
+  local messageColors = take(whispers.args.display.args, {"distinguishReplies", "replyColor"})
+  for key, option in pairs(messageColors) do surfaces.args.chat.args[key] = option end
+  surfaces.args.chat.args.distinguishReplies.name = "Tint my messages"
+  windows.args.text = group("Conversation text", 6, take(whispers.args.display.args,
+    {"replyMarker", "timestamps", "timestampFormat"}))
+  windows.args.text.inline = true
+  surfaces.args.frame = group("Window frame", 0.5, {
+    windowFrameStyle=field("windowFrameStyle","select","Frame style",1,{
+      values={inherit="Follow Ellesmere",current="Sunder neutral",bronze="Aged bronze"},
+      desc="Follow Ellesmere uses Aged bronze for the Forever look, including mixed setups where the damage meter or minimap uses Forever. Sunder neutral is the fallback.",
+      set=function(_,value)
+        Core.db.profile.windowFrameStyle=value
+        Core:Dispatch(Constants.ACTIONS.UpdateConfig("windowFrameStyle"))
+      end}),
+    active={type="description",order=2,arg="liveDescription",name=function()
+      local style=Core.Components.WindowManager:FrameStyle()
+      if style~="bronze" then return "Active frame: Sunder neutral" end
+      if Core.db.profile.windowFrameStyle=="bronze" then return "Active frame: Aged bronze" end
+      return "Active frame: Aged bronze, following Ellesmere Forever"
+    end},
   })
   surfaces.args.viewport=group("Shared content spacing",2.5,{
     intro=explain("One inset for message bodies, Whispers people lists, samples and notification text. Headers and small toolbar controls retain their compact spacing.",0),
@@ -143,85 +148,30 @@ function Core:BuildAppearanceOptions(chat, whispers)
       get=function()return Core.db.profile.bodyPadding end,
       set=function(_,value)Core.db.profile.bodyPadding=value;Core:Dispatch(Constants.ACTIONS.UpdateConfig("bodyPadding"))end},
   })
-  for _, option in pairs(surfaces.args.windows.args) do option.disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end end
-  surfaces.args.windows.args.scope = explain("Used only when Match chat styling is off on the Whisper windows page. Shared styling keeps your previous custom values available without applying them.", -1)
-  surfaces.args.windows.args.blend = {type = "toggle", name = "Use chat edge fades in Whispers", order = 0,
-    desc = "Apply the shared left/right fade distances to Whispers and custom-group backgrounds and headers. Text, icons and controls keep their opacity.",
+  local whisperSurfaces = whispers.args.visibility.args.appearance
+  for _, option in pairs(whisperSurfaces.args) do
+    option.disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end
+  end
+  whisperSurfaces.args.blend = {type = "toggle", name = "Use shared edge fades", order = 0,
+    desc = "Apply the shared left/right fade distances to Whispers and custom-group message backgrounds. Text, icons and controls keep their opacity.",
     get = function () return Core:GetModule("Whispers"):UsesChatAppearance() or Core.db.profile.whispers.hubUseChatFade end,
     disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end,
     set = function (_, value) Core.db.profile.whispers.hubUseChatFade = value; Core:GetModule("Whispers"):RefreshHubStyle() end}
-  surfaces.args.windows.name, surfaces.args.windows.order = "Custom Whispers surfaces (optional)", 5
-  whispers.args.visibility.args.appearance = nil
+  whisperSurfaces.name, whisperSurfaces.order = "Custom surfaces", 5
+  windows.args.surfaces = whisperSurfaces
   local fading = take(general, {"backgroundFadeLeftPercent", "backgroundFadeRightPercent"})
   for key, option in pairs(fading) do surfaces.args.chat.args[key] = option end
-  chat.args.general.args.section2.name = "Visibility"
+  if not next(general) then chat.args.general.args.section2 = nil end
   for _, section in pairs(surfaces.args) do if section.type == "group" then section.inline = true end end
-  if surfaces.args.labels.args.tabHighlightTextColor then surfaces.args.labels.args.tabHighlightTextColor.name = "Selection & hover accent" end
-  local headers = group("Headers & icons", 2, {
-    intro = explain("Header labels, small monochrome icons and fine selection accents style chat and matching Whispers windows together. Existing chat fades and smooth scrolling remain intact. Individual chat icon choices apply only to chat tabs."),
-    icons = field("chatTitleIcons", "toggle", "Header title icons", 1),
-    size = field("chatTitleIconSize", "range", "Title icon size", 2, {min = 10, max = 18, step = 1}),
-    opacity = field("chatTitleIconOpacity", "range", "Idle icon opacity", 3, {min = 0.15, max = 1, step = 0.05, isPercent = true}),
-    gap = field("chatTitleIconGap", "range", "Icon / label spacing", 4, {min = 2, max = 12, step = 1}),
-    indicator = field("chatSelectionIndicator", "toggle", "Thin selected-tab accent", 5),
-    wash = field("chatHoverWash", "toggle", "Subtle hover background", 6),
-    spacing = group("Header spacing", 7, take(tabs, {"tabMessageSpacing"})),
-    minimumWidth = field("windowMinWidth","range","Minimum window width",7.1,{min=Core.Components.WindowManager.MINIMUM_WIDTH_FLOOR,max=1200,step=10,desc="Shared lower width limit for every chat window. Headers may require more space at larger font sizes."}),
-    minimumHeight = field("windowMinHeight","range","Minimum window height",7.2,{min=Core.Components.WindowManager.MINIMUM_HEIGHT_FLOOR,max=800,step=10,desc="Shared lower height limit for expanded chat windows. Collapsed title bars remain compact."}),
-    customize = group("Individual chat icons", 8, {
-      target = {type = "select", name = "Chat tab", order = 1,
-        values = function ()
-          local values = {}
-          for i = 1, NUM_CHAT_WINDOWS or 10 do
-            local frame, tab = _G["ChatFrame"..i], _G["ChatFrame"..i.."Tab"]
-            if frame and tab and not frame.isTemporary then values[frame:GetName()] = tab.Text and tab.Text:GetText() or frame:GetName() end
-          end
-          return values
-        end,
-        get = function () return Core.appearanceChatTarget or "ChatFrame1" end,
-        set = function (_, name) Core.appearanceChatTarget = name end},
-      icon = {type = "select", name = "Icon", order = 2,
-        values = {auto = "Automatic", none = "None", inbox = "Chat", windows = "Group", read = "Combat / activity", reply = "Conversation", favorite = "Star", pin = "Pin"},
-        get = function () return (Core.db.profile.chatTabIconOverrides or {})[Core.appearanceChatTarget or "ChatFrame1"] or "auto" end,
-        set = function (_, value)
-          Core.db.profile.chatTabIconOverrides = Core.db.profile.chatTabIconOverrides or {}
-          Core.db.profile.chatTabIconOverrides[Core.appearanceChatTarget or "ChatFrame1"] = value ~= "auto" and value or nil
-          refresh()
-        end},
-    }),
-  })
-  headers.args.spacing.inline, headers.args.customize.inline = true, true
-  local function shortcut()
-    return {type = "execute", name = "Shared appearance", order = 0.1,
-      func = function () Core:GetModule("Config"):OpenSettings("appearance") end}
-  end
-  for _, args in ipairs({message, tabs, general, editor}) do args.appearance = shortcut() end
+  local minimums = chat.args.general.args.section3.args
+  minimums.minimumWidth = field("windowMinWidth","range","Minimum window width",4.6,{min=Core.Components.WindowManager.MINIMUM_WIDTH_FLOOR,max=1200,step=10,desc="Shared lower width limit for every chat window. Content may require more space."})
+  minimums.minimumHeight = field("windowMinHeight","range","Minimum window height",4.7,{min=Core.Components.WindowManager.MINIMUM_HEIGHT_FLOOR,max=800,step=10,desc="Shared lower height limit for expanded chat windows."})
   chat.args.messages.args.section1.name = "Content & timestamps"
   chat.args.tabs.args.appearance.name = "Tab behavior"
   chat.args.editBox.args.section1.name = "Editor behavior"
   whispers.args.appearance = nil
-  whispers.args.visibility.args.appearance = shortcut()
-  local design = group("Design & samples", 0, {
-    intro = explain("One quiet visual style for chat and conversations: compact headers, borderless backgrounds and shared edge fades. Whispers keeps its groups, favorites and window controls. Appearance is shared by default; custom Whispers styling is optional."),
-    scope = explain("Typography: shared message text, chat labels and editors.\nHeaders & icons: shared icon sizing, selection accents and chat icon choices.\nSurfaces & colors: shared message/header backgrounds, opacity and edge fades.\nWhisper windows: shared styling by default, with optional custom overrides.", 1),
-    preview = {type = "execute", name = "Generate conversations", order = 2,
-      func = function () Core:GetModule("Whispers"):StartPreview() end},
-    clear = {type = "execute", name = "Clear sample conversations", order = 3,
-      func = function () Core:GetModule("Whispers"):ClearPreviewData() end},
-    minimal = {type = "execute", name = "Text-only chat headers", order = 4,
-      desc = "Hide added title icons, selection line and hover wash. Keeps your typography, backgrounds, native conversation icons and scrolling settings.",
-      func = function ()
-        Core.db.profile.chatTitleIcons, Core.db.profile.chatSelectionIndicator, Core.db.profile.chatHoverWash = false, false, false
-        refresh()
-      end},
-    refined = {type = "execute", name = "Refined chat headers", order = 5,
-      desc = "Use small, subdued icons and a thin selection line. Keeps your typography, backgrounds and scrolling settings.",
-      func = function ()
-        Core.db.profile.chatTitleIcons, Core.db.profile.chatSelectionIndicator, Core.db.profile.chatHoverWash = true, true, false
-        Core.db.profile.chatTitleIconSize, Core.db.profile.chatTitleIconGap, Core.db.profile.chatTitleIconOpacity = 14, 6, 0.5
-        refresh()
-      end},
-  })
+  whispers.args.visibility.args.appearance = {type = "execute", name = "Whispers appearance settings", order = 0.1,
+    func = function () Core:GetModule("Config"):OpenSettings("appearance", "windows") end}
   return {type = "group", name = "Appearance", order = 5, childGroups = "tab",
-    args = {design = design, typography = typography, headers = headers, surfaces = surfaces, windows = windows}}
+    args = {typography = typography, surfaces = surfaces, windows = windows}}
 end

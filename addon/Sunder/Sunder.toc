@@ -81,6 +81,8 @@ Sunder\Components\NativeCombatLog.lua
 Sunder\Modules\Ellesmere.lua
 Sunder\Modules\EllesmereOptions.lua
 Sunder\Modules\ChatCopy.lua
+Sunder\Modules\MessageSearch.lua
+Sunder\Modules\MessageSearchView.lua
 Sunder\Modules\ConversationLog.lua
 Sunder\Modules\Demo.lua
 Sunder\Modules\ProfileTransfer.lua
@@ -99,6 +101,10 @@ Sunder\Modules\WhisperTabs.lua
 
 # Sunder platform and feature registration
 Sunder\Features.lua
+Sunder\CharacterInput.lua
+Sunder\Whitelist.lua
+Sunder\Modules\GroupResetReport.lua
+Sunder\Modules\GroupAccess.lua
 Sunder\Modules\Minimap.lua
 
 # Whisper feature
@@ -128,7 +134,21 @@ Sunder\Modules\ChatPractice.lua
 
 Sunder\Modules\ItemProtection.lua
 Sunder\Modules\Fishing.lua
+Sunder\Modules\FishingLures.lua
 Sunder\Modules\FishingMacro.lua
 Sunder\Modules\Nameplates.lua
+Sunder\Modules\AuctionReader.lua
+Sunder\Modules\AuctionLedger.lua
+Sunder\Modules\AuctionModel.lua
+Sunder\Modules\AuctionRefresh.lua
+Sunder\Modules\AuctionTrades.lua
+Sunder\Modules\AuctionReceipts.lua
+Sunder\Modules\Auctions.lua
+Sunder\Modules\AuctionView.lua
+Sunder\Modules\StunMetersSpells.lua
+Sunder\Modules\StunMeters.lua
+Sunder\Modules\StunMetersView.lua
+Sunder\Modules\StunMetersNameplates.lua
+Sunder\Modules\StunMetersOptions.lua
 
 Sunder\Modules\EllesmereEditMode.lua

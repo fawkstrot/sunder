@@ -27,7 +27,7 @@ for _,host in ipairs({W,favorite}) do
  assert(not host.collapseAnimation and not host.finishCollapse,"drag retained a clipping animation")
  assert(host.hubMoving and host.hub:GetAlpha()==1)
  host:UpdateHubMove();host:StopHubMove()
- assert(not host.hubMoving and not host.hubGrip:GetScript("OnUpdate"))
+ assert(not host.hubMoving and not host.windowMoveDriver:GetScript("OnUpdate"))
  host:SetMinimized(false,true)
  assert(host.hubContent:IsShown() and host.tabScroll:IsShown())
  if host.contactPane then assert(not host.contactPane:IsShown() and not host.contactScroll:IsShown(),"legacy Favorites layer resurfaced") end

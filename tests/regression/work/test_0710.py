@@ -22,7 +22,7 @@ for _,host in ipairs({W,W:GetWorkspace("group2"),W:GetWorkspace("group1")}) do
  end
  host:SetMinimized(false,true)
  assert(host.tabScroll:IsShown())
- assert(host.tabScroll:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()-host:HeaderGap()))
+ assert(host.tabScroll:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()))
 end
 ''')
 print('Minimize/restore viewport regression passed: 60 complete animated transitions across three windows/both edges, no inverted anchors or nonpositive scroll bounds, restored header and list.')

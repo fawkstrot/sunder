@@ -6,27 +6,45 @@ Core.Components.WindowManager=Manager
 function Manager:BodyPadding()
   return math.max(0, math.min(32, tonumber(Core.db.profile.bodyPadding) or 8))
 end
+function Manager:FrameStyle()
+  local choice = Core.db.profile.windowFrameStyle
+  if choice == "bronze" then return "bronze" end
+  if choice == nil or choice == "inherit" then
+    local ellesmere = Core:GetModule("Ellesmere", true)
+    if ellesmere and ellesmere.renderedWindowLook == "forever" then return "bronze" end
+  end
+  return "current"
+end
 -- Shared geometry preferences. Content/header metrics can require more room.
 Manager.WINDOW_MIN_WIDTH=360
 Manager.WINDOW_MIN_HEIGHT=220
 Manager.MINIMUM_WIDTH_FLOOR=280
 Manager.MINIMUM_HEIGHT_FLOOR=160
-function Manager:HeaderGap()
-  return math.max(0,math.min(50,tonumber(Core.db.profile.tabMessageSpacing) or 2))
+Manager.HEADER_TITLE_GAP=3
+function Manager:HeaderHeight() return Constants.DOCK_HEIGHT end
+function Manager:HeaderRowHeight() return Constants.DOCK_ROW_HEIGHT end
+function Manager:HeaderRowInset() return (self:HeaderHeight()-self:HeaderRowHeight())/2 end
+function Manager:HeaderButtonSize() return 19 end
+function Manager:HeaderButtonGap() return 3 end
+function Manager:HeaderTitleInset() return 8 end
+function Manager:HeaderFontSize(size) return math.min(size, self:HeaderRowHeight()-4) end
+function Manager:CenterHeaderLabel(label)
+  label:SetHeight(self:HeaderRowHeight())
+  label:SetJustifyV("MIDDLE")
 end
 function Manager:RosterExpandedHeight(host)
   local size=host:InterfaceTextSize()
-  return host:HeaderHeight()+self:HeaderGap()+size*4+self:BodyPadding()*5+30
+  return self:HeaderHeight()+size*4+self:BodyPadding()*5+30
 end
-function Manager:RoomHeaderMinimumWidth(host, actions)
-  return actions+host:HeaderPadding()*4+18+host:ToolbarIconSize()+host:InterfaceTextSize()*5
+function Manager:RoomHeaderMinimumWidth(host,titleInset)
+  return titleInset+host:HeaderPadding()+math.max(42,self:HeaderFontSize(host:InterfaceTextSize())*3)
 end
 function Manager:MinimumWindowSize(host)
   local p=Core.db.profile
   local size=math.max(tonumber(p.messageFontSize) or 13,tonumber(p.tabFontSize) or 13)
   local width=math.max(self.MINIMUM_WIDTH_FLOOR,tonumber(p.windowMinWidth) or self.WINDOW_MIN_WIDTH,size*14+self:BodyPadding()*2)
   local height=math.max(self.MINIMUM_HEIGHT_FLOOR,tonumber(p.windowMinHeight) or self.WINDOW_MIN_HEIGHT,
-    (Constants.DOCK_HEIGHT or 24)+self:HeaderGap()+size*4+self:BodyPadding()*2)
+    self:HeaderHeight()+size*4+self:BodyPadding()*2)
   if host then
     width=math.max(width,host.minimumWorkspaceWidth or 0)
     height=math.max(height,host.minimumContentHeight or 0)
@@ -100,6 +118,143 @@ function Manager:RefreshWindowMinimums()
   end
 end
 local ICONS="Interface\\AddOns\\Sunder\\Media\\Icons\\"
+-- A shallow bevel with lit top/left edges and subdued bottom/right edges.
+-- Points are relative to the actual surface so the rim follows resize and clipping.
+local bronzeSegments={
+  {"TOPLEFT",5,-1,"TOPRIGHT",-5,-1},
+  {"TOPRIGHT",-5,-1,"TOPRIGHT",-1,-5},
+  {"TOPRIGHT",-1,-5,"BOTTOMRIGHT",-1,5},
+  {"BOTTOMRIGHT",-1,5,"BOTTOMRIGHT",-5,1},
+  {"BOTTOMRIGHT",-5,1,"BOTTOMLEFT",5,1},
+  {"BOTTOMLEFT",5,1,"BOTTOMLEFT",1,5},
+  {"BOTTOMLEFT",1,5,"TOPLEFT",1,-5},
+  {"TOPLEFT",1,-5,"TOPLEFT",5,-1},
+}
+local bronzeBevel={
+  {.78,.59,.39},{.65,.43,.25},{.45,.29,.17},{.46,.30,.18},
+  {.51,.35,.22},{.59,.40,.23},{.65,.46,.29},{.81,.61,.41},
+}
+-- The mask's six-pixel slices meet the outer stroke at (5, 1) and (1, 5).
+local function BronzeBackingMask(surface)
+  if surface.bronzeMask~=nil then return surface.bronzeMask end
+  local frame=surface.frame
+  if not (frame.CreateMaskTexture and surface.header.AddMaskTexture and surface.header.RemoveMaskTexture) then
+    surface.bronzeMask=false
+    return
+  end
+  local mask=frame:CreateMaskTexture()
+  if not mask.SetTextureSliceMargins then
+    surface.bronzeMask=false
+    return
+  end
+  mask:SetTexture("Interface\\AddOns\\Sunder\\Media\\Brand\\ChamferMask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+  mask:SetTextureSliceMargins(6,6,6,6)
+  if mask.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+    mask:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+  end
+  mask:SetAllPoints(frame)
+  surface.bronzeMask=mask
+  return mask
+end
+local windowBackingKeys={"headerBacking","header","body","fade","sidebar","headerRule","headerShadow","divider"}
+local function ShapeWindowBacking(surface,mask)
+  if not mask then
+    for texture in pairs(surface.maskedBacking or {}) do texture:RemoveMaskTexture(surface.bronzeMask) end
+    surface.maskedBacking=nil
+    return
+  end
+  local attached=surface.maskedBacking or {}
+  surface.maskedBacking=attached
+  local function attach(texture)
+    if not attached[texture] then
+      texture:AddMaskTexture(mask)
+      attached[texture]=true
+    end
+  end
+  for _,key in ipairs(windowBackingKeys) do attach(surface[key]) end
+  for _,texture in pairs(surface.fade.sunderGradientParts or {}) do attach(texture) end
+end
+local function CreateBronzeBorder(surface)
+  local frame, lines=surface.frame,{}
+  for layer=1,2 do
+    local stroke=layer==1 and 2 or 1
+    local function offset(value) return math.abs(value)==1 and value*layer or value end
+    for _,segment in ipairs(bronzeSegments) do
+      local line=frame:CreateLine(nil,"OVERLAY",nil,layer)
+      line:SetThickness(stroke)
+      line:SetStartPoint(segment[1],frame,offset(segment[2]),offset(segment[3]))
+      line:SetEndPoint(segment[4],frame,offset(segment[5]),offset(segment[6]))
+      lines[#lines+1]=line
+    end
+  end
+  return lines
+end
+local function PaintWindowBorder(surface,bronze,alpha)
+  local stamp=(bronze and "bronze:" or "current:")..alpha
+  if surface.borderStamp==stamp then return end
+  surface.borderStamp=stamp
+  for _,line in ipairs(surface.edges)do
+    line:SetShown(not bronze)
+    if not bronze then line:SetColorTexture(.64,.69,.76,alpha)end
+  end
+  if bronze then surface.bronzeBorder=surface.bronzeBorder or CreateBronzeBorder(surface)end
+  for index,line in ipairs(surface.bronzeBorder or {}) do
+    line:SetShown(bronze and alpha>0)
+    if bronze then
+      if index<=#bronzeSegments then line:SetColorTexture(.17,.105,.064,alpha)
+      else
+        local color=bronzeBevel[index-#bronzeSegments]
+        line:SetColorTexture(color[1],color[2],color[3],alpha)
+      end
+    end
+  end
+end
+-- Use the undecorated center of the native quest header. Its lower rim and
+-- shadow already belong to the artwork, including at partial opacity.
+local function HeaderBand(manager)
+  if manager.headerBand~=nil then return manager.headerBand end
+  local info=C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("ui-questtracker-primary-objective-header")
+  if info and (info.file or info.filename) and info.leftTexCoord and info.rightTexCoord and info.topTexCoord and info.bottomTexCoord then
+    local left,top=info.leftTexCoord,info.topTexCoord
+    local width,height=info.rightTexCoord-left,info.bottomTexCoord-top
+    manager.headerBand={info.file or info.filename,left+width*(64/300),left+width*(176/300),top+height*(9/40),top+height*(39/40)}
+  else
+    manager.headerBand=false
+  end
+  return manager.headerBand
+end
+local function PaintWindowHeader(surface,height,bronze,band,r,g,b,alpha)
+  local header,rule,shadow=surface.header,surface.headerRule,surface.headerShadow
+  local inset=band and 3 or 0
+  if surface.headerInset~=inset then
+    surface.headerInset=inset
+    header:ClearAllPoints()
+    header:SetPoint("TOPLEFT",surface.frame,"TOPLEFT",0,-inset)
+    header:SetPoint("TOPRIGHT",surface.frame,"TOPRIGHT",0,-inset)
+    header:SetHeight(height-inset)
+  end
+  if band then
+    if surface.headerBand~=band then
+      header:SetTexture(band[1]);header:SetTexCoord(band[2],band[3],band[4],band[5])
+    end
+    header:SetVertexColor(1,1,1,alpha)
+  else
+    if surface.headerBand then header:SetTexCoord(0,1,0,1)end
+    header:SetVertexColor(1,1,1,1)
+    header:SetColorTexture(r,g,b,alpha)
+    if bronze then rule:SetColorTexture(.68,.49,.31,alpha*.45)
+    else rule:SetColorTexture(.64,.69,.76,alpha*.32)end
+    if shadow.SetGradient and CreateColor then
+      shadow:SetColorTexture(1,1,1,1)
+      shadow:SetGradient("VERTICAL",CreateColor(0,0,0,0),CreateColor(0,0,0,alpha*.4))
+    else
+      shadow:SetColorTexture(0,0,0,alpha*.4)
+    end
+  end
+  surface.headerBand=band
+  rule:SetShown(not band and alpha>0)
+  shadow:SetShown(not band and alpha>0)
+end
 -- One surface implementation for every chat type. Adapters supply geometry only.
 function Manager:ApplySurface(root,options)
   options=options or {}
@@ -118,7 +273,15 @@ function Manager:ApplySurface(root,options)
     t.fade=t.bodyFrame:CreateTexture(nil,"BACKGROUND");t.fade:SetAllPoints();t.bodyFrame.fill=t.fade
     t.sidebar=t.bodyFrame:CreateTexture(nil,"ARTWORK")
     t.divider=t.bodyFrame:CreateTexture(nil,"OVERLAY")
+    t.headerBacking=panel:CreateTexture(nil,"BACKGROUND",nil,-2)
+    t.headerBacking:SetPoint("TOPLEFT");t.headerBacking:SetPoint("TOPRIGHT")
+    t.headerBacking:SetHeight(self:HeaderHeight())
     t.header=panel:CreateTexture(nil,"BACKGROUND");t.headerRule=panel:CreateTexture(nil,"BORDER")
+    t.headerShadow=panel:CreateTexture(nil,"BORDER")
+    t.headerRule:SetPoint("BOTTOMLEFT",t.header,"BOTTOMLEFT",1,3)
+    t.headerRule:SetPoint("BOTTOMRIGHT",t.header,"BOTTOMRIGHT",-1,3);t.headerRule:SetHeight(1)
+    t.headerShadow:SetPoint("TOPLEFT",t.headerRule,"BOTTOMLEFT");t.headerShadow:SetPoint("TOPRIGHT",t.headerRule,"BOTTOMRIGHT")
+    t.headerShadow:SetHeight(3)
     for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"})do
       local line=panel:CreateTexture(nil,"OVERLAY");t.edges[#t.edges+1]=line
       if edge=="TOP" or edge=="BOTTOM" then line:SetPoint(edge.."LEFT");line:SetPoint(edge.."RIGHT");line:SetHeight(1)
@@ -130,15 +293,25 @@ function Manager:ApplySurface(root,options)
   local header=options.headerColor or profile.headerBackgroundColor or color
   local alpha=math.max(0,math.min(1,options.opacity or color.a or .5))
   local headerAlpha=math.max(0,math.min(1,options.headerOpacity or header.a or alpha))
-  local height=options.headerHeight or Constants.DOCK_HEIGHT or 24
-  local top=options.bodyTop or height
+  local top=self:HeaderHeight()
   local sidebar=options.sidebarWidth or 0
   local listTop=options.listTop or top
   local extent=options.bottomExtent or 0
   local visible=options.bodyVisible~=false
-  local stamp=table.concat({root:GetWidth(),root:GetHeight(),root:GetFrameLevel(),height,top,listTop,sidebar,extent,
-    color.r,color.g,color.b,alpha,header.r,header.g,header.b,headerAlpha,
-    options.borderOpacity or (alpha>0 and .16 or 0),tostring(visible),tostring(options.fade~=false),
+  local mask=self:FrameStyle()=="bronze" and t.frame.CreateLine and BronzeBackingMask(t)
+  local bronze=not not mask
+  local borderAlpha=options.borderOpacity or (alpha>0 and (bronze and .86 or .16) or 0)
+  local headerRed,headerGreen,headerBlue=header.r,header.g,header.b
+  local defaultHeader=Core.defaults.profile.headerBackgroundColor
+  local band
+  if bronze and not options.headerColor and defaultHeader
+    and headerRed==defaultHeader.r and headerGreen==defaultHeader.g and headerBlue==defaultHeader.b then
+    headerRed,headerGreen,headerBlue=.076,.054,.043
+    band=HeaderBand(self)
+  end
+  local stamp=table.concat({root:GetWidth(),root:GetHeight(),root:GetFrameLevel(),top,listTop,sidebar,extent,
+    color.r,color.g,color.b,alpha,headerRed,headerGreen,headerBlue,headerAlpha,
+    borderAlpha,tostring(bronze),tostring(not not band),tostring(visible),tostring(options.fade~=false),
     profile.backgroundFadeLeftPercent or 0,profile.backgroundFadeRightPercent or 0},":")
   if t.paintStamp==stamp then return t end
   t.paintStamp=stamp
@@ -149,6 +322,9 @@ function Manager:ApplySurface(root,options)
   t.bodyFrame:SetHeight(math.max(1,root:GetHeight()-top+extent));t.bodyFrame:SetShown(visible)
   -- The animated body frame gates all its paints, including on the first restore tick.
   t.body:SetColorTexture(color.r,color.g,color.b,alpha*.85)
+  -- Continue the same backing behind the translucent title art. Its tapered
+  -- lower edge blends into the window instead of exposing a strip of world.
+  t.headerBacking:SetColorTexture(color.r,color.g,color.b,alpha*.85)
   -- The fade always overlays the backing, never a second independent column paint.
   local paint=Core.Components.PaintGradientTexture or function(texture,c,a)texture:SetColorTexture(c.r,c.g,c.b,a)end
   -- Keep people columns neutral and uniform; transcript edge fades must not
@@ -159,11 +335,9 @@ function Manager:ApplySurface(root,options)
   t.sidebar:SetColorTexture(.025,.03,.04,alpha+(1-alpha)*math.min(.4,alpha*.7));t.sidebar:SetShown(sidebar>0)
   t.divider:ClearAllPoints();t.divider:SetPoint("TOPLEFT",root,"TOPLEFT",sidebar,-listTop-6);t.divider:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",sidebar,7);t.divider:SetWidth(1)
   t.divider:SetColorTexture(.64,.69,.76,alpha>0 and .18 or 0);t.divider:SetShown(sidebar>0)
-  t.header:ClearAllPoints();t.header:SetPoint("TOPLEFT");t.header:SetPoint("TOPRIGHT");t.header:SetHeight(height)
-  t.header:SetColorTexture(header.r,header.g,header.b,headerAlpha)
-  t.headerRule:ClearAllPoints();t.headerRule:SetPoint("TOPLEFT",root,"TOPLEFT",1,-height);t.headerRule:SetPoint("TOPRIGHT",root,"TOPRIGHT",-1,-height);t.headerRule:SetHeight(1)
-  t.headerRule:SetColorTexture(.64,.69,.76,alpha>0 and .16 or 0)
-  for _,line in ipairs(t.edges)do line:SetColorTexture(.64,.69,.76,options.borderOpacity or (alpha>0 and .16 or 0))end
+  PaintWindowHeader(t,top,bronze,band,headerRed,headerGreen,headerBlue,headerAlpha)
+  ShapeWindowBacking(t,mask)
+  PaintWindowBorder(t,bronze,borderAlpha)
   return t
 end
 function Manager:RetirePaint(region)
@@ -177,10 +351,7 @@ end
 function Manager:ApplyNativeSurface(root,header)
   header:SetFrameStrata(root:GetFrameStrata());header:SetFrameLevel(root:GetFrameLevel()+3)
   if header.scrollFrame then header.scrollFrame:SetFrameStrata(header:GetFrameStrata());header.scrollFrame:SetFrameLevel(header:GetFrameLevel()+1)end
-  if header.windowControls then
-    self:RaiseNativeActions(header)
-    header.windowControls.move:SetFrameLevel(math.max(header:GetFrameLevel(),header.scrollFrame and header.scrollFrame:GetFrameLevel() or 0)+10)
-  end
+  if header.windowControls then self:RaiseNativeActions(header) end
   if header.tab then header.tab:SetFrameStrata(header:GetFrameStrata());header.tab:SetFrameLevel(header:GetFrameLevel()+2)end
   self:RetirePaint(header)
   self:RetirePaint(header.messageSeparator)
@@ -192,7 +363,7 @@ function Manager:ApplyNativeSurface(root,header)
     if header.windowControls.fitMainActions then header.windowControls.fitMainActions() end
     header.windowControls.lock:Refresh()
   end
-  return self:ApplySurface(root,{headerHeight=header:GetHeight(),bodyTop=header:GetHeight()+self:HeaderGap(),bottomExtent=not root.mainBodyClipped and root.windowContentExtent,bodyVisible=not root.mainBodyHidden})
+  return self:ApplySurface(root,{bottomExtent=not root.mainBodyClipped and root.windowContentExtent,bodyVisible=not root.mainBodyHidden})
 end
 function Manager:RegisterNativeSurface(root,header)
   root.containsChatEditor=true
@@ -208,9 +379,9 @@ function Manager:RegisterNativeSurface(root,header)
       update()
     end
   end)
-  local relevant={chatBackgroundColor=true,headerBackgroundColor=true,backgroundFade=true,
+  local relevant={chatBackgroundColor=true,headerBackgroundColor=true,backgroundFade=true,windowFrameStyle=true,
     backgroundFadeLeftPercent=true,backgroundFadeRightPercent=true,frameWidth=true,frameHeight=true,
-    chatHeaderStyle=true,tabMessageSpacing=true,font=true,tabFontSize=true,chatTitleIconSize=true,chatTitleIconOpacity=true,
+    chatHeaderStyle=true,font=true,tabFontSize=true,chatTitleIconSize=true,chatTitleIconOpacity=true,
     chatTitleIcons=true,tabHighlightTextColor=true,tabMessageSeparatorColor=true}
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)if relevant[key]then update()end end)
 end
@@ -249,7 +420,298 @@ function Manager:Settings(id)
   local all=Core.db.char.windowControls;all[id]=all[id] or {}
   return all[id]
 end
+
+function Manager:GetChatOpacitySettings()
+  local profile = Core.db.profile
+  profile.chatOpacity = profile.chatOpacity or {windows = {}}
+  return profile.chatOpacity
+end
+
+function Manager:NativeChatOpacityID(frame)
+  if not frame or frame == _G.ChatFrame2 then return end
+  local whispers = Core:GetModule("Whispers", true)
+  if whispers and whispers.IsWhisper and whispers:IsWhisper(frame) then
+    local history = Core:GetModule("WhisperTabs", true)
+    local identity = history and history.ArchiveKey and history:ArchiveKey(frame)
+    return identity and "whisper:" .. identity or "detached-whispers"
+  end
+  local name = frame:GetName()
+  if not frame.isTemporary and name and name:match("^ChatFrame%d+$") then return "native:" .. name end
+end
+
+function Manager:GetChatIdleDim(id, settings)
+  settings = settings or self:GetChatOpacitySettings()
+  local windows = settings.windows
+  local isContact = id:sub(1, 8) == "whisper:"
+  if isContact or id:sub(1, 10) == "workspace:" then
+    local perCharacter = Core.db.char.whisperOpacity
+    local override = perCharacter and perCharacter[id]
+    if override ~= nil then return override end
+    if not isContact then return true end
+    id = "detached-whispers"
+  end
+  return not windows or windows[id] ~= false
+end
+
+function Manager:SetChatIdleDim(id, enabled)
+  local isContact = id:sub(1, 8) == "whisper:"
+  if isContact or id:sub(1, 10) == "workspace:" then
+    local char = Core.db.char
+    char.whisperOpacity = char.whisperOpacity or {}
+    local inherited = not isContact or self:GetChatIdleDim("detached-whispers")
+    if enabled == inherited then enabled = nil end
+    char.whisperOpacity[id] = enabled
+  else
+    local settings = self:GetChatOpacitySettings()
+    settings.windows = settings.windows or {}
+    if enabled then settings.windows[id] = nil else settings.windows[id] = false end
+  end
+  self:RefreshChatOpacity()
+end
+
+local function findOpacityState(region)
+  while region and region ~= UIParent do
+    if region.IsForbidden and region:IsForbidden() then return end
+    if region.chatOpacityState then return region.chatOpacityState end
+    region = region.GetParent and region:GetParent()
+  end
+end
+
+function Manager:IsChatIdleDimEnabled(region)
+  local state = findOpacityState(region)
+  return state and not (state.exempt and state.exempt()) and self:GetChatIdleDim(state.id)
+end
+
+local function activeKeyboardWindow()
+  return findOpacityState(GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus())
+end
+
+local function currentMouseFocus()
+  if GetMouseFoci then
+    local foci = GetMouseFoci()
+    return foci and foci[1]
+  end
+  return GetMouseFocus and GetMouseFocus()
+end
+
+local function pointerOpacityWindow()
+  local focus = currentMouseFocus()
+  if not focus or focus == UIParent or focus == WorldFrame then return true end
+  return findOpacityState(focus) or false
+end
+
+local function clampOpacity(value, default, minimum, maximum)
+  return math.min(maximum, math.max(minimum, tonumber(value) or default))
+end
+
+local function isPointerOver(region, cursorX, cursorY)
+  if not region then return false end
+  if cursorX and cursorY and region.GetRect and region.GetEffectiveScale then
+    local x, y, width, height = region:GetRect()
+    if x and y and width and height then
+      local scale = region:GetEffectiveScale()
+      local atX, atY = cursorX / scale, cursorY / scale
+      return atX >= x and atX <= x + width and atY >= y and atY <= y + height
+    end
+  end
+  return region.IsMouseOver and region:IsMouseOver()
+end
+
+function Manager:ApplyChatWindowOpacity(state, settings, keyboardWindow, pointerWindow, cursorX, cursorY)
+  local root = state.root
+  local keyboardActive = state == keyboardWindow
+  if keyboardActive then state.attention = nil end
+  local alpha = state.baseAlpha
+  if not (state.exempt and state.exempt()) then
+    local active = clampOpacity(settings.activeOpacity, 1, .01, 1)
+    local hovered
+    if settings.wakeOnHover ~= false then
+      if pointerWindow == nil then pointerWindow = pointerOpacityWindow() end
+      if pointerWindow == true then
+        if cursorX == nil and GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
+        local surface = root.windowSurface and root.windowSurface.frame
+        hovered = isPointerOver(root, cursorX, cursorY) or isPointerOver(surface, cursorX, cursorY)
+      else
+        hovered = pointerWindow == state
+      end
+    end
+    local idle = self:GetChatIdleDim(state.id, settings)
+    local multiplier = active
+    if keyboardActive or hovered or root.windowMoveStop or root.sunderResizeState
+      or Core.sunderMoverUnlocked or Core.sunderEllesmereEditing then
+      alpha = 1
+    elseif self.chatOpacityInCombat and settings.combatEnabled ~= false then
+      multiplier = clampOpacity(settings.combatOpacity, .05, 0, active)
+    elseif idle and (not state.attention or settings.wakeOnMessage == false) then
+      multiplier = clampOpacity(settings.idleOpacity, .35, 0, active)
+    end
+    alpha = (idle and 1 or alpha) * multiplier
+  end
+  if state.appliedAlpha ~= alpha then
+    root:SetAlpha(alpha)
+    state.appliedAlpha = alpha
+  end
+end
+
+function Manager:SampleChatOpacity()
+  local visible = self.visibleChatOpacityWindows
+  if not visible or not next(visible) then return end
+  local settings, keyboardWindow = self:GetChatOpacitySettings(), activeKeyboardWindow()
+  local pointerWindow, cursorX, cursorY
+  if settings.wakeOnHover ~= false then
+    pointerWindow = pointerOpacityWindow()
+    if pointerWindow == true and GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
+  end
+  for state in pairs(visible) do self:ApplyChatWindowOpacity(state, settings, keyboardWindow, pointerWindow, cursorX, cursorY) end
+end
+
+function Manager:RefreshChatOpacity()
+  local settings = self:GetChatOpacitySettings()
+  for state in pairs(self.visibleChatOpacityWindows or {}) do
+    if settings.wakeOnMessage == false or not self:GetChatIdleDim(state.id, settings) then state.attention = nil end
+  end
+  self:SampleChatOpacity()
+  Core:Dispatch(Constants.ACTIONS.UpdateConfig("chatOpacity"))
+end
+
+function Manager:UpdateChatWindowOpacity(region)
+  local state = findOpacityState(region)
+  if state then self:ApplyChatWindowOpacity(state, self:GetChatOpacitySettings(), activeKeyboardWindow()) end
+end
+
+function Manager:AcknowledgeChatOpacity(region)
+  local state = findOpacityState(region)
+  if not state or not state.attention then return end
+  state.attention = nil
+  self:ApplyChatWindowOpacity(state, self:GetChatOpacitySettings(), activeKeyboardWindow())
+end
+
+function Manager:RegisterChatOpacity(root, id, exempt)
+  local state = root.chatOpacityState
+  if state and state.id == id then return end
+  self.visibleChatOpacityWindows = self.visibleChatOpacityWindows or {}
+  local visible = self.visibleChatOpacityWindows
+  if state then visible[state] = nil end
+  if not id then
+    if state then root.chatOpacityState = nil; root:SetAlpha(1) end
+    return
+  end
+  if not self.chatOpacityEvents then
+    self.chatOpacityInCombat = not not (InCombatLockdown and InCombatLockdown())
+    local events = CreateFrame("Frame")
+    self.chatOpacityEvents = events
+    events:RegisterEvent("PLAYER_REGEN_DISABLED")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if GetMouseFoci or GetMouseFocus then events:RegisterEvent("GLOBAL_MOUSE_DOWN") end
+    events:SetScript("OnEvent", function(_, event)
+      if event == "GLOBAL_MOUSE_DOWN" then
+        self:AcknowledgeChatOpacity(currentMouseFocus())
+      else
+        self.chatOpacityInCombat = event == "PLAYER_REGEN_DISABLED"
+        self:SampleChatOpacity()
+      end
+    end)
+  end
+  state = {root = root, id = id, exempt = exempt, baseAlpha = 1}
+  root.chatOpacityState = state
+  if not root.chatOpacityVisibilityHook then
+    root.chatOpacityVisibilityHook = true
+    root:HookScript("OnShow", function(frame)
+      local current = frame.chatOpacityState
+      if not current then return end
+      visible[current] = true
+      self:ApplyChatWindowOpacity(current, self:GetChatOpacitySettings(), activeKeyboardWindow())
+    end)
+    root:HookScript("OnHide", function(frame)
+      local current = frame.chatOpacityState
+      if not current then return end
+      visible[current] = nil
+      current.attention = nil
+    end)
+  end
+  if root:IsVisible() then visible[state] = true end
+  self:ApplyChatWindowOpacity(state, self:GetChatOpacitySettings(), activeKeyboardWindow())
+end
+
+-- Legacy Whispers uses its own hide/minimize threshold. Keep that alpha
+-- separate from the whole-window opacity so it cannot drive unread policy.
+function Manager:GetChatWindowBaseAlpha(root)
+  local state = root.chatOpacityState
+  if state then return self:IsChatIdleDimEnabled(root) and 1 or state.baseAlpha end
+  return root:GetAlpha()
+end
+
+function Manager:SetChatWindowBaseAlpha(root, alpha)
+  local state = root.chatOpacityState
+  if not state then root:SetAlpha(alpha); return end
+  if state.baseAlpha == alpha then return end
+  state.baseAlpha = alpha
+  self:ApplyChatWindowOpacity(state, self:GetChatOpacitySettings(), activeKeyboardWindow())
+end
+
+function Manager:GetChatOpacityRoot(frame)
+  if not frame or frame == _G.ChatFrame2 then return end
+  local ui = Core:GetModule("UIManager", true)
+  if not ui then return end
+  local host
+  local room = self:GetChatRoom(frame)
+  if room then
+    host = room.room
+  else
+    local whispers = Core:GetModule("Whispers", true)
+    local record = whispers and whispers.records and whispers.records[frame]
+    if record and not record.placement then return nil, record end
+    if record and record.placement == "hub" then host = whispers:HubFor(frame) end
+  end
+  if host then return host.tabMinimized and ui.container or host.hub end
+  if frame.isDocked then return ui.container end
+  local window = ui:GetChatWindow(frame)
+  return window and window.detachedLayout and window.detachedLayout.container
+end
+
+function Manager:WakeChatOpacity(root)
+  local state = root and root.chatOpacityState
+  if not state or not self.visibleChatOpacityWindows[state] then return end
+  local settings = self:GetChatOpacitySettings()
+  if settings.wakeOnMessage == false or not self:GetChatIdleDim(state.id, settings) then return end
+  state.attention = true
+  self:ApplyChatWindowOpacity(state, settings, activeKeyboardWindow())
+end
+
+function Manager:OnLiveChatMessage(frame, typeID, lineID)
+  if self.chatOpacityInCombat or (InCombatLockdown and InCombatLockdown())
+    or self:GetChatOpacitySettings().wakeOnMessage == false then return end
+  local text = Core:GetModule("TextProcessing", true)
+  if text and text.ownLineIDs and (not canaccessvalue or canaccessvalue(lineID))
+    and lineID and text.ownLineIDs[lineID] then return end
+  if ChatTypeInfo and (not canaccessvalue or canaccessvalue(typeID)) then
+    local whisper, battleNet = ChatTypeInfo.WHISPER_INFORM, ChatTypeInfo.BN_WHISPER_INFORM
+    if (whisper and typeID == whisper.id) or (battleNet and typeID == battleNet.id) then return end
+  end
+  local root, unplacedWhisper = self:GetChatOpacityRoot(frame)
+  if unplacedWhisper then unplacedWhisper.opacityAttention = true end
+  self:WakeChatOpacity(root)
+end
+
 function Manager:CanMove(settings)return not settings.movementLocked end
+function Manager:IsOpenDetachedWindow(window)
+  local frame=window and window.chatFrame
+  if not window or not window.active or not frame or frame==_G.ChatFrame1 or frame.isDocked or not window.detachedLayout then return false end
+  if self:GetChatRoom(frame)then return false end
+  local W=Core:GetModule("Whispers")
+  local record=W.records and W.records[frame]
+  if record then return record.placement=="detached" and frame.inUse~=false end
+  if window.temporary or frame.isTemporary then return frame.inUse==true end
+  if frame==_G.ChatFrame2 and Core.db.profile.combatLogHidden then return false end
+  local id=tonumber((frame:GetName() or ""):match("^ChatFrame(%d+)$"))
+  if id and FCF_GetChatWindowInfo then
+    local ok,_,_,_,_,_,_,shown=pcall(FCF_GetChatWindowInfo,id)
+    if ok then return shown==true or shown==1 end
+  end
+  -- Without native slot metadata, require a visible real tab instead of guessing.
+  local tab=_G[(frame:GetName() or "").."Tab"]
+  return not not (tab and tab:IsShown() and window.detachedLayout.container and window.detachedLayout.container:IsShown())
+end
 function Manager:BindDrag(region,start,stop)
   region:EnableMouse(true);region:RegisterForDrag("LeftButton")
   region:SetScript("OnDragStart",start);region:SetScript("OnDragStop",stop)
@@ -267,6 +729,7 @@ function Manager:StartNativeMove(owner,frame,update,stop)
     frame:HookScript("OnHide",function()if frame.windowMoveStop then frame.windowMoveStop()end end)
   end
   frame:SetMovable(true);frame:SetClampedToScreen(true);frame:StartMoving()
+  self:UpdateChatWindowOpacity(frame)
   local driver=self:MoveDriver(owner)
   driver:SetScript("OnUpdate",function()
     if update then update()end
@@ -276,19 +739,17 @@ end
 function Manager:StopNativeMove(owner,frame)
   frame.windowMoveStop=nil;owner.windowMoveTarget=nil
   frame:StopMovingOrSizing()
+  self:UpdateChatWindowOpacity(frame)
   if owner.windowMoveDriver then owner.windowMoveDriver:SetScript("OnUpdate",nil);owner.windowMoveDriver:Hide()end
 end
-function Manager:CreateGrip(parent,start,stop)
-  local grip=CreateFrame("Button",nil,parent);grip:SetSize(18,24)
-  for row=0,2 do for col=0,1 do
-    local dot=grip:CreateTexture(nil,"OVERLAY");dot:SetSize(2,2);dot:SetPoint("CENTER",col*5-2.5,4-row*4);dot:SetColorTexture(.78,.68,.48,.85)
-  end end
-  self:BindDrag(grip,start,stop)
-  grip:SetScript("OnMouseDown",function(_,button)if button=="LeftButton"then start()end end)
-  grip:SetScript("OnMouseUp",stop)
-  grip:SetScript("OnEnter",function()GameTooltip:SetOwner(grip,"ANCHOR_TOP");GameTooltip:AddLine("Drag to move this window",1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
-  grip:SetScript("OnLeave",function()GameTooltip:Hide()end)
-  return grip
+-- Use the label's current text. Restricted measurements fall back to a bounded estimate.
+function Manager:TextWidth(label,text,size)
+  local measure=label.GetUnboundedStringWidth or label.GetStringWidth
+  local width=measure and measure(label)
+  if type(width)=="number" and (not _G.canaccessvalue or canaccessvalue(width)) and width>0 then
+    return math.ceil(width)
+  end
+  return math.ceil(size*.72*#text)
 end
 function Manager:UpdateUnreadBadge(label,count,size,compact)
   count=math.max(0,tonumber(count)or 0)
@@ -297,15 +758,58 @@ function Manager:UpdateUnreadBadge(label,count,size,compact)
     label.unreadPlate:SetPoint("TOPLEFT",label,"TOPLEFT",-3,2);label.unreadPlate:SetPoint("BOTTOMRIGHT",label,"BOTTOMRIGHT",3,-2)
     label.unreadPlate:SetColorTexture(.24,.12,.025,.85)
   end
-  label:SetText(count>0 and (count>99 and "99+" or tostring(count))or "")
+  local text=count>0 and (count>99 and "99+" or tostring(count))or ""
+  label:SetText(text)
   local width=math.max(18,(size or 12)*2.2)
   if compact and count>0 then
-    local measured=label.GetUnboundedStringWidth and label:GetUnboundedStringWidth() or label:GetStringWidth()
-    width=math.max(size or 12,math.ceil(measured))
+    width=math.max(size or 12,self:TextWidth(label,text,size or 12))
   end
   label:SetWidth(width);label:SetHeight((size or 12)+4);label:SetJustifyH("CENTER")
   label:SetShown(count>0);label.unreadPlate:SetShown(count>0)
+  return width
 end
+
+local HEADER_PLATE_NORMAL="common-button-tertiary-square-normal"
+local HEADER_PLATE_HOVER="common-button-tertiary-square-hover"
+local function PaintBronzeAction(manager,button,active,disabled)
+  local plate=button.headerPlate
+  if not plate then
+    plate=button:CreateTexture(nil,"BACKGROUND",nil,1)
+    button.headerPlate=plate
+  end
+  local offset=button.iconOffsetX or 0
+  local size=math.max(1,math.min(manager:HeaderButtonSize(),button:GetHeight(),button:GetWidth()+offset*2))
+  plate:SetSize(size,size)
+  plate:SetPoint("CENTER",button,"CENTER",offset,0)
+  if manager.nativeHeaderPlates==nil then
+    local probe=C_Texture and C_Texture.GetAtlasInfo
+    manager.nativeHeaderPlates=not not (probe and probe(HEADER_PLATE_NORMAL) and probe(HEADER_PLATE_HOVER))
+  end
+  if manager.nativeHeaderPlates and plate.SetAtlas then
+    local atlas=active and HEADER_PLATE_HOVER or HEADER_PLATE_NORMAL
+    if button.headerPlateAtlas~=atlas then
+      plate:SetAtlas(atlas,false)
+      button.headerPlateAtlas=atlas
+    end
+    plate:SetVertexColor(1,1,1,disabled and .5 or 1)
+  else
+    local brightness=active and 1 or .65
+    plate:SetColorTexture(.27*brightness,.18*brightness,.095*brightness,disabled and .3 or .72)
+  end
+  plate:Show()
+  button.plate:SetColorTexture(0,0,0,0)
+  local highlight=button:GetHighlightTexture()
+  if highlight then highlight:SetVertexColor(1,1,1,0)end
+  local shade=active and 1 or .85
+  button.icon:SetVertexColor(.95*shade,.82*shade,.60*shade)
+  button.icon:SetAlpha(disabled and .5 or 1)
+end
+
+function Manager:StyleHeaderAction(button)
+  button.sunderHeaderAction=true
+  self:RefreshAction(button)
+end
+
 function Manager:RefreshAction(button)
   local selected=button.actionSelected==true
   local key=selected and button.selectedIconKey or button.actionKey
@@ -314,6 +818,15 @@ function Manager:RefreshAction(button)
   local disabled=button.actionDisabled==true
   local hovered=button.hovered==true
   local active=not disabled and (selected or hovered)
+  if button.sunderHeaderAction then
+    if self:FrameStyle()=="bronze" then
+      PaintBronzeAction(self,button,active,disabled)
+      return
+    end
+    if button.headerPlate then button.headerPlate:Hide()end
+    local highlight=button:GetHighlightTexture()
+    if highlight then highlight:SetVertexColor(accent.r,accent.g,accent.b,.08)end
+  end
   button.icon:SetVertexColor(active and accent.r or .65,active and accent.g or .7,active and accent.b or .78)
   button.icon:SetAlpha(disabled and .25 or active and 1 or button.iconOpacity or 1)
   local iconOnly=button.actionKey=="favorite" or button.actionKey=="pin"
@@ -354,6 +867,7 @@ function Manager:CreateLock(parent,settings,stop,style)
     local cfg=settings();cfg.movementLocked=not cfg.movementLocked;stop();b:Refresh()
     if b.hovered == true then b:ShowActionTooltip() end
   end,style)
+  b.sunderHeaderAction=true
   function b:Refresh()self.actionKey=settings().movementLocked and "lock" or "unlock";Manager:SetActionSelected(self,settings().movementLocked,"lock")end
   b:Refresh();return b
 end
@@ -373,12 +887,18 @@ end
 function Manager:CreateNativeHeader(header,options)
   if header.windowControls then return header.windowControls end
   local controls=CreateFrame("Frame",nil,header);header.windowControls=controls
-  controls:SetPoint("RIGHT",header,"RIGHT",-4,0);controls:SetSize(50,Constants and Constants.DOCK_HEIGHT or 24)
+  header.windowTitleInset=self:HeaderTitleInset()
+  if header.scrollFrame then
+    -- Blank tab-strip space belongs to the header. Buttons keep their own input.
+    header.scrollFrame:EnableMouse(false)
+    if header.scrollFrame.child then header.scrollFrame.child:EnableMouse(false)end
+  end
+  controls:SetPoint("RIGHT",header,"RIGHT",-4,0);controls:SetSize(50,self:HeaderRowHeight())
   controls:SetFrameLevel(header:GetFrameLevel()+5)
   local settings=options.settings
   local style=function(b)
     local w=Core:GetModule("Whispers",true)
-    if w and w.StyleWindowIcon then w:StyleWindowIcon(b)end
+    if w and w.StyleWindowIcon then w:StyleWindowIcon(b)else self:StyleHeaderAction(b)end
   end
   controls.style=style
   controls.lock=self:CreateLock(controls,settings,options.onLockChanged or options.stop,style)
@@ -389,27 +909,28 @@ function Manager:CreateNativeHeader(header,options)
     self:CreateCollapseActions(controls,host,options.collapse,style)
     host.hubActionButtons.Maximize=self:CreateWindowAction(controls,"Maximize",host,options.maximize,style)
   end
-  for _,entry in ipairs({{"Settings","settings",options.settingsAction},{"Dock","dock",options.dockAction}}) do
+  for _,entry in ipairs({{"Settings","settings",options.settingsAction},{"Dock","dock",options.dockAction},{"Search","search",options.searchAction}}) do
     if entry[3] then
       local button=self:CreateWindowAction(controls,entry[1],host,entry[3],style)
       controls[entry[2]]=button
       host.hubActionButtons[entry[1]]=button
     end
   end
-  controls.move=self:CreateGrip(header,options.start,options.stop)
-  controls.move:SetFrameLevel(math.max(header:GetFrameLevel(),header.scrollFrame and header.scrollFrame:GetFrameLevel() or 0)+10)
   controls.buttons={controls.lock}
   for _,button in pairs(host.hubActionButtons) do table.insert(controls.buttons,button) end
   self:RaiseNativeActions(header)
-  local lastStep,lastMinimized
+  local lastStep,lastMinimized,lastSearchShown
   local function fitActions()
-    local count=#controls.buttons-(host.minimized and 1 or 0)
-    local step=options.host and math.max(10,math.min(24,math.floor((header:GetWidth()-50)/count))) or 24
-    if step==lastStep and host.minimized==lastMinimized then return end
-    lastStep,lastMinimized=step,host.minimized
-    header.windowTitleInset=step==24 and 30 or 18
-    controls.move:SetPoint("LEFT",header,"LEFT",step==24 and 4 or 0,0)
-    local width=self:LayoutHeaderActions(host,controls,2,step-2,math.min(14,step-3),2,22)
+    -- Preserve room for a native tab if a main header is below normal size.
+    local searchShown=not (options.host and controls.search and header:GetWidth()<50+#controls.buttons*10)
+    if controls.search and searchShown~=lastSearchShown then controls.search:SetShown(searchShown) end
+    local count=#controls.buttons-(host.minimized and 1 or 0)-(searchShown and 0 or 1)
+    local preferredStep=self:HeaderButtonSize()+self:HeaderButtonGap()
+    local step=options.host and math.max(10,math.min(preferredStep,math.floor((header:GetWidth()-50)/count))) or preferredStep
+    if step==lastStep and host.minimized==lastMinimized and searchShown==lastSearchShown then return end
+    lastStep,lastMinimized,lastSearchShown=step,host.minimized,searchShown
+    local gap=math.min(self:HeaderButtonGap(),step-8)
+    local width=self:LayoutHeaderActions(host,controls,2,nil,step-gap,gap)
     controls:SetWidth(width)
     header.windowActionWidth=width+6
   end
@@ -515,22 +1036,56 @@ end
 
 function Manager:CreateUnreadIndicator(parent)
   local button=CreateFrame("Button",nil,parent)
-  button:SetNormalFontObject("SunderChatDockFont")
+  button:SetNormalFontObject("SunderWindowTitleFont")
   button:SetText("0")
-  button.icon=button:CreateTexture(nil,"ARTWORK")
-  button.icon:SetTexture(ICONS.."inbox.tga")
+  self:StyleUnreadIndicator(button,0)
+  button:HookScript("OnHide",function()
+    local pulse=button:GetFontString().unreadPulse
+    if pulse then pulse:Stop()end
+  end)
   return button
 end
 
-function Manager:StyleUnreadIndicator(button,count,r,g,b)
-  local label=count>99 and "99+" or tostring(count)
-  if button:GetText()~=label then button:SetText(label) end
-  r,g,b=count>0 and r or .74,count>0 and g or .8,count>0 and b or .88
-  button:GetFontString():SetTextColor(r,g,b,1)
-  if button.icon then
-    button.icon:SetVertexColor(r,g,b,1)
-    button.icon:SetAlpha(count>0 and 1 or math.max(.15,math.min(1,tonumber(Core.db.profile.chatTitleIconOpacity)or .5)))
+function Manager:StyleUnreadText(label,count,owner)
+  count=math.max(0,tonumber(count) or 0)
+  label.headerUnreadCount=count
+  local text=count>99 and "99+" or tostring(count)
+  owner=owner or label
+  if owner:GetText()~=text then owner:SetText(text)end
+  if count>0 then
+    label:SetTextColor(1,.82,0,1)
+  else
+    if label.unreadPulse then label.unreadPulse:Stop()end
+    label:SetTextColor(.68,.64,.57,.72)
   end
+end
+
+function Manager:StyleUnreadIndicator(button,count)
+  local previousText=button:GetText()
+  self:StyleUnreadText(button:GetFontString(),count,button)
+  local previousWidth=button.unreadSlotWidth
+  if previousWidth and previousText~=button:GetText() then
+    return self:LayoutUnreadIndicator(button)~=previousWidth
+  end
+end
+
+function Manager:PulseUnreadText(label)
+  if not label or not label.headerUnreadCount or label.headerUnreadCount==0
+    or not label:IsVisible() or not label.CreateAnimationGroup then return end
+  local pulse=label.unreadPulse
+  if not pulse then
+    pulse=label:CreateAnimationGroup()
+    label.unreadPulse=pulse
+    local dim=pulse:CreateAnimation("Alpha")
+    dim:SetFromAlpha(1);dim:SetToAlpha(.74);dim:SetDuration(.65);dim:SetOrder(1);dim:SetSmoothing("IN_OUT")
+    local brighten=pulse:CreateAnimation("Alpha")
+    brighten:SetFromAlpha(.74);brighten:SetToAlpha(1);brighten:SetDuration(.95);brighten:SetOrder(2);brighten:SetSmoothing("IN_OUT")
+  end
+  if not pulse:IsPlaying() then pulse:Play()end
+end
+
+function Manager:PulseUnreadIndicator(button)
+  self:PulseUnreadText(button:GetFontString())
 end
 
 -- Semantic window commands are capabilities; glyphs never select behavior.
@@ -546,6 +1101,7 @@ Manager.windowActions={
   Info={icon="info",tooltip="Guild information",enabled=function(host)return not host.minimized end},
   Roster={icon="roster",tooltip="Show / hide member roster",enabled=function()return true end},
   Dock={icon="dock",tooltip="Return to General / main chat tabs"},
+  Search={icon="search",tooltip="Search messages",enabled=function(host)return not host.previewActive end},
 }
 function Manager:CanCloseWindow(host)
   local settings=host:HubSettings()
@@ -562,6 +1118,7 @@ function Manager:CreateWindowAction(parent,id,host,action,style)
     if button.hovered and button.ShowActionTooltip then button:ShowActionTooltip()end
   end,style)
   button.windowAction=id;button.windowHost=host
+  self:StyleHeaderAction(button)
   return button
 end
 function Manager:CreateCollapseActions(parent,host,collapse,style)
@@ -604,28 +1161,51 @@ function Manager:RefreshRoomActions(host)
 end
 -- Rightmost first. Missing capabilities and hidden controls reserve no space.
 local headerOrder={"Close","Settings","Lock","Maximize","Minimize","CollapseTop","CollapseBottom","Windows","Dock","Info","Archive","Roster","Detach","Search","Reply"}
-function Manager:LayoutHeaderActions(host,parent,right,size,icon,gap,height)
+function Manager:LayoutHeaderActions(host,parent,right,reserved,size,gap)
   self:RefreshRoomActions(host)
+  size=size or self:HeaderButtonSize()
+  gap=gap or self:HeaderButtonGap()
+  local actions,extras={},0
   for _,id in ipairs(headerOrder)do
     local button=id=="Lock" and host.movementLockButton or host.hubActionButtons[id]
     if button and button:IsShown() then
-      button:ClearAllPoints();button:SetPoint("RIGHT",parent,"RIGHT",-right,0)
       local label=button.windowCount and button.windowCount() or nil
       local extra=0
       if label then
-        if not button.countLabel then button.countLabel=button:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
-        host:WorkspaceFont(button.countLabel,host:InterfaceTextSize())
+        if not button.countLabel then
+          button.countLabel=button:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
+          self:CenterHeaderLabel(button.countLabel)
+        end
+        host:WorkspaceFont(button.countLabel,host:InterfaceTextSize(),true)
         button.countLabel:SetText(label);extra=(button.countLabel:GetStringWidth())+6
-        button.countLabel:ClearAllPoints();button.countLabel:SetPoint("LEFT",button,"LEFT",size,0)
       end
-      button.iconOffsetX=-extra/2
-      button:SetSize(size+extra,height or size);button.icon:SetSize(icon,icon)
-      if host.StyleWindowIcon then host:StyleWindowIcon(button) end
-      if label then button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",button,"LEFT",(size-icon)/2,0)end
-      right=right+button:GetWidth()+gap
+      actions[#actions+1]={button=button,extra=extra,label=label}
+      extras=extras+extra
     end
   end
-  return right
+  local minimumRight=right+extras+#actions*(size+gap)
+  if reserved and #actions>0 then
+    local minimumSize,minimumGap=math.min(16,size),math.min(1,gap)
+    minimumRight=right+extras+#actions*(minimumSize+minimumGap)
+    local available=math.floor((host.hub:GetWidth()-reserved-right-extras)/#actions)
+    if available<size+gap then
+      gap=minimumGap
+      size=math.max(minimumSize,math.min(size,available-gap))
+    end
+  end
+  local height,icon=self:HeaderRowHeight(),math.min(14,size-3)
+  for _,action in ipairs(actions) do
+    local button,extra=action.button,action.extra
+    button:ClearAllPoints();button:SetPoint("RIGHT",parent,"RIGHT",-right,0)
+    if action.label then button.countLabel:ClearAllPoints();button.countLabel:SetPoint("LEFT",button,"LEFT",size,0)end
+    button.iconOffsetX=-extra/2
+    button:SetSize(size+extra,height);button.icon:SetSize(icon,icon)
+    if host.StyleWindowIcon then host:StyleWindowIcon(button) end
+    if action.label then button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",button,"LEFT",(size-icon)/2,0)end
+    self:StyleHeaderAction(button)
+    right=right+button:GetWidth()+gap
+  end
+  return right,minimumRight
 end
 function Manager:CollapseToward(host,edge)
   if host.finishCollapse then host.finishCollapse()end
@@ -665,6 +1245,225 @@ function Manager:ClearMaximized(host)
   self:RefreshRoomActions(host)
 end
 
+function Manager:ShowAllChatWindows()
+  local ui=Core:GetModule("UIManager")
+  if not ui.mainControls then return end
+  ui.container:Show()
+  if ui.mainControls.minimized or ui.container.mainBodyClipped then ui:SetMainMinimized(false,true)end
+  ui.dock:QuickShow()
+
+  for _,window in pairs(ui.state.windows)do
+    if self:IsOpenDetachedWindow(window) then
+      window.chatFrame:Show()
+      ui:RefreshChatFrameLayout(window.chatFrame)
+    end
+  end
+  local whispers=Core:GetModule("Whispers")
+  if whispers:Settings().enabled then
+    whispers:EnsureWorkspaces()
+    local function show(host)
+      if host.previewActive or host.transientSettings then return end
+      if host.tabMinimized then self:RemoveMinimizedTab(host)end
+      host.windowManuallyClosed=false
+      host:ShowRememberedWindow(false)
+      host:SaveMessageWindowState()
+    end
+    show(whispers)
+    for id in pairs(Core.db.char.messageWorkspaces)do
+      if id~="favorites" then show(whispers:GetWorkspace(id))end
+    end
+  end
+  local guild=self.chatRooms and self.chatRooms.guild
+  if guild and guild:IsRoomEnabled() then guild:Open(true)end
+  local party=self.chatRooms and self.chatRooms.party
+  if party and party:IsRoomEnabled() then party:Open(false,true)end
+end
+
+function Manager:ChatSizeSource(source)
+  local ui=Core:GetModule("UIManager")
+  local profile=Core.db.profile
+  if source==nil or source==ui.mainControls then
+    local width,height=self:ClampWindowSize(profile.frameWidth,profile.frameHeight)
+    return {source=ui.mainControls,width=width,height=height}
+  end
+  if source.HubSettings then
+    if not source.hub or source.transientSettings or source.previewActive then return end
+    local settings=source:HubSettings()
+    local compact=source.minimized or source.collapseAnimation or source.tabMinimized
+    local width,height=self:ClampWindowSize(source.hub:GetWidth(),compact and settings.hubHeight or source.hub:GetHeight(),source)
+    return {source=source,width=width,height=height}
+  end
+  if source.isDocked then return self:ChatSizeSource() end
+  local window=ui:GetChatWindow(source)
+  if not self:IsOpenDetachedWindow(window) then return end
+  local width,height=self:ClampNativeWindowSize(source:GetWidth(),source:GetHeight())
+  return {source=source,width=width,height=height+Constants.DOCK_HEIGHT}
+end
+
+function Manager:AddRoomMenuActions(menu,host)
+  local collapsed = host.minimized
+  menu:CreateButton(collapsed and "Expand window" or "Collapse window", function()
+    if not host.roomController then
+      host.hubOpenedAt = GetTime()
+      host.lastUserInteraction = host.hubOpenedAt
+    end
+    host:SetMinimized(not collapsed)
+  end)
+  local maximize = self.windowActions.Maximize
+  if maximize.enabled(host) then
+    menu:CreateButton(host.maximized and "Restore window size" or maximize.tooltip, function()
+      if not maximize.enabled(host) then return end
+      if host.roomController then host.roomController:ToggleMaximized()
+      else self:ToggleMaximized(host) end
+    end)
+  end
+  self:AddApplyWindowSizeAction(menu,host)
+end
+
+function Manager:AddApplyWindowSizeAction(menu,source)
+  local size=self:ChatSizeSource(source)
+  if not size then return end
+  local submenu=menu:CreateButton(source and "Apply this size to all windows" or "Apply General's size to all windows")
+  submenu:CreateButton(("Width and height (%d × %d)"):format(math.floor(size.width+.5),math.floor(size.height+.5)),
+    function()self:RunChatWindowCommand("ApplyChatSizeToAll",size)end)
+  submenu:CreateButton(("Width only (%d)"):format(math.floor(size.width+.5)),function()
+    self:RunChatWindowCommand("ApplyChatSizeToAll",{source=size.source,width=size.width})
+  end)
+  submenu:CreateButton(("Height only (%d)"):format(math.floor(size.height+.5)),function()
+    self:RunChatWindowCommand("ApplyChatSizeToAll",{source=size.source,height=size.height})
+  end)
+end
+
+function Manager:ApplyChatSizeToAll(size)
+  local ui=Core:GetModule("UIManager")
+  if not ui.mainControls then return end
+  local profile=Core.db.profile
+  size=size or self:ChatSizeSource()
+  local resized,limited,locked=0,0,0
+  local function targetSize(width,height,host)
+    local requestedWidth,requestedHeight=size.width or width,size.height or height
+    local resultWidth,resultHeight=self:ClampWindowSize(requestedWidth,requestedHeight,host)
+    resized=resized+1
+    if (size.width and resultWidth>size.width) or (size.height and resultHeight>size.height) then limited=limited+1 end
+    return resultWidth,resultHeight
+  end
+  local rooms,detached={},{}
+  local whispers=Core:GetModule("Whispers")
+  local function include(settings,host,state)
+    if (host and (host==size.source or host.transientSettings or host.previewActive)) then return end
+    if self:CanMove(settings) then
+      rooms[#rooms+1]={settings=settings,host=host,state=state or settings}
+    else locked=locked+1 end
+  end
+  if whispers:Settings().enabled then
+    include(whispers:Settings(),whispers)
+    for id,saved in pairs(Core.db.char.messageWorkspaces or {})do
+      if id~="favorites" then include(saved,whispers.workspaces and whispers.workspaces[id])end
+    end
+  end
+  for _,room in pairs(self.chatRooms or {})do
+    if room:IsRoomEnabled() then
+      local settings,state=room:RoomGeometry()
+      include(settings,room.room,state)
+    end
+  end
+  for _,window in pairs(ui.state.windows)do
+    if window.chatFrame~=size.source and self:IsOpenDetachedWindow(window) then
+      if self:CanMove(self:Settings(window.chatFrame:GetName())) then detached[#detached+1]=window
+      else locked=locked+1 end
+    end
+  end
+
+  if ui.mainControls~=size.source and self:CanMove(ui.mainControls:HubSettings()) then
+    ui.moverFrame:StopDragging()
+    ui.moverFrame.resizeHandle:FinishResize()
+    ui.mainResize:FinishResize()
+    local restore=profile.mainChatRestore
+    profile.frameWidth,profile.frameHeight=targetSize(restore and restore.width or profile.frameWidth,restore and restore.height or profile.frameHeight)
+    profile.mainChatRestore=nil
+    if restore and restore.anchor then
+      profile.positionAnchor=restore.anchor
+      Core:Dispatch(Constants.ACTIONS.UpdateConfig("framePosition"))
+    end
+    Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameWidth"))
+    Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameHeight"))
+    ui.moverFrame:UpdateLayoutBounds()
+  elseif ui.mainControls~=size.source then
+    locked=locked+1
+  end
+  for _,target in ipairs(rooms)do
+    local host,settings,state=target.host,target.settings,target.state
+    local restore=state.roomRestore
+    if host and host.hub then
+      host:StopHubMove()
+      host.hubResize:FinishResize()
+      if host.finishCollapse then host.finishCollapse()end
+      self:ClearMaximized(host)
+    end
+    if restore and restore.hubPoint then
+      settings.hubPoint,settings.hubX,settings.hubY=restore.hubPoint,restore.hubX,restore.hubY
+      if host and host.hub then
+        host.hub:ClearAllPoints()
+        host.hub:SetPoint(settings.hubPoint,UIParent,settings.hubPoint,settings.hubX,settings.hubY)
+      end
+    end
+    local hub=host and host.hub
+    local expanded=hub and not host.minimized and not host.tabMinimized
+    local width,height=targetSize(restore and restore.hubWidth or hub and hub:GetWidth() or settings.hubWidth,
+      restore and restore.hubHeight or expanded and hub:GetHeight() or settings.hubHeight,host)
+    settings.hubWidth,settings.hubHeight=width,height
+    state.maximized,state.roomRestore=false,nil
+    if host and host.hub then
+      if host.minimized or host.tabMinimized then host.hub:SetWidth(width)
+      else host.hub:SetSize(width,height)end
+      host:LayoutHub()
+      host:SaveMessageWindowState()
+    end
+  end
+  local resizedWhisper
+  for _,window in ipairs(detached)do
+    local frame,dock=window.chatFrame,window.detachedLayout.dock
+    dock:StopWindowDrag()
+    dock.resizeHandle:FinishResize()
+    dock.roomResize:FinishResize()
+    self:ApplyNativeWindowMinimums(frame)
+    local width,height=targetSize(frame:GetWidth(),frame:GetHeight()+Constants.DOCK_HEIGHT)
+    frame:SetSize(width,height-Constants.DOCK_HEIGHT)
+    ui:RefreshDetachedLayoutSize(window,width,height)
+    if not window.temporary and not frame.isTemporary and FCF_SavePositionAndDimensions then
+      FCF_SavePositionAndDimensions(frame)
+    end
+    if whispers.records and whispers.records[frame] then resizedWhisper=true end
+  end
+  if resizedWhisper then whispers:Save()end
+  local message=("Windows resized: %d."):format(resized)
+  if limited>0 then message=message..(" %d used their minimum size."):format(limited)end
+  if locked>0 then message=message..(" %d locked windows skipped."):format(locked)end
+  Core:GetModule("Config"):Print(message)
+end
+
+function Manager:RunChatWindowCommand(command,argument)
+  if command=="ApplyChatSizeToAll" and not argument then argument=self:ChatSizeSource() end
+  if not InCombatLockdown() then self[command](self,argument);return end
+  self.pendingChatWindowCommands=self.pendingChatWindowCommands or {}
+  local alreadyQueued=self.pendingChatWindowCommands[command]
+  self.pendingChatWindowCommands[command]=argument or true
+  if alreadyQueued then return end
+  if not self.chatWindowCommandEvents then
+    local events=CreateFrame("Frame")
+    self.chatWindowCommandEvents=events
+    events:SetScript("OnEvent",function(frame)
+      frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+      local commands=self.pendingChatWindowCommands
+      self.pendingChatWindowCommands=nil
+      if commands.ShowAllChatWindows then self:ShowAllChatWindows()end
+      if commands.ApplyChatSizeToAll then self:ApplyChatSizeToAll(commands.ApplyChatSizeToAll)end
+    end)
+  end
+  self.chatWindowCommandEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+  Core:GetModule("Config"):Print("The window command will run after combat.")
+end
+
 -- Surface animation is independent of conversation-list presentation.
 function Manager:UpdateRoomSurfaceGeometry(host)
   local surface=host.hub and host.hub.windowSurface
@@ -677,13 +1476,40 @@ function Manager:PresentRoomSurface(host,shown,alpha)
     surface.bodyFrame:SetShown(shown);surface.bodyFrame:SetAlpha(alpha or 1)
   end
 end
-function Manager:LayoutUnreadIndicator(button,width,height,iconSize)
-  button:SetSize(width,height)
-  button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",4,0);button.icon:SetSize(iconSize,iconSize)
+function Manager:LayoutUnreadIndicator(button)
   local label=button:GetFontString()
-  label:ClearAllPoints();label:SetPoint("LEFT",22,0);label:SetPoint("RIGHT",-4,0);label:SetJustifyH("CENTER")
+  local font,size,flags=label:GetFont()
+  local text=button:GetText() or "0"
+  local measureKey=(font or "")..":"..(size or 13)..":"..(flags or "")..":"..text
+  if button.unreadMeasureKey~=measureKey then
+    local width=self:TextWidth(label,text,size or 13)
+    button.unreadMeasureKey=measureKey
+    button.unreadSlotWidth=math.max(12,width+2)
+  end
+  button:SetSize(button.unreadSlotWidth,self:HeaderRowHeight())
+  label:ClearAllPoints();label:SetPoint("LEFT",button,"LEFT");label:SetPoint("RIGHT",button,"RIGHT")
+  label:SetJustifyH("CENTER");label:SetWordWrap(false);self:CenterHeaderLabel(label)
+  return button.unreadSlotWidth
+end
+function Manager:LayoutTitleLead(parent,indicator,mark,padding)
+  local inset=padding
+  if mark and mark:IsShown() then
+    mark:ClearAllPoints();mark:SetPoint("LEFT",parent,"LEFT",inset,0)
+    inset=inset+mark:GetWidth()+self.HEADER_TITLE_GAP
+  end
+  local countInset=inset
+  if indicator then
+    indicator:ClearAllPoints();indicator:SetPoint("LEFT",parent,"LEFT",countInset,0)
+    inset=inset+self:LayoutUnreadIndicator(indicator)+self.HEADER_TITLE_GAP
+  end
+  return inset,countInset
 end
 function Manager:StyleTitleIcon(icon,hovered)
+  if self:FrameStyle()=="bronze" then
+    icon:SetVertexColor(.95,.82,.60)
+    icon:SetAlpha(hovered and 1 or .85)
+    return
+  end
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor") or {r=.84,g=.66,b=.38}
   icon:SetVertexColor(hovered and accent.r or .74,hovered and accent.g or .8,hovered and accent.b or .88)
   icon:SetAlpha(hovered and .9 or math.max(.15,math.min(1,tonumber(Core.db.profile.chatTitleIconOpacity)or .5)))
@@ -822,6 +1648,10 @@ local function writeListOffset(scroll,value)
   Manager:UpdateListScrollIndicator(scroll,scroll.railChild,scroll:IsVisible())
 end
 function Manager:UpdateListScrollIndicator(scroll,child,visible)
+  if not scroll.chatOpacityWheelHook and scroll.HookScript then
+    scroll.chatOpacityWheelHook = true
+    scroll:HookScript("OnMouseWheel", function(frame) self:AcknowledgeChatOpacity(frame) end)
+  end
   if not scroll or not child then return end
   scroll.railChild=child
   local height=scroll:GetHeight()
@@ -833,6 +1663,38 @@ function Manager:UpdateListScrollIndicator(scroll,child,visible)
     scroll:SetVerticalScroll(offset)
   end
   return self:UpdateScrollRail(scroll,visible and scroll:IsShown(),height,total,height,offset,writeListOffset)
+end
+
+-- The stock dialog texture is translucent. Keep chat out of the reading
+-- area while preserving its native border, sizing handles and title.
+function Manager:PresentDialogBacking(frame,pooled)
+  if not frame or not frame.CreateTexture then return end
+  if not frame.sunderDialogBacking then
+    local fill=frame:CreateTexture(nil,"BACKGROUND",nil,1)
+    fill:SetPoint("TOPLEFT",10,-10)
+    fill:SetPoint("BOTTOMRIGHT",-10,10)
+    frame.sunderDialogBacking=fill
+  end
+  frame.sunderDialogPooled=pooled
+  if pooled and not frame.sunderDialogPoolHook then
+    -- AceConfig can lend this window to an entirely unrelated addon next.
+    frame.sunderDialogPoolHook=true
+    frame:HookScript("OnHide",function(f)
+      if f.sunderDialogPooled then
+        f.sunderDialogBacking:Hide()
+        f.sunderDialogPooled=nil
+      end
+    end)
+  end
+  local engine=_G.ElvUI and _G.ElvUI[1]
+  local color=engine and engine.media and engine.media.backdropcolor
+  local fill=frame.sunderDialogBacking
+  if color then
+    fill:SetColorTexture(color.r or color[1],color.g or color[2],color.b or color[3],.97)
+  else
+    fill:SetColorTexture(.045,.047,.052,.97)
+  end
+  fill:Show()
 end
 
 -- These Sunder utility windows retain their private toolkit widget. Keep its
@@ -868,17 +1730,21 @@ function Manager:ApplyPersonDetailFont(host,label)
   local path,_,flags=label:GetFont()
   if path then label:SetFont(path,self:PersonDetailSize(host),flags or "")end
 end
-function Manager:StylePersonDetail(host,label,person)
-  person=person or {}
+function Manager:FormatPersonDetail(person)
   local token=person.classFile or person.classToken
   local localized=token and ((_G.LOCALIZED_CLASS_NAMES_MALE or {})[token] or (_G.LOCALIZED_CLASS_NAMES_FEMALE or {})[token])
   local class=localized or person.class or ""
   local level=tonumber(person.level)
   local text=level and level>0 and tostring(math.floor(level)) or ""
   if class~="" then text=text~="" and text.." · "..class or class end
+  return (text:gsub("|","||"))
+end
+function Manager:StylePersonDetail(host,label,person)
+  person=person or {}
+  local text=self:FormatPersonDetail(person)
   self:ApplyPersonDetailFont(host,label)
   local color=self:PersonColor(person.name,person)
-  label:SetText(text:gsub("|","||"));label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE")
+  label:SetText(text);label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE")
   label:SetTextColor(color and color.r or .6,color and color.g or .65,color and color.b or .7,person.online==false and .4 or .68)
   label:SetShown(text~="")
   return text~=""
@@ -905,12 +1771,17 @@ function Manager:StyleInsetPanel(panel,host)
   panel.insetRule:SetColorTexture(.7,.75,.8,opacity==0 and 0 or .13)
 end
 
-function Manager:CreateTextAction(parent,label,callback)
+function Manager:CreateTextAction(parent,label,callback,filter)
   local b=CreateFrame("Button",nil,parent);b:SetNormalFontObject("SunderChatDockFont");b:SetText(label)
   local text=b:GetFontString();text:ClearAllPoints();text:SetPoint("LEFT",3,0);text:SetPoint("RIGHT",-3,0);text:SetWordWrap(false)
   local plate=b:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.04)
+  if filter then
+    b.plate=plate
+    b.indicator=b:CreateTexture(nil,"OVERLAY")
+    b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
+  end
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");b:GetHighlightTexture():SetVertexColor(1,1,1,.06)
-  b:SetScript("OnEnter",function()GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(label,1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
+  b:SetScript("OnEnter",function()GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(b:GetText() or label,1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
   b:SetScript("OnLeave",function()GameTooltip:Hide()end)
   b:SetScript("OnEnable",function()b:SetAlpha(1)end);b:SetScript("OnDisable",function()b:SetAlpha(.35)end)
   b:SetScript("OnClick",callback)
@@ -955,30 +1826,43 @@ function Manager:LayoutPersonRow(host,row,options)
       if not control.personIdentityHook then
         control.personIdentityHook=true
         control:HookScript("OnMouseDown",function()control.personPressedIdentity=row.personRowOptions and row.personRowOptions.identity end)
-        control:HookScript("OnHide",function()control.personPressedIdentity=nil end)
+        -- A hidden row may be recycled before mouse-up. Cancel the press
+        -- without retaining the old person or treating release as a new click.
+        control:HookScript("OnHide",function()
+          if control.personPressedIdentity then control.personPressedIdentity=false end
+        end)
       end
       control:SetScript("OnClick",function()
         local current=row.personRowOptions;local pressed=control.personPressedIdentity;control.personPressedIdentity=nil
-        if current and (not pressed or pressed==current.identity) and current[callback]then current[callback]()end
+        if current and (pressed==nil or pressed==current.identity) and current[callback]then current[callback]()end
       end)
       control:ClearAllPoints();control:SetPoint("RIGHT",row,"RIGHT",-right,0);control:SetSize(18,height-2);control.icon:SetSize(12,12)
       self:SetActionSelected(control,options[state],icon)
       right=right+18
     end
   end
+  local detailWidth=math.max(1,row:GetWidth()-right-9)
+  local shown=self:StylePersonDetail(host,secondary,options.person)
   if row.unread then
     local count=options.unreadCount or 0
-    self:UpdateUnreadBadge(row.unread,count,size)
-    row.unread:ClearAllPoints();row.unread:SetPoint("RIGHT",row,"RIGHT",-right-2,0)
-    if count>0 then right=right+row.unread:GetWidth()+5 end
+    local badgeWidth=self:UpdateUnreadBadge(row.unread,count,size,true)
+    row.unread:ClearAllPoints()
+    if shown then
+      -- Reserve the count on the first line only. Class and level can use
+      -- the entire second line up to the two action buttons.
+      row.unread:SetHeight(size)
+      row.unread:SetPoint("TOPRIGHT",row,"TOPRIGHT",-right-2,-1)
+    else
+      row.unread:SetPoint("RIGHT",row,"RIGHT",-right-2,0)
+    end
+    if count>0 then right=right+badgeWidth+5 end
   end
   host:WorkspaceFont(label,size)
   -- Native font glyphs sit below their line-box center. Raise the identity block
   -- two pixels so the separator has balanced visible breathing room.
   label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(math.max(1,row:GetWidth()-right-9),size+2)
   label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE");label:SetWordWrap(false)
-  local shown=self:StylePersonDetail(host,secondary,options.person)
-  secondary:ClearAllPoints();secondary:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-1);secondary:SetSize(label:GetWidth(),detail+2)
+  secondary:ClearAllPoints();secondary:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-1);secondary:SetSize(detailWidth,detail+2)
   if not shown then label:ClearAllPoints();label:SetPoint("LEFT",row,"LEFT",4,2)end
 end
 
@@ -1097,8 +1981,9 @@ function Manager:SetTabMinimized(host,value)
     host.hub:Hide()
   else
     self:RemoveMinimizedTab(host)
-    host:SetMinimized(false,true);host.hub:Show();host.hub:SetAlpha(1);host:LayoutHub()
-    if not host.roomController and host.selected then Core:GetModule("Whispers"):SelectConversation(host.selected,false)end
+    host:SetMinimized(false,true);host.hub:Show();self:SetChatWindowBaseAlpha(host.hub, 1);host:LayoutHub()
+    if host.roomController then host.roomController:SelectInput()
+    elseif host.selected then Core:GetModule("Whispers"):SelectConversation(host.selected,false)end
   end
   host:SaveMessageWindowState();self:RefreshMinimizedTabs()
   if host.UpdateMinimizedWhispers and not host.roomController then host:UpdateMinimizedWhispers()end
@@ -1202,6 +2087,7 @@ function Manager:PageActiveTranscript(direction,fallback)
   local target=self:KeyboardTranscript(fallback)
   local page=target and self.keyboardViews and self.keyboardViews[target]
   if not page then return false end
+  self:AcknowledgeChatOpacity(target)
   self.keyboardTranscript=target;page(direction);return true
 end
 function Manager:RegisterTranscriptKeys(view,page)

@@ -1,4 +1,4 @@
-local Core = unpack(select(2, ...))
+local Core, _, Utils = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
 local function accessible(v) return not _G.canaccessvalue or _G.canaccessvalue(v) end
 local function read(box,method,attribute)
@@ -15,8 +15,8 @@ function W:ReplyWindow(box)
   for frame,record in pairs(self.records or {}) do
     local peer=frame.chatTarget
     if frame.inUse and record.placement~="main" and frame.chatType==kind and accessible(peer) then
-      local match=peer==target
-      if not match and kind=="WHISPER" and type(peer)=="string" and type(target)=="string" then match=peer:lower()==target:lower() end
+      local match=Utils.sameWhisperTarget(kind,peer,target)
+      if match and kind=="BN_WHISPER" then match=self:GetInputDestination(frame)~=nil end
       if match then return Core:GetModule("UIManager"):GetChatWindow(frame),frame end
     end
   end
@@ -54,7 +54,7 @@ function W:RouteReplyEditor(box)
   if self:IsGrouped(frame) then
     local host=self:HubFor(frame)
     host.windowManuallyClosed=false;host.hubOpenedAt=GetTime();host.selected=frame
-    host:SetMinimized(false);host.hub:Show();host.hub:SetAlpha(1);host:RefreshHubSelection()
+    host:SetMinimized(false);host.hub:Show();Core.Components.WindowManager:SetChatWindowBaseAlpha(host.hub, 1);host:RefreshHubSelection()
   else self:Reveal(frame) end
   source.slidingMessageFrame:SetTyping(false)
   ui:RefreshChatFrameLayout(source.chatFrame);ui:RefreshChatFrameLayout(frame)

@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local WM = Core.Components.WindowManager
 
 -- Local-only conversation scripts: distinct people, realistic turns and replies.
 local samples = {
@@ -48,7 +49,7 @@ function W:EnsurePreviewFrame()
   self.previewBackground = bg
   local tabs = CreateFrame("ScrollFrame", nil, panel)
   self.previewTabScroll = tabs
-  tabs:SetPoint("TOPLEFT"); tabs:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -W.CONVERSATION_NAV_WIDTH, 0); tabs:SetHeight(self:ConversationTabHeight())
+  tabs:SetPoint("TOPLEFT"); tabs:SetPoint("TOPRIGHT", panel, "TOPRIGHT"); tabs:SetHeight(self:ConversationTabHeight())
   tabs:EnableMouseWheel(true)
   local child = CreateFrame("Frame", nil, tabs)
   self.previewTabChild = child
@@ -93,6 +94,16 @@ function W:EnsurePreviewFrame()
   panel:Hide()
 end
 
+local function enterPreview(host)
+  if not host.previewActive and not host.transientSettings and not W.startingSimulation and not W.previewSimulation then
+    host.previewWindowState={open=host.hub:IsShown(),closed=host.windowManuallyClosed,
+      minimized=not not host.minimized,tabMinimized=host.tabMinimized}
+  end
+  -- Claim the window before expansion can checkpoint it as a live room.
+  host.previewActive=true
+  host:SetMinimized(false,true)
+end
+
 function W:StartPreview()
   if not self:Settings().enabled then
     Core:GetModule("Config"):Print("Enable the whisper manager before starting its preview.")
@@ -101,11 +112,9 @@ function W:StartPreview()
   self:StopPreview()
   self:EnsureHub()
   self:EnsurePreviewFrame()
-  self:SetMinimized(false, true)
   self.previewConversations = {}
   local cfg = self:Settings()
   local count = math.max(3, math.min(30, tonumber(cfg.previewConversations) or 10))
-  if count == 12 then count = 10; cfg.previewConversations = 10 end
   local names = {"Elowen", "Mira", "Torin", "Kaelen", "Sera", "Bram", "Nyra", "Orin", "Lyra", "Dorian", "Alaric", "Bryn", "Celia", "Dara", "Eamon", "Freya", "Galen", "Hana", "Isla", "Joren", "Kira", "Lenn", "Maeve", "Nolan", "Oriana", "Perrin", "Quinn", "Rhea", "Silas", "Talia"}
   local lines = math.max(5, math.min(200, tonumber(cfg.previewLines) or 40))
   local time = GetServerTime() - lines * 47 - 120
@@ -135,25 +144,66 @@ function W:StartPreview()
   self.previewTabChild:SetWidth(count * self:TabStep())
   self.previewTabScroll:SetHorizontalScroll(0)
   self.previewSelected, self.previewSeed, self.previewNotificationCount = 1, 42, 0
-  self.previewActive, self.lastPreviewNotification = true, GetTime()
+  enterPreview(self)
+  self.lastPreviewNotification = GetTime()
   self.hubOpenedAt = GetTime()
   self.hubContent:Hide(); self.tabScroll:Hide()
   self.hubActionButtons.Reply:Disable(); self.hubActionButtons.Search:Disable()
   self.previewFrame:Show()
-  self.hub:Show(); self.hub:SetAlpha(1)
+  self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1)
   self:RenderPreview()
   self:PreviewSettingsChanged()
 end
 
-function W:StopPreview()
+local function releasePreviewTab(tab)
+  tab:Hide()
+  tab.previewBound, tab.previewIndex, tab.pinRecord, tab.personRowOptions = nil, nil, nil, nil
+  tab.previewTabX = nil
+  tab.pressedConversation, tab.suppressClick, tab.rowSelected, tab.rowUnread = nil, nil, nil, nil
+  tab.lastPreviewLabel = nil
+  tab:SetText(" ") -- Keep the reusable button's FontString initialized.
+  -- These callbacks capture the sample directly, even when the row is hidden.
+  tab:SetScript("OnEnter", nil)
+  tab:SetScript("OnDragStart", nil)
+  tab:SetScript("OnDragStop", nil)
+  for _, button in ipairs({tab.favoriteButton, tab.pinControl}) do
+    button.personPressedIdentity, button.pressedSample = nil, nil
+    button:SetScript("OnClick", nil)
+  end
+end
+
+local function stopOnePreview(self)
   if not self.previewActive then return end
   self.previewActive = nil
   self.lastTitle = nil
-  self.previewConversations = nil
+  for _, sample in ipairs(self.previewConversations or {}) do
+    sample.host, sample.lines = nil, {}
+  end
+  self.previewConversations, self.previewSelected, self.previewSeed = nil, nil, nil
+  self.previewRenderPending, self.previewJumpLine, self.previewRenderedRows = nil, nil, nil
+  for _, tab in ipairs(self.previewTabs or {}) do releasePreviewTab(tab) end
+  local picker = self.conversationPicker
+  if picker and picker.preview then
+    picker:Hide()
+    picker.search:SetText("")
+    picker.preview, picker.matches, picker.offset = nil, {}, 0
+    for _, row in ipairs(picker.rows) do
+      row.entry, row.pressed = nil, nil
+      row:SetText(" "); row:Hide()
+    end
+  end
   if self.previewBody then self.previewBody:Clear() end
   self.previewNotificationCount = 0
   self.previewFrame:Hide()
   self.hubContent:SetShown(not self.minimized); self.tabScroll:SetShown(not self.minimized)
+  local state=self.previewWindowState
+  if state and self.hub:IsShown() and not self.windowManuallyClosed then
+    self:SetMinimized(state.minimized,true)
+    if state.tabMinimized then WM:SetTabMinimized(self,true) end
+    if not state.open then self.hub:Hide() end
+    self.windowManuallyClosed=state.closed
+  end
+  self.previewWindowState=nil
   for _, key in ipairs({"Reply", "Pin", "Detach", "Favorite", "Search"}) do self.hubActionButtons[key]:Enable() end
   self.hubOpenedAt = GetTime()
   self:LayoutHub()
@@ -214,9 +264,8 @@ end
 function W:UpdatePreviewBadges()
   if not self.previewActive then return end
   self:KeepPinnedFirst(true)
-  local total = 0
+  local filtered = self.UsesUnifiedPeople and self:UsesUnifiedPeople()
   for index, conversation in ipairs(self.previewConversations) do
-    total = total + conversation.unread
     conversation.level=conversation.level or (20+index%40)
     conversation.classToken=conversation.classToken or ({"MAGE","WARRIOR","PRIEST","DRUID","ROGUE","HUNTER","PALADIN","WARLOCK","SHAMAN"})[(index-1)%9+1]
     local label = conversation.name
@@ -225,14 +274,21 @@ function W:UpdatePreviewBadges()
     end
     self:SetTabAppearance(self.previewTabs[index], index == self.previewSelected, conversation.unread > 0)
     self:ConfigurePreviewTab(self.previewTabs[index], conversation, index)
+    -- The unified list shows only the rows in its active filter during layout.
+    if not filtered then self.previewTabs[index]:Show() end
     self.previewTabs[index]:GetFontString():SetTextColor(self:ConversationLabelColor(index == self.previewSelected, conversation))
   end
   for i = #self.previewConversations + 1, #self.previewTabs do self.previewTabs[i]:Hide() end
   self.previewTabChild:SetWidth(math.max(1, #self.previewConversations * self:TabStep()))
-  self.hubTitle:SetText(self:WorkspaceName()..(self.minimized and total > 0 and ("  ·  "..total) or ""))
+  self.hubTitle:SetText(self:WorkspaceName())
   self:UpdatePreviewActions()
   self:RefreshConversationNavigation(true)
   self:ApplyHubAppearance()
+end
+
+local function appendPreviewLine(lines, line)
+  lines[#lines + 1] = line
+  if #lines > 200 then table.remove(lines, 1) end
 end
 
 function W:GeneratePreviewNotification(silent)
@@ -246,10 +302,9 @@ function W:GeneratePreviewNotification(silent)
   local conversation = active[W.previewSeed % #active + 1]
   local host = conversation.host
   conversation.lastActivity = GetTime()
-  if W.previewSimulation and not host.windowManuallyClosed then host.hub:Show(); host.hub:SetAlpha(1) end
+  if W.previewSimulation and not host.windowManuallyClosed then host.hub:Show(); WM:SetChatWindowBaseAlpha(host.hub, 1) end
   W.previewNotificationCount = (W.previewNotificationCount or 0) + 1
-  conversation.lines[#conversation.lines + 1] = {text = generated[(W.previewNotificationCount - 1) % #generated + 1], outgoing = false, time = GetServerTime()}
-  if #conversation.lines > 200 then table.remove(conversation.lines, 1) end
+  appendPreviewLine(conversation.lines, {text = generated[(W.previewNotificationCount - 1) % #generated + 1], outgoing = false, time = GetServerTime()})
   if host.minimized or host.previewConversations[host.previewSelected] ~= conversation then conversation.unread = conversation.unread + 1 end
   W.lastPreviewNotification = GetTime()
   if not silent and W:Settings().previewSound then W:PlayNotification(true, true) end
@@ -280,10 +335,6 @@ end
 function W:ClearPreviewData()
   self:Settings().previewAutoNotify = false
   self:StopPreview()
-  self.previewConversations, self.previewSelected, self.previewSeed = nil, nil, nil
-  self.previewNotificationCount = 0
-  if self.previewBody then self.previewBody:Clear() end
-  if self.previewTabs then for _, tab in ipairs(self.previewTabs) do tab:Hide() end end
   self:PreviewSettingsChanged()
 end
 
@@ -298,10 +349,24 @@ end
 
 function W:ConfigurePreviewTab(tab, c, index)
   if tab.favoriteButton then Core.Components.WindowManager:SetActionSelected(tab.favoriteButton,c.favorite,"favorite")end
-  self:StyleConversationTab(tab)
-  if tab.previewBound == c and tab.previewIndex == index then tab:Show(); return end
+  -- The same sample can keep its slot through a list switch or a font change.
+  -- Only list layout owns vertical positions, including the filtered rows.
+  local list = self.IsConversationList and self:IsConversationList()
+  if list then
+    tab.previewTabX = nil
+  else
+    local x = (index - 1) * self:TabStep()
+    if tab.previewTabX ~= x then
+      tab:ClearAllPoints()
+      tab:SetPoint("TOPLEFT", self.previewTabChild, "TOPLEFT", x, 0)
+      tab.previewTabX = x
+    end
+  end
+  if tab.previewBound == c and tab.previewIndex == index then
+    if not list then self:StyleConversationTab(tab) end
+    return
+  end
   tab.previewBound, tab.previewIndex = c, index
-  tab:ClearAllPoints(); tab:SetPoint("TOPLEFT", self.previewTabChild, "TOPLEFT", (index - 1) * self:TabStep(), 0)
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   tab:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT"); GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(c.name,c), 1, 1, 1)
@@ -332,29 +397,45 @@ function W:ConfigurePreviewTab(tab, c, index)
     tab.favoriteButton = self:IconButton(tab, "favorite", "Favorite / unfavorite this person", function () end)
     tab.favoriteButton:SetSize(20, 22); tab.favoriteButton.icon:SetSize(15, 15); tab.favoriteButton:SetPoint("LEFT", 3, 0)
   end
-  tab.favoriteButton:SetScript("OnClick", function () self:PreviewAction("Favorite", c) end)
+  if not tab.favoriteAction then
+    local function act(button, key)
+      local pressed, person = button.pressedSample, tab.previewBound
+      button.pressedSample = nil
+      if person and person.host == self and (not pressed or pressed == person) then self:PreviewAction(key, person) end
+    end
+    tab.favoriteAction = function () act(tab.favoriteButton, "Favorite") end
+    tab.pinAction = function () act(tab.pinControl, "Pin") end
+  end
+  tab.favoriteButton:SetScript("OnClick", tab.favoriteAction)
   tab.favoriteButton:SetScript("OnLeave", function () tab.favoriteButton.hovered=nil;Core.Components.WindowManager:RefreshAction(tab.favoriteButton);self:UpdatePreviewBadges(); GameTooltip:Hide() end)
   Core.Components.WindowManager:SetActionSelected(tab.favoriteButton,c.favorite,"favorite")
-  self:StyleConversationTab(tab)
-  self:ConfigureTabPin(tab, c, function () self:PreviewAction("Pin", c) end)
+  self:ConfigureTabPin(tab, c, tab.pinAction)
+  if not tab.samplePressHook then
+    tab.samplePressHook = true
+    tab.favoriteButton:HookScript("OnMouseDown", function () tab.favoriteButton.pressedSample = tab.previewBound end)
+    tab.pinControl:HookScript("OnMouseDown", function () tab.pinControl.pressedSample = tab.previewBound end)
+  end
   self:StyleConversationTab(tab)
   self:EnableTabTransfer(tab, nil, c)
-  tab:Show()
 end
 
 function W:ActivatePreviewHost()
-  self:EnsureHub(); self:EnsurePreviewFrame(); self:SetMinimized(false, true)
-  self.previewActive = true
+  self:EnsureHub(); self:EnsurePreviewFrame()
   self.previewConversations = self.previewConversations or {}
   self.previewSelected = self.previewSelected or 1
-  self.hubContent:Hide(); self.tabScroll:Hide(); self.previewFrame:Show(); self.hub:Show(); self.hub:SetAlpha(1)
+  enterPreview(self)
+  self.hubContent:Hide(); self.tabScroll:Hide(); self.previewFrame:Show(); self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1)
 end
 
 function W:MovePreviewConversation(c, host)
   local old = c and c.host
-  if not old or old == host then return end
+  if not old or not old.previewActive or old == host then return end
+  local index
+  for i, item in ipairs(old.previewConversations or {}) do if item == c then index=i; break end end
+  if not index then return end
   host:ActivatePreviewHost()
-  for i, item in ipairs(old.previewConversations) do if item == c then table.remove(old.previewConversations, i); break end end
+  table.remove(old.previewConversations,index)
+  if index < (old.previewSelected or 1) then old.previewSelected=old.previewSelected-1 end
   old.previewSelected = math.max(1, math.min(old.previewSelected or 1, #old.previewConversations))
   c.host = host
   host.previewConversations[#host.previewConversations + 1] = c
@@ -371,7 +452,7 @@ end
 
 function W:PreviewAction(action, c)
   c = c or self.previewConversations and self.previewConversations[self.previewSelected or 1]
-  if not c then return end
+  if not c or not c.host or not c.host.previewActive then return end
   if action == "Pin" then
     c.pinned = not c.pinned
     if c.host then
@@ -379,7 +460,7 @@ function W:PreviewAction(action, c)
     end
   elseif action == "Favorite" then
     c.favorite = not c.favorite
-  elseif action == "Detach" then
+  elseif action == "Detach" or action == "Group" then
     W.previewDetachedHosts = W.previewDetachedHosts or {}
     local id
     for i, host in ipairs(W.previewDetachedHosts) do if not host.previewActive or not host.previewConversations or #host.previewConversations == 0 then id = i; break end end
@@ -391,7 +472,10 @@ function W:PreviewAction(action, c)
         {__index = function (_, key) if type(W[key]) == "function" then return W[key] end end})
       W.previewDetachedHosts[id] = host
     end
-    host.transientSettings.name = c.name
+    -- Reusing an empty shell starts a different group within the same session.
+    host.previewConversations = {}
+    host.sampleGroup = action=="Group"
+    host.transientSettings.name = host.sampleGroup and "Sample group "..id or c.name
     W.workspaces[host.hostId] = host
     W:MovePreviewConversation(c, host)
   end
@@ -400,25 +484,40 @@ end
 
 function W:PreviewConversationMenu(owner, c)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local session,source=W.previewSamples,self.previewConversations
   Core:GetModule("Fonts"):CreateContextMenu(owner, function (_, menu)
+    local function add(label,callback)
+      menu:CreateButton(label,function()
+        if session and W.previewSamples==session and self.previewActive and source==self.previewConversations and (not c or c.host==self) then callback() end
+      end)
+    end
     menu:CreateTitle(c and c.name or "Sample conversations")
     if c then
-      menu:CreateButton(c.favorite and "Unfavorite person" or "Favorite person", function () self:PreviewAction("Favorite", c) end)
-      menu:CreateButton(c.pinned and "Unpin conversation" or "Pin conversation", function () self:PreviewAction("Pin", c) end)
-      menu:CreateButton("Detach sample conversation", function () self:PreviewAction("Detach", c) end)
-      menu:CreateButton("Move to Whispers", function () W:MovePreviewConversation(c, W) end)
-      for id, saved in pairs(Core.db.char.messageWorkspaces or {}) do if id ~= "favorites" then
-        local destination = id
-        menu:CreateButton("Move to "..saved.name, function () W:MovePreviewConversation(c, W:GetWorkspace(destination)) end)
-      end end
-      menu:CreateButton("New group with this sample", function () local host = W:CreateWorkspace(); if host then W:MovePreviewConversation(c, host) end end)
+      add(c.favorite and "Unfavorite person" or "Favorite person", function () self:PreviewAction("Favorite", c) end)
+      add(c.pinned and "Unpin conversation" or "Pin conversation", function () self:PreviewAction("Pin", c) end)
+      add("Detach sample conversation", function () self:PreviewAction("Detach", c) end)
+      if self~=W then add("Move to Whispers", function () W:MovePreviewConversation(c, W) end) end
+      for _, group in ipairs(W:WorkspaceGroups()) do
+        local destination,settings = group.id,group.saved
+        if self.hostId~=destination then add("Move to "..group.name, function ()
+          if Core.db.char.messageWorkspaces[destination]==settings then W:MovePreviewConversation(c, W:GetWorkspace(destination)) end
+        end) end
+      end
+      for _,host in ipairs(W.previewDetachedHosts or {}) do
+        if host~=self and host.sampleGroup and host.previewActive then
+          local group,entries=host,host.previewConversations
+          add("Move to "..group:WorkspaceName(),function()
+            if group.sampleGroup and group.previewActive and group.previewConversations==entries then W:MovePreviewConversation(c,group) end
+          end)
+        end
+      end
+      add("New group with this sample", function () self:PreviewAction("Group", c) end)
     end
     self:AddConversationSortMenu(menu)
-    menu:CreateButton("Clear all sample data", function () W:ClearPreviewData() end)
+    add("Clear all sample data", function () W:ClearPreviewData() end)
   end)
 end
 
-local stopOnePreview = W.StopPreview
 function W:StopPreview()
   local simulation = self == W and W.previewSimulation
   if self == W then
@@ -430,6 +529,8 @@ function W:StopPreview()
     for _, host in pairs(W.workspaces or {}) do if host ~= W and host.previewActive then stopOnePreview(host) end end
     for _, host in ipairs(W.previewDetachedHosts or {}) do
       if host.hub then host.hub:Hide() end
+      host.sampleGroup, host.transientSettings.name, host.lastTitle = nil, nil, nil
+      if host.hubTitle then host.hubTitle:SetText("") end
       if W.workspaces then W.workspaces[host.hostId] = nil end
     end
     W.previewSamples = nil
@@ -442,7 +543,7 @@ function W:StopPreview()
       local state = simulation.windows[id]
       if host.hub then
         host:SetMinimized(state and state.minimized or false, true)
-        host.hub:SetAlpha(state and state.alpha or 1)
+        WM:SetChatWindowBaseAlpha(host.hub, state and state.alpha or 1)
         host.hub:SetShown(state and state.open or false)
         host.windowManuallyClosed = state and state.closed or nil
         if state and state.tabMinimized then Core.Components.WindowManager:SetTabMinimized(host,true)end
@@ -456,11 +557,11 @@ end
 function W:StartMessageSimulation()
   for _,host in pairs(W.workspaces or {}) do host.lastUserInteraction=GetTime() end
   for _,host in ipairs(W.previewDetachedHosts or {}) do host.lastUserInteraction=GetTime() end
-  W:ClearPreviewData()
+  W:StopPreview()
   local windows = {}
   for id, host in pairs(W.workspaces or {}) do
     windows[id] = {open = host.hub and host.hub:IsShown() or false, minimized = not not host.minimized, tabMinimized=not not host.tabMinimized,
-      alpha = host.hub and host.hub:GetAlpha() or 1, closed = host.windowManuallyClosed}
+      alpha = host.hub and WM:GetChatWindowBaseAlpha(host.hub) or 1, closed = host.windowManuallyClosed}
   end
   W.startingSimulation = true
   W:StartPreview()
@@ -544,7 +645,7 @@ function Core.Components.DeliverSampleWhisper(host,person,text,displayed)
     person.unread=person.unread+1
     if host.QueueMinimizedWhisper then host:QueueMinimizedWhisper(person,true,text) end
   end
-  if not host.windowManuallyClosed then host.hub:Show();host.hub:SetAlpha(1) end
+  if not host.windowManuallyClosed then host.hub:Show();WM:SetChatWindowBaseAlpha(host.hub, 1) end
 end
 
 function W:PlaySimulationEvent(event)
@@ -557,8 +658,7 @@ function W:PlaySimulationEvent(event)
   local host = c.host
   if not host.previewActive then return end
   c.lastActivity = sim.started + event.at
-  c.lines[#c.lines + 1] = {text = event.text, outgoing = event.outgoing, time = GetServerTime() - math.max(0, GetTime() - c.lastActivity)}
-  if #c.lines > 200 then table.remove(c.lines, 1) end
+  appendPreviewLine(c.lines, {text = event.text, outgoing = event.outgoing, time = GetServerTime() - math.max(0, GetTime() - c.lastActivity)})
   sim.sent = sim.sent + 1
   if event.outgoing then sim.outgoing = sim.outgoing + 1
   else
@@ -574,7 +674,7 @@ function W:TickMessageSimulation()
   local sim = W.previewSimulation
   if not sim then return end
   local elapsed = GetTime() - sim.started
-  if elapsed >= 300 then W:ClearPreviewData(); return end
+  if elapsed >= 300 then W:StopPreview(); return end
   -- Catch up chronologically, bounded by the finite scenario (at most 360 lines).
   while sim.events[sim.cursor] and sim.events[sim.cursor].at <= elapsed do
     W:PlaySimulationEvent(sim.events[sim.cursor])

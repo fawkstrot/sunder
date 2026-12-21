@@ -8,7 +8,7 @@ files = list(base.rglob('*.lua'))
 for p in files: compile_lua(p.read_text(encoding='utf-8-sig'), str(p))
 lua.execute('''
 Core = {Components = {}, db = {profile = {chatAlwaysVisible = true}}}
-Constants = {EVENTS = {}}
+Constants = {DOCK_HEIGHT = 28, DOCK_ROW_HEIGHT = 22, EVENTS = {}}
 function Core:GetModule()return nil end
 function MakeFrame()
  local f={scripts={}}
@@ -115,6 +115,14 @@ assert(nativeStarts==0 and nativeStops==0 and reordered==1,"locked docked tab fe
 prefs.movementLocked=false
 self.scripts.OnDragStart(self,"LeftButton");self.scripts.OnDragStop(self,"LeftButton")
 assert(nativeStarts==1 and nativeStops==1)
+local previousMain=ChatFrame1;ChatFrame1=frame
+local mainStarts,mainStops=0,0
+dock.windowControls={}
+local titleScripts={OnDragStart=function()mainStarts=mainStarts+1 end,OnDragStop=function()mainStops=mainStops+1 end}
+function dock:GetScript(key)return titleScripts[key]end
+self.scripts.OnDragStart(self,"LeftButton");self.scripts.OnDragStop(self,"LeftButton")
+assert(mainStarts==1 and mainStops==1 and nativeStarts==1 and nativeStops==1,"General title did not move its window")
+ChatFrame1=previousMain
 nativeStarts,nativeStops=0,0
 frame.isDocked=false
 ''')
@@ -159,9 +167,12 @@ testDock.UpdateMoverBounds=function()end
 Core.sunderMoverUnlocked = true
 testDock:CreateMoverOverlay(parent)
 testDock:SetTab({chatFrame = frame, SetParent = noop, SetFrameStrata = noop,SetFrameLevel=noop,
-  ClearAllPoints = noop, SetPoint = noop})
+  ClearAllPoints = noop, SetPoint = function(self,point,anchor,relative,x,y)self.anchorY=y end})
 assert(testDock.moverOverlay.shown and testDock.moverOverlay.parent == parent)
-assert(type(testDock.windowControls)=="table" and testDock.windowActionWidth==56 and testDock.windowTitleInset==30)
+local controls=testDock.windowControls
+assert(type(controls)=="table" and controls.search.actionKey=="search" and testDock.windowTitleInset==8 and not controls.move)
+assert(testDock.windowActionWidth==8+22*#controls.buttons,"detached toolbar did not reserve space for search")
+assert(testDock.tab.anchorY==0,"detached tab is offset from the title bar center")
 local lock=testDock.windowControls.lock
 lock.scripts.OnClick();assert(testDock:WindowSettings().movementLocked)
 assert(not testDock:StartWindowDrag(),"native toolbar lock was ignored")

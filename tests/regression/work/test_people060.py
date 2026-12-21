@@ -5,12 +5,13 @@ lua.execute('''
 cfg.name=nil;cfg.conversationLayout=nil;cfg.conversationListRatio=30;cfg.hubMatchChat=true
 W:ClearPreviewData();W:OpenMessages();W.hub:SetWidth(600);W:RefreshHubStyle()
 assert(W:IsConversationList() and not W:SingleRowHeader())
+assert(W.minimumWorkspaceWidth<=W.headerActionWidth+Core.Components.WindowManager:RoomHeaderMinimumWidth(W,W.hubTitle.points.LEFT.x),"people list reserved hidden inline tabs")
 assert(W:WorkspaceName()=='Whispers')
-assert(W:ConversationListWidth()==130 and W:ConversationBodyLeft()==130+W:HeaderGap())
+assert(W:ConversationListWidth()==130 and W:ConversationBodyLeft()==130,"vertical header gap changed the sidebar seam")
 cfg.previewConversations=30;W:StartPreview();W:RefreshHubStyle()
-assert(W.previewTabScroll.points.TOPLEFT.y==-W:HeaderHeight()-W:HeaderGap())
+assert(W.previewTabScroll.points.TOPLEFT.y==-W:HeaderHeight())
 assert(W.previewBody.points.TOPLEFT.x==W:ConversationBodyLeft()+W:BodyPadding())
-assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:HeaderGap()-W:BodyPadding())
+assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:BodyPadding())
 assert(W.previewTabs[2].points.TOPLEFT.y==-W:ConversationRowStep()-W:BodyPadding())
 assert(W.previewTabs[2]:GetWidth()==W:TabWidth())
 assert(W.previewTabChild:GetHeight()==30*W:ConversationRowStep()+W:BodyPadding()*2)
@@ -47,4 +48,4 @@ assert(favorites:ConversationListWidth()==Core.Components.WindowManager.PEOPLE_S
 print('People layout passed: shared minimum with proportional split, separate title, native/sample right-pane bounds, 30 vertical rows, wheel scrolling and selection reveal, sorting/pinning, horizontal insertion marker, edge scrolling, minimized navigation and reversible tab layout.')
 
 # Exercise the complete timed scenario with the new layout loaded.
-exec("\n".join(Path("work/test_scenario051.py").read_text().splitlines()[1:]))
+run_timed_scenario()

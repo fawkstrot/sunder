@@ -164,7 +164,6 @@ Core.sunderMoverUnlocked=true
 native_src = base.joinpath('Components/DetachedChatDock.lua').read_text()
 native_callbacks = native_src[native_src.index('  local resizeOptions = {'):native_src.index('  overlay:Hide()', native_src.index('  local resizeOptions = {'))]
 lua.execute("""
-Constants.DOCK_HEIGHT=24
 local manager=Core.Components.WindowManager
 combat=false;down=true;cursorX,cursorY=100,100
 nativeTarget=target;nativeTarget.width,nativeTarget.height=600,400
@@ -199,7 +198,7 @@ for _,handle in ipairs({self.resizeHandle,self.roomResize})do
 end
 local modern={SetResizeBounds=function(self,w,h)self.width,self.height=w,h end}
 Core.Components.WindowManager:ApplyNativeWindowMinimums(modern)
-assert(modern.width==480 and modern.height==276,'modern engine bounds not synchronized')
+assert(modern.width==480 and modern.height==300-Constants.DOCK_HEIGHT,'modern engine bounds not synchronized')
 combat=true;modern.height=999;Core.Components.WindowManager:ApplyNativeWindowMinimums(modern)
 assert(modern.height==999,'engine minimum changed in combat')
 combat=false

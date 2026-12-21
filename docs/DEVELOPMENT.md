@@ -1,23 +1,58 @@
 # Development workflow
 
-The Git root is the existing Sunder folder. The installable package is `addon/Sunder/`, with `Sunder.toc` directly inside it. Do not move the repository itself into AddOns.
+Start with [current status and validation](CONTEXT.md), [test coverage](TESTING.md) and the [interface review](INTERFACE_REVIEW.md). The dated implementation notes below record earlier configurations and test counts. Use the current feature guides and the CLI for new work.
 
-Use Python 3.11+ and the pinned development requirements. The local `.venv` is already prepared on this machine. Windows commands are in the root README; macOS/Linux use `.venv/bin/python`.
+## Character permissions and group requests
+
+Register character permissions through `Core.Whitelist:RegisterPermission(id, label, changed, description)` before settings are built. Use a unique stable string ID and check `Core.Whitelist:Allows(name, id)` at the action boundary. The optional change callback receives the normalized key and grant state. See [Whitelist](WHITELIST.md) and `tests/regression/work/test_group_access.py` for lifecycle and validation.
+
+GroupAccess acknowledges an authorized reset once. Roster, leadership and connection events can trigger the reset immediately, with a one-second timer only while pending. Keep the four-second notice collection window independent of the three-second stable reconnect check. A second disconnect clears only the online timestamp. Preserve the result and never repeat the reset.
+
+`GroupResetReport.lua` snapshots `GetGameTime()` and the seconds from `GetServerTime()` at the call to `ResetInstances`. An unavailable game clock falls back to labeled UTC. Keep the session timer on `GetTime()`. The report saves only a verified requester GUID, epoch and set of normalized successful dungeon names per action in `Core.db.char.groupResetHistory`. A native success arriving during the call is committed only if the call succeeds. History is bounded to 240 actions with up to 12 notices each. Prune on enable, logout, insertion and successful reporting. Check the rolling hour again when sending a warning so a reset can age out while the requester is loading.
+
+The [Forever hourly rule](WHITELIST.md#hourly-warnings-on-forever) is advisory. Preserve separate counts for different requesters and dungeons, including mixed successes and failures. No polling outside an active request. Keep the whole party summary within 255 bytes and drop whole notices when needed.
+
+The Whitelist picker resolves its display label through `values[get()]` in both hosts. Keep placeholders out of the menu by returning only real character keys from `sorting`. The settings regression in `tests/regression/work/test_settings094.py` checks empty, saved, selected and removed entries through the validated settings schema and Ellesmere adapter.
+
+For a character name input, set `dialogControl = Core.CharacterInput`. Both hosts share a five-row popup above the options panel. It combines the client's whisper query with bounded per-focus snapshots of character contacts, archive identities and available rosters. It reads no message bodies. The standalone widget uses a separate AceGUI pool. The Ellesmere row requires explicit confirmation and reports validation errors beside the input. `test_group_access.py` covers both hosts, including Tab without Blizzard autocomplete widgets, saved Forever aliases, party sender GUIDs and case-insensitive requests.
+
+## Set up a checkout
+
+Use Python 3.11 or newer. From the repository root, create the virtual environment once and install the pinned dependencies.
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+.venv/Scripts/python.exe tools/sunder.py check
+```
+
+Use the virtual environment's interpreter for the `python` examples below. On macOS and Linux the path is `.venv/bin/python`. The installable package is `addon/Sunder/`, with `Sunder.toc` directly inside it. Keep the repository outside AddOns.
 
 ## Change → check → deploy → observe
 
 1. Create a task branch from the intended base and inspect existing changes.
 2. Edit production code under `addon/Sunder/`, with focused regressions under `tests/`.
-3. Run `python tools/sunder.py test`. It checks all shipping Lua under Lua 5.1, manifest/XML resources, assets and the behavior suites. The runner supplies `SUNDER_ADDON_ROOT` and isolates historical fixture paths under `tests/regression/`.
-4. Run `python tools/sunder.py deploy --dry-run` to verify the destination. Run `deploy` to install the checked source and migration loader, backing up existing folders before replacement. No test or deployment command reads or rewrites account SavedVariables.
+   Compare the changed entry points, defaults, persistence and visible behavior with the relevant product guides, README commands, and the Unreleased changelog. Correct stale current guidance in the same change. Preserve dated results as historical evidence and update CONTEXT with test, deployment and live-observation status separately.
+3. Use `python tools/sunder.py test --list` and `test --focus settings094 entry_points` for quick iteration. Run `python tools/sunder.py test` for the full suite. It checks all shipping Lua under Lua 5.1, manifest/XML resources, assets and the behavior suites. [Testing Sunder](TESTING.md) maps nested scenarios to the corresponding entry points. The runner supplies `SUNDER_ADDON_ROOT` and isolates historical fixture paths under `tests/regression/`.
+4. Run `python tools/sunder.py deploy --dry-run` to verify source and destination. Installation runs the full suite again and rejects any difference between the installation snapshots taken before and after the run. It uses the checked bytes, backs up both existing addon folders before replacement and verifies every installed file. No test or deployment command reads or rewrites account SavedVariables.
 5. Restart WoW for the initial folder rebrand. Later Lua-only changes can use `/reload`. New textures or changed client discovery may require a restart.
 6. Observe the actual behavior in-game and record what passed. Do not confuse native-client tests with the mocked regression suite.
+
+## Shared settings and labels
+
+Each feature supplies one options table through `Features.lua`. Use `Core:GetSettingsPath` and `Ellesmere:GetOptionsDestination` for navigation, and `Config:CommandAction` for the launcher and command list. Readable titles for unnamed chat windows come from `Utils.chatWindowLabel`. Keep native frame names as identifiers. See [the interface review](INTERFACE_REVIEW.md) for the host map.
+
+A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an optional `resetPage` for tabbed options. Both hosts render the same action. The confirmation is valid for one use on the same profile outside combat. A reset invalidates unsubmitted edits, including a pooled input that loses focus during teardown. Run new dynamic groups through `Core:PrepareOptions` once before localization. Check that a delayed callback still points to its original group. Ellesmere's generic Reset & Reload prompt cannot describe the partial scope or capture the chosen Sunder profile. Do not infer a reset from a section name or a list of option keys.
 
 ## Recovery
 
 `python tools/sunder.py rollback` restores the most recent recorded addon-folder backup. `rollback --backup ".local/backups/<id>"` selects another. This does not roll back saved settings/messages. Keep backups private. A failed deployment automatically restores the affected addon folders.
 
 `python tools/sunder.py package` creates deterministic ZIPs and SHA-256 file hashes under ignored `dist/`. CI tests and builds the same artifacts. Publishing is a separate deliberate step.
+
+## Interface checks
+
+Use the [interface review](INTERFACE_REVIEW.md) for shared ownership, reference links, host parity and compact layout checks. Keep navigation and command labels in the registry. A setting that opens another window must confirm that it opened before dismissing its own host. Ordinary slash commands and launcher actions remain independent.
 
 ## Historical fixtures
 
@@ -33,15 +68,31 @@ Use the existing backed-up deployment command for each preview. It copies the cu
 .venv/Scripts/python.exe tools/sunder.py deploy
 ```
 
-The dry run and actual deployment each rerun the checks. The target is `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`. Deployment replaces only Sunder and the legacy metadata loader, backs up both folders, removes stale installed files and verifies source/installed hashes. Keep the installed folders as deployed copies; automatic file watching and direct installed-file edits bypass this checkpoint.
+The dry run checks the manifest, assets, source and destination without running the regression suite or writing to AddOns. The actual deployment runs the full suite and verifies that the installable snapshot stayed unchanged. It backs up and replaces only Sunder and the legacy metadata loader, removes stale installed files and verifies installed hashes. The default target is `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`. Edit repository sources and keep installed copies under the deploy command's control.
 
 After deployment completes, run `/reload` in game when safe. Game interaction is performed only when authorized and safe; do not interrupt active gameplay. Existing folders with Lua/layout edits normally need only reload; newly discovered addon folders and cached texture changes may require restarting WoW. Use `rollback` followed by reload to restore the previous addon files; saved profile settings remain unchanged.
 
-Content padding is shared by native chat, editors, Whispers conversations, people lists, previews and notification text. Its default and missing-value fallbacks are now 8 px (previously 12); a one-time settings migration changes saved 12 px values to 8 at the user's request. Other saved values are preserved, and later explicit selections of 12 remain valid. Adjust it under `/sunder` > Chat > Appearance > Content padding. Header spacing is controlled separately.
+Content padding is shared by native chat, editors, Whispers conversations, people lists, previews and notification text. Its default and missing-value fallbacks are now 8 px (previously 12); a one-time settings migration changes saved 12 px values to 8 at the user's request. Other saved values are preserved, and later explicit selections of 12 remain valid. Adjust it under **Appearance > Frames & colors > Content padding**. This inset begins below the fixed title and any visible toolbar.
 
 For every implementation task, update the dated context and relevant documentation with actual validation and deployment results. In-game review should check chat wrapping, editor growth, people lists, conversations, samples and notifications at narrow widths and larger fonts. Record live observations only after the user or agent actually sees them.
 
+For General scroll regressions, drive the actual native AddMessage hook and process the renderer and easing queues across timed, overlapping batches. Check live displacement, the settled newest row, wrapped row bounds and recycling at the render limit. Include a deliberate readback with new arrivals and a wheel-down return to latest. In the live client, capture `/sunder debug 3` while the failure is visible, before scrolling or reloading. The report includes General's queue, offsets and recent row geometry without message text.
+
+For whole-window opacity, test combat entry and exit, hover and editor focus in combat, message wake and explicit acknowledgement, and profile changes with a non-default alpha. Exercise selected and detached Combat Log independently. A background fill with its own alpha, a hidden or pooled root, a collapsed room, and a live whisper preview must keep their presentation and input semantics. Opening settings through a window menu or slash command should land on the same named controls in AceConfig and Ellesmere. The isolated `smoke --scenario chat_opacity --wsl` check drives synthetic combat and a native AddMessage hook; physical pointer targeting and protected behavior still need the real client.
+
+For Auctions, the standard suite covers native quote pacing, refresh cancellation and backoff, ranked price results, exact costs and exposure, observed purchase and post evidence, and collected mail reconciliation. The isolated `smoke --scenario auctions --wsl` check opens the real settings and both feature tabs and supplies deterministic market samples to verify the visible result ranking. Live verification belongs at a WoW Forever faction auctioneer with the user's own inputs. See [Auctions](AUCTIONS.md) for the trial workflow.
+
+Stun Meters uses the client crowd-control filter and native duration widgets when available. The Lua fixture covers target/focus transitions, filter and source policy, readable aura lifetimes, and sample isolation. Use the isolated `smoke --scenario stun_meters --wsl` and a fresh Blizzard-only baseline to check startup, settings and presentation. The simulator cannot establish which hostile effects, sources or future DR state the Forever server exposes. See [Stun Meters](STUN_METERS.md) for the native acceptance cases and API references.
+
+Construct `CustomAuraContainerTemplate` with the live `AuraContainer` frame type. Set an initial size and anchor, add the aura groups, then bind the unit. Show the container and its parent before enabling event registration. The pinned simulator also accepts `ManagedAuraContainer`, so the view regression explicitly rejects that alias.
+
+Stun Meters shares row styling between the preview, readable fallback and live aura widgets. Bind the drain spark to the status-bar texture at construction. Configure the native countdown with a duration text binding and a numeric rule formatter without querying secret values. Preserve the stock binding on clients that lack these formatter capabilities. The pinned simulator can verify timer text and anchors separately from native draining geometry.
+
+Stun Meters nameplates use passive pooled holders under public nameplate bases. Observe creation, recycling and selection through normal unit events. Keep source filtering in the shared native aura groups and retire subscriptions before a plate can recycle. The focused fixture covers placement, selection, recycling and bounded work. The pinned simulator stubs public world-nameplate discovery, so the isolated visual scenario uses a synthetic plate and real row styling.
+
 ## Whispers selection and notification validation
+
+Battle.net identity fixtures must cover a desktop-app primary presence with a secondary WoW session, multiple active WoW characters and exact receipt GUIDs, native tokenized sender links, full character names, and retention of observed names across native renderer rebuilds and saved history. Verify replies still use the original account recipient. `/sunder debug` reports the count of recent identified receipt observations without exposing names or messages. Repeat the exchange in the actual Forever client before treating the behavior as live-verified.
 
 Real queued toasters are retired when their conversation is displayed, even while scrolled back. Ordinary people-list selection must clear that person's waiting rows and retain other people's rows; minimizing restores notification eligibility. Select the intended conversation before expanding a minimized workspace so the previous selection does not get acknowledged during transition.
 
@@ -57,7 +108,7 @@ See [Whispers history](WHISPER_HISTORY.md) for the archive model, limits, UI act
 
 ## Guild room and message-area preview
 
-See [Guild Chat](GUILD_CHAT.md) for native-slot ownership, roster/public-note behavior, local recall limits and the live checklist. After deployment, reload and use `/sunder guild`; Control-left-click on the minimap button is an additional launcher. If the new module is not discovered, the command reports that a client restart is needed. The shared click fix also needs a blank-area/text-row > Enter check in General and Whispers. The CLI now includes the guild room/input suite and checks Guild Chat's standalone/Ellesmere settings paths. Tests use synthetic guild members and messages; never read or commit actual guild conversations, notes or account files for these checks.
+See [Guild Chat](GUILD_CHAT.md) for native slots, public notes, roster behavior and recall. After deployment and a safe reload, open the room with `/sunder guild` or Ctrl-click the minimap button. In General and Whispers, click a blank area and then press Enter. Repeat on a message row and check the editor, recipient and existing draft. The CLI exercises Guild room input and settings navigation in both hosts using synthetic data. Keep actual conversations, notes and account files private.
 
 
 Guild room styling correction: shared Whispers chrome is now the visual source of truth for both rooms. Validate the actual header/grip, collapse reversal, maximize/restore-size, compact member selection and scroll retention, plus one Ellesmere mover for the real Guild room root. Source geometry mocks alone did not catch the first version's unacceptable in-game presentation; record a post-reload visual check separately before calling the new appearance validated.
@@ -68,25 +119,19 @@ Room review must include Guild and Whispers together: sidebar/transcript separat
 
 ### Title movement and layered surfaces validation
 
-For Guild and Whispers, drag the title text and blank title bar, toggle the position lock and confirm title/grip/unlock-overlay movement is blocked, then unlock and retry. Reload to check lock persistence. In All/Unread/Favorites, confirm the full-width filter row sits above both columns, with sidebar tint/divider/scroll area below it. Compare native chat, Whispers and Guild at nonzero and zero background opacity: continuous backing plus horizontal edge fades, full-opacity text, no black top gradient. Check minimized/restored windows and large fonts.
-
-
-Validation: drag Guild and Whispers title text and blank header; toggle position lock and verify grip/title/overlay cannot move it. Reload for lock persistence. Check filter row above both columns, large fonts, minimize/restore, and layered background/fades at zero and nonzero opacity in native chat and both rooms.
-
+Drag title text and empty header space in main chat, Guild, Party and Whispers. Toggle the position lock, check normal and edit-mode movement and resizing, reload to verify persistence, then unlock and retry. The full-width All, Unread and Favorites filters sit above both Whispers columns. Verify tint, divider and scrolling below the filter, including with large text. Check collapse, minimize to General and both restore paths separately.
 
 ### Shared window controls and Guild unread validation
 
-Undock Combat Log and another native chat tab; verify header/title and move-control dragging without global edit mode, per-window lock, corner resize, settings deep link, redocking and repeated undocking without duplicate controls. Preserve combat filters and native tab context menus. Main dock: move/lock/settings, tabs scroll/overflow clear of actions, collapse to header, maximize and exact size/anchor restore. Check protected movement defers/refuses in combat. Guild: collapse upward/downward, repeated restore, locked movement, minimized incoming count and badge-click restoration; expanded visible incoming messages and own messages do not count. Reload retains geometry/locks but resets session unread. Confirm no toasters or focus stealing. Automated fixture checks do not establish native-client visual/protected behavior.
+Undock Combat Log and a normal tab. Check movement, locking, corner resize, available settings links, return to General and repeated undocking. Preserve native filters and context menus. On the main dock, verify tab scrolling and overflow, maximize and restore, and collapse to the tab bar. Check combat deferral. A collapsed or minimized Guild room should count incoming messages once. Own messages and messages visible in the expanded room should leave unread unchanged. A reload preserves geometry and locks, clearing session unread. Guild messages must never steal focus or produce toasters.
 
-
-Drag regression follow-up: test header/grip movement with edit mode OFF and its overlay hidden. While holding the mouse, verify the entire header, body, messages and editor track together; release must preserve the position without a jump, and the drag driver must stop. Repeat with main chat, Combat Log, Guild and Whispers, then lock and retry. Check left grip/tab spacing and tab overflow at narrow widths. Main chat uses native movement of its visible root and reattaches to the saved mover anchor only at completion.
-
+With edit mode off and the overlay hidden, hold the title or unused header area while dragging. The header, messages, body and editor should move together and stay put on release. Verify the drag driver stops. Repeat with main chat, Combat Log, Guild, Party and Whispers, then lock and retry. In General, verify the saved mover anchor changes only at completion. Secondary tabs must still reorder and detach. Check narrow widths and tab overflow.
 
 ### Common window surface contract
 
-Components/WindowManager.lua owns the visual surface, action/grip primitives, lock policy and drag driver. Main and native detached containers register through RegisterNativeSurface; Guild/Whispers provide header/body/sidebar geometry through ApplySurface. No independent body-gradient renderer should be added to a feature module. Native tab/header layers follow the root; the left grip is above the scrolling tab strip.
+`Components/WindowManager.lua` owns shared surfaces, header actions, corner resize, position locks and the drag driver. Native windows register through `RegisterNativeSurface`. Whispers and the Guild and Party room adapters supply geometry to `ApplySurface`. Native tabs and headers inherit the visible root's display layer.
 
-Check all four window types together after reload: one-pixel outlines, header separation, continuous backing with one full-width fade, matching configured colors, no separate column gradients, left grip always clear of tabs, and right action clearance. Repeat at zero opacity, narrow width, large font, collapse/restore, resize, dock/undock and renderer reuse. Distinguish live visual review from fixtures.
+Compare General, detached native windows, Whispers, Guild and Party after reload. Check one-pixel outlines, header separation, one continuous horizontal fade, tab and action clearance, and the configured colors. Repeat at zero background opacity, at narrow widths and with large text. Check collapse, restore, resize, docking and renderer reuse. Record fixture results separately from native observations.
 
 
 ### Window lifecycle and repaint audit
@@ -96,23 +141,25 @@ Regression coverage now checks mid-drag hiding (driver and callbacks retired), r
 
 ### Native bounds, resizers and docking
 
-Main and detached native windows use the shared corner-resizer factory; verify resizing outside global edit mode. Native message viewport updates report vertical overflow and closed-editor reusable space to the surface; check both blank and full panes, active/closed editor, scrolling and resizing for text outside the outline. The corner grip follows the extended surface. Undocked native headers provide Return to General/main tabs; verify it redocks and selects without changing combat filters. Unmapped native settings buttons are omitted. Test actual saved-person and active-person favorite buttons, section expansion, Favorites filtering and unfavorite/reload persistence.
+Main and detached native windows use the shared corner-resizer factory; verify resizing outside global edit mode. Native surfaces reserve space for their editors within the window. The transcript can reclaim unused space when the editor closes. Check empty and full panes with a growing editor, after closing it, while scrolling and during resize. Animation overflow and reclaimed editor space must leave the outline and corner grip in place. Verify **Return to General / main chat tabs** redocks and selects an undocked window without changing combat filters. Unmapped native settings buttons are omitted. Test actual saved-person and active-person favorite buttons, flat Favorites filtering and unfavorite/reload persistence.
 
 2026-11-12 live validation: native return-to-main/dock persistence, General standard resize and restored geometry, body bounds without animation buffer, absent unmapped detached cog, and saved-person favorite/unfavorite section refresh were observed in WoW Forever. Final deployed build was reloaded; no test messages sent.
 
 
 ### Toggle and unread verification
 
-Rebuild selected textures with tools/build_action_states.py; originals remain preserved. Check star/pin/lock outline versus fill before hover, during hover and after leave, including theme refresh and recycled rows. Name rows now have a 24 px/font+10 minimum plus 1 px gap. Verify name text and unread pills do not overlap. Header numbers show unread totals in expanded and minimized state; conversation totals remain in the tooltip. Test zero unread with multiple open conversations, incoming hidden-person counts, selected reading clearing, scrolled-back retention, 99+ overflow, unread filter emptiness and sample/real badge parity. Samples are session-only and must be cleared afterward.
+Rebuild selected textures with tools/build_action_states.py; originals remain preserved. Check star/pin/lock outline versus fill before hover, during hover and after leave, including theme refresh and recycled rows. Use `WindowManager:PersonRowHeight(host)` for both the row height and stride. Its shared height is the interface text size plus the detail size and 9 px. Verify name text and unread pills do not overlap. Header numbers show unread totals in expanded and collapsed states. Check the unread count on the minimized tab as well. Test zero unread with multiple open conversations, incoming hidden-person counts, selected reading clearing, scrolled-back retention, 99+ overflow, unread filter emptiness and sample/real badge parity. Samples are session-only and must be cleared afterward.
 
 Guild downward-collapse validation: assert full height and stable top anchor before the first tick, intermediate height during animation, final bottom anchoring, interruption/restore and idle-driver cleanup. Compare zero/unread indicator icon and text colors against Whispers.
 
 
-Guild downward-collapse validation: full height and top anchor before first tick; intermediate height; final bottom anchoring; interruption/restore and idle cleanup. Compare zero/unread icon and text colors with Whispers.
+Main chat dimensions arrive through settings broadcasts. A native detached drag updates `SetLayoutSize` directly through `UIManager:RefreshDetachedLayoutSize`. Room layout calls `SetLayout`, which delegates to `SetLayoutSize`. Each path uses `RefreshLayoutGeometry`. Check repeated width/height changes before draining the render queue, scrollbar bounds, pending reflow retention and unchanged readback position. Geometry is immediate; history reflow remains coalesced.
 
 
-Resize validation: main dimensions arrive through settings broadcasts; detached/room dimensions arrive through SetLayout. Both use RefreshLayoutGeometry. Check repeated width/height changes before draining the render queue, scrollbar bounds, pending reflow retention and unchanged readback position. Geometry is immediate; history reflow remains coalesced.
+<details>
+<summary>Historical implementation and release checks from November 12–16, 2026</summary>
 
+Earlier controls, experimental protection paths, sidebar widths and suite counts below describe those builds. Use [window management](WINDOW_MANAGEMENT.md), [item protection](ITEM_PROTECTION.md) and the [current test map](TESTING.md) for today's behavior.
 
 ## Semantic window control audit - 2026-11-12
 
@@ -248,7 +295,7 @@ Validation note: native row-factory integration required extending the lightweig
 
 General suppresses group-chat copies while the enabled Party/Raid room is actually open, including minimized. This side-effect-free per-frame filter leaves saved subscriptions, dedicated-room delivery, unrelated tabs and unread handling intact; closing/disabling restores General delivery. UIManager input release returns Enter to General when the selected room closes or becomes read-only, clearing only that room's focus and preserving its draft.
 
-WindowManager owns Inspect resolution/availability across Guild/Party roster, active/saved Whispers and Sunder player-link menus. Existing native Inspect entries are retained without duplication. Existing player/target/focus/mouseover/party/raid units are resolved by exact case-insensitive name; range, connectivity, combat and identity are rechecked on click. No targeting or background inspection. Shared name styling dims known-offline Whispers to roster .45 alpha; unknown presence stays normal. Current group presence refreshes visible Whispers through the coalesced metadata path.
+WindowManager owns Inspect resolution/availability across Guild/Party roster, active/saved Whispers and Sunder player-link menus. Existing native Inspect entries are retained without duplication. Existing player/target/focus/mouseover/party/raid units are resolved by exact case-insensitive name; range, connectivity, combat and identity are rechecked on click. No targeting or background inspection. Shared name styling dims offline and unconfirmed Whispers to roster .45 alpha. Current group presence refreshes visible Whispers through the coalesced metadata path.
 
 Added regressions for expanded/minimized/closed/disabled suppression, unaffected other tabs/dedicated delivery, draft preservation/input fallback, Inspect availability/stale identity and offline/recycled row opacity. Full validation/deployment follows. Native menu interaction, actual event suppression and offline transitions still require safe in-game validation.
 
@@ -395,6 +442,8 @@ CurseForge accepted **file 9652042**, version **0.10.0-alpha.1**, type **Alpha**
 
 Downloaded draft assets were checked in memory: manifest releaseType is alpha, archive SHA-256 is **30d037767f41aa4556ed6831f643147f189733cc7cb430ce9a8d4b1a63ee1d92**, and its 227 entries match tagged addon contents (LICENSE differs only in platform line endings). CI ZIP checksum supersedes the local Windows package checksum for the uploaded artifact; checkout line endings/ZIP platform metadata can differ. Documentation relative links and staged whitespace checks passed. No account files, credentials, screenshots, deployment backups or generated ZIPs were committed. No new live-game deployment or native behavior validation was performed for this release operation; installed preview and remaining alpha limits are unchanged. This follow-up documentation commit records remote results without moving the release tag.
 
+</details>
+
 ## Shared window validation
 
 Use the window ownership matrix in [WINDOW_MANAGEMENT.md](WINDOW_MANAGEMENT.md) when changing an adapter. The spacing fixture runs the production native viewport/slider/pool initializer and the read-only transcript widget. It checks wrap flags, retained readback, recycled rows, both zero and custom insets, a detached container resizing after its renderer moved, archive height-only refresh and the end of queued resize work. The Guild, Party and Whispers fixtures cover their controller refresh paths. Inspect native glyphs, mouse tracking, clipping and protected editor behavior in the client separately.
@@ -407,7 +456,9 @@ For main dock startup changes, exercise header installation with the bundled Ace
 
 ## Chat practice
 
-Use `/sunder practice` to enter or leave the isolated practice room. The same toggle is under Whispers → Samples & testing. Select **All**, **Whispers**, **Groups**, or **Windows**. Pause keeps the remaining delay. Next event advances exactly once and stays paused. Replay restarts the selected chapter. Exit practice closes the room and its detached pane. **Check live UI** takes a read-only snapshot of dock readiness, grip visibility and live room visibility while practice is running.
+Use `/sunder practice` to enter or leave the isolated practice room. **Sunder Chat → Overview → Open chat practice** reveals the active rehearsal without discarding a paused draft. **Whispers → Samples** controls the separate message preview. Choose **All**, **Whispers**, **Groups** or **Windows**. **Pause** keeps the remaining delay. **Next event** advances once and stays paused. **Replay** restarts the chapter. **Check live UI** toggles a read-only snapshot of dock readiness, grip visibility and live room visibility in place of the next step.
+
+The room sits beside Whispers where space permits. Its opaque surface keeps the sample readable without changing live backgrounds. Compact controls read **Next**, **Exit** and **Live UI**. Escape releases draft focus first. **Exit practice** closes the room and its detached pane and cancels queued playback.
 
 Try pausing after the first exchange, typing a draft in **Practice reply (local only)**, then stepping to the second sender. Click their toaster and return to the original person. In Groups, step from the previous group's log through a background arrival and back to the current group. In Windows, try the grip, collapse, scrolling and long-word wraps. Native docking, Combat Log filters, protected input and actual server delivery still require the game’s native windows. General and Combat Log practice steps display sample traffic through the shared renderer.
 
@@ -427,11 +478,14 @@ Vertical scroll regression coverage uses the production pointer handlers to grab
 
 ConversationLog.lua subscribes once to player conversation events. Combat events, practice output and inaccessible text never enter this stream. Public and custom channels, local speech, character and Battle.net Whispers, Guild and group channels use the same arrival clock. Private logging follows each feature's recording preference. WoW writes SunderConversationLog as a per-character SavedVariable on normal logout or UI reload. An initial import copies available room and Whisper history and retains unknown dates. A crash before the next client save can lose the unsaved session.
 
-Open **/sunder history** or **Home → Browse conversation history**. The viewer pages through 50 messages at a time and shows local dates and times. Its confirmed Clear log action clears this character's chronological copy. Whisper and group archive controls manage their respective room copies. Forgetting a Whisper also removes the corresponding private lines in the chronological log. The storage reminder estimates text plus per-line overhead. It does not measure the serialized file. Live and archived transcript presentation uses TextProcessing with a date prefix for earlier local days. Native save adapters use the receipt captured after insertion or an original native timestamp. Replaying an undated line must never assign the replay time.
+Open **/sunder history** or **Home → Browse chat log**. The viewer pages through 50 messages at a time and shows local dates and times. Its confirmed Clear log action clears this character's chronological copy. Whisper and group archive controls manage their respective room copies. Forgetting a Whisper also removes the corresponding private lines in the chronological log. The storage reminder estimates text plus per-line overhead. It does not measure the serialized file. Live and archived transcript presentation uses TextProcessing with a date prefix for earlier local days. Native save adapters use the receipt captured after insertion or an original native timestamp. Replaying an undated line must never assign the replay time.
 
 The date regression exercises the production InitializeScrollFrame hierarchy, shared row pool and anchor layout. It checks calendar boundaries, an exact one-hour pause, pooled reuse, narrow width, divider height and the pinned date's return-to-latest behavior. Date markers are computed during layout or scrolling. The implementation adds no idle per-frame work. TextProcessing accepts a grouped presentation flag so a transcript with dividers retains ordinary per-message time formatting; plain copy/search retains explicit dates.
 
 Archive roster regression coverage exercises complete and incomplete observations, stable-GUID renames, simultaneous departures/joins, offline presence, repeated refreshes, reload baselines, recording gaps, shared Archive action, and class-colored list/summary display. The real ReadOnlyTranscript pool test checks event hover installation and removal on ordinary-row reuse. Sender-color tests preserve native player/item link payloads and message bodies, cover explicit/unknown/custom class colors, and round-trip metadata through native restore and a fresh save. Groups practice includes roster timeline hover details while asserting real saved-data equality on exit. No new idle update driver was introduced.
+
+<details>
+<summary>Historical implementation and validation notes from November 17–23, 2026</summary>
 
 In-game follow-up: after a safe reload, open Previous groups; compare name colors in list, summary and tooltips. Use /sunder practice → Groups, pause at its archive, and hover the muted roster entries. Resize at large fonts, scroll to date boundaries, return to live, and exit practice. Observe an actual join/leave and a reload to verify native event timing and fonts beyond fixture coverage.
 
@@ -488,7 +542,9 @@ Glassy comparison regression: assert the native Combat Log geometry frame has cl
 
 See [FISHING.md](FISHING.md) for module ownership, temporary binding/combat rules, saved defaults, equipment macros, fishing-only auto-loot, client limits and the live checklist. Run the standard CLI suite, which now includes `work/test_fishing.py`. Preview deployment does not authorize a release. The user requests that they perform game input/reload themselves; do not take control of WoW.
 
-Fishing macro follow-up: FishingMacro.lua owns character-local captured gear and exact-body-owned native macro generation. `test_fishing.py` now validates capture/update/ownership/capacity/combat and next-frame refresh. Native gear swapping and macro UI/action-bar behavior remain a user-run check.
+### Fishing lures
+
+`FishingLures.lua` owns the fixed lure catalog, selection, stock warnings and countdown. Extend the catalog in bonus order and cover each ID in `tests/regression/work/fishing_lures.lua`. Never construct secure text from a saved preference. `Fishing.lua` retains key and channel ownership. Inventory updates can change the next button action without reinstalling bindings or rewriting interaction CVars. Use the [native checklist](FISHING.md#validation) for physical input, enchant timing, both settings hosts and combat checks.
 
 Fishing equipment sets supersede individual gear capture. FishingMacro.lua owns character-local set IDs, live dropdown values and native manager guidance; work/fishing_sets.lua extends the fishing CLI fixture with role validation, renamed/deleted sets, retired stale macros and exact-body legacy upgrade. Macro/set UI behavior remains a user-run in-game check.
 
@@ -503,6 +559,8 @@ User-directed macro policy change: Sunder Fish is managed by name, even after ma
 Typography validation receipt: final standard/dry-run/deployment suites passed; native installation hash-verified under backup `20261118T223424113030Z`; both local packages rebuilt. No gameplay input or live visual verification occurred. See CONTEXT.md for the separate automated/deployed/pending-native record.
 
 ## Native friendly nameplates — 2026-11-18
+
+The November 23 distance/display extension uses an allowlist of native CVars on the existing Nameplates feature. Assign slider ranges from Blizzard's UI, a defined value domain, or published observations of effective behavior. A CVar default supplies a preset and never establishes a numeric bound. Use `C_CVar.GetCVarInfo` for availability restrictions when exposed and use numeric comparison for readback across different string formatting. Sunder can lease overlapping native CVars while Ellesmere Nameplates is active and yields on a later competing write. See [NAMEPLATES.md](NAMEPLATES.md) for source provenance and native verification scope.
 
 See [NAMEPLATES.md](NAMEPLATES.md) for CVar ownership, native presentation scope, source provenance and dungeon simulation options. Standard CLI includes test_nameplates.py; optional local-source integration executes the actual Blizzard UpdateShowOnlyName method. This is flag propagation with simulated receivers, not full native protected rendering. WoWless/wow-ui-sim were researched but not installed. User-run real dungeon checks remain required.
 
@@ -527,3 +585,73 @@ Transcript keyboard tests run without the retired MouseIsOver global and use fra
 2026-11-19 alpha.4 release validation: full standard suite and Alpha package preparation passed, including keyboard/shutdown regressions. See CONTEXT.md and RELEASING.md for remote workflow receipts. Native observation remains separate from these automated checks.
 
 Alpha.4 remote validation completed: rehearsal, branch/tag CI and CurseForge upload passed. Both release ZIPs matched tagged source; CurseForge accepted file 9703400. See RELEASING.md for run links and checksum. GitHub remains draft.
+
+## Isolated UI simulator — 2026-11-19
+
+The initial Windows and Linux runs passed three of four named tests. Party Chat tried to use the reserved Combat Log slot. The original failing diagnostics were retained under `.local/wow-ui-sim/runs/20261119T180907459429Z-smoke-dungeon`. Version 0.1.41 on Windows lacks live IPC and its texture preload used substantial CPU even without addons. WSL supported live inspection and screenshots.
+
+The December 20 checks verified refusal of the reserved slot and successful Party construction on an ordinary slot. All eleven named tests passed. Six scenarios added no Lua errors to the Blizzard-only baseline. See [simulator setup](SIMULATOR.md) and [dated validation](CONTEXT.md) for the comparison and remaining client limitations.
+
+## Active resize anchor ownership — 2026-11-19
+
+Ellesmere's normal-mode size notification can reapply a saved CENTER anchor despite ownsPosition. ResizeHandle publishes target.sunderResizeState while held; EllesmereEditMode loadPosition returns that target's live point and applyPosition defers until release. Keep this in the shared path for Whispers, roster rooms, main and detached windows. Do not modify screen clamping to address this integration conflict. The edit-registration regression models the installed callback contract and validates fixed-corner geometry during multiple held ticks, scale changes between cases, reverse dragging, saved edge/center positions and ownership cleanup. This is automated coverage, not native visual verification.
+
+## Chat entry bindings — 2026-11-21
+
+UIManager uses session overrides for the keys assigned to the native Enter and slash actions. The selected destination is independent of the native last-active editor. It is resolved again at activation so a hidden, closed, or read-only conversation releases Enter to General. Explicit room activation uses the native editor and refreshes its channel and recipient after native activation. The slash action stages its prefix in General through the native editor text path.
+
+`test_chat_input.py` drives the actual native activation and selection functions from the regression fixture through mock bindings. Guild/Whispers coverage drives real recipient adapters and checks repeated channel selection, drafts, and native editor isolation. Physical key delivery, headers, and combat behavior still require Forever client observation.
+
+## Guild receiver repair — 2026-11-21
+
+Forever reloads native chat subscriptions on `UPDATE_CHAT_WINDOWS`. Guild repairs an empty mapped slot in place on configuration and schedules a recheck after the native event handlers. The General filter checks the actual event registration and renderer ownership at delivery time so General keeps receiving if the room is unavailable. The Guild regression models persisted groups, event registrations and per-frame delivery separately.
+
+## Message search — 2026-11-21
+
+`MessageSearch.lua` indexes existing live and saved matches in work batches of 200. It assembles deterministic chronological pages from a heap and reuses the index while paging. `MessageSearchView.lua` owns one lazy Sunder surface and 30 reusable result rows. Asynchronous work and renderer state are canceled on close, query or scope changes. Search reads protected or recycled sources through identity and access checks. The copy action uses the existing text-selection window.
+
+`test_message_search.py` covers batching, matching, chronological ordering, mirrored history, protected values, recycled slots and query cancellation. Archive regressions drive real search view callbacks through scope switching, paging, highlighting and copy.
+
+## Whispers presence — 2026-11-23
+
+The incoming Battle.net rendering path caches the character observed at receipt against the native line and account IDs. The conversation header uses current presence independently. Character and Battle.net friend snapshots feed the flat people list. Presence changes update name brightness without rearranging rows. Shared renderer text, links, saved message contents and recipients keep their original identity. `test_chat_spacing097.py` covers presence changes, selected-name dimming, stable row geometry and explicit reveal. The reply fixture covers receipt-time labels and fallback.
+
+## Bulk window commands — 2026-11-23
+
+WindowManager owns the shared combat queue, open-detached eligibility and bulk sizing. Minimap and Chat Windows settings call the same operations. The two commands exercise real room adapters in the Guild/Party regression fixtures, including tab restore, deferred Party opening, Enter ownership, active and saved geometry, native header conversion, position locks, minimums and exclusion of unused slots. Native anchor behavior and menu presentation still require a Forever reload and observation.
+
+## Settings schema validation — 2026-11-23
+
+The standalone dialog validates the entire options tree on open. A malformed field on an unrelated page can prevent every page from rendering. The settings regression now registers the assembled tree, including Nameplates, with the bundled AceConfigRegistry and requests it through the dialog validation path. The Nameplates regression also evaluates the Friendly display size readout after tab assembly.
+
+</details>
+
+## Guild recall while closed
+
+The Guild room receives native-formatted chat while its native frame is allocated. When no room frame is allocated, its existing CHAT_MSG_GUILD listener appends readable messages to the same bounded recall store. It leaves the native chat routing alone and skips inaccessible text. The full conversation journal is independent.
+
+## Transcript mouse input
+
+The native replacement disables input on Blizzard's full-frame click-anywhere button alongside stock scrolling controls. Native chat style and last-active editor changes may show the child again, so parent alpha or a one-time Hide cannot retire its input. The visible Sunder viewport continues to handle Enter selection. Native hit testing still requires an in-game check.
+
+## Shared WindowManager frame style
+
+WindowManager resolves the style and draws the original bronze line work on the existing common surface panel. Its passive decoration follows editor extents, resize, and clipped room transitions through the same anchors. The paint cache includes the resolved style. The optional adapter checks Ellesmere's `RenderedLook()` off the render path. For a mixed or unavailable aggregate, it reads the damage meter and minimap's rendered style through the options API when loaded, or their guarded session getters before then. Refreshes coalesce after world entry and relevant addon loading.
+
+The bronze surface uses one original 16 × 16 alpha mask with six-pixel native texture slices. The mask follows the outer surface bounds and clips the header, body, separator, sidebar, and lazily created fade layers to the rim. Fixed slices keep the corners the same size during expansion, collapse, and resize. Returning to the neutral frame detaches the mask. Content geometry, header gap, opacity, and input ownership stay on their existing paths.
+
+Forever has reusable Blizzard NineSlice layouts rather than a single frame that restyles every addon. Ellesmere resolves a global look and each module picks artwork and insets for its own surface. Its Forever damage meter has a slim textured trim, while its square minimap uses a deeper bronze rim. Sunder's preset uses the small-corner proportions of the former and a warm palette shared across its own chat shells. [Blizzard NineSlice layouts](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_SharedXML/Mainline/NineSliceLayouts.lua) [Ellesmere damage meter](https://github.com/EllesmereGaming/EllesmereUI/blob/main/EllesmereUIDamageMeters/EUI_DamageMeters_Style.lua)
+
+## Shared 28-unit title and shaded seam
+
+The reference Damage Done places a 22-unit control band and 6-unit rail inside the bronze rim. Sunder centers its controls within the fixed 28-unit outer title and seats the native quest header atlas three units below the rim. One masked body-colored backing meets the content at the lower title boundary and shows through the translucent rail. Custom-colored, neutral, or atlas-unavailable titles use the shared separator and shadow. Body and title artwork retain their own opacity. Keep separate conversation tab and content spacing controls.
+
+Use WindowManager's header action paint for the 19-unit Aged bronze normal and hover plates with warm original Sunder glyphs. Keep button hit areas, roster counts, tooltip behavior, compact width, and command-specific state. Body actions and row toggles use their own shared presentation. [Ellesmere damage meter style](https://github.com/EllesmereGaming/EllesmereUI/blob/main/EllesmereUIDamageMeters/EUI_DamageMeters_Style.lua)
+
+## Title movement and unread counts
+
+Title text and the empty header are direct movement targets. Reserve click ownership for the unread count and the other header actions. General moves the visible native root from its title while secondary tabs keep native tab drag. The count sits between the existing icon and name, measures its displayed text up to `99+`, and uses the title row height for its click target. A qualifying incoming unread event starts one 1.6-second gold pulse. It ignores arrivals during the cycle and stops on hide or acknowledgement. Check narrow inline tabs as the count grows and shrinks, plus title movement and count clicks in the live client.
+
+## Empty system messages
+
+WoW Forever can send an empty system event. The replacement renderer skips empty, whitespace-only, and color-formatting-only payloads before creating live or backfilled rows, so the timestamp formatter sees no placeholder. This leaves native receipt indexing, saved logs, native Combat Log, accessible links and images, and restricted text on their existing paths. The ingress fixture checks both queues and preserves payloads with an explicit black RGB value.

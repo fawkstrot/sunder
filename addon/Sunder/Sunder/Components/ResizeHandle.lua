@@ -15,6 +15,8 @@ Core.Components.CreateResizeHandle = function (overlay, options)
 
   function handle:FinishResize()
     if not self.resizeState then return end
+    local state=self.resizeState
+    if state.target.sunderResizeState==state then state.target.sunderResizeState=nil end
     self.resizeState = nil
     self:SetScript("OnUpdate", nil)
     if options.finish then options.finish() end
@@ -52,6 +54,7 @@ Core.Components.CreateResizeHandle = function (overlay, options)
     local x, y = GetCursorPosition()
     handle.resizeState = {target=target,x = x, y = y, scale = scale, width = width, height = height,
       lastWidth = width, lastHeight = height}
+    target.sunderResizeState=handle.resizeState
     handle:SetScript("OnUpdate", function () handle:UpdateResize() end)
   end)
   handle:SetScript("OnMouseUp", function (_, button)

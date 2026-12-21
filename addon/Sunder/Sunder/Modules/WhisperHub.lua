@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local EMPTY_CONVERSATION = "No conversation selected.\n\nSelect a conversation to view its messages."
 
 -- Room structure stays legible even where the shared chat edge fade reaches zero.
 -- These are passive textures: native links, scrolling and editor ownership stay intact.
@@ -10,17 +11,19 @@ function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
     if width~=self.hub:GetWidth() or height~=self.hub:GetHeight() then self.hub:SetSize(width,height) end
   end
   local cfg=self:Settings();local unified=self:UsesChatAppearance()
-  local top=self:HeaderHeight()+self:HeaderGap()
+  local top=self:HeaderHeight()
+  -- Practice can overlap a live room on smaller screens. Keep its private
+  -- transcript legible without changing the player's chat transparency.
+  local opaque=self.isolatedRoom
   self.roomStructure=Core.Components.WindowManager:ApplySurface(self.hub,{
     color=not unified and cfg.hubBackgroundColor or nil,
-    opacity=not unified and cfg.hubBackgroundOpacity or nil,
+    opacity=opaque and 1 or not unified and cfg.hubBackgroundOpacity or nil,
     headerColor=not unified and cfg.hubBackgroundColor or nil,
-    headerOpacity=not unified and cfg.hubHeaderOpacity or nil,
+    headerOpacity=opaque and 1 or not unified and cfg.hubHeaderOpacity or nil,
     borderOpacity=not unified and cfg.hubBorderOpacity or nil,
-    headerHeight=self:HeaderHeight(),bodyTop=top,
     sidebarWidth=sidebarWidth,listTop=top+(toolbarHeight or (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0)),
     bodyVisible=not not (not self.minimized or self.collapseAnimation or self.transitionBody),
-    fade=unified or cfg.hubUseChatFade,
+    fade=not opaque and (unified or cfg.hubUseChatFade),
   })
   self.whisperSurface=self.roomStructure.bodyFrame
   if self.roomResize then self.roomResize:SetShown(not self.minimized and not Core.sunderMoverUnlocked)end
@@ -56,13 +59,14 @@ Core.Components.CreateRoomChrome=function(self,hub)
   chrome:SetFrameLevel(hub:GetFrameLevel() + 3)
   local headerFill = chrome:CreateTexture(nil, "BACKGROUND")
   headerFill:SetAllPoints(); headerFill:SetColorTexture(0.025, 0.03, 0.04, 0.96)
-  local title = chrome:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
-  title:SetPoint("TOPLEFT", 64, -6); title:SetText(self:WorkspaceName())
-  title:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -272, -6); title:SetHeight(16); title:SetJustifyH("LEFT")
+  local title = chrome:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
+  title:SetPoint("LEFT", chrome, "LEFT", 64, 0); title:SetText(self:WorkspaceName())
+  title:SetPoint("RIGHT", chrome, "RIGHT", -272, 0); title:SetJustifyH("LEFT")
+  Core.Components.WindowManager:CenterHeaderLabel(title)
   title:SetWordWrap(false)
-  title:SetFontObject("SunderChatDockFont")
   local mark = chrome:CreateTexture(nil, "ARTWORK")
-  mark:SetSize(22, 22); mark:SetPoint("TOPLEFT", 34, -9)
+  local iconSize = self:ToolbarIconSize()
+  mark:SetSize(iconSize, iconSize); mark:SetPoint("LEFT", chrome, "LEFT", 34, 0)
   mark:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\".."inbox"..".tga")
   mark:SetVertexColor(0.84, 0.66, 0.38)
   self.hubChrome, self.hubMark = chrome, mark
@@ -71,9 +75,7 @@ Core.Components.CreateRoomChrome=function(self,hub)
   rule:SetColorTexture(0.84, 0.66, 0.38, 0.35)
   self.hubHeaderFill, self.hubRule = headerFill, rule
   self.hubTitle = title
-  chrome:EnableMouse(true);chrome:RegisterForDrag("LeftButton")
-  chrome:SetScript("OnDragStart",function()self:BeginHubMove(true)end)
-  chrome:SetScript("OnDragStop",function()self:UpdateHubMove();self:StopHubMove()end)
+  Core.Components.WindowManager:BindDrag(chrome,function()self:BeginHubMove(true)end,function()self:UpdateHubMove();self:StopHubMove()end)
   self:CreateWindowControls(chrome)
 end
 
@@ -95,7 +97,7 @@ function W:EnsureHub()
   local chrome=self.hubChrome
   local actions = {
     {"Close", "close", "Close this window", function () self:CloseMessages() end},
-    {"Settings", "settings", "Whisper settings", function () Core:GetModule("Config"):OpenSettings("whispers") end},
+    {"Settings", "settings", "Whispers settings", function () Core:GetModule("Config"):OpenSettings("whispers") end},
     {"Windows", "window-menu", "Windows and conversation destinations", function (owner) self:WorkspaceMenu(owner, not self.previewActive and self.selected or nil) end},
     {"Detach", "detach", "Detach selected conversation", function () if self.previewActive then self:PreviewAction("Detach") elseif self.selected then W:Place(self.selected, "detached", true) end end},
     {"Favorite", "favorite", "Favorite / unfavorite this person", function () if self.previewActive then self:PreviewAction("Favorite") else W:ToggleFavorite(self.selected) end end},
@@ -104,7 +106,13 @@ function W:EnsureHub()
       local r = self.selected and W.records[self.selected]
       if r then W:ToggleConversationPin(self.selected) end
     end},
-    {"Search", "search", "Search or copy this conversation", function () if not self.previewActive and self.selected then Core:GetModule("ChatCopy"):ShowSearch(self.selected) end end},
+    {"Search", "search", "Search messages", function ()
+      if self.previewActive then return end
+      local search=Core:GetModule("ChatCopy")
+      local frame=self.selected
+      if frame and frame.inUse and W.records and W.records[frame] then search:ShowSearch(frame)
+      else search:ShowAllSearch(_G.ChatFrame1) end
+    end},
     {"Reply", "reply", "Reply to this person", function () if not self.previewActive and self.selected then W:SelectConversation(self.selected, true) end end},
   }
   self.hubActionButtons = {}
@@ -124,7 +132,7 @@ function W:EnsureHub()
   scroll:SetFrameLevel(chrome:GetFrameLevel() + 1)
   scroll:SetHeight(self:ConversationTabHeight())
   scroll:SetPoint("TOPLEFT", hub, "TOPLEFT", 0, -self:HeaderHeight())
-  scroll:SetPoint("TOPRIGHT", hub, "TOPRIGHT", -W.CONVERSATION_NAV_WIDTH, -self:HeaderHeight())
+  scroll:SetPoint("TOPRIGHT", hub, "TOPRIGHT", 0, -self:HeaderHeight())
   scroll:EnableMouseWheel(true)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(1, self:ConversationTabHeight())
@@ -132,6 +140,7 @@ function W:EnsureHub()
   self.tabChild = child
   self:CreateConversationNavigation(scroll, child, false)
   scroll:SetScript("OnMouseWheel", function (_, delta)
+    wm:AcknowledgeChatOpacity(hub)
     scroll:SetHorizontalScroll(math.max(0, math.min(math.max(0, child:GetWidth() - scroll:GetWidth()),
       scroll:GetHorizontalScroll() - delta * self:TabStep())))
     self:RefreshConversationNavigation(false)
@@ -142,11 +151,20 @@ function W:EnsureHub()
   content:SetPoint("BOTTOMRIGHT", hub, "BOTTOMRIGHT")
   self.parking = CreateFrame("Frame", nil, UIParent)
   self.parking:Hide()
-  local empty,emptyIcon=Core.Components.WindowManager:CreateEmptyConversation(content,"No conversation selected.\n\nSelect a conversation to view its messages.")
+  local empty,emptyIcon=Core.Components.WindowManager:CreateEmptyConversation(content,EMPTY_CONVERSATION)
   self.hubEmptyIcon=emptyIcon
   self.hubEmpty = empty
   self:CreateHubOverlay()
-  hub:SetScript("OnSizeChanged", function () if self.hubReady then self:ApplyHubAppearance() end; self:ScheduleHubLayout() end)
+  hub:SetScript("OnSizeChanged", function (_,width)
+    if self.hubReady then
+      if width~=self.lastHeaderWidth and not self.collapseAnimation then
+        self.lastHeaderWidth=width
+        self:LayoutHeaderStrip()
+      end
+      self:ApplyHubAppearance()
+    end
+    self:ScheduleHubLayout()
+  end)
   hub:SetScript("OnShow", function ()
     if self.tabMinimized then hub:Hide();return end
     if not W.restoringWindowState then self.windowManuallyClosed = false end
@@ -173,6 +191,8 @@ function W:EnsureHub()
   end
   self:RefreshHubStyle()
   self.hubReady = true
+  local id = self.hostId == "messages" and "messages" or "workspace:" .. self.hostId
+  wm:RegisterChatOpacity(hub, id, function()return self.previewActive end)
 end
 
 function W:CreateHubOverlay()
@@ -217,7 +237,7 @@ function W:BeginHubMove(always)
   if not Core.Components.WindowManager:CanMove(self:HubSettings()) or (not always and not Core.sunderMoverUnlocked) or self.hubMoving then return end
   if self.finishCollapse then self.finishCollapse() end
   self.hub:SetClipsChildren(false)
-  self.hub:SetAlpha(1)
+  Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1)
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
   local x, y = GetCursorPosition()
   local scale = self.hub:GetEffectiveScale()
@@ -285,7 +305,7 @@ function W:SyncWorkspacePresentation()
 end
 
 function W:SaveHubGeometry()
-  if not self.hub then return end
+  if not self.hub or self.previewWindowState and not self.previewActive then return end
   local cfg = self:HubSettings()
   local point, _, _, x, y = self.hub:GetPoint(1)
   cfg.hubPoint, cfg.hubX, cfg.hubY = point, x, y
@@ -310,7 +330,7 @@ function W:SetHubEditMode(enabled)
   if not self.hub then return end
   if not enabled then self:StopHubMove(); self.hubResize:FinishResize() end
   self.hubOverlay:SetShown(enabled)
-  if enabled then self:SetMinimized(false, true); self.hub:Show(); self.hub:SetAlpha(1) end
+  if enabled then self:SetMinimized(false, true); self.hub:Show(); Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1) end
 end
 
 function W:RefreshHubStyle()
@@ -332,31 +352,55 @@ function W:AddHubTab(frame)
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
   self:EnableTabTransfer(tab, frame)
   tab:SetHeight(self:ConversationTabHeight())
+  -- A native slot can change recipients even without a row rebind. Keep the
+  -- guard from mouse-down across hide/show, including a reused tab's new click.
+  local bound = W:ConversationGuard(frame)
+  local function accept(button,allowLocal)
+    local current = button.pressedConversationGuard or bound
+    button.pressedConversationGuard = nil
+    if self.hubTabs[frame] ~= tab or not tab:IsShown() then return false end
+    return current(allowLocal)
+  end
+  tab.favoriteAction = function () if accept(tab.favoriteButton) then W:ToggleFavorite(frame) end end
+  tab.pinAction = function () if accept(tab.pinControl) then W:ToggleConversationPin(frame) end end
   self:SetTabAppearance(tab, self.selected == frame, false)
   local label = tab:GetFontString()
   label:ClearAllPoints(); label:SetPoint("LEFT", 27, 0); label:SetWidth(88); label:SetJustifyH("LEFT")
   if not tab.favoriteButton then
-    tab.favoriteButton = self:IconButton(tab, "favorite", "Favorite / unfavorite this person", function () W:ToggleFavorite(frame) end)
+    tab.favoriteButton = self:IconButton(tab, "favorite", "Favorite / unfavorite this person", tab.favoriteAction)
     tab.favoriteButton:SetSize(20, 22); tab.favoriteButton.icon:SetSize(15, 15); tab.favoriteButton:SetPoint("LEFT", 3, 0)
   end
-  tab.favoriteButton:SetScript("OnClick",function()W:ToggleFavorite(frame)end)
+  tab.favoriteButton:SetScript("OnClick",tab.favoriteAction)
   tab.favoriteButton:SetScript("OnLeave", function () tab.favoriteButton.hovered=nil;Core.Components.WindowManager:RefreshAction(tab.favoriteButton);W:UpdateBadges(); GameTooltip:Hide() end)
-  self:ConfigureTabPin(tab, W.records[frame], function () W:ToggleConversationPin(frame) end)
+  self:ConfigureTabPin(tab, W.records[frame], tab.pinAction)
+  if not tab.conversationPressHook then
+    tab.conversationPressHook = true
+    local function bindPress(button)
+      button:HookScript("OnMouseDown", function () button.pressedConversationGuard = W:ConversationGuard(frame) end)
+    end
+    bindPress(tab); bindPress(tab.favoriteButton); bindPress(tab.pinControl)
+  end
   local nativeTab = _G[frame:GetName().."Tab"]
-  label:SetText(W:ConversationName(frame))
+  label:SetText(W:ConversationLabel(frame))
   local unread = tab.unread or tab:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
   unread:SetPoint("RIGHT", -5, 0); unread:SetTextColor(1, 0.82, 0)
   tab.unread, tab.label = unread, label
   tab:SetScript("OnClick", function (_, mouse)
     if tab.suppressClick then tab.suppressClick = nil; return end
+    local pin = mouse == "LeftButton" and IsShiftKeyDown()
+    local accepted,skipInput = accept(tab, mouse == "MiddleButton" or mouse == "LeftButton" and not pin)
+    if not accepted then return end
     if mouse == "MiddleButton" then FCF_Close(frame)
     elseif mouse == "RightButton" then self:ConversationMenu(frame, tab)
-    elseif IsShiftKeyDown() then W:ToggleConversationPin(frame)
-    else self:SelectConversation(frame, false) end
+    elseif pin then W:ToggleConversationPin(frame)
+    else self:SelectConversation(frame, false, skipInput) end
   end)
   tab:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT")
-    GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(W:ConversationName(frame)), 1, 1, 1)
+    GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(W:ConversationLabel(frame)), 1, 1, 1)
+    if frame.chatType=="BN_WHISPER" then
+      GameTooltip:AddLine(W:AccountTag(frame) or "Battle.net recipient unavailable")
+    end
     GameTooltip:AddLine("Click: read  •  Right-click: conversation actions", 0.75, 0.75, 0.75)
     GameTooltip:AddLine("Shift-click: pin  •  Middle-click: close", 0.75, 0.75, 0.75)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
@@ -386,37 +430,42 @@ end
 
 function W:ConversationMenu(frame, owner)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
-  Core:GetModule("Fonts"):CreateContextMenu(owner, function (_, menu)
+  self:CreateWorkspaceMenu(owner, function (menu)
+    local add=W:ConversationMenuButton(menu,frame)
     local record=W.records and W.records[frame]
     if record then Core.Components.WindowManager:AddInspectAction(menu,record.target or record.key)end
-    menu:CreateButton(W:IsFavorite(frame) and "Remove from Favorites" or "Add to Favorites", function () W:ToggleFavorite(frame) end)
-    menu:CreateButton("Move to another whisper group", function () self:WorkspaceMenu(owner, frame) end)
-    menu:CreateButton("New group for this conversation", function () local host = W:CreateWorkspace(); if host then W:MoveToWorkspace(frame, host.hostId) end end)
-    menu:CreateButton("Reply", function () self:SelectConversation(frame, true) end)
-    menu:CreateButton("Pin / unpin", function () W:ToggleConversationPin(frame) end)
-    menu:CreateButton("Detach conversation", function () self:Place(frame, "detached", true) end)
-    menu:CreateButton("Move to main chat tabs", function () self:Place(frame, "main", true) end)
-    menu:CreateButton("Search / copy messages", function () Core:GetModule("ChatCopy"):ShowSearch(frame) end)
-    menu:CreateButton("Mark as read", function () self:MarkRead(frame); self:UpdateBadges() end)
-    menu:CreateButton("Close conversation", function () FCF_Close(frame) end)
+    add(W:IsFavorite(frame) and "Remove from Favorites" or "Add to Favorites", function () W:ToggleFavorite(frame) end)
+    add("Move to another whisper group", function () self:WorkspaceMenu(owner, frame) end)
+    add("New group for this conversation", function () local host = W:CreateWorkspace(); if host then W:MoveToWorkspace(frame, host.hostId) end end)
+    add("Reply", function () self:SelectConversation(frame, true) end)
+    add("Pin / unpin", function () W:ToggleConversationPin(frame) end)
+    add("Detach conversation", function () self:Place(frame, "detached", true) end)
+    add("Move to main chat tabs", function () self:Place(frame, "main", true) end)
+    add("Search / copy messages", function () Core:GetModule("ChatCopy"):ShowSearch(frame) end)
+    add("Mark as read", function () self:MarkRead(frame); self:UpdateBadges() end)
+    add("Close conversation", function () FCF_Close(frame) end)
     local history=Core:GetModule("WhisperTabs",true)
     if history and history.ArchiveKey then
-      menu:CreateButton("Browse / search saved history",function()
+      add("Browse / search saved history",function()
         history:Save();local key=history:ArchiveKey(frame);if key then history:ShowArchive(key) end
       end)
-      menu:CreateButton("Delete saved history…",function()
+      add("Delete saved history…",function()
         history:Save();local key=history:ArchiveKey(frame);if key then history:RequestDelete(key) end
       end)
     end
     self:AddConversationSortMenu(menu)
   end)
 end
-
 function W:RefreshConversationEmptyState()
   if not self.hubEmpty then return end
   local frame=self.selected
   local empty=not frame or not W:HasConversationHistory(frame)
-  self.hubEmpty:SetText(frame and "No messages yet.\n\nPress Enter to start a conversation." or "No conversation selected.\n\nSelect a conversation to view its messages.")
+  if empty then
+    local sidebar=self.IsConversationList and self:IsConversationList() and self:ConversationBodyLeft() or 0
+    self.hubEmpty:SetWidth(math.max(1,self.hub:GetWidth()-sidebar-2*self:BodyPadding()))
+    self.hubEmpty:SetWordWrap(true)
+    self.hubEmpty:SetText(frame and "No messages yet.\n\nPress Enter to start a conversation." or EMPTY_CONVERSATION)
+  end
   self.hubEmpty:SetShown(empty and not self.previewActive)
   self.hubEmptyIcon:SetShown(empty and not self.previewActive)
 end
@@ -429,8 +478,11 @@ function W:LayoutHubTabs()
     tab:ClearAllPoints(); tab:SetPoint("TOPLEFT", self.tabChild, "TOPLEFT", x, 0)
     local record = W.records and W.records[frame]
     self:SetTabAppearance(tab, self.selected == frame, record and record.unread > 0)
-    self:StyleConversationTab(tab)
-    tab:GetFontString():SetTextColor(self:ConversationLabelColor(self.selected == frame, frame))
+    if not self.IsConversationList or not self:IsConversationList() then
+      tab:Show() -- A people filter may have hidden this open conversation.
+      self:StyleConversationTab(tab)
+      tab:GetFontString():SetTextColor(self:ConversationLabelColor(self.selected == frame, frame))
+    end
     x = x + self:TabStep()
   end
   self.tabChild:SetWidth(math.max(1, x))
@@ -497,7 +549,9 @@ function W:RefreshHubSelection()
       window.slidingMessageFrame:SetShown(selected)
       if not selected and window.editBox then window.editBox:Hide() end
       self:SetTabAppearance(self.hubTabs[frame], selected, W.records[frame].unread > 0)
-      self.hubTabs[frame].label:SetTextColor(self:ConversationLabelColor(selected, frame))
+      if not self.IsConversationList or not self:IsConversationList() then
+        self.hubTabs[frame].label:SetTextColor(self:ConversationLabelColor(selected, frame))
+      end
     end
   end
   self:LayoutHub()
@@ -532,7 +586,7 @@ function W:UpdateBadges()
     local host = W:HubFor(frame)
     local tab = r.placement == "hub" and host.hubTabs and host.hubTabs[frame]
     if tab then
-      local text = W:ConversationName(frame)
+      local text = W:ConversationLabel(frame)
       if tab.lastLabel ~= text then tab.label:SetText(text); tab.lastLabel = text end
       local badge = (self:Settings().unreadBadges and r.unread > 0
         and (r.unread > 99 and "99+" or tostring(r.unread)) or "")
@@ -540,20 +594,18 @@ function W:UpdateBadges()
       tab.unread:SetShown(self:Settings().unreadBadges and r.unread > 0)
       Core.Components.WindowManager:SetActionSelected(tab.favoriteButton,W:IsFavorite(frame),"favorite")
       host:SetTabAppearance(tab, host.selected == frame, r.unread > 0)
-      host:StyleConversationTab(tab)
+      if not host.IsConversationList or not host:IsConversationList() then host:StyleConversationTab(tab) end
     end
   end
   for _, host in pairs(W.workspaces or {}) do
     if host.hubTitle then
       if host.previewActive then host:UpdatePreviewBadges()
       else
-        local unread = 0
-        for _, frame in ipairs(host.hubOrder) do unread = unread + (W.records[frame] and W.records[frame].unread or 0) end
-        local title = host:WorkspaceName()..(unread > 0 and ("  ·  "..unread) or "")
+        local title = host:WorkspaceName()
         if host.lastTitle ~= title then host.hubTitle:SetText(title); host.lastTitle = title end
       end
       local r = host.selected and W.records[host.selected]
-      for _, key in ipairs({"Reply", "Pin", "Detach", "Favorite", "Search"}) do
+      for _, key in ipairs({"Reply", "Pin", "Detach", "Favorite"}) do
         local b = host.hubActionButtons[key]
         b:SetEnabled(not host.previewActive and r ~= nil)
       end
@@ -566,13 +618,14 @@ function W:UpdateBadges()
 end
 
 function W:OpenMessages()
-  if not W:Settings().enabled then return end
+  if not W:Settings().enabled then return false end
   self:EnsureHub()
   self:SetMinimized(false, true)
   self.windowManuallyClosed = false
   self.hubOpenedAt = GetTime()
   self:LayoutHub()
-  self.hub:Show(); self.hub:SetAlpha(1)
+  self.hub:Show(); Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1)
   if self.selected and not self.previewActive then self:SelectConversation(self.selected, false) end
   self:SaveMessageWindowState()
+  return self.hub:IsShown()
 end

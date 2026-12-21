@@ -1,9 +1,15 @@
 # Item protection
 
+Open **Item Protection** or use `/sunder items`. **Protect a bag item** identifies a copy by bag and slot. **Saved items** shows the current status beside each copy. Uncheck a saved item to remove its protection. **Bags and tooltips** controls padlocks and tooltip details. A disabled control or a saved entry alone does not mean a native lock is active.
+
+To use the shortcut, assign **Toggle protection for the item under the cursor** under **Key Bindings → Sunder**. The same action is available through `/sunder protect`. The previous binding still resolves. Internal chat editor actions stay out of the normal binding list.
+
 The established strict native lock remains the only shipping mode. Protection is saved per physical item GUID. Unprotect a copy before using, moving or equipping it. Foreign locks and replacement items in stale slots are never unlocked.
 
 The separate disposal-only preview, developer pickup-check controls and their settings sections were removed at the user's request on 2026-11-14. Existing protected records and lock controls are preserved; obsolete experimental mode fields have no effect on strict lock acquisition. No saved-account files are edited by deployment.
 
 The previous use/pickup unlock exception allowed destruction in a live test and remains removed. Selective protection research is recorded historically in CONTEXT.md; no experimental safety behavior is enabled. Ordinary strict pickup blocking was observed previously; universal vendor/trade/destruction coverage is not inferred from mocks.
+
+Sunder must read an unlocked state before requesting a lock and verify acquisition. If the copy moves before release, Sunder looks up its current location and checks the result. An unsuccessful release keeps the saved record. When the copy is absent, Forever's GUID unlock has no return value and no bag location is available for independent readback. Native handling of that case still needs observation. Repeated bag events share one discovery pass and the badge update driver stops when no eligible bag buttons are visible.
 
 Regression coverage retains exact-copy persistence, native lock readback, foreign ownership, stale slots, bank-sort compatibility, strict startup without use/pickup wrappers, preserved normal settings and absence of test/preview controls. Developer behavior checks stay in the harness.

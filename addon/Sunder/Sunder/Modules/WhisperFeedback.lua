@@ -6,22 +6,6 @@ local function clamp(value,low,high) return math.max(low,math.min(high,value)) e
 local refreshNavigation=W.RefreshConversationNavigation
 function W:RefreshConversationNavigation(preview)
   refreshNavigation(self,preview)
-  local nav=preview and self.previewNavigation or self.conversationNavigation
-  if nav then
-    nav:SetParent(self.hubChrome);nav:SetFrameLevel(self.hubChrome:GetFrameLevel()+5)
-    nav.all:SetEnabled(self.minimized or (nav.total or 0)>0)
-    nav.all:RegisterForClicks("LeftButtonUp")
-    if not nav.restoreTooltip then
-      nav.restoreTooltip=true
-      nav.all:HookScript("OnEnter",function() if self.minimized then GameTooltip:AddLine("Click to expand this window",1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show() end end)
-    end
-    nav.all:SetScript("OnClick",function()
-      self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
-      GameTooltip:Hide()
-      if self.minimized then self:SetMinimized(false) else self:ShowConversationPicker(preview,nav.all) end
-    end)
-    nav:SetShown(preview and self.previewActive or not preview and not self.previewActive)
-  end
   local scroll=preview and self.previewTabScroll or self.tabScroll
   if scroll and not self:IsConversationList() and scroll.scrollRail then scroll.scrollRail:Hide() end
 end
@@ -53,10 +37,10 @@ function W:QueueMinimizedWhisper(person,sample,text,seed,nativeArgs)
   if sample and not self.minimized and self.hub and self.hub:IsShown() and self.previewConversations and self.previewConversations[self.previewSelected or 1]==person then return end
   local record=sample and person or W.records[person]
   if not record then return end
-  local name=sample and person.name
+  local name=sample and person.name or nativeArgs and nativeArgs.battleNetCharacter
   if not name then
     local tab=_G[person:GetName().."Tab"]
-    local label=W:ConversationName(person)
+    local label=W:ConversationLabel(person)
     name=accessible(label) and type(label)=="string" and label or "Whisper"
   end
   text=accessible(text) and type(text)=="string" and text or self:LatestWhisperSnippet(person)
@@ -97,7 +81,7 @@ function W:OpenMinimizedWhisper(entry)
   self:UpdateMinimizedWhispers()
   host.windowManuallyClosed=nil;host.hubOpenedAt=GetTime()
   if entry.sample then host:SetMinimized(false) end
-  host.hub:Show();host.hub:SetAlpha(1);host:SaveMessageWindowState()
+  host.hub:Show();Core.Components.WindowManager:SetChatWindowBaseAlpha(host.hub, 1);host:SaveMessageWindowState()
   if entry.sample then
     for i,c in ipairs(host.previewConversations) do if c==entry.person then host:SelectPreviewConversation(i);break end end
   else W:SelectConversation(entry.person,false) end
@@ -305,7 +289,6 @@ end
 function W:SetMinimized(value,instant)
   local was=self.minimized
   if self.hub then
-    local cfg=self:HubSettings();cfg.hubHeight=clamp(tonumber(cfg.hubHeight) or 340,220,1000)
     if not value and not self.collapseAnimation and self.hub:GetHeight()<=self:HeaderHeight()+1 then self.minimized=nil end
   end
   minimize(self,value,instant)

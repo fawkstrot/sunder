@@ -1,0 +1,154 @@
+# Testing Sunder
+
+Run the repository CLI from its root. The runner supplies the addon path, interpreter, working directory and globals required by the regression fixtures. Use `.venv/bin/python` on Unix.
+
+```powershell
+.venv/Scripts/python.exe tools/sunder.py check
+.venv/Scripts/python.exe tools/sunder.py test --list
+.venv/Scripts/python.exe tools/sunder.py test --focus entry_points settings094
+.venv/Scripts/python.exe tools/sunder.py test --jobs 1 --focus favorites095
+.venv/Scripts/python.exe tools/sunder.py test
+```
+
+`check` validates Lua 5.1 compilation, manifest resources, binding structure, the legacy loader, branded textures and text encoding. The full suite adds behavior and tooling checks. [Simulator runs](SIMULATOR.md) are separate. Keep real Forever observations, simulator evidence, automated results and installation receipts distinct in [the context log](CONTEXT.md).
+
+## Choosing a run
+
+A root is one script started in its own process. The CLI lists roots, accepts exact paths, filenames or short names and deduplicates repeated choices. The default runs up to four workers, bounded by available CPUs. Choose `--jobs 1` for sequential troubleshooting or set a limit from 1 to 8. Every run reports per-root time, failures and optional source comparisons. Unknown roots fail before launch. A failed nested assertion fails the containing process, even when all other roots pass.
+
+Use a focused run while editing. Run the full suite before delivery. The dry run checks the manifest, assets, source and destination without launching test processes or changing the installation. Installation runs the complete gate, compares the installable bytes before and after testing and writes only the initial checked snapshot. A transient edit reverted before the comparison cannot be detected. Keep the source stable for the full run. Each call assembles a new snapshot. No pass is cached across invocations. ZIPs and their per-file manifest share one snapshot within a build.
+
+### Current ownership
+
+The current suite has **30 Lua behavior roots and five tooling roots**. A reachability check accounts for 67 Python regression scripts, including all 66 originals and `entry_points`. Six shared fixture modules provide setup. A separate instrumented run observed 75 script executions. All 67 scripts reached Lua assertions. The trace counted calls, including repeated checks inside loops and setup. It cannot measure branch coverage. The two sweeps of the timed message scenario exercise both conversation layouts. Guild, Party and transcript geometry no longer replay the entire Whispers chain.
+
+| To exercise | Run with `test --focus` |
+| --- | --- |
+| Commands, bindings, launcher, registration, localization, profiles and both settings hosts | `entry_points sunder_platform settings094` |
+| Real and simulated whisper events, groups, people, favorites, history, reply, picker and pooled actions | `favorites095 archive` |
+| Native input, docking, renderer hierarchy, resize, spacing and opacity | `chat_input editors_bounds chat_spacing097 chat_window_opacity` |
+| Shared window appearance and Edit UI registration | `global_appearance edit_registration0910` |
+| Guild and Party rooms, practice, group history and chat search | `guild_chat party_chat message_search` |
+| Native lock intent, badges, movement, clicks and bank cleanup | `item_clicks093 bank_sort098` |
+| Font inheritance, nameplates, fishing and character permissions | `fonts nameplates fishing group_access` |
+| Stun effects and overlay rendering | `stun_meters stun_meters_view stun_meters_nameplates` |
+| Auction watchlist, model, reader, refresh, trades, receipts and ledger | `auctions auction_model auction_reader auction_refresh auction_trades auction_receipts auction_ledger` |
+| Migration, gate behavior, temporary deployment, packaging, release and simulator launcher | `migration runner workflow release simulator` |
+
+In the nested map below, the Whispers sequence through `favorites095` runs under that root. `archive` also exercises the history setup. `global_appearance` and `edit_registration0910` still use the Whispers setup, with `editmode099` under the latter. The two item roots exercise `item_protection090`, with `item_badges091` under `item_clicks093`. `editors_bounds` runs the `glassy` and `resize` scenarios.
+
+### What actually ran
+
+Two independent, one-off traces audited the 30 behavior roots in isolated Lua 5.1 runtimes. One attributed calls to Lua `assert` to each executing Python regression script, including nested `exec` calls. The other matched complete Lua chunks to production source and traced function calls by source. An observed call establishes execution. It cannot establish that every outcome was asserted.
+
+- **67 of 67 scripts** executed assertions in the trace. It saw 58,826 Lua assertion calls including repeated iterations, initialization and shared fixture checks. The number can change as loops and UI refreshes evolve. It is not a target for the suite.
+- **97 first-party Lua files** loaded as complete chunks. The trace saw function calls from 84. The other 13 deserve separate treatment. `ruRU` and `NewsData` register data. Tests exercise excerpts of `ChatTab`, `CombatLogBar`, `MoverFrame` and `TextProcessing`. The isolated simulator exercises the native dock and tabs, edit box and focus adapters, alert and scroll overlay, and lazy news window. Neither trace proves protected operations or in-game rendering.
+- A separate fault run checked unmodified and altered inputs for every behavior root. See the [probe table](#behavior-probes) for what changed. Instrumentation and fault injection stay outside deployment.
+
+### Findings and repairs
+
+- The original full Windows run took 49.1 seconds. Three consecutive end-to-end Windows runs on the same machine took 8.56, 8.25 and 7.85 seconds with four workers. All 35 roots passed, including the optional Blizzard nameplate comparison. The median was 8.25 seconds, about 83% below the original run. An earlier sequential run with `--jobs 1` also passed all 35 roots in 25.74 seconds end to end. Running a separate test, dry run and install now costs two full suites. See [the delivery record](CONTEXT.md) for actual deployment timings.
+- `whisper_fixture`, `room_fixture`, `guild_fixture`, `party_fixture`, `edit_settings_fixture` and `settings_fixture` hold shared setup. The full settings fixture loads the actual first-party manifest, all nine locale files and the current feature tree. The standalone simulator opens the real dialog, activates Home buttons and checks release back to the shared widget pool. Four upstream LibStub checks run separately in fresh Lua states under `sunder_platform`. Their test files stay out of installed folders and ZIPs. The unused `MoverDialog` source was outside the TOC and was removed. The manifest check now rejects first-party Lua that is never loaded.
+- Explicit preconditions now exercise visible toast rows, enough tabs for the picker, the real compact list and an intermediate Guild animation tick. The preview tests assert normal production behavior directly. Filling the 200-line buffer and writing again verifies eviction and ordering for manual notifications and timed arrivals.
+- Long-list tests exercise 600 saved contacts, pooled controls, sorting and scrolling. The list fixture counts real row layouts during badge, group and sample updates. Removing immediate duplicate layout calls reduced the measured calls across one `favorites095` run from 48,534 to 28,129 with the same assertion trace. The normal suite checks representative operations independently. Item tests cover lost, busy and moved copies and never perform an automated pickup. Release tests identify the guard that rejected an upload and intercept preparation and network calls.
+- The settings and entry tests check feature resets, refusal after a profile or combat change, retirement of stale inputs and ownership of the layout editor. The rebuilt Whispers group settings must retain their widths and launch behavior. Old controls cannot redirect to Main or a new group with a reused ID. The registration fixture verifies that unnamed windows use readable titles for copy, search, opacity and Edit UI while keeping their native keys. The Auctions fixture simulates a timed-out watchlist and checks that its last full scan time stays accurate.
+- The final review added checks for a Battle.net disconnect during selection, a fresh click after an identity conflict and loss of presence, a changed or restricted native target, missing Party levels, a canceled automatic Party opening, a renamed Whispers title on profile import and both activity launchers. Running the new `favorites095`, `party_chat` and `settings094` tests against the previous local ZIP failed at the picker, the tooltip and Auctions respectively. The corrected build passes them.
+- When testing a distribution, resolve the upstream LibStub test files and optional Blizzard source from the development checkout. The platform test verifies that the target LibStub matches the library those fixtures will load. The shipping folder contains only the library. The 30 behavior roots passed against both the installed addon and an extracted clean ZIP using the repository runner with each target supplied separately.
+- The optional Blizzard nameplate comparison reports pass or skip. A machine without the reference checkout does not run that comparison. The simulator and in-client observation remain separate layers.
+
+## Regression audit on December 20, 2026
+
+These counts describe the working copy **before the runner cleanup**. They provide a comparison point for new runners and fixtures.
+
+- The CLI launched 27 Lua regression scripts and four Python checks. Every one of the 66 Python files in `tests/regression/work` contributed to a reachable chain. There were 149 script executions including partial copies. File names reflect implementation history. Some scripts depended on the side effects of every preceding test.
+- In one instrumented Windows run Guild took 10.43 seconds, Party 10.20 seconds and chat spacing 7.76 seconds. Every other Lua entry took under 0.6 seconds. Party executed all of Guild. All three ran the same Whispers chain, including two different timed simulation layouts. The base Whispers script ran 12 times. The workflow and release tests built three package pairs and the dry run repeated the entire suite.
+- Counting whole Lua sources passed to the fixture runtime found 74 of 98 first-party files. Three others ran as excerpts (`CombatLogBar`, `MoverFrame`, `TextProcessing`). Syntax checks reached the remaining 21 files. Those were nine locales, `ChatDock`, `ChatDockTabs`, `EditBox`, `EditBoxNative`, `MoverDialog` (absent from the TOC), `NewMessageAlertFrame`, `ScrollOverlayFrame`, `ConfigProfiles`, `Demo`, `Hyperlinks`, `News` and `NewsData`. Loading a file establishes no guarantee that a particular function or branch ran.
+- The old settings fixture built only part of the options tree. It used an empty replacement for profiles and omitted Fishing, Auctions and Item Protection. Validating that tree with AceConfig could miss invalid fields in a real installation. The binding check verified names and unique headers without resolving the labels players see.
+
+### Behavior probes
+
+The following table records one deliberate fault in each original entry. Start with a passing unmodified suite. Load the listed replacement **in memory** only for its target test, in a fresh process with the same fixture environment. Require a failure for the predicted reason, then verify the unchanged test against the real source. A syntax failure, unrelated exception or missing replacement is inconclusive. These probes never change installed files or connect to the game.
+
+**25 of 27** changes triggered the original checks. The two misses exposed specific gaps. Extra assertions were separately exercised against the real and altered implementations and detected both. This is a sample of behavior sensitivity, not a coverage percentage.
+
+Each short name below denotes `tests/regression/work/test_<name>.py`. The three renderer scripts under `sunder-tests/` use the same convention.
+
+| Original entry | Current contract exercised | Deliberate fault | Baseline |
+| --- | --- | --- | --- |
+| `nameplates` | Friendly CVar ownership, combat deferral and restore | Ignore the Ellesmere nameplate owner | Caught |
+| `fonts` | Font cascade, fallback, native glyphs, menus and bubbles | Return Game as the source of an Ellesmere font | Missed |
+| `fishing` | Temporary bindings, casts, gear, lures and combat | Force key-down handling off | Caught |
+| `chat_input` | Explicit editor selection, slash fallback and focus | Bind slash to the Enter key | Caught |
+| `guild_chat` | Dedicated room recovery, roster, filters, controls, surface and editor | Reverse rank order | Caught |
+| `party_chat` | Join, raid, instance, read-only, recall, practice and tabs | Use PARTY in an instance group | Caught |
+| `global_appearance` | Shared settings ownership, saved preferences, fonts and frames | Give Appearance a stale page label | Caught |
+| `archive` | Checkpoints, permanent logs, replay, recipient identity, deletion and search | Cap durable history at ten rows | Caught |
+| `message_search` | Scoped matching, markup, pagination and cancellation | Make body matching case-sensitive | Caught |
+| `chat_spacing097` | Actual renderer hierarchy, wrapping, readback, Combat Log and Whispers | Widen the shared people list from 130 to 180 pixels | Caught in the inherited people test |
+| `bank_sort098` | Scoped bank cleanup and immediate relock, including errors | Always report bank closed | Caught |
+| `edit_registration0910` | Active-only Ellesmere movers and slot teardown | Treat every detached window as closed | Caught |
+| `settings094` | Schema, navigation, reset scope, opacity and picker behavior | Drop the Chat parent from deep links | Caught |
+| `item_clicks093` | Same-copy toggles, cursor checks and combat | Reject every badge click | Caught |
+| `sunder-tests/editors_bounds` | Input ownership, dock transitions and resize bounds | Ignore effective scale for horizontal resize | Caught in the inherited resize test |
+| `auction_model` | Evidence, quantity, ladder cost and exposure | Accept one historical sample instead of three | Caught |
+| `auction_reader` | Native readiness, query sequencing, pages, timeouts and handoff | Reduce minimum query spacing from 750 to 100 ms | Missed |
+| `auction_ledger` | Lots, partial sales, receipts, bounds and learning | Reduce lot capacity from 100 to 20 | Caught |
+| `auction_refresh` | Refresh cadence, backoff, markets and cancellation | Double nominal refresh interval | Caught |
+| `auction_trades` | Native confirmations, listings, quantities and ambiguity | Change listing duration mapping to 24/12/2 hours | Caught |
+| `auction_receipts` | Verified mail collection and duplicate prevention | Halve the assumed mail lifetime | Caught |
+| `auctions` | Settings, scan controls, handoff and trade forms | Disable the open-house check | Caught |
+| `stun_meters` | Source classification, aura lifetime, filtering and cleanup | Swap own and other caster classification | Caught |
+| `stun_meters_view` | Passive live and preview bars, timing and pooling | Show tenths only below one second | Caught |
+| `stun_meters_nameplates` | Enemy plate identity, recycling and passive overlays | Request helpful instead of harmful crowd control | Caught |
+| `chat_window_opacity` | Independent idle and combat state, wake and exemptions | Use 95% fallback in combat | Caught |
+| `group_access` | Exact grants, membership, reset timing, reconnect and reporting | Raise stable reconnect grace from three to fifteen seconds | Caught |
+
+Following the repairs, **all 30 current behavior roots** rejected a selected fault in their own production path, with an unmodified pass checked separately for each. The 130-to-180 px sidebar fault now belongs to `favorites095`. For `chat_spacing097`, the fault removes the owning renderer’s scrollbar clearance. The additional `entry_points` probe replaces the binding header with an internal key. The `sunder_platform` probe redirects the Guild shortcut to Whispers.
+
+The font test now asserts the provider returned alongside the path. The reader test leaves the native API ready for half a second after a partial book arrives and requires no additional request. The older test immediately marked the API busy, masking the pacing defect.
+
+### Nested file map
+
+Each row lists a baseline execution dependency or related group. Retain the behaviors when separating tests from setup. A test dedicated to older saved data can remain useful long after the UI has changed.
+
+| Fixture or nested test | Coverage to retain |
+| --- | --- |
+| `whispers` | Native delivery, GM exceptions, sounds, unread, focus, pooled frames, protected placement and disable |
+| `whisper_history`, `history075` | Open-tab limits, original timestamps, bounded restore, Battle.net identity and delayed friend data |
+| `replies076`, `077` | Reply styling, names and links, restricted values, character surnames, logout checkpoints and foreground notification behavior |
+| `whisper_preview`, `preview_repair` | Timed visibility, seed reset, no real recipient, sounds, buffers, font handling and cleanup. The old repair script rewrote assertions at runtime. It now checks full-buffer eviction and cleanup directly |
+| `message_workspaces`, `group_interactions` | Custom group independence, drafts, geometry, rename, transfer, animation and retirement |
+| `message_appearance`, `interactive_preview` | Surface options, collapse edges, sample stars, pins, detachment and isolation |
+| `tab_navigation`, `window_persistence` | Wheel and picker selection, hidden unread, close, startup, minimize and late restore |
+| `unified_style`, `conversation_polish`, `pinned_inline` | Shared surfaces, native typography, ordering, pin boundaries, search and tab space |
+| `simulation050`, `scenario051`, `people060` | Quiet periods, interruption, timed arrivals, reveal, scrollbar, list and tab layouts. Both layout sweeps are intentional |
+| `interactions060`, `feedback061`, `repair062`, `navigator070` | Group transfer, scroll mapping, notifications, minimize cycles, queue bounds and exact jump targets |
+| `routing072`, `reply073`, `toast_ack074` | Real renderer placement, borrowed editor and drafts, per-person acknowledgement |
+| `078`, `079`, `0710` | Custom window ownership, movement while minimized and animated viewport bounds |
+| `080`, `082`, `084`, `favorites095` | Flat filters, contact-only favorites, counters, stale rows, click identity and migration of retired Favorites windows |
+| `editmode099` | Optional integration, save, discard, movement, resize and registration |
+| `item_protection090`, `item_badges091` | Per-copy native locks, foreign lock preservation, replacement slots and badge visibility |
+| `sunder-tests/glassy`, `sunder-tests/resize` | Detached docking, pooled tabs, limits, held movement, scaled resizing and cleanup |
+| `sunder_platform` | Migration, subscription arguments, feature registry, optional UI fallback, minimap clicks and drag |
+
+The old Party and spacing chains each traversed `favorites095` back through `077`. At `077`, the history/reply branch and the preview/interaction branch initialized separate Lua states. The archive, bank, editor and appearance entries also reused earlier tests for setup. In settings, `settings094` executed the prefix of `global_appearance` up to a message printed on success. Avoid depending on a print string, script source replacement or unrelated feature state when extending these fixtures.
+
+Assertion tracing also found four misleading checks. The toast inset guard read the retired `minimizedWhisperRows` field. The native picker test never seeded enough conversations. The compact people-list check ran before the people adapter existed. The Guild transition hook was removed before the first animation tick. These now have explicit preconditions or callback counts so a missing UI element cannot make the test pass. Assertions that intentionally reject forbidden operations only run when the forbidden operation occurs.
+
+### Other entry points
+
+| Path | Scope and limitations |
+| --- | --- |
+| `tests/regression/work/test_entry_points.py` | Added after the baseline. Resolves binding labels, opens launcher actions, checks Help destinations and the upgrade notice, verifies legacy and current links and rejects formatting debris in release notes |
+| `tests/test_runner.py` | Static reachability, focused selection, output markers, nested failures and dry runs. An injected installed hash mismatch must restore both original folders |
+| `tests/test_migration.py` | Independent database import, aliases and collisions, media remapping, profile transfers and asset resolution |
+| `tests/test_workflow.py` | Temporary-target installation, preservation, rollback and deterministic clean and upgrade archives. Fixtures must avoid overwriting real deployment pointers or sibling builds |
+| `tests/test_release.py` | Local preparation, release types, guards, version lookup and manifest checks using mocked network responses |
+| `tests/test_simulator.py` | Launcher isolation, staging, structured error parsing, successful summaries with failing callbacks and explicit scenario execution errors. Runs without a simulator installation |
+| `tests/simulator/suite/01_startup.lua`, `02_dungeon.lua` | Explicit simulator tests for startup, settings, synthetic dungeon combat and Party renderer selection. The slot regression checks the unsafe proposal before opening a normal transcript. Additional tests check binding labels, real dialog navigation, minimum width, resize and backing cleanup, the first page rendered, canceling and accepting a feature reset, Home navigation, search focus and lazy version history using a local addon link |
+| `tests/simulator/suite/03_native_dock.lua` | Select Combat Log, hide it through settings and check the fallback to General, saved selection, indicators and filter visibility. A temporary simulated failure of the fallback triggered only this test |
+| `tests/simulator/suite/04_native_input.lua` | Edit a synthetic draft, verify editor space and reopen it. Scroll through local sample lines, receive one more, check the alert and jump back to the newest line |
+| `tests/simulator/` scenarios | `startup`, `dungeon`, `chat_opacity`, `auctions`, `stun_meters` and `whitelist` exercise isolated simulator state. `inspect` provides diagnostics |
+| Regression Lua fixtures | `Blizzard-ChatFrameUtil.lua`, `Blizzard-WhisperSend.lua` and `FontableFrameMixin.lua` supply native excerpts. `fishing_lures.lua` and `fishing_sets.lua` extend the Fishing assertions |
+
+Confirm real key delivery, native protected behavior, account routing, combat restrictions, disposal barriers and visible geometry in Forever separately. A simulated click or successful load cannot establish those results.

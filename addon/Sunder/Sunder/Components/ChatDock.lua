@@ -164,7 +164,8 @@ function ChatDockMixin:UpdateFadeSettings()
 end
 
 function ChatDockMixin:UpdateAutomaticVisibility()
-  if self.mainMinimized or Core.db.profile.chatAlwaysVisible or self.state.typing then
+  if self.mainMinimized or Core.db.profile.chatAlwaysVisible or self.state.typing
+    or Core.Components.WindowManager:IsChatIdleDimEnabled(self) then
     self:QuickShow()
   else
     self:HideDelay(Core.db.profile.chatHoldTime)
@@ -200,8 +201,8 @@ function ChatDockMixin:Init(parent)
   self:SetPoint("TOPLEFT", parent, "TOPLEFT")
   self:UpdateFadeSettings()
 
-  self.scrollFrame:SetHeight(Constants.DOCK_HEIGHT)
-  self.scrollFrame.child:SetHeight(Constants.DOCK_HEIGHT)
+  self.scrollFrame:SetHeight(Constants.DOCK_ROW_HEIGHT)
+  self.scrollFrame.child:SetHeight(Constants.DOCK_ROW_HEIGHT)
 
   local bottomPoint, bottomRelativeTo, bottomRelativePoint, bottomX, bottomY
   for pointIndex = 1, self.scrollFrame:GetNumPoints() do
@@ -228,11 +229,9 @@ function ChatDockMixin:Init(parent)
         return
       end
 
-      if point == "BOTTOMRIGHT" then
-        yOffset = (yOffset or 0) + 5
-        if relativeTo == nil then
-          relativeTo, relativePoint, xOffset = self, point, xOffset or 0
-        end
+      if point == "BOTTOMRIGHT" and (relativeTo == nil or relativeTo == self) then
+        relativeTo, relativePoint, xOffset = self, relativePoint or point, xOffset or 0
+        yOffset = Core.Components.WindowManager:HeaderRowInset()
       end
 
       self.sunderHooks.hooks[self.scrollFrame].SetPoint(frame, point, relativeTo, relativePoint, xOffset, yOffset)
@@ -262,6 +261,8 @@ function ChatDockMixin:Init(parent)
           self:SaveSelectedTab(chatFrame)
         end
         self:UpdateTabVisualStates()
+        Core.Components.WindowManager:SampleChatOpacity()
+        self:UpdateAutomaticVisibility()
       end
     end)
   end
@@ -337,8 +338,8 @@ function ChatDockMixin:Init(parent)
           self:UpdateFadeSettings()
         end
 
-        if key == "chatAlwaysVisible" then
-          if Core.db.profile.chatAlwaysVisible or not self.state.mouseOver then
+        if key == "chatAlwaysVisible" or key == "chatOpacity" then
+          if Core.db.profile.chatAlwaysVisible or Core.Components.WindowManager:IsChatIdleDimEnabled(self) or not self.state.mouseOver then
             self:UpdateAutomaticVisibility()
           end
         end

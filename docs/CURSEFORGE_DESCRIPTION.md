@@ -1,5 +1,7 @@
 # Sunder
 
+> **Draft for the next tagged build.** This text includes Unreleased changes beyond 0.10.0-alpha.4. Check it against the tag and remove this note before publishing.
+
 **Ancient craft. Modern utility.**
 
 Sunder brings smooth chat, clear conversations and useful tools together in a modular interface built to feel at home in Azeroth.
@@ -10,7 +12,9 @@ Sunder includes the Ace3 libraries it uses. Install Sunder on its own. Ellesmere
 
 Compact tabs, smooth scrolling, horizontal background fades, shared content padding and individual growing chat editors. Move and resize your windows with Sunder's standalone layout editor or optional Ellesmere Edit UI integration.
 
-Open **/sunder history** for a dated, per-character conversation log, including General and Trade. Combat events are excluded. At about 4 MiB, Sunder offers a storage review and continues recording. Clearing the log requires confirmation.
+Use `/sunder search` to find a saved message across conversations. The title-bar magnifier searches the selected chat. In General or Whispers with no selection it opens **All history**. Try `/sunder practice` to rehearse with local sample messages.
+
+Open `/sunder history` for a dated, per-character conversation log, including General and Trade. Combat events are excluded. At about 4 MiB, Sunder offers a storage review and continues recording. Clearing the log requires confirmation.
 
 ## Whispers, together
 
@@ -24,11 +28,19 @@ Dedicated rooms share the same compact window controls, backgrounds and member r
 
 Mark individual bag items with visible lock badges and quick bag controls. Sunder stores the selected physical item copy and applies a native item lock. This first implementation is strict: remove protection before moving or using that copy. Ordinary pickup blocking has been tested on the development client; protection against every sale/trade/destruction route is still under validation.
 
+## Activities and permissions
+
+- **Fishing** lets you choose a key, follow your equipped pole and manage lures. Open `/sunder fish options` to set it up.
+- **Nameplates** has controls for friendly names, health bars and individual native settings. See the current value and what will be restored when you release an override.
+- **Auctions** tracks a watchlist and budgets, ranks observed listings and records auction activity. Use `/sunder auctions` to review the current data.
+- **Stun Meters** shows crowd control countdowns on your target, with optional focus and nameplate displays. Use `/sunder stuns preview` to see sample effects.
+- **Whitelist** lets you grant a specific character permission to have group invites accepted automatically or to request an instance reset in party chat. Both permissions start off.
+
 ## Your interface
 
-Use shared typography, colors, background opacity and spacing, with optional Whispers styling overrides. EllesmereUI is optional: native fonts, settings and standalone movement controls remain available without it.
+Choose shared fonts, colors, backgrounds and spacing, with optional Whispers overrides. Use `/sunder opacity` to adjust idle and combat dimming. Combat Log stays exempt. Standalone settings and Ellesmere use the same profile. Native fonts and movement controls work without Ellesmere.
 
-Open settings with `/sunder`. `/sun` is available when no other addon owns it.
+Open settings with `/sunder` or click the minimap emblem. Right-click it for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. `/sun` is available when no other addon owns it.
 
 ## Existing users
 

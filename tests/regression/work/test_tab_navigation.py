@@ -30,15 +30,24 @@ picker.search:SetText("");W:RefreshConversationPicker();picker.offset=21;W:Refre
 W.previewTabScroll:SetWidth(7000);W:RefreshConversationNavigation(true)
 assert(W.previewTabScroll:GetHorizontalScroll()==0)
 W:ClearPreviewData()
+local native={}
+for i=1,3 do
+ local frame=conversation("PickerPeer"..i,"Native Person "..i)
+ W:OnWindowOpened(frame);W:MoveToWorkspace(frame,"messages")
+ native[i]=frame
+end
+drain()
+W:SelectConversation(native[1],false)
 W.tabScroll:SetWidth(220);W:RefreshConversationNavigation(false)
 local entries=W:ConversationEntries(false)
-assert(#entries==#W.hubOrder)
-if #entries>1 then
- W.tabScroll:GetScript("OnMouseWheel")(W.tabScroll,-1);assert(W.tabScroll:GetHorizontalScroll()>0)
- W:ShowConversationPicker(false,W.conversationNavigation.all)
- local entry=W.conversationPicker.matches[#W.conversationPicker.matches]
- W:ChoosePickerConversation(entry);assert(W.selected==entry.value)
-end
+assert(#entries>=3 and #entries==#W.hubOrder)
+W.tabScroll:GetScript("OnMouseWheel")(W.tabScroll,-1);assert(W.tabScroll:GetHorizontalScroll()>0)
+W:ShowConversationPicker(false,W.conversationNavigation.all)
+picker.search:SetText("Native Person 3");W:RefreshConversationPicker()
+assert(#picker.matches==1 and picker.matches[1].value==native[3])
+W:ChoosePickerConversation(picker.matches[1])
+assert(W.selected==native[3] and not picker:IsShown())
+for _,frame in ipairs(native)do FCF_Close(frame)end
 ''')
 print('Tab navigation passed: 30 conversations, wheel scrolling without page buttons, hidden unread, searchable full list, empty search, list scrolling, selection reveal and resize clamping for preview/native tabs.')
 

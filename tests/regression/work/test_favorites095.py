@@ -17,7 +17,7 @@ Core.db.char.whisperLayouts["old-favorite"]={workspace="favorites",placement="de
 Core.db.char.messageTabOrders={messages={"main","shared"},favorites={"shared","old"}}
 Core.db.char.messageWindowStates.favorites={open=true,minimized=true}
 W.pendingWindowStates={favorites={open=true,minimized=true}}
-W.managedWorkspace="favorites";cfg.favoritesSeparate=true
+cfg.favoritesSeparate=true
 W:MigrateFavoritesWorkspace()
 assert(not W.workspaces.favorites and not Core.db.char.messageWorkspaces.favorites)
 assert(not legacy.hub:IsShown() and W.records[frame].workspace=="messages" and W.hubTabs[frame])
@@ -29,14 +29,665 @@ assert(layout.workspace=="messages" and layout.placement=="detached" and layout.
 local order=Core.db.char.messageTabOrders.messages
 assert(table.concat(order,",")=="main,shared,old" and not Core.db.char.messageTabOrders.favorites)
 assert(not Core.db.char.messageWindowStates.favorites and not W.pendingWindowStates.favorites and W.pendingWindowStates.messages.open)
-assert(W.managedWorkspace=="messages" and cfg.favoritesSeparate==nil)
+assert(cfg.favoritesSeparate==nil)
 W:MigrateFavoritesWorkspace();assert(W:GetWorkspace("favorites")==W)
 W:MoveToWorkspace(frame,"favorites");assert(W.records[frame].workspace=="messages")
 W:ToggleFavorite(frame);assert(W.records[frame].workspace=="messages" and not W:IsFavorite(frame))
 W:OpenFavoritesView();assert(W.peopleFilter=="favorites" and not W.workspaces.favorites)
 local options=Core.features.whispers.buildOptions()
-assert(options.args.workspaces.name=="Windows & groups")
-assert(not options.args.workspaces.args.favoritesSeparate and not options.args.workspaces.args.favorites)
+local groups=options.args.workspaces
+assert(groups.name=="Groups" and groups.args.create and not groups.args.selected)
+assert(not groups.args.favoritesSeparate and not groups.args.favorites and not groups.args.workspace_favorites)
 assert(not W.RefreshFavoriteRoster)
 ''')
 print('Favorites retirement passed: live native-frame migration, saved layout/order/visibility cleanup, idempotence, preserved contacts/history/detached placement, canonical legacy IDs and removal of separate-window controls/roster.')
+
+# The unified sidebar must be scrollable beyond the last native tab. Exercise
+# the same scroll frame, wheel, rail and refresh paths used in play.
+lua.execute("""
+local original=Core.GetModule
+local history={}
+function Core:GetModule(name,...)
+ if name=="WhisperTabs" then return history end
+ return original(self,name,...)
+end
+restorePeopleHistory=function() Core.GetModule=original end
+""")
+lua.execute(root.joinpath('Modules/WhisperTabs.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute("""
+local char=Core.db.char
+local previousArchive,previousFavorites,previousFilter=char.whisperArchive,char.whisperFavorites,W.peopleFilter
+char.whisperArchive={};char.whisperFavorites={}
+for i=1,600 do
+ local target=string.format("Archive%03d-Realm",i)
+ char.whisperArchive["WHISPER:"..target:lower()]={kind="WHISPER",target=target,lines={{"Preserved line"}},closed=true}
+end
+W:OpenMessages();W:SetPeopleFilter("all");drain()
+local selected=W.selected
+local scroll,step=W.tabScroll,W:ConversationRowStep()
+local function shown(name)
+ for _,row in ipairs(W.savedFavoriteRows) do
+  if row:IsShown() and row.contact.target==name then return row end
+ end
+end
+local wheel=scroll:GetScript("OnMouseWheel")
+for i=1,30 do wheel(scroll,-1) end
+local before=scroll:GetVerticalScroll()
+assert(before==60*step and before>#W.hubOrder*step)
+W:LayoutPeopleRows(false)
+assert(scroll:GetVerticalScroll()==before,"live-only layout reset the saved list offset")
+W:LayoutHub();W:RefreshHubStyle();drain()
+assert(scroll:GetVerticalScroll()==before and W.selected==selected,"refresh lost archive position or changed the recipient")
+local rail=scroll.scrollRail
+local oldMouse,oldY=mouseDown,cursorY
+mouseDown=true;cursorY=rail:GetTop()-rail:GetHeight()
+rail:GetScript("OnMouseDown")(rail,"LeftButton")
+rail:GetScript("OnMouseUp")(rail)
+mouseDown,cursorY=oldMouse,oldY
+assert(scroll:GetVerticalScroll()==rail.maximum and shown("Archive600-Realm"),"rail did not populate the last saved row")
+assert(#W.savedFavoriteRows<=math.ceil(scroll:GetHeight()/step)+3,"one control was allocated per archived contact")
+local previousMenu,previousPopup,previousDialogs=MenuUtil,StaticPopup_Show,StaticPopupDialogs
+local actions,deleteName={}
+MenuUtil={CreateContextMenu=function(owner,build)
+ actions={}
+ build(owner,{CreateButton=function(menu,label,callback) actions[label]=callback;return menu end,CreateDivider=function() end})
+end}
+StaticPopupDialogs={}
+StaticPopup_Show=function(_,name) deleteName=name end
+local chosen=shown("Archive600-Realm")
+chosen:GetScript("OnClick")(chosen,"RightButton")
+local delete=assert(actions["Delete saved history…"])
+local oldStar=chosen.favoriteButton
+oldStar:GetScript("OnMouseDown")(oldStar,"LeftButton")
+oldStar:Hide()
+local opened,oldOpen=nil,FCF_OpenTemporaryWindow
+FCF_OpenTemporaryWindow=function(kind,target)opened=target end
+local open=assert(actions["Open conversation"])
+local sort,sorts=table.sort,0
+table.sort=function(t,...) if #t>1 then sorts=sorts+1 end return sort(t,...) end
+for i=1,10 do wheel(scroll,1) end
+W:LayoutHub();W:LayoutPeopleRows(false);W:RefreshConversationNavigation(false)
+table.sort=sort
+assert(sorts==0,"scroll or geometry refresh sorted an unchanged people list")
+assert(not shown("Archive600-Realm") and shown("Archive580-Realm"),"wheel did not rebind the saved controls")
+assert(chosen:IsShown() and chosen.contact and chosen.contact.target~="Archive600-Realm")
+oldStar:GetScript("OnClick")(oldStar,"LeftButton")
+assert(not next(char.whisperFavorites),"hidden star applied a stale press to a rebound archive row")
+delete();open()
+assert(opened=="Archive600-Realm","delayed menu followed a recycled row")
+assert(deleteName=="Archive600-Realm","deletion prompt did not identify the original saved person")
+deleteName=nil
+char.whisperArchive["WHISPER:archive600-realm"]={kind="WHISPER",target="Archive600-Realm",lines={{"New transcript"}},closed=true}
+delete()
+assert(not deleteName,"old saved menu offered to delete a replacement transcript")
+FCF_OpenTemporaryWindow=oldOpen
+cfg.conversationLayout="tabs";W:RefreshHubStyle()
+for _,row in ipairs(W.savedFavoriteRows) do assert(not row:IsShown() and not row.contact,"archived action leaked into horizontal tabs") end
+cfg.conversationLayout="list";W:RefreshHubStyle()
+W:SetPeopleFilter("unread")
+assert(scroll:GetVerticalScroll()==0 and not shown("Archive580-Realm"))
+for _,row in ipairs(W.savedFavoriteRows)do assert(not row:IsShown() and not row.contact,"hidden row retained an actionable contact") end
+char.whisperArchive,char.whisperFavorites=previousArchive,previousFavorites
+restorePeopleHistory();restorePeopleHistory=nil
+W:SetPeopleFilter(previousFilter);drain()
+local frame,window=conversation("LiveMenuTest","First-Realm")
+W:OnWindowOpened(frame);drain()
+local source=W:HubFor(frame)
+source:ConversationMenu(frame,source.hubTabs[frame])
+local close=assert(actions["Close conversation"])
+local star=assert(actions["Add to Favorites"])
+local moveMenu=assert(actions["Move to another whisper group"])
+moveMenu()
+local destination=assert(char.messageWorkspaces.group1)
+local move=assert(actions["Move to "..destination.name])
+local create=assert(actions["New whisper group"])
+local function groupCount()
+ local n=0;for _ in pairs(char.messageWorkspaces) do n=n+1 end;return n
+end
+local count=groupCount()
+frame.chatTarget="Replacement-Realm"
+star()
+assert(not char.whisperFavorites["first-realm"] and not char.whisperFavorites["replacement-realm"],"changed recipient accepted old favorite action")
+FCF_Close(frame);frame.inUse=true;window.active=true
+W:OnWindowOpened(frame);drain()
+local record=W.records[frame]
+local workspace=record.workspace
+move();create();close();drain()
+assert(frame.inUse and W.records[frame]==record and record.workspace==workspace and groupCount()==count,"stale menu closed or moved a recycled native slot")
+source:ConversationMenu(frame,source.hubTabs[frame])
+actions["Add to Favorites"]()
+assert(char.whisperFavorites["replacement-realm"]=="Replacement-Realm","fresh menu lost its valid callback")
+W:ToggleFavorite(frame);FCF_Close(frame);drain()
+MenuUtil,StaticPopup_Show,StaticPopupDialogs=previousMenu,previousPopup,previousDialogs
+""")
+print("Whispers passed wheel and rail scrolling, bounded controls, stable relayout and delayed menu actions across saved and native slot reuse.")
+
+lua.execute("""
+local previousMenu,previousPopup,previousDialogs=MenuUtil,StaticPopup_Show,StaticPopupDialogs
+local actions,dialog
+MenuUtil={CreateContextMenu=function(owner,build)
+ actions={}
+ build(owner,{CreateButton=function(menu,label,callback) actions[label]=callback;return menu end,CreateDivider=function() end})
+end}
+StaticPopupDialogs={}
+StaticPopup_Show=function(key,_,_,data)
+ dialog=CreateFrame("Frame",nil,UIParent)
+ dialog.data=data
+ dialog.definition=assert(StaticPopupDialogs[key])
+ dialog.editBox=CreateFrame("EditBox",nil,dialog)
+ function dialog.editBox:HighlightText() end
+ if dialog.definition.OnShow then dialog.definition.OnShow(dialog,data) end
+end
+local original=assert(W:CreateWorkspace("Original"))
+local id,settings=original.hostId,original:HubSettings()
+original:WorkspaceMenu(original.hub)
+local rename,delete,collapse=assert(actions["Rename this window"]),assert(actions["Delete this group"]),assert(actions["Collapse window"])
+rename()
+local old=dialog
+old.editBox:SetText("Obsolete")
+delete()
+local pendingDelete=dialog
+W:RemoveWorkspace(id)
+local replacement=assert(W:CreateWorkspace("Replacement"))
+assert(replacement==original and replacement.hostId==id and replacement:HubSettings()~=settings)
+old.definition.OnAccept(old,old.data)
+assert(replacement:WorkspaceName()=="Replacement","stale rename confirmation changed a replacement group")
+old.definition.EditBoxOnEnterPressed(old.editBox)
+assert(replacement:WorkspaceName()=="Replacement","stale rename Enter changed a replacement group")
+pendingDelete.definition.OnAccept(pendingDelete,pendingDelete.data)
+assert(W.workspaces[id]==replacement)
+dialog=nil
+rename();delete();collapse()
+assert(not dialog and not replacement.minimized,"old menu opened a confirmation or collapsed a replacement group")
+replacement:WorkspaceMenu(replacement.hub)
+actions["Rename this window"]()
+dialog.editBox:SetText("Fresh name")
+dialog.definition.OnAccept(dialog,dialog.data)
+assert(replacement:WorkspaceName()=="Fresh name")
+actions["Rename this window"]()
+dialog.editBox:SetText("From Enter")
+dialog.definition.EditBoxOnEnterPressed(dialog.editBox)
+assert(replacement:WorkspaceName()=="From Enter")
+actions["Delete this group"]()
+dialog.definition.OnAccept(dialog,dialog.data)
+assert(not W.workspaces[id] and not Core.db.char.messageWorkspaces[id])
+MenuUtil,StaticPopup_Show,StaticPopupDialogs=previousMenu,previousPopup,previousDialogs
+""")
+print("Workspace menus, rename by button or Enter, and deletion confirmations stayed bound to the original group.")
+
+lua.execute("""
+local function press(button,mouse)
+ local down=button:GetScript("OnMouseDown")
+ if down then down(button,mouse) end
+end
+local function click(button,mouse) button:GetScript("OnClick")(button,mouse) end
+local char=Core.db.char
+W:SetPeopleFilter("all")
+for _,layout in ipairs({"list","tabs"}) do
+ cfg.conversationLayout=layout;W:RefreshHubStyle()
+ local frame,window=conversation("LivePress"..layout,"Pressed-Realm")
+ W:OnWindowOpened(frame);drain()
+ local tab=assert(W:HubFor(frame).hubTabs[frame])
+ local function pressRow()
+  press(tab.favoriteButton,"LeftButton");press(tab.pinControl,"LeftButton");press(tab,"MiddleButton")
+ end
+ local function releaseRow(record)
+  click(tab.favoriteButton,"LeftButton");click(tab.pinControl,"LeftButton");click(tab,"MiddleButton")
+  assert(not char.whisperFavorites["pressed-realm"] and not char.whisperFavorites["later-realm"] and not record.favorite,layout.." stale star wrote a different recipient")
+  assert(not record.pinned,layout.." stale pin toggled a replacement")
+  assert(frame.inUse and W.records[frame]==record,layout.." stale middle click closed the wrong conversation")
+ end
+ pressRow()
+ frame.chatTarget="Later-Realm"
+ releaseRow(W.records[frame])
+ frame.chatTarget="Pressed-Realm"
+ local source,targetAt=W:HubFor(frame),W.TabDropTarget
+ local target=W:GetWorkspace("group1")
+ W.TabDropTarget=function()return target end
+ press(tab,"LeftButton")
+ tab:GetScript("OnDragStart")()
+ frame.chatTarget="Later-Realm"
+ tab:GetScript("OnDragStop")();drain()
+ W.TabDropTarget=targetAt
+ assert(W:HubFor(frame)==source,layout.." interrupted drag moved a different recipient")
+ frame.chatTarget="Pressed-Realm"
+ pressRow()
+ FCF_Close(frame);frame.chatTarget="Later-Realm";frame.inUse=true;window.active=true
+ W:OnWindowOpened(frame);drain()
+ assert(W:HubFor(frame).hubTabs[frame]==tab,"test requires the same pooled tab")
+ releaseRow(W.records[frame])
+ for _,button in ipairs({tab.favoriteButton,tab.pinControl}) do press(button,"LeftButton");click(button,"LeftButton") end
+ assert(char.whisperFavorites["later-realm"]=="Later-Realm" and W.records[frame].pinned)
+ W:ToggleFavorite(frame);W:ToggleConversationPin(frame)
+ press(tab,"MiddleButton");click(tab,"MiddleButton")
+ assert(not frame.inUse)
+end
+cfg.conversationLayout="list";W:RefreshHubStyle()
+""")
+print("Whispers live list and tab actions reject changed recipients and reused slots between press and release.")
+
+lua.execute("""
+local oldBN,oldResolver=C_BattleNet,BNet_GetBNetIDAccount
+cfg.conversationLayout="tabs";W:RefreshHubStyle();W:OpenMessages()
+local other=conversation("StillOpen","Other-Realm")
+W:OnWindowOpened(other);drain()
+for i,target in ipairs({"|Kopaque|k","Alias",42}) do
+ local account={bnetAccountID=42,battleTag="Offline#1234",accountName="|Kopaque|k"}
+ local available,id=true,42
+ C_BattleNet={GetAccountInfoByID=function()if available then return account end end}
+ BNet_GetBNetIDAccount=function(token)if token==target or token==account.accountName then return id end end
+ local bn,window=conversation("PresenceLoss"..i,target,"BN_WHISPER")
+ W:OnWindowOpened(bn);drain()
+ local record,tab=W.records[bn],W.hubTabs[bn]
+ local function press(mouse)tab:GetScript("OnMouseDown")(tab,mouse)end
+ local function click(mouse)tab:GetScript("OnClick")(tab,mouse)end
+ local function pickerRow()
+  W:ShowConversationPicker(false,tab)
+  local picker=W.conversationPicker
+  picker.search:SetText("Offline#1234");W:RefreshConversationPicker()
+  local row=picker.rows[1]
+  assert(row.entry and row.entry.value==bn)
+  row:GetScript("OnMouseDown")()
+  return row
+ end
+ assert(record.verifiedAccountID==42 and W:GetInputDestination(bn)=="BN_WHISPER")
+ W:SelectConversation(other,false)
+ local row=pickerRow()
+ available=false;id=nil;record.verifiedAccountID=nil
+ row:GetScript("OnClick")()
+ assert(W.selected==bn,"presence loss blocked reading the same pane from the picker")
+ W:SelectConversation(other,false)
+ press("LeftButton");click("LeftButton")
+ assert(W.selected==bn and bn.chatTarget==target,"presence loss blocked reading the same tab")
+ assert(not W:GetInputDestination(bn) and not W:ConversationGuard(bn)(),"local pane became a verified recipient")
+ local pinned,shift=record.pinned,IsShiftKeyDown
+ IsShiftKeyDown=function()return true end
+ press("LeftButton");click("LeftButton");IsShiftKeyDown=shift
+ assert(record.pinned==pinned,"an unverified tab accepted a pin")
+ W:SelectConversation(other,false)
+ row=pickerRow()
+ bn.chatTarget="Changed";row:GetScript("OnClick")()
+ assert(W.selected==other,"picker followed a changed target")
+ press("MiddleButton");click("MiddleButton")
+ assert(bn.inUse,"changed target accepted a fresh press on a stale tab")
+ bn.chatTarget=target
+ local previousSecret=secret;secret="|Krestricted|k"
+ for _,invalid in ipairs({secret,"","Changed",99}) do
+  press("MiddleButton");bn.chatTarget=invalid;click("MiddleButton");bn.chatTarget=target
+  assert(bn.inUse,"changed or restricted target accepted a stale release")
+ end
+ secret=target;press("MiddleButton");secret=previousSecret;click("MiddleButton")
+ assert(bn.inUse,"restricted press accepted a readable release")
+ local function checkConflict(reason)
+  press("MiddleButton");click("MiddleButton")
+  assert(bn.inUse,"fresh close forgot "..reason)
+  press("LeftButton");click("LeftButton")
+  assert(W.selected==other,"fresh tab read forgot "..reason)
+  pickerRow():GetScript("OnClick")()
+  assert(W.selected==other,"fresh picker read forgot "..reason)
+  id=42
+  assert(not W:ConversationGuard(bn)() and not W:GetInputDestination(bn),"unverified resolver cleared "..reason)
+  local resolver=BNet_GetBNetIDAccount;BNet_GetBNetIDAccount=nil
+  assert(not W:GetInputDestination(bn),"missing resolver erased "..reason)
+  BNet_GetBNetIDAccount=resolver
+  available=true
+  assert(W:ConversationGuard(bn)() and W:GetInputDestination(bn)=="BN_WHISPER","original tag failed to clear "..reason)
+  available=false;id=nil;record.verifiedAccountID=nil
+  press("LeftButton");click("LeftButton")
+  assert(W.selected==bn,"verified recovery did not restore offline reads")
+  W:SelectConversation(other,false)
+ end
+ if type(target)=="string" then
+  id=96;press("MiddleButton");click("MiddleButton");id=nil
+  assert(bn.inUse,"reassigned alias accepted a local action")
+  id=96;press("MiddleButton");id=nil;click("MiddleButton")
+  assert(bn.inUse,"presence loss erased a known ID conflict")
+  checkConflict("a changed alias ID")
+ end
+ record.accountConflict=true;available=true;id=42
+ assert(not W:AccountTag(bn) and not W:GetInputDestination(bn),"correct tag cleared an event conflict")
+ press("MiddleButton");click("MiddleButton");record.accountConflict=nil
+ assert(bn.inUse,"conflicting recipient accepted an action")
+ available=true;id=42;account.battleTag="Another#9988"
+ press("MiddleButton");click("MiddleButton")
+ assert(bn.inUse,"changed BattleTag accepted a local action")
+ press("MiddleButton")
+ available=false;id=nil;account.battleTag="Offline#1234"
+ click("MiddleButton")
+ assert(bn.inUse,"presence loss erased a known BattleTag conflict")
+ checkConflict("a changed BattleTag")
+ available=true;id=42;account.bnetAccountID=96
+ assert(not W:AccountTag(bn))
+ available=false;id=nil;account.bnetAccountID=42
+ checkConflict("a contradictory account response")
+ available=true;id=42;account.battleTag="Another#9988"
+ W:ConversationName(bn)
+ available=false;id=nil;account.battleTag="Offline#1234"
+ checkConflict("a changed BattleTag observed in the label")
+ press("MiddleButton");tab:Hide();click("MiddleButton");tab:Show()
+ assert(bn.inUse,"hidden tab accepted a stale click")
+ press("MiddleButton");window.active=false;click("MiddleButton");window.active=true
+ assert(bn.inUse,"inactive slot accepted a stale click")
+ press("MiddleButton");FCF_Close(bn);bn.inUse=true;window.active=true
+ W:OnWindowOpened(bn);drain()
+ assert(W.hubTabs[bn]==tab and W.records[bn]~=record)
+ click("MiddleButton")
+ assert(bn.inUse,"a reused slot accepted the previous press")
+ press("MiddleButton");click("MiddleButton")
+ assert(not bn.inUse,"unsupported presence blocked closing an unchanged pane")
+end
+-- Login may provide the account ID only after the tab was constructed.
+local lateID,resolutions=nil,0
+local lateInfo={bnetAccountID=42,battleTag="Late#9876"}
+BNet_GetBNetIDAccount=function(token)if token=="Late" then resolutions=resolutions+1;return lateID end end
+C_BattleNet={GetAccountInfoByID=function(id)if id==42 then return lateInfo end end}
+local late=conversation("LateIdentity","Late","BN_WHISPER")
+W:OnWindowOpened(late);drain()
+lateID=42;assert(W:AccountTag(late)=="Late#9876")
+resolutions=0
+assert(W:ConversationGuard(late)() and resolutions==2,"guard resolved its alias more than once per check")
+W.records[late].verifiedAccountID=nil
+lateID=96;W:ConversationName(late)
+lateID=nil
+local lateTab=W.hubTabs[late]
+lateTab:GetScript("OnMouseDown")(lateTab,"MiddleButton")
+lateTab:GetScript("OnClick")(lateTab,"MiddleButton")
+assert(late.inUse,"disconnect forgot a late account binding after an alias changed owners")
+FCF_Close(late)
+-- A live receipt can confirm an alias before a full BattleTag is available.
+-- Reconnect clears verification but must preserve the original binding.
+C_BattleNet={}
+for i,event in ipairs({"CHAT_MSG_BN_WHISPER","CHAT_MSG_BN_WHISPER_INFORM"}) do
+ local owner=42
+ BNet_GetBNetIDAccount=function(token)if token=="Receipt" then return owner end end
+ local pane=conversation("ReceiptIdentity"..i,"Receipt","BN_WHISPER")
+ W:OnWindowOpened(pane);drain()
+ local record=W.records[pane]
+ local function receipt(id)
+  W.messageFilter(pane,event,"synthetic","Receipt",nil,nil,nil,nil,nil,nil,nil,nil,123,nil,id)
+ end
+ receipt(42)
+ assert(not record.battleTag and W:GetInputDestination(pane)=="BN_WHISPER")
+ record.verifiedAccountID=nil
+ assert(not W:GetInputDestination(pane))
+ receipt(42)
+ assert(W:GetInputDestination(pane)=="BN_WHISPER","same account failed to recover after reconnect")
+ record.verifiedAccountID=nil;owner=96
+ receipt(96)
+ assert(not W:GetInputDestination(pane),"new receipt authorized a reassigned alias")
+ assert(record.paneAccountID==42 and not record.verifiedAccountID,"new receipt overwrote the original account")
+ owner=42;receipt(42)
+ assert(not W:GetInputDestination(pane) and not W:ConversationGuard(pane)(true),"a subsequent receipt cleared a conflicting event")
+ assert(record.paneAccountID==42 and not record.verifiedAccountID,"a subsequent receipt rewrote a blocked binding")
+ FCF_Close(pane)
+end
+local previousSecret=secret
+secret="|Krestricted|k"
+local restricted=conversation("RestrictedAtCreation",secret,"BN_WHISPER")
+W:OnWindowOpened(restricted);drain()
+secret=previousSecret
+local button=assert(W.hubTabs[restricted])
+button:GetScript("OnMouseDown")(button,"MiddleButton")
+button:GetScript("OnClick")(button,"MiddleButton")
+assert(restricted.inUse,"unverified pane acquired a target after a restricted open")
+FCF_Close(restricted)
+FCF_Close(other)
+C_BattleNet,BNet_GetBNetIDAccount=oldBN,oldResolver
+cfg.conversationLayout="list";W:RefreshHubStyle()
+""")
+print("Battle.net local navigation survives missing presence and rejects changed, hidden or recycled panes.")
+
+lua.execute("""
+local previousMenu,oldCount,oldLines=MenuUtil,cfg.previewConversations,cfg.previewLines
+local actions
+MenuUtil={CreateContextMenu=function(owner,build)
+ actions={}
+ build(owner,{CreateButton=function(menu,label,callback) actions[label]=callback;return menu end,
+   CreateDivider=function() end,CreateTitle=function() end})
+end}
+cfg.previewConversations=30;cfg.previewLines=200;W:StartPreview()
+local first,second,third=unpack(W.previewConversations)
+W:PreviewAction("Group",first)
+local group=first.host
+W:PreviewConversationMenu(W.previewTabs[1],second)
+local transfer=assert(actions["Move to "..group:WorkspaceName()])
+W:MovePreviewConversation(first,W)
+W:PreviewAction("Group",third)
+assert(third.host==group,"test requires a recycled temporary group")
+transfer()
+assert(second.host==W,"old menu sent the sample to a replacement temporary group")
+for _,host in ipairs({W,group}) do
+ host:ShowConversationPicker(true,host.previewNavigation.all)
+ local picker=host.conversationPicker
+ picker.rows[1]:GetScript("OnMouseDown")()
+ local row=host.previewTabs[1]
+ assert(#row.previewBound.lines==200 and row.personRowOptions and picker.matches[1])
+ row:GetScript("OnMouseDown")(row,"LeftButton")
+ row.favoriteButton:GetScript("OnMouseDown")(row.favoriteButton,"LeftButton")
+end
+local mainRow,groupRow=W.previewTabs[1],group.previewTabs[1]
+W:ClearPreviewData()
+for _,host in ipairs({W,group}) do
+ for _,row in ipairs(host.previewTabs) do
+  assert(not row.previewBound and not row.pinRecord and not row.pressedConversation and not row.personRowOptions,
+    "hidden preview row retained its previous sample")
+  assert(not row.favoriteButton.personPressedIdentity and not row.pinControl.personPressedIdentity)
+  assert(not row.favoriteButton.pressedSample and not row.pinControl.pressedSample)
+ end
+ assert(not host.previewSelected and not host.previewConversations and not host.previewRenderPending)
+ local picker=host.conversationPicker
+ assert(not picker:IsShown() and not picker.preview and #(picker.matches or {})==0)
+ for _,row in ipairs(picker.rows) do assert(not row.entry and not row.pressed) end
+end
+assert(not first.host and not second.host and not third.host,"old sample can still reach a live host")
+assert(not group.sampleGroup and not group.transientSettings.name,"retired shell kept a sample name")
+cfg.previewConversations=oldCount;cfg.previewLines=oldLines
+W:StartPreview()
+local fresh=W.previewConversations[1]
+assert(W.previewTabs[1]==mainRow and mainRow.previewBound==fresh)
+W:PreviewAction("Group",fresh)
+assert(fresh.host==group and group.previewTabs[1]==groupRow and groupRow.previewBound==fresh)
+groupRow.favoriteButton:GetScript("OnClick")(groupRow.favoriteButton,"LeftButton")
+assert(fresh.favorite and not third.favorite)
+W:ClearPreviewData()
+cfg.conversationLayout="tabs";W:RefreshHubStyle();W:StartPreview()
+local old=mainRow.previewBound
+local function action(button,event)
+ local script=button:GetScript(event)
+ if script then script(button,"LeftButton") end
+end
+action(mainRow.favoriteButton,"OnMouseDown");action(mainRow.pinControl,"OnMouseDown")
+W:PreviewAction("Group",old)
+local rebound=mainRow.previewBound
+assert(rebound~=old)
+action(mainRow.favoriteButton,"OnClick");action(mainRow.pinControl,"OnClick")
+assert(not rebound.favorite and not rebound.pinned,"recycled horizontal sample tab acted on a different person")
+action(mainRow.favoriteButton,"OnMouseDown");action(mainRow.favoriteButton,"OnClick")
+assert(rebound.favorite)
+W:ClearPreviewData();cfg.conversationLayout="list";W:RefreshHubStyle()
+MenuUtil=previousMenu
+""")
+print("Recycled sample groups reject stale moves and return cleared rows and pickers to their pools.")
+
+lua.execute("""
+local previousMenu,rootMenu=MenuUtil
+local function menu()
+ local m={}
+ function m:CreateButton(label,action)
+  local entry=menu()
+  entry.action=action
+  self[label]=entry
+  return entry
+ end
+ function m:CreateDivider() end
+ function m:SetEnabled(enabled) self.disabled=not enabled end
+ function m:SetTooltip(show) self.showTooltip=show end
+ return m
+end
+MenuUtil={CreateContextMenu=function(owner,build) rootMenu=menu();build(owner,rootMenu) end}
+local function sortMenu()
+ W:WorkspaceMenu(W.hub)
+ return assert(rootMenu["Sort open conversations"],"sort commands must identify their scope")
+end
+W:OpenMessages()
+local function add(slot,name)
+ local frame=conversation("WhisperOrder"..slot,name)
+ W:OnWindowOpened(frame);drain()
+ return frame
+end
+local a=add("A","Ren-Zulu")
+local hidden=add("Hidden","Ren-Birch")
+W.records[hidden].displayName="Ren Birch"
+local b=add("B","Ren-Alpha")
+local c=add("C","Ren-Oak")
+local pin=add("Pin","Pinned-Realm")
+for _,frame in ipairs(W.hubOrder) do W.records[frame].unread=0 end
+local ar,br,cr,pr=W.records[a],W.records[b],W.records[c],W.records[pin]
+ar.displayName,br.displayName,cr.displayName="Ren Amber","Ren Willow","Ren Oak"
+ar.unread,br.unread,cr.unread,pr.unread=3,8,6,1
+ar.lastActivity,br.lastActivity,cr.lastActivity=200,100,300
+br.favorite,cr.pinned,pr.favorite,pr.pinned=true,true,true,true
+W:UpdateBadges();W:LayoutHubTabs();W:SetPeopleFilter("unread")
+local disabled=sortMenu()
+assert(disabled.disabled and disabled.showTooltip,"one row per priority offered a sort that cannot move anything")
+local reason={}
+function reason:SetText(text) self.text=text end
+disabled.showTooltip(reason)
+assert(reason.text:find("favorite") and reason.text:find("pin"),"disabled sort did not explain priority")
+br.favorite,cr.pinned=false,false
+W:LayoutHubTabs()
+local selected=W.selected
+local function position(frame)
+ for i,item in ipairs(W.hubOrder) do if item==frame then return i end end
+end
+local hiddenIndex=position(hidden)
+local function sort(label,first,second,third)
+ local choices=sortMenu()
+ assert(not choices.disabled)
+ choices[label].action()
+ local rows=W.peopleRows
+ assert(#rows==4 and rows[1].record==pr and rows[2].record==first and rows[3].record==second and rows[4].record==third,label)
+ assert(W.selected==selected and W.peopleFilter=="unread" and position(hidden)==hiddenIndex,"sort changed selection, filter or a hidden row")
+end
+sort("Sort by name",ar,cr,br)
+sort("Most unread first",br,cr,ar)
+sort("Recent activity first",cr,ar,br)
+local stale=sortMenu()["Sort by name"].action
+W:SetPeopleFilter("all")
+stale()
+assert(position(c)<position(a),"a delayed sort applied to a different filter")
+W:SetPeopleFilter("unread")
+stale=sortMenu()["Sort by name"].action
+local filtered=assert(W.hubTabs[hidden])
+assert(not filtered:IsShown() and not filtered.underline:IsShown() and W.hubTabs[b]:IsShown())
+local function switch(layout)
+ cfg.conversationLayout=layout;W:ApplySettings(false,"conversationLayout");drain()
+end
+switch("tabs")
+assert(filtered:IsShown() and W.hubTabs[b]:IsShown(),"Unread kept a read conversation hidden in horizontal tabs")
+stale()
+assert(position(c)<position(a),"a delayed filter sort applied to all tabs")
+W:SelectConversation(hidden,false,true)
+local line=filtered.underline
+assert(W.selected==hidden and line:IsShown() and line.rgba[4]>0 and line.points.BOTTOMLEFT and line.points.BOTTOMRIGHT,
+ "a selected horizontal tab kept its list indicator hidden")
+switch("list")
+assert(W.peopleFilter=="unread" and not filtered:IsShown() and W.hubTabs[b]:IsShown(),
+ "returning to the list did not restore the Unread filter")
+switch("tabs")
+assert(filtered:IsShown() and line:IsShown() and line.rgba[4]>0,"a second layout switch lost the selected tab")
+local previousBattleNet=C_BattleNet
+local account={bnetAccountID=42,battleTag="Abbey#1234",gameAccountInfo={isOnline=true,clientProgram="WoW",characterName="Ren Hazel"}}
+C_BattleNet={GetAccountInfoByID=function(id) if id==42 then return account end end}
+local bn=conversation("WhisperOrderBN",42,"BN_WHISPER")
+W:OnWindowOpened(bn);drain()
+sortMenu()["Sort by name"].action()
+assert(position(a)<position(hidden) and position(hidden)<position(c) and position(c)<position(b),"tab sort still used the people filter")
+assert(position(hidden)<position(bn) and position(bn)<position(c),"Battle.net sort used the account instead of the displayed character")
+assert(bn.chatTarget==42 and W.records[bn].battleTag=="Abbey#1234" and not W.records[bn].key)
+local saved=table.concat(Core.db.char.messageTabOrders.messages,",")
+assert(saved:find("ren-zulu,ren-birch,ren-oak,ren-alpha",1,true),"display names replaced the saved character keys")
+MenuUtil,C_BattleNet=previousMenu,previousBattleNet
+""")
+print("Open conversation menu sorts visible names, unread counts and activity within priority, preserves hidden rows and saves tab identities.")
+
+lua.execute("""
+-- Count actual shared row layouts. An appearance pass and a positioning pass
+-- may each lay out a row once. A reassigned sample also binds its new actions.
+local manager=Core.Components.WindowManager
+local function layouts(row,refresh)
+ local layout,count=manager.LayoutPersonRow,0
+ function manager:LayoutPersonRow(host,current,options)
+  if current==row then count=count+1 end
+  return layout(self,host,current,options)
+ end
+ refresh()
+ manager.LayoutPersonRow=layout
+ assert(count>0 and row:IsShown(),"expected a visible person row to be laid out")
+ return count
+end
+local oldLayout,oldBadges,oldFilter=cfg.conversationLayout,cfg.unreadBadges,W.peopleFilter
+cfg.conversationLayout="list";cfg.unreadBadges=true
+W:RefreshHubStyle();W:SetPeopleFilter("all")
+local group=assert(W:CreateWorkspace("Row layout"))
+local frame=conversation("WhisperLayout","Row-Realm")
+W:OnWindowOpened(frame);drain();W:MoveToWorkspace(frame,group.hostId);drain()
+local row=assert(group.hubTabs[frame])
+W.records[frame].unread=7
+local badges=layouts(row,function() W:UpdateBadges() end)
+assert(row.unread:IsShown() and row.unread:GetText()=="7" and row.personRowOptions.identity==W.records[frame])
+local people=layouts(row,function() group:LayoutPeopleRows(false) end)
+local tabs=layouts(row,function() group:LayoutHubTabs() end)
+local oldCount=cfg.previewConversations
+cfg.previewConversations=4;W:StartPreview()
+local unused=assert(W.previewTabs[4])
+cfg.previewConversations=3;W:StartPreview()
+local sample=assert(W.previewTabs[1])
+local first,second=unpack(W.previewConversations)
+local stable=layouts(sample,function() W:UpdatePreviewBadges() end)
+local rebound=layouts(sample,function() W:ReorderConversation(first,3,true) end)
+assert(sample.personRowOptions.identity==second and sample:GetText()==second.name)
+assert(W.previewConversations[W.previewSelected]==first and not sample.personRowOptions.selected)
+local selectedTab=W.previewTabs[2]
+assert(selectedTab.previewBound==first and W.previewTabs[4]==unused and not unused:IsShown())
+W:SetPeopleFilter("unread")
+assert(not selectedTab:IsShown() and sample:IsShown(),"preview needs one filtered and one visible row")
+local show,shows=selectedTab:GetScript("OnShow"),0
+selectedTab:SetScript("OnShow",function(...) shows=shows+1;if show then show(...) end end)
+W:UpdatePreviewBadges()
+selectedTab:SetScript("OnShow",show)
+assert(shows==0 and not selectedTab:IsShown(),"badge refresh briefly exposed a filtered preview row")
+-- In horizontal mode, selection changes alone do not size the tab.
+cfg.conversationLayout="tabs";W:ApplySettings(false,"conversationLayout");drain()
+assert(selectedTab:IsShown() and not unused:IsShown() and not W.tabScroll:IsShown(),
+ "switching layout exposed unused slots or hid an active preview tab")
+local point=selectedTab.points.TOPLEFT
+assert(point.relative==W.previewTabChild and point.x==W:TabStep() and point.y==0,
+ "a bound preview tab kept its vertical list anchor")
+assert(selectedTab.underline:IsShown() and selectedTab.underline.rgba[4]>0 and selectedTab.underline.points.BOTTOMRIGHT)
+sample:SetWidth(1);W:UpdatePreviewBadges()
+assert(sample:GetWidth()==W:TabWidth(),"sample tab did not regain its horizontal width")
+local oldMatch,oldWidth=cfg.hubMatchChat,cfg.conversationTabWidth
+cfg.hubMatchChat=false;cfg.conversationTabWidth=selectedTab:GetWidth()==220 and 160 or 220
+W:ApplySettings(false,"conversationTabWidth");drain()
+assert(selectedTab.points.TOPLEFT.x==cfg.conversationTabWidth+1,"a bound preview tab ignored a width change")
+cfg.hubMatchChat,cfg.conversationTabWidth=oldMatch,oldWidth
+cfg.conversationLayout="list";W:ApplySettings(false,"conversationLayout");drain()
+assert(not selectedTab:IsShown() and sample:IsShown() and not unused:IsShown() and W.peopleFilter=="unread")
+W:SetPeopleFilter("all")
+assert(selectedTab:IsShown() and selectedTab.points.TOPLEFT.y<0 and selectedTab.underline.points.TOPLEFT)
+cfg.conversationLayout="tabs";W:ApplySettings(false,"conversationLayout");drain()
+assert(selectedTab.points.TOPLEFT.x==W:TabStep() and selectedTab.points.TOPLEFT.y==0)
+W:ClearPreviewData()
+cfg.previewConversations=oldCount
+row:SetWidth(1);group:LayoutHubTabs()
+assert(row:GetWidth()==group:TabWidth(),"group layout did not size a horizontal tab")
+row:SetWidth(1);W:UpdateBadges()
+assert(row:GetWidth()==group:TabWidth(),"badge refresh did not size a horizontal tab")
+assert(badges<=1 and people<=1 and tabs<=2 and stable<=2 and rebound<=3,
+ string.format("repeated person layouts per refresh (badges %d, group rows %d, tabs %d, preview %d, rebound %d)",
+  badges,people,tabs,stable,rebound))
+FCF_Close(frame);W:RemoveWorkspace(group.hostId);drain()
+cfg.conversationLayout,cfg.unreadBadges,W.peopleFilter=oldLayout,oldBadges,oldFilter
+""")
+print("Whisper rows passed layout limits, live and sample tab visibility, selection indicators, anchors and reverse filtering.")

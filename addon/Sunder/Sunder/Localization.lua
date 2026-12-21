@@ -167,7 +167,7 @@ local english = {
   EXPORT_CURRENT_PROFILE_DESC = "Create a copyable string containing only the current profile's settings.",
   PROFILE_STRING = "Profile string",
   PROFILE_STRING_DESC = "Paste a Sunder profile export. The data is validated before it can be imported.",
-  NEW_PROFILE_NAME = "New profile name",
+  NEW_PROFILE_NAME = "Name for imported profile",
   NEW_PROFILE_NAME_DESC = "Enter a unique name for the imported profile.",
   IMPORT_AS_NEW = "Import as new",
   IMPORT_AS_NEW_DESC = "Create and select a new profile using the imported settings.",
@@ -264,24 +264,10 @@ local english = {
 }
 
 local translations = {}
-local replacements = {}
 local sourceToId = {}
 
 for id, source in pairs(english) do
   sourceToId[source] = id
-end
-
-local function rebuildReplacements()
-  replacements = {}
-  for id, translated in pairs(translations) do
-    local source = english[id]
-    if source and source ~= translated then
-      replacements[#replacements + 1] = {source, translated}
-    end
-  end
-  table.sort(replacements, function(left, right)
-    return #left[1] > #right[1]
-  end)
 end
 
 function Core:RegisterTranslations(locale, values)
@@ -294,7 +280,6 @@ function Core:RegisterTranslations(locale, values)
       translations[id] = value
     end
   end
-  rebuildReplacements()
 end
 
 -- Locale files can provide concise labels and override only descriptions that
@@ -315,37 +300,31 @@ function Core:RegisterCompactTranslations(locale, values, describe)
   self:RegisterTranslations(locale, values)
 end
 
-local function replacePlain(text, source, replacement)
-  local output = {}
-  local start = 1
-  while true do
-    local first, last = string.find(text, source, start, true)
-    if first == nil then
-      output[#output + 1] = string.sub(text, start)
-      break
-    end
-    output[#output + 1] = string.sub(text, start, first - 1)
-    output[#output + 1] = replacement
-    start = last + 1
-  end
-  return table.concat(output)
+local function translation(text)
+  return translations[sourceToId[text]]
 end
 
 function Core:Localize(text)
-  if type(text) ~= "string" or text == "" then
+  if type(text) ~= "string" or text == "" or not next(translations) then
     return text
   end
 
-  local exactId = sourceToId[text]
-  if exactId then
-    return translations[exactId] or text
-  end
+  local exact = translation(text)
+  if exact then return exact end
 
-  local localized = text
-  for _, pair in ipairs(replacements) do
-    localized = replacePlain(localized, pair[1], pair[2])
+  -- Match complete catalog entries only. Unknown labels and player-supplied
+  -- names can contain words like "Chat", "Lock" or "Frame".
+  local color, label = text:match("^(|c%x%x%x%x%x%x%x%x)(.-)|r$")
+  if color then return color..(translation(label) or label).."|r" end
+
+  -- Legacy descriptions append a numeric value or a localized choice to
+  -- their catalog prefix. Leave that value and any bounds untouched.
+  local prefix, suffix = text:match("^(.-\nDefault: )(.+)$")
+  local description = prefix and translation(prefix)
+  if description then
+    return description..(description:match("%s$") and "" or " ")..suffix
   end
-  return localized
+  return text
 end
 
 function Core:GetLocalizationCoverage()

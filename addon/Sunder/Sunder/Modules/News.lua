@@ -5,33 +5,16 @@ local AceGUI = Core.Libs.AceGUI
 local L = function(text) return Core:Localize(text) end
 
 local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
--- Set Core.SupportURL once the Sunder issue tracker exists.
+local ISSUE_URL = "https://github.com/fawkstrot/sunder/issues"
 
 local function setLabelFont(label, size)
   Core:GetModule("Fonts"):ApplyLabel(label, size)
-end
-
-local function setGlassBackground(widget)
-  -- EllesmereUI paints its own window backdrop; recoloring this one would show the faded art again.
-  if Core:GetModule("Ellesmere"):IsActive() then return end
-  local engine = _G.ElvUI and _G.ElvUI[1]
-  local color = engine and engine.media and engine.media.backdropcolor
-  local r, g, b = 0.1, 0.1, 0.1
-  if color then
-    r, g, b = color.r or color[1], color.g or color[2], color.b or color[3]
-  end
-  local background = widget.frame and (widget.frame.backdrop or widget.frame)
-  if background and background.SetBackdropColor then
-    background.customBackdropAlpha = 0.95
-    background:SetBackdropColor(r, g, b, 0.95)
-  end
 end
 
 local issueFrame
 local issueEditBox
 
 function News:ShowIssueLink()
-  if not Core.SupportURL then Core:GetModule("Config"):Print("Sunder support is not configured yet. Include the addon version and reproduction steps when reporting an issue.");return end
   if issueFrame == nil then
     issueFrame = AceGUI:Create("Frame")
     issueFrame:SetTitle("Sunder: "..L("Report an issue"))
@@ -50,8 +33,7 @@ function News:ShowIssueLink()
     Core:GetModule("Ellesmere"):SkinWindow(issueFrame, {issueEditBox})
   end
 
-  setGlassBackground(issueFrame)
-  issueEditBox:SetText(Core.SupportURL)
+  issueEditBox:SetText(ISSUE_URL)
   issueFrame:Show()
   issueEditBox:SetFocus()
   issueEditBox:HighlightText()
@@ -59,8 +41,8 @@ end
 
 local CHANGELOG = Core.NewsEntries
 
--- Module
-function News:OnEnable()
+-- Build the historical labels only when someone asks for them.
+local function createHistoryWindow()
   local labels = {}
   local frame = AceGUI:Create("Frame")
   if _G.SunderNewsFrame == nil then
@@ -73,7 +55,6 @@ function News:OnEnable()
   frame:SetStatusText(L("Version:").." "..Core.Version)
   frame:SetCallback("OnClose", function(widget) frame:Hide() end)
   frame:SetLayout("Fill")
-  setGlassBackground(frame)
   frame:Hide()
 
   local scrollFrame = AceGUI:Create("ScrollFrame")
@@ -86,7 +67,7 @@ function News:OnEnable()
     releaseLabel:SetRelativeWidth(1)
     setLabelFont(releaseLabel, 14)
     labels[#labels + 1] = {releaseLabel, 14}
-    releaseLabel:SetText("|c00DFBA69"..release.name.."|r")
+    releaseLabel:SetText("|cffDFBA69"..release.name.."|r")
     scrollFrame:AddChild(releaseLabel)
 
     for i, item in ipairs(release.items) do
@@ -112,12 +93,19 @@ function News:OnEnable()
     end
   end
 
-  Core:Subscribe(OPEN_NEWS, function ()
-    setGlassBackground(frame)
+  return function ()
     for _, entry in ipairs(labels) do
       setLabelFont(entry[1], entry[2])
     end
     frame:Show()
     scrollFrame:DoLayout()
+  end
+end
+
+function News:OnEnable()
+  local showHistory
+  Core:Subscribe(OPEN_NEWS, function ()
+    showHistory = showHistory or createHistoryWindow()
+    showHistory()
   end)
 end

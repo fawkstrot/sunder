@@ -14,6 +14,11 @@ P.badges={};P:AddBadge(button)
 local badge=P.badges[button]
 badge.IsMouseOver=function()return false end
 P:UpdateBadges();assert(badge:IsShown(),"hover quick control missing")
+assert(P.badgeDriver:IsShown())
+button:Hide();P:UpdateBadges()
+assert(not P.badgeDriver:IsShown() and not badge:IsShown(),"bag close kept a poller alive")
+button:Show()
+assert(P.badgeDriver:IsShown(),"reopening an existing bag missed quick controls")
 hover=false;P:UpdateBadges();assert(not badge:IsShown(),"unprotected badge stayed visible")
 local id=P:ButtonItem(button).guid
 P:Protect(id);P:UpdateBadges();assert(badge:IsShown(),"protected badge missing")

@@ -160,7 +160,19 @@ local function decodeValue(state, depth)
   fail("unknown value type")
 end
 
-local function sanitizeValue(value, default, depth)
+-- Optional fields have no AceDB default. In particular, adding policy
+-- versions to live defaults would skip migrations on older profiles.
+local stringMap = {["*"] = ""}
+local optionalFields = {
+  settingsVersion = 0,
+  timestampAllWindowsPolicyVersion = 0,
+  partyChat = {autoOpenPolicyVersion = 0, autoOpenConfigured = false},
+  whispers = {movementLocked = false, name = ""},
+  chatTabIconOverrides = stringMap,
+  nameplates = {overrides = stringMap},
+}
+
+local function sanitizeValue(value, default, depth, optional)
   if depth > MAX_DEPTH or type(value) ~= type(default) then
     fail("setting type mismatch")
   end
@@ -170,6 +182,7 @@ local function sanitizeValue(value, default, depth)
 
   local sanitized = {}
   local wildcard = rawget(default, "*")
+  if optional and optional["*"] ~= nil then wildcard = optional["*"] end
   if wildcard ~= nil then
     for key, child in pairs(value) do
       if type(key) ~= "string" then
@@ -194,8 +207,10 @@ local function sanitizeValue(value, default, depth)
   else
     for key, child in pairs(value) do
       local childDefault = rawget(default, key)
+      local extra = optional and optional[key]
+      if childDefault == nil then childDefault = extra end
       if childDefault ~= nil then
-        sanitized[key] = sanitizeValue(child, childDefault, depth + 1)
+        sanitized[key] = sanitizeValue(child, childDefault, depth + 1, extra)
       end
     end
   end
@@ -238,7 +253,7 @@ function ProfileTransfer:Import(text, defaults)
       fail("invalid profile data")
     end
     self:NormalizeBackgroundFades(decoded, defaults)
-    local sanitized = sanitizeValue(decoded, defaults, 1)
+    local sanitized = sanitizeValue(decoded, defaults, 1, optionalFields)
     if next(sanitized) == nil then
       fail("profile has no supported settings")
     end

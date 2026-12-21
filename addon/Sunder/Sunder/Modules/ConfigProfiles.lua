@@ -11,11 +11,11 @@ local newProfileName = ""
 
 local PROFILE_OPTION_KEYS = {
   "current",
-  "new",
-  "reset",
   "choose",
+  "new",
   "copyfrom",
   "delete",
+  "reset",
 }
 
 local function copyTable(source)
@@ -53,53 +53,108 @@ end
 local function applyImportedProfile(profile)
   Core.db:ResetProfile(nil, true)
   mergeTable(Core.db.profile, profile)
-  C:RefreshConfig()
+  -- Delay AceDB's reset notification until all settings have been merged.
+  -- Config and the independent features subscribe to the same notification.
+  Core.db.callbacks:Fire("OnProfileReset", Core.db)
 end
+
+-- Empty names cannot identify an AceDB profile. Keep the closed caption out
+-- of the menu, even when another profile happens to have the same display text.
+local function profileChoices(info)
+  local choices = info.handler:ListProfiles(info)
+  -- AceDB aliases common keys such as MAGE to class names. Both MAGE
+  -- and Mage can be distinct profiles, so display the actual target.
+  for name in pairs(choices) do choices[name] = name end
+  if info.arg == "nocurrent" then
+    choices[""] = next(choices) and "Select a profile" or "No other profiles"
+  end
+  return choices
+end
+
+local function profileOrder(info)
+  local names = {}
+  for name in pairs(info.handler:ListProfiles(info)) do names[#names + 1] = name end
+  table.sort(names)
+  return names
+end
+
+-- Both hosts pass the same info table to confirm and to the accepted
+-- callback. Capture the actual profiles, since names can be deleted/reused.
+function Core.ConfirmCurrentProfile(info)
+  info.targetProfile = Core.db.profile
+  return true
+end
+
+function Core.AcceptCurrentProfile(info)
+  if not info then return false end
+  local target = info.targetProfile
+  info.targetProfile = nil
+  return target == Core.db.profile
+end
+
+local function confirmProfileChange(option, prompt, perform)
+  local picker = option.type == "select"
+  option.confirm = function (info, source)
+    Core.ConfirmCurrentProfile(info)
+    if picker then info.sourceProfile = Core.db.profiles[source] end
+    return prompt(info, Core.db:GetCurrentProfile(), source)
+  end
+  option[picker and "set" or "func"] = function (info, source)
+    if not Core.AcceptCurrentProfile(info) then return end
+    if picker and (not info.sourceProfile or source == Core.db:GetCurrentProfile()
+      or info.sourceProfile ~= Core.db.profiles[source]) then return end
+    perform(info, source)
+  end
+end
+
+-- Preserve AceDB's translated prompts and leave player-entered names alone.
+local profileLabels = {
+  ["Existing Profiles"] = "Switch profile",
+  ["New"] = "Create profile",
+  ["Copy From"] = "Copy from",
+  ["Delete a Profile"] = "Delete profile",
+  ["Reset Profile"] = "Reset profile",
+}
 
 local function getProfileOptions()
   local shared = AceDBOptions:GetOptionsTable(Core.db)
   local args = {}
-  for _, key in ipairs(PROFILE_OPTION_KEYS) do
-    if shared.args[key] then
-      args[key] = copyTable(shared.args[key])
+  for index, key in ipairs(PROFILE_OPTION_KEYS) do
+    local option = copyTable(shared.args[key])
+    option.order = index * 10
+    option.name = profileLabels[option.name] or option.name
+    if option.type == "select" or option.type == "input" then
+      option.width, option.relWidth = "relative", .49
+    else
+      option.width = "full"
     end
+    args[key] = option
   end
-  args.current.order = 10
-  args.new.order = 20
-  args.reset.order = 30
-  args.choose.order = 40
-  args.copyfrom.order = 50
-  args.delete.order = 60
-  args.currentNewSpacer = {
-    name = "",
-    type = "description",
-    order = 15,
-    width = 0.1,
-  }
-  args.newResetSpacer = {
-    name = "",
-    type = "description",
-    order = 25,
-    width = 0.08,
-  }
-  args.profileRowsSpacer = {
-    name = " ",
-    type = "description",
-    order = 35,
-    width = "full",
-  }
-  args.chooseCopySpacer = {
-    name = "",
-    type = "description",
-    order = 45,
-    width = 0.1,
-  }
-  args.copyDeleteSpacer = {
-    name = "",
-    type = "description",
-    order = 55,
-    width = 0.1,
-  }
+  local current = args.current.name
+  args.current.name = function (info)
+    return (current(info):gsub("^Current Profile:", "Current profile:"))
+  end
+  local function validateName(info, name)
+    if trim(name) == "" then return L("Enter a profile name.") end
+    if not shared.args.new.validate(info, name) then return shared.args.new.usage end
+    if profileExists(name) then return L("A profile with that name already exists.") end
+    return true
+  end
+  args.new.validate = validateName
+  for _, picker in ipairs({args.choose, args.copyfrom, args.delete}) do
+    picker.values = profileChoices
+    picker.sorting = profileOrder
+    if picker.arg == "nocurrent" then picker.get = function () return "" end end
+  end
+  confirmProfileChange(args.reset, function (_, current)
+    return string.format("Reset profile '%s' to its defaults?", current)
+  end, function () Core.db:ResetProfile() end)
+  confirmProfileChange(args.copyfrom, function (_, current, source)
+    return string.format("Copy settings from '%s' into '%s'? Its current settings will be lost.", source, current)
+  end, function (_, source) Core.db:CopyProfile(source) end)
+  confirmProfileChange(args.delete, function (_, _, source)
+    return args.delete.confirmText.."\n\n"..source
+  end, function (_, source) Core.db:DeleteProfile(source) end)
   args.transfer = {
     name = "Import and export",
     type = "group",
@@ -108,6 +163,7 @@ local function getProfileOptions()
     args = {
       exportProfile = {
         name = "Export current profile",
+        arg = "navigation",
         desc = "Create a copyable string containing only the current profile's settings.",
         type = "execute",
         order = 1,
@@ -133,7 +189,11 @@ local function getProfileOptions()
           if trim(value) == "" then
             return true
           end
-          return ProfileTransfer:Import(value, Core.defaults.profile) and true or L("Invalid Sunder profile string.")
+          if ProfileTransfer:Import(value, Core.defaults.profile) then return true end
+          -- Validation failure skips the setter in both hosts. Retire the
+          -- previous payload so Replace cannot still apply it.
+          importedProfile, importText = nil, ""
+          return L("Invalid Sunder profile string.")
         end,
         set = function (_, value)
           importText = value
@@ -141,12 +201,18 @@ local function getProfileOptions()
         end,
       },
       newProfileName = {
-        name = "New profile name",
+        name = "Name for imported profile",
         desc = "Enter a unique name for the imported profile.",
         type = "input",
         order = 20,
         width = 1.4,
         get = function () return newProfileName end,
+        validate = function (info, value)
+          if trim(value) == "" then return true end
+          local valid = validateName(info, trim(value))
+          if valid ~= true then newProfileName = "" end
+          return valid
+        end,
         set = function (_, value) newProfileName = value end,
       },
       importNew = {
@@ -155,22 +221,18 @@ local function getProfileOptions()
         type = "execute",
         order = 21,
         width = 1.1,
-        disabled = function ()
-          local name = trim(newProfileName)
-          return importedProfile == nil or name == "" or profileExists(name)
+        disabled = function (info)
+          return importedProfile == nil or validateName(info, trim(newProfileName)) ~= true
         end,
-        func = function ()
+        func = function (info)
+          if not importedProfile then return end
           local name = trim(newProfileName)
-          if name == "" then
-            C:Print(L("Enter a profile name."))
-            return
-          end
-          if profileExists(name) then
-            C:Print(L("A profile with that name already exists."))
-            return
-          end
+          local valid = validateName(info, name)
+          if valid ~= true then C:Print(valid); return end
+          -- AceDB fills in missing defaults on first access. Let subscribers
+          -- see the imported choices on their first OnProfileChanged call.
+          Core.db.profiles[name] = copyTable(importedProfile)
           Core.db:SetProfile(name)
-          applyImportedProfile(importedProfile)
           newProfileName = ""
           C:Print(string.format(L("Imported profile: %s"), name))
         end,
@@ -182,20 +244,17 @@ local function getProfileOptions()
         order = 22,
         width = 1.2,
         disabled = function () return importedProfile == nil end,
-        confirm = function ()
-          return string.format(
-            L("Replace profile '%s'? Its current settings will be lost."),
-            Core.db:GetCurrentProfile()
-          )
-        end,
-        func = function ()
-          local name = Core.db:GetCurrentProfile()
-          applyImportedProfile(importedProfile)
-          C:Print(string.format(L("Imported profile: %s"), name))
-        end,
       },
     },
   }
+  confirmProfileChange(args.transfer.args.replaceProfile, function (info, current)
+    info.replacement = importedProfile
+    return string.format(L("Replace profile '%s'? Its current settings will be lost."), current)
+  end, function (info)
+    if not importedProfile or importedProfile ~= info.replacement then return end
+    applyImportedProfile(importedProfile)
+    C:Print(string.format(L("Imported profile: %s"), Core.db:GetCurrentProfile()))
+  end)
 
   return {
     type = shared.type,

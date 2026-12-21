@@ -2,10 +2,13 @@
 import os
 from pathlib import Path
 from lupa.lua51 import LuaRuntime
+from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
+settings = settings_runtime()
 lua=LuaRuntime(unpack_returned_tuples=True)
+lua.globals().fishingDefaults = lua.table_from(dict(settings.globals().core.defaults.profile.fishing))
 lua.execute('''
 F={}; config={key="SPACE",autoPole=false}; callbacks={}; permanent={SPACE="JUMP",F8="ACTIONBUTTON1"}
-Core={db={char={},profile={fishing=config},RegisterCallback=function(_,event,fn) callbacks[event]=fn end}}
+Core={defaults={profile={fishing=fishingDefaults}},db={char={},profile={fishing=config},RegisterCallback=function(_,event,fn) callbacks[event]=fn end}}
 function Core:GetModule(name) if name=="Fishing" then return F end return {Print=function(_,s) lastNotice=s end,OpenSettings=function()end} end
 function Core:RegisterFeature(id,feature) assert(id=="fishing"); self.feature=feature end
 combat=false; secure=false; channel=nil; pole=false; unknown=false; conflict=false; learned=true
@@ -48,6 +51,8 @@ function action(key) return F.owner and F.owner.bindings[key] or permanent[key] 
 ''')
 source=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Modules/Fishing.lua').read_text(encoding='utf-8-sig')
 lua.execute('local chunk=assert(loadstring(...));chunk("Sunder",{Core})',source)
+lure_source=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Modules/FishingLures.lua').read_text(encoding='utf-8-sig')
+lua.execute('local chunk=assert(loadstring(...));chunk("Sunder",{Core})',lure_source)
 macro_source=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Modules/FishingMacro.lua').read_text(encoding='utf-8-sig')
 lua.execute('local chunk=assert(loadstring(...));chunk("Sunder",{Core})',macro_source)
 lua.execute('''
@@ -78,8 +83,38 @@ local saved=cvars.SoftTargetInteract;cvars.SoftTargetInteract=nil;F:Refresh();as
 F:Refresh();stateCombat();F:OnDisable();assert(action("SPACE")=="JUMP")
 combat=false;F.events.OnEvent();assert(not next(F.events.events) and not next(F.owner.bindings))
 F:OnEnable();assert(F.wanted);callbacks.OnProfileReset();assert(F.wanted)
+-- Imported settings are type-checked, but a saved string can still name a
+-- reserved binding. Validate it before cast and interaction, without rewriting it.
+permanent.ENTER="OPENCHAT"
+local imported={autoPole=true,key="ENTER"}
+Core.db.profile.fishing=imported;callbacks.OnProfileChanged()
+assert(F.wanted and not F.applied and action("ENTER")=="OPENCHAT" and action("SPACE")=="JUMP",
+  "a loaded profile took over the chat key")
+assert(imported.key=="ENTER" and F:Status():find("reserved",1,true))
+channel="Fishing";F:OnEvent("UNIT_SPELLCAST_CHANNEL_START","player")
+assert(not F.applied and action("ENTER")=="OPENCHAT" and cvars.SoftTargetInteract=="0")
+assert(F:SetKey("SPACE") and action("SPACE")=="INTERACTTARGET" and not F.problem)
+channel=nil;F:OnEvent("UNIT_SPELLCAST_CHANNEL_STOP","player")
+assert(action("SPACE")=="CLICK SunderFishingButton:LeftButton" and action("ENTER")=="OPENCHAT")
+Core.db.profile.fishing=config;callbacks.OnProfileChanged()
 F:Command("auto off");callbacks.OnProfileChanged();assert(not F.wanted and action("SPACE")=="JUMP")
 F:SetMode(true);F:OnEvent("PLAYER_LOGOUT");assert(not F.wanted and action("SPACE")=="JUMP")
+local key=Core.feature.buildOptions().args.key
+assert(key.validate, "Fishing key input cannot report errors before accepting changes")
+F:SetMode(true)
+for _,bad in ipairs({"", "ENTER", "CTRL-ESCAPE", "SHIFT-BUTTON2", "garbage", "CTRL-CTRL-F", "F01"}) do
+  local errorText=key.validate(nil,bad)
+  assert(type(errorText)=="string" and #errorText>0,bad)
+  key.set(nil,bad)
+  assert(lastNotice==errorText and config.key=="SPACE" and action("SPACE"):match("CLICK"))
+  F:Command("key "..bad)
+  assert(lastNotice==errorText and config.key=="SPACE" and action("SPACE"):match("CLICK"))
+end
+assert(key.validate(nil," shift-f ")==true and action("SPACE"):match("CLICK"))
+key.set(nil," shift-f ")
+assert(config.key=="SHIFT-F" and action("SHIFT-F"):match("CLICK") and action("SPACE")=="JUMP")
+F:Command("key space")
+assert(config.key=="SPACE" and action("SPACE"):match("CLICK"))
 local collected={};local fishLoot=true
 function IsFishingLoot()return fishLoot end
 function GetNumLootItems()return 3 end
@@ -102,5 +137,70 @@ pole=true;F:Command("auto on");assert(F.applied=="Cast" and lastNotice:find("Fis
 unknown=true;F:OnEvent("PLAYER_EQUIPMENT_CHANGED",16);assert(F.pendingPole and F.wanted)
 F.applied=nil;assert(F:Status():find("Waiting",1,true));unknown=false;F:OnEvent("GET_ITEM_INFO_RECEIVED");assert(F.applied=="Cast")
 ''')
+lua.execute(Path('work/fishing_lures.lua').read_text(encoding='utf-8-sig'))
+print('PASS Fishing lure selection, countdown, inventory, secure attributes and cleanup')
 lua.execute(Path('work/fishing_sets.lua').read_text(encoding='utf-8-sig'))
 print('PASS Fishing equipment-set macro lifecycle')
+
+register_ellesmere(settings)
+enable_inputs(settings)
+settings.execute('''
+local fish = options.args.fishing.args
+assert(fish.fishingSet.disabled() and fish.normalSet.disabled() and fish.macro.disabled() and fish.equipment.disabled(),
+       "no equipment-set API but setup actions look available")
+assert(options.args.fishing.order < options.args.nameplates.order)
+for _,id in ipairs({"6533","6811"}) do
+  fish.lureChoice.set(nil,id)
+  local choice=fish.lureChoice.values()[id]
+  assert(fish.lureDetail and not fish.lureDetail.hidden(), "long lure names need a readable selected-item description")
+  local detail=fish.lureDetail.name()
+  assert(detail:find("Aquadynamic",1,true) and detail:find(id=="6533" and "+100" or "+50",1,true))
+  assert(choice and choice~=fish.lureChoice.values().best)
+end
+fish.lureChoice.set(nil,"best")
+assert(fish.lureDetail.hidden())
+renderNative("fishing")
+local box=assert(inputs[fish.key.name])
+box:SetText("ENTER");box.accept:fire("OnClick")
+assert(notice==fish.key.validate(nil,"ENTER") and box:GetText()=="ENTER")
+assert(fish.key.get()=="SPACE" and not modules.Fishing.owner)
+box:SetText("ctrl-f8");box:fire("OnTextChanged",true);box:fire("OnEnterPressed")
+assert(fish.key.get()=="CTRL-F8" and not modules.Fishing.owner)
+-- A reset can refresh a focused row. Frame-pool cleanup sends a late blur.
+local native=renderNative("fishing")
+local old=assert(inputs[fish.key.name])
+assert(old:GetText()=="CTRL-F8")
+native[fish.resetFeature.name].set()
+popup.accept()
+assert(fish.key.get()=="SPACE")
+old:ClearFocus()
+assert(fish.key.get()=="SPACE","Blurring a retired control reverted a reset")
+-- An unchanged default still discards unsubmitted keystrokes on reset.
+local controls=renderNative("fishing")
+local unsaved=inputs[fish.key.name]
+unsaved:SetText("F7");unsaved:fire("OnTextChanged",true)
+controls[fish.resetFeature.name].set();popup.accept();unsaved:ClearFocus()
+assert(fish.key.get()=="SPACE","Unsaved text undid a reset to the current default")
+-- Pending user input must not cross a profile switch, even when the key is identical.
+renderNative("fishing")
+local typed=assert(inputs[fish.key.name])
+typed:SetText("F10");typed:fire("OnTextChanged",true)
+core.db:SetProfile("Another")
+assert(fish.key.get()=="SPACE")
+typed.accept:fire("OnClick");typed:ClearFocus()
+assert(fish.key.get()=="SPACE","An earlier profile supplied the new fishing key")
+renderNative("fishing")
+local live=assert(inputs[fish.key.name])
+live:SetText("F9");live:fire("OnTextChanged",true);live:ClearFocus()
+assert(fish.key.get()=="F9","Valid edits no longer save on blur")
+live:SetText("F11");live:fire("OnTextChanged",true);live:fire("OnEnterPressed")
+assert(fish.key.get()=="F11","Current control was retired by its own edit")
+renderNative("fishing")
+local pending=assert(inputs[fish.key.name])
+pending:SetText("F4");pending:fire("OnTextChanged",true)
+fish.key.set(nil,"F3")
+pending:fire("OnEnterPressed")
+assert(fish.key.get()=="F3" and pending:GetText()=="F3","A pending edit overwrote a more recent setting")
+pending:SetText("F5");pending:fire("OnTextChanged",true);pending.accept:fire("OnClick")
+assert(fish.key.get()=="F5","A current input rejected a new edit after resync")
+''')

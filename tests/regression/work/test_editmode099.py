@@ -13,7 +13,7 @@ ui.moverFrame=CreateFrame("Frame",nil,UIParent);ui.moverFrame:SetSize(600,335);u
 ui.moverFrame.boundsFrame=CreateFrame("Frame",nil,ui.moverFrame)
 function ui.moverFrame:UpdateLayoutBounds()self:SetSize(Core.db.profile.frameWidth,Core.db.profile.frameHeight+35)end
 ''')
-lua.execute(root.joinpath('Modules/EllesmereEditMode.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+exec(open('work/edit_settings_fixture.py',encoding='utf-8').read())
 lua.execute('''
 EllesmereUI=nil;assert(not eui:SetupEditModeIntegration() and not eui.editSession,"absent EUI changed standalone state")
 local registry,listeners={},{}
@@ -26,7 +26,11 @@ EllesmereUI={_ELEMENT_SETTINGS_MAP={},
 assert(eui:SetupEditModeIntegration() and listeners.Sunder)
 local main=registry.Sunder_Chat
 assert(main and main.setWidth and main.setHeight and main.ownsPosition)
-assert(EllesmereUI._ELEMENT_SETTINGS_MAP.Sunder_Chat.page=="Chat windows")
+main.setWidth(main.key,nil);main.setHeight(main.key,nil)
+assert(Core.db.profile.frameWidth==600 and Core.db.profile.frameHeight==300,"empty Edit UI size reset geometry")
+local link=assert(main.elementOptions,"Main mover has no public options link")
+assert(link.module=="plugin:Sunder:chat_windows" and link.page=="Allgemein")
+assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"Mover changed private Ellesmere state")
 Core.db.profile.whispers.enabled=true;Core.db.profile.whispers.mode="hub"
 W:OpenMessages();W:SetMinimized(true,true)
 local beforeWidth=ui.moverFrame:GetWidth()
@@ -40,7 +44,8 @@ main.setHeight(main.key,455);assert(Core.db.profile.frameHeight==420,"height dri
 main.savePosition(main.key,"CENTER","CENTER",20,25)
 assert(Core.db.profile.positionAnchor.point=="BOTTOMLEFT")
 local whispers=registry.Sunder_Whispers_messages
-assert(whispers and EllesmereUI._ELEMENT_SETTINGS_MAP[whispers.key].page=="Whispers")
+link=assert(whispers.elementOptions,"Whispers mover has no public options link")
+assert(link.module=="plugin:Sunder:chat_whispers" and link.page=="Routing")
 whispers.setWidth(whispers.key,800);whispers.setHeight(whispers.key,500)
 assert(W:HubSettings().hubWidth==800 and W:HubSettings().hubHeight==500)
 listeners.Sunder(false,"discard")

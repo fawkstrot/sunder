@@ -54,11 +54,13 @@ lua.execute("""
 local frame=BNHistory
 local utils=vars[3]
 frame.history={}
-local saved={"Stored Person: old message",1,1,1,sender="Stored Person",classFile="MAGE",receivedAt=1000}
+local saved={"Stored Person: old message",1,1,1,sender="Stored Person",classFile="MAGE",receivedAt=1000,battleNetCharacter="Receipt Character"}
 utils.restoreChatLine(frame,saved)
 local person=utils.framePerson(frame,1,frame:GetNumMessages(),saved[1])
 assert(person and person.sender=="Stored Person" and person.classFile=="MAGE","native replay discarded sender class")
+assert(person.battleNetCharacter=="Receipt Character","native replay discarded the receipt character")
 History:Save()
 local lines=Core.db.char.whisperTabs[1].lines
 assert(lines[#lines].classFile=="MAGE" and lines[#lines].sender=="Stored Person","second save discarded sender class")
+assert(lines[#lines].battleNetCharacter=="Receipt Character","second save discarded the receipt character")
 """)
