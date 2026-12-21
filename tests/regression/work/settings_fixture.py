@@ -1,4 +1,4 @@
-"""Use the shipped registry, AceDB profiles and Sunder feature tree in both hosts."""
+"""Use the shipped registry, AceDB profiles and the shared Sunder settings tree."""
 
 import os
 from pathlib import Path
@@ -82,62 +82,9 @@ def settings_runtime(locale="enUS"):
     return lua
 
 
-def register_ellesmere(lua):
-    """Collect the actual row callbacks and values EUI receives for each page."""
-    lua.execute("""
-    local widgets={}
-    local function row(label,get,set)
-      local control={name=label,get=get,set=set}
-      controls[label]=control
-      if get then control.value=get() end
-      return control
-    end
-    function widgets:SectionHeader() return nil,30 end
-    function widgets:Button(_,label,_,action) row(label,nil,action); return nil,50 end
-    function widgets:DualRow(_,_,left,right)
-      assert(left.type=="button" and right.type=="button")
-      dualRows[#dualRows+1]={left,right}
-      row(left.text,nil,left.onClick); row(right.text,nil,right.onClick)
-      return nil,50
-    end
-    function widgets:Toggle(_,label,_,get,set) row(label,get,set); return nil,50 end
-    widgets.Checkbox=widgets.Toggle
-    widgets.ColorPicker=widgets.Toggle
-    function widgets:Slider(_,label,_,minimum,maximum,step,get,set)
-      local r=row(label,get,set)
-      r.minimum,r.maximum,r.step=minimum,maximum,step
-      assert(type(r.value)=="number","Missing slider value for "..label)
-      return nil,50
-    end
-    function widgets:Dropdown(_,label,_,values,get,set,order)
-      local r=row(label,get,set)
-      r.values,r.order=values,order
-      return nil,50
-    end
-    nativeModules={}
-    EllesmereUI={Widgets=widgets,IsSearchPrebuild=function() return true end,
-      RegisterPlugin=function(id,spec)
-        assert(id=="Sunder")
-        for _,module in ipairs(spec.modules) do
-          assert(not nativeModules[module.key],"Duplicate module "..module.key)
-          nativeModules[module.key]=module
-        end
-        return true
-      end}
-    modules.Ellesmere:RegisterOptions()
-    function renderNative(module,page,width)
-      local group=assert(nativeModules[module],module)
-      controls,dualRows={},{}
-      group.buildPage(page or group.pages[1],{GetWidth=function() return width or 850 end},0)
-      return controls
-    end
-    """)
-
-
 def enable_inputs(lua):
-    """Expose Enter, focus loss and Accept on the adapter's native input rows."""
+    """Provide the frame methods used by Sunder's custom AceGUI widgets."""
     lua.execute("""
-    EllesmereUI.IsSearchPrebuild=function() return false end
     function modules.Fonts:ApplyLabel() end
     local frame={}
     for _,key in ipairs({"SetPoint","SetTexture","SetColorTexture","SetAutoFocus","SetFontObject",
@@ -172,15 +119,7 @@ def enable_inputs(lua):
     end
     function frame:fire(event,...) if self.scripts[event] then self.scripts[event](self,...) end end
     function frame:ClearFocus() self:fire("OnEditFocusLost") end
-    inputs={}
     function makeFrame(kind,_,parent)
-      local widget=setmetatable({scripts={},parent=parent},{__index=frame})
-      if kind=="Button" then parent.accept=widget end
-      if kind=="EditBox" then
-        while not parent.label do parent=parent.parent end
-        inputs[parent.label:GetText()]=widget
-        widget.accept=parent.accept
-      end
-      return widget
+      return setmetatable({scripts={},parent=parent},{__index=frame})
     end
     """)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
 
-from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
+from work.settings_fixture import settings_runtime
 
 root = Path(os.environ["SUNDER_ADDON_ROOT"])
 lua = LuaRuntime(unpack_returned_tuples=True)
@@ -139,6 +139,10 @@ assert(not meter:IsPositioning() and not view.mode)
 local options = core.features.stunMeters.buildOptions().args
 local tracking, filters = options.tracking.args, options.filters.args
 assert(tracking.preview.order < tracking.trackFocus.order, "preview buried after tracking options")
+assert(tracking.units.name:lower():find("current target", 1, true), "Tracking must name the current target without a tooltip")
+assert(tracking.units.order < tracking.trackFocus.order and tracking.trackFocus.type == "toggle"
+  and tracking.trackFocus.name:lower():find("focus", 1, true) and not tracking.trackFocus.get({"trackFocus"}),
+  "Focus should be an optional addition to target tracking")
 local rogue = filters.ROGUE
 local kidney = rogue.args.spell408
 assert(rogue.inline and rogue.hidden() and filters.noResults.hidden() and filters.clearSearch.hidden())
@@ -318,24 +322,21 @@ assert(not view.mode and not next(meter.events.registrations) and pending() == 0
 )
 print("PASS Stun Meters native filters, aura lifetime and source, target changes, preview, and scoped cleanup")
 
-# Exercise both presenters against the same settings tree.
-hosts = settings_runtime()
-register_ellesmere(hosts)
-enable_inputs(hosts)
-hosts.execute("""
+# Exercise disclosure, rank lookup and confirmation on the registered page.
+settings_runtime().execute("""
 local filters = options.args.stunMeters.args.filters.args
-local function render() return renderNative("stunMeters", "Filters") end
-local rows = render()
-assert(rows.Rogue and not rows["Kidney Shot"])
-rows.Rogue.set()
-assert(render()["Kidney Shot"] and not filters.ROGUE.hidden())
-local box = inputs["Spell name or ID"]
-box:SetText("8643")
-box:fire("OnEnterPressed")
-rows = render()
-assert(filters.search.get() == "8643" and rows["Kidney Shot"] and not rows["Cheap Shot"])
-rows["Clear search"].set()
-assert(render()["Cheap Shot"] and filters.search.get() == "")
+local spells = filters.ROGUE.args
+assert(filters.ROGUE.hidden() and not filters.showROGUE.hidden())
+filters.showROGUE.func()
+assert(not filters.ROGUE.hidden() and spells.spell408.name == "Kidney Shot")
+assert(spells.spell1833.name == "Cheap Shot" and filters.clearSearch.hidden())
+filters.search.set(nil,"8643")
+assert(filters.search.get() == "8643" and not filters.ROGUE.hidden())
+assert(not spells.spell408.hidden() and spells.spell1833.hidden() and not filters.clearSearch.hidden())
+filters.search.set(nil,"no such spell")
+assert(not filters.noResults.hidden() and filters.ROGUE.hidden())
+filters.clearSearch.func()
+assert(filters.search.get() == "" and not filters.ROGUE.hidden() and not spells.spell1833.hidden())
 
 -- Ace keeps the original callback alive until the confirmation is accepted.
 local reset=filters.categories.args.reset
@@ -348,25 +349,16 @@ local function disable()
   return cfg
 end
 local first=disable()
-assert(reset.confirm==true or reset.confirm(pending))
+assert(filters.categories.hidden())
 filters.showCategories.func()
-render()[reset.name].set()
-local nativePending=assert(popup)
+assert(not filters.categories.hidden() and reset.confirm(pending))
 core.db:SetProfile("Other")
 local second=disable()
 reset.func(pending)
 assert(second.spells["408"]==false and second.categories.stun==false,"Ace reset escaped to another profile")
-nativePending.accept()
-assert(second.spells["408"]==false and second.categories.stun==false,"Ellesmere reset escaped to another profile")
 core.db:SetProfile(original)
 reset.func(pending)
 assert(first.spells["408"]==false and first.categories.stun==false,"A declined reset remained usable")
-render()[reset.name].set()
-popup.accept()
-assert(first.spells["408"]==nil and first.categories.stun~=false,"Valid reset failed")
-disable()
-popup.accept()
-assert(first.spells["408"]==false and first.categories.stun==false,"Confirmation was accepted twice")
 local info={}
 assert(reset.confirm(info))
 reset.func(info)

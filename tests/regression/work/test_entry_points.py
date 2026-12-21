@@ -126,21 +126,32 @@ local launcher = modules.Minimap
 launcher:OpenMenu({})
 assert(destination == "home" and not core.sunderMoverUnlocked)
 local buttons,items = {},{}
-local menu = {}
+local menu,layout = {},nil
 function menu:CreateButton(name, callback)
+  table.insert(self,name)
   buttons[name]=callback
-  if not callback then return self end
+  if not callback then
+    local child=setmetatable({},{__index=menu})
+    if name=="Chat windows" then layout=child end
+    return child
+  end
   local entry={}
   function entry:SetEnabled(enabled) self.disabled=not enabled end
   function entry:SetTooltip(show) self.tooltip=show end
   items[name]=entry
   return entry
 end
-function menu:CreateTitle() end
-function menu:CreateDivider() end
+function menu:CreateTitle(name) table.insert(self,"title:"..name) end
+function menu:CreateDivider() table.insert(self,"divider") end
 MenuUtil = {CreateContextMenu=function(owner, build) build(owner,menu) end}
 core:GetModule("Fonts").CreateContextMenu = function(_, ...) MenuUtil.CreateContextMenu(...) end
-core.Components.WindowManager = {AddApplyWindowSizeAction=function() end}
+core.Components.WindowManager = {
+  standardWindowNames={main="General"},
+  AddApplyWindowSizeAction=function(_,parent,source)
+    assert(source==nil,"Minimap actions must target the default main window")
+    table.insert(parent,"window actions")
+  end,
+}
 local whispers=core:GetModule("Whispers")
 function whispers:IsConversationList() return core.db.profile.whispers.conversationLayout~="tabs" end
 function whispers:OpenMessages() destination = "messages";return true end
@@ -150,8 +161,14 @@ launcher:OpenMenu({})
 assert(buttons["Open Whispers"]()==nil and destination=="messages","Room success leaked into MenuResponse")
 assert(buttons["Open Party Chat"]()==nil and destination=="party")
 assert(buttons["Edit chat layout"])
+local function checkLayout(edit)
+  assert(table.concat(layout,"|")=="Show all windows|"..edit.."|divider|title:General|window actions",
+    "Separate shared commands from General actions: "..table.concat(layout,"|"))
+end
+checkLayout("Edit chat layout")
 core.sunderMoverUnlocked = true
 launcher:OpenMenu({}); assert(buttons["Finish editing layout"])
+checkLayout("Finish editing layout")
 -- The Ellesmere editor owns the entire session even if one optional method disappears.
 local dispatched,finished=0,0
 function core:Dispatch() dispatched=dispatched+1 end

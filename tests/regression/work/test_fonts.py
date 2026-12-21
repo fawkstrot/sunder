@@ -135,7 +135,30 @@ path,provider=F:ResolvePath("messageFont")
 assert(path=="message.ttf" and provider=="Sunder")
 profile.followEllesmereFont=true
 profile.tabTextColor={r=1,g=1,b=1};profile.tabHighlightTextColor={r=1,g=1,b=1}
+Core.Libs.AceConfigDialog={FeedGroup=function()end}
 F:OnInitialize();F:OnEnable()
+do
+ local owner="Sunder"
+ local row={text=font("tree.ttf"),IsShown=function()return true end}
+ row.text.h="CENTER"
+ local tree={type="TreeGroup",buttons={row},RefreshTree=function()end,OnRelease=function()end,
+   GetUserData=function(_,key)if key=="appName" then return owner end end}
+ local root={children={tree}}
+ local function feed(isRoot)hooks.FeedGroup(nil,"Sunder",{},root,root,{},isRoot)end
+ feed(false)
+ assert(row.text.h=="CENTER","Nested tree inherited root alignment")
+ feed(true)
+ assert(row.text.h=="LEFT","Root navigation remained centered")
+ row.text.h="CENTER"
+ tree.buttons[2]={text=font("child.ttf"),IsShown=row.IsShown}
+ hooks.RefreshTree(tree)
+ assert(row.text.h=="LEFT" and tree.buttons[2].text.h=="LEFT","Refreshed rows lost alignment")
+ hooks.OnRelease(tree)
+ assert(row.text.h=="CENTER" and tree.buttons[2].text.h=="RIGHT","Released alignment leaked")
+ owner="Other"
+ hooks.RefreshTree(tree)
+ assert(row.text.h=="CENTER","Pooled tree was restyled")
+end
 assert(face(F.fonts.SunderMessageFont)=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFont()=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFontObjectForAlphabet("russian"):GetFont()=="russian.ttf")

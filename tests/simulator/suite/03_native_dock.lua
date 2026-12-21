@@ -1,8 +1,10 @@
 test("Hiding the selected Combat Log switches to General and hides the filter bar", function()
     local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
     local ui = core:GetModule("UIManager")
-    local log = core:GetModule("Config").options.args.chat.args.windows.args.combatLog.args
-    local visible = log.visibility.args.combatLogVisible
+    local windows = core:GetModule("Config").options.args.chat.args.windows.args
+    if windows.combatLog.hidden() then windows.native.func() end
+    assertFalse(windows.combatLog.hidden())
+    local visible = windows.combatLog.args.combatLogVisible
     local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     local docked, shown, locked = ChatFrame2.isDocked, ChatFrame2:IsShown(), ChatFrame2.isLocked
     local previous, enabled = SELECTED_CHAT_FRAME, visible.get()

@@ -733,7 +733,8 @@ function C:OrganizeMessages(chat,whispers)
       Core.db.profile.iconTextureYOffset=Core.defaults.profile.iconTextureYOffset
       Core:Dispatch(UpdateConfig("iconTextureYOffset"))
     end}
-  Core:AddDisclosure(args,"extra",4,"More message options…","Hide message options",{"section6"})
+  local title="Phrase filters and recent messages"
+  Core:AddDisclosure(args,"extra",4,title.."…",title,{"section6"})
   -- Show the original switch while exploring more options or when filtering
   -- is active. Expanding this section must never turn saved phrases back on.
   args.filters.hidden=function(info)

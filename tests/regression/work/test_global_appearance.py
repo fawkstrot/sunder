@@ -27,16 +27,15 @@ assert(counts.messageFontSize==1 and counts.editBoxFontSize==1 and counts.hubBac
 for _, key in ipairs({"tabMessageSpacing", "tabFont", "tabFontFlags", "tabTextColor", "tabHighlightTextColor", "textLeftPadding",
  "headerBackgroundColor", "tabMessageSeparatorColor", "compact", "headerFont", "headerFontFlags", "headerFontSize", "toolbarIconSize",
  "headerPadding", "toolbarSpacing", "minimal", "refined"}) do assert(not counts[key], "Retired header option: "..key) end
-local modulesList=modules.Ellesmere:BuildOptionModules(options)
-local native={}
-for _,m in ipairs(modulesList) do native[m.key]=m end
-assert(native.chat and native.chat.onReset==nil)
-assert(table.concat(native.chat.pages, ",")=="Windows,Appearance,Messages,Visibility,Whispers,Guild,Party & Raid")
-assert(not native.chat_windows and not native.chat_whispers and not native.chat_appearance)
-for key, page in pairs(chatCategory.args) do
- local module, name=modules.Ellesmere:GetOptionsDestination({"chat",key})
- assert(module=="chat" and name==page.name and native[module].onReset==nil)
+local pages={}
+for key,page in pairs(chatCategory.args) do
+ local path=core:GetSettingsPath("chat",key)
+ assert(path[1]=="chat" and path[2]==key and not pages[page.order])
+ pages[page.order]=page.name
 end
+assert(table.concat(pages,",")=="Windows,Appearance,Messages,Visibility,Whispers,Guild,Party & Raid")
+assert(not options.args.chat_windows and not options.args.chat_whispers and not options.args.chat_appearance)
+assert(not chatCategory.args.resetFeature and not appearance.args.resetFeature)
 core.db.profile.whispers.headerFontSize=19;core.db.profile.whispers.mode="hub"
 function modules.Whispers:ApplySettings() end
 core.features.whispers.resetOptions()

@@ -2,10 +2,10 @@
 
 ## Settings, rooms and utility windows
 
-- `Features.lua` defines both settings trees. `Config:OpenSettings` and the Ellesmere Edit UI links resolve the same destination. The minimap's **Chat windows** submenu offers bulk visibility, size and layout editing. The command reads **Finish editing layout** while editing.
+- `Features.lua` defines the Sunder settings tree. Ellesmere Edit UI element links use the registered `preSelectFn` to open the relevant page through `Config:OpenSettings`. The minimap's **Chat windows** submenu offers bulk visibility, size and layout editing. The command reads **Finish editing layout** while editing.
 - `RosterRoom:RoomOpenOption` and `CollapseOption` expose room actions and saved collapse direction without constructing a window on page load. `OpenNativeRoom` checks the next slot before the native allocator clears filters. A proposed General or Combat Log slot is left alone.
 - `WindowManager:AddRoomMenuActions` uses the owning room's position lock and current size state. Person rows reserve the unread count on the name line. The second line can use the full width up to the pin and star. A pressed control must still belong to the same person when released.
-- `WindowManager:PresentDialogBacking` keeps the native border and controls while improving text contrast over chat. Reusable AceConfig frames hide the fill when returned to the pool. Retained Sunder utility windows can receive a permanent Ellesmere skin.
+- `WindowManager:PresentDialogBacking` keeps the native border and controls while improving text contrast over chat. Reusable AceConfig frames hide the fill when returned to the pool. With an active Ellesmere skin, Sunder retains the settings window so its styling stays out of the shared pool.
 
 WindowManager owns surfaces, action feedback, semantic window commands, native and room header action placement, movement drivers, normal resize affordances, collapse/restore and room maximize/restore. Adapters retain native chat frames, editor ownership and persistence hooks.
 
@@ -31,15 +31,23 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 - **Sample windows** keep arrangement commands. The sample Whispers menu can open Whispers settings, while practice keeps its own isolated controls. Neither admits size matching. Closing a preview discards its temporary geometry. Stale menu actions cannot change a different session.
 - **Unread messages** appear between the title mark and name. A dim zero stays quiet. New messages give a nonzero gold count one slow pulse.
 
-`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. The 16-unit glyphs have 24-unit targets, measured roster labels and one unit between adjacent buttons. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
+`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. The 16-unit glyphs have 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
 
 ## Matching window sizes
 
-Open **Window settings** from a room menu or by right-clicking a native tab. You can also select the window in **Chat → Windows** in either host. The width and height fields update when you finish resizing. Position fields refresh after a drag. Changing **Collapse toward** affects the next collapse. A collapsed window restores from its original edge and keeps unread messages until you view it. **Reset position** centers the window. **Advanced layout…** includes precise placement and shared limits.
+Open **Window settings** from a room menu or by right-clicking a native tab. You can also go to **Chat → Windows**. Choose a window in the first row. **Width** and **Height** update when you finish resizing. Hover over either field to see the normal size and minimum. A link, lock or other restriction adds a note below the fields.
 
-To make Whispers the same size as General, choose **Match size…** on Whispers. Pick General and check **New size**. Choose **Copy once**, or enable **Keep matched** and choose **Apply match**. You can follow width and height separately. The other dimension stays editable. **Unlink width** or **Unlink height** keeps the current value. Each destination applies its own minimum, including the title and any expanded roster. A change to the roster, text size or content padding rechecks the limits, even if the room has never opened.
+**Lock position and size** and **Dim when idle** apply to the selected window. Open **Position and collapse** for the anchor, offsets and **Reset position**, which centers the window. The offsets update after a drag. Where available, **Collapse toward** sets the next collapse direction. A collapsed window restores from its original edge and keeps unread messages until you view it.
+
+To make Whispers follow General’s width, choose **Match size…** on Whispers. The heading names the window that will change. The other Windows controls step aside until you finish or cancel.
+
+1. Under **Match from**, choose **General**. Its entry shows its current size.
+2. Choose **Width only** under **Dimensions**. With General at 734 × 312 and Whispers at 540 × 340, the preview shows Whispers changing to 734 × 340.
+3. Choose **Copy once** for a single resize. To follow future changes, turn on **Keep width in sync with General** and choose **Link width**. **Height only** offers **Link height** and **Width and height** offers **Link size**.
+
+Applying returns to Whispers settings. **Cancel** returns without resizing. If the selected window closes, choose **Cancel** to pick another window. A dimension you leave unlinked stays editable. **Unlink width** or **Unlink height** keeps the current value. Each destination applies its own minimum, including the title and any expanded roster. A change to the roster, text size or content padding rechecks the limits, even if the room has never opened.
 
 Locking a window pauses its incoming matches. Unlock to catch up. If Ellesmere owns a dimension, change that link in Edit UI. Sunder rejects cycles. Matches between Sunder rooms are saved per character and profile. A link involving a detached native slot lasts for this session and ends when the slot is docked or released. Removing a whisper group also removes its links. Replacing, resetting or deleting a profile clears that layout's links.
 
@@ -49,7 +57,7 @@ Returning a detached whisper to a group ends matches with that detached slot. If
 
 ## Commands for multiple windows
 
-Right-click the minimap button for the General shortcuts. Under **Advanced layout…** you can also show all windows.
+In **Chat → Windows**, expand **Layout tools and size limits** under **Shared settings** to edit the layout, show all windows or change the shared minimum width and height. **Open Ellesmere Edit UI** appears here when available. Right-click the minimap button and open **Chat windows**. Show all and Edit chat layout apply to the whole layout. The three commands below **General** start with that window.
 
 - **Show all windows** expands General, restores minimized rooms and named Whispers groups, opens enabled Whispers and Party Chat, and opens enabled Guild Chat when you belong to a guild. It also reveals open native detached windows. Docked tabs stay in General, and unused native slots stay closed. The command opens windows without claiming Enter.
 - **Copy size to…** starts at the source window. Choose width, height or both and select the destinations. Locked windows and dimensions already controlled by a match are excluded. The source stays as it is.
@@ -59,7 +67,7 @@ Size matches and copies wait until combat ends. The latest choice wins separatel
 
 ## Visibility and motion
 
-**Motion** applies to Sunder chat. **Normal** uses your saved timings. **Reduced** skips movement and pulsing and limits fades to 0.1 seconds. **Off** makes transitions instant. Choosing either preserves the saved timings. **Choose windows…** controls idle dimming per window. If you disable idle dimming, check **Message fading** for native windows or **Whispers → Idle timer…** for conversation windows.
+**Motion** applies to Sunder chat. **Normal** uses your saved timings. **Reduced** skips movement and pulsing and limits fades to 0.1 seconds. **Off** makes transitions instant. Choosing either preserves the saved timings. Open **Choose which windows dim…** to set idle dimming for each window. If you disable idle dimming, check **Message fading** for native windows or **Whispers → Idle timer…** for conversation windows.
 
 Open **Chat → Visibility** or type `/sunder opacity`. Combat dimming starts enabled at **5%**. Out of combat, windows idle at **35%** as soon as the pointer leaves. Normal opacity defaults to **100%**. The three sliders affect the entire window, including its title, text and controls. Background color and transparency still apply to the backing separately.
 
@@ -72,7 +80,7 @@ The sliders and built-in window choices follow the active profile. Named Whisper
 
 ## Shared frame style
 
-Open **Chat → Appearance → Frames and colors** and choose a **Frame style**. **Automatic** uses Sunder neutral by default. It switches to Aged bronze when Ellesmere uses its Forever look, including mixed setups with Forever trim on the damage meter or minimap. The **Active frame** line identifies the result. Choose **Aged bronze** or **Sunder neutral** directly to keep that style in either host.
+Open **Chat → Appearance → Frames and colors** and choose a **Frame style**. **Automatic** uses Sunder neutral by default. It switches to Aged bronze when Ellesmere uses its Forever look, including mixed setups with Forever trim on the damage meter or minimap. The **Active frame** line identifies the result. Choose **Aged bronze** or **Sunder neutral** directly to keep that style with or without Ellesmere.
 
 Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Warm title glyphs sit directly on the bronze band. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
 

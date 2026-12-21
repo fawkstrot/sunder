@@ -1,6 +1,6 @@
 # Sunder
 
-Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conversations and per-copy item protection to WoW Forever. Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Use the standalone controls or open the same settings through EllesmereUI.
+Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conversations and per-copy item protection to WoW Forever. Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Open settings with `/sunder` or click the minimap emblem.
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
@@ -12,7 +12,9 @@ Extract the clean ZIP into `Interface/AddOns`. For an existing ROTBOT Forever in
 
 Type `/sunder` or click the minimap emblem to open Home. Right-click the emblem for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. Drag to reposition it. The short alias `/sun` registers when available. Previous aliases and item protection bindings still work.
 
-Both standalone settings and Ellesmere put **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **Guild** and **Party & Raid** under **Chat**. The Home page shows the current profile and links directly to Window settings and Chat appearance. Use **Profiles** to switch, transfer or manage profiles. Open **Help & about → Practice** to try settings with sample conversations.
+In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. This closes Ellesmere and opens the same Sunder window. Edit UI, fonts and optional skins remain available. Search within Ellesmere finds the shortcut. Use Sunder’s own menu to find individual settings.
+
+Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **Guild** and **Party & Raid** under **Chat**. The Home page shows the current profile and links directly to Window settings and Chat appearance. Use **Profiles** to switch, transfer or manage profiles. Open **Help & about → Practice** to try settings with sample conversations.
 
 | What you want to do | Where to start |
 | --- | --- |

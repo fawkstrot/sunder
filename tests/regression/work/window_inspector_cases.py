@@ -1,6 +1,6 @@
 """Windows inspector behavior independent of the live frame adapters."""
 
-from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
+from work.settings_fixture import settings_runtime
 
 
 def run():
@@ -43,10 +43,27 @@ def run():
     modules.Whispers.previewActive=true
     assert(page.windowSettings.disabled())
     modules.Whispers.previewActive=nil
-    local inspect=options.args.chat.args.windows.args.inspector.args
+    local screen=options.args.chat.args.windows.args
+    local inspect=screen.inspector.args
+    local config=modules.Config
+    local dialog=core.Libs.AceConfigDialog
+    local open,selectPage=dialog.Open,dialog.SelectGroup
+    function dialog:Open(app) assert(app=="Sunder") end
+    function dialog:SelectGroup(app,first,second)assert(first=="chat" and second=="windows")end
+    inspect.target.set(nil,"messages")
+    inspect.match.func()
+    inspect.source.set(nil,"main")
+    local w,h=wm:WindowSize("messages")
+    config:OpenSettings("windows","tabs")
+    local currentW,currentH=wm:WindowSize("messages")
+    assert(inspect.cancel.hidden() and not screen.tabs.hidden() and inspect.target.get()=="messages" and
+      currentW==w and currentH==h and not wm:SizeOwner("messages","width"),
+      "The old tabs link stayed behind Match size or changed the destination")
+    dialog.Open,dialog.SelectGroup=open,selectPage
+    screen.native.func()
     assert(inspect.unlinkWidth.width=="full" and inspect.unlinkHeight.width=="full",
-      "An optional single unlink action must not displace lock/layout or match/copy")
-    assert(inspect.idle.order>inspect.advanced.order and inspect.edge.order>inspect.advanced.order,
+      "An optional single unlink action must not displace lock/idle or match/copy")
+    assert(inspect.idle.order<inspect.advanced.order and inspect.edge.order>inspect.advanced.order,
       "An absent native collapse control must not displace the layout actions")
     inspect.target.set(nil,"messages")
     assert(wm:MatchWindowSize("messages","main","width",true))
@@ -84,7 +101,9 @@ def run():
       width=n
       return true
     end
+    local equalSize
     function wm:PreviewWindowSize(id, source, axis, keep)
+      if equalSize then return 410,240 end
       if self:SizeWindow(id).settings.movementLocked then return nil,nil,"Locked" end
       if source=="ChatFrame2" then return nil,nil,"Unavailable" end
       return width, 320, true
@@ -110,10 +129,23 @@ def run():
       assert(id=="main" and point=="CENTER" and x==-41 and y==-12)
       called=true
     end
-    function C:OpenSettings(page, sub) assert(page=="windows" and sub==nil) end
+    local dialog=core.Libs.AceConfigDialog
+    local selected
+    function dialog:SelectGroup(app,section,page)
+      assert(app=="Sunder" and section=="chat" and page=="windows")
+      selected=true
+    end
+    function dialog:Open(app)
+      assert(app=="Sunder" and selected,"Inspector opened before selecting Windows")
+      selected=nil
+    end
     local a = options.args.chat.args.windows.args.inspector.args
     assert(a.target.get()=="main" and a.source.hidden() and a.destinations.hidden() and a.x.hidden())
     assert(a.width.get()=="601" and a.height.get()=="300" and a.summary.name():find("601"))
+    assert(a.summary.hidden() and not a.idle.hidden())
+    assert(a.target.width=="relative" and a.target.relWidth>0 and
+      a.target.order<a.width.order and a.width.order<a.height.order,"Window and dimensions must share a row")
+    assert(a.match.order+1==a.copy.order and a.match.width<1.25 and a.copy.width<1.25)
     function InCombatLockdown() return true end
     assert(a.width.disabled() and a.height.disabled())
     function InCombatLockdown() return false end
@@ -123,19 +155,52 @@ def run():
     a.width.set(nil,"1e309")
     a.width.set(nil,"713")
     assert(a.width.get()=="713" and a.summary.name():find("713"))
+    local page=options.args.chat.args.windows.args
+    page.native.func(nil,true)
+    assert(not page.tabs.hidden())
     windows={main}
     a.match.func()
+    assert(a.cancel and not a.cancel.hidden() and a.title and a.title.arg=="windowDimension",
+      "Match size needs its own exit and a live refresh anchor even before selection")
+    for _,field in ipairs({"target","summary","width","height","unlinkWidth","unlinkHeight","lock",
+        "match","copy","destinations","copyAxis","copyApply","reset","advanced","point","x","y","edge","idle"}) do
+      assert(a[field].hidden and a[field].hidden(),field.." competes with matching")
+    end
+    for key,option in pairs(page) do
+      assert(key=="inspector" or (option.hidden and option.hidden()),key.." remained on the Match size view")
+    end
+    assert(a.title.name():find("Match size for General",1,true))
+    assert(a.apply.width<1.25 and a.cancel.width<1 and a.apply.order<a.cancel.order)
+    assert(a.keep.disabled() and a.keep.name()=="Keep in sync" and a.apply.name()=="Copy once")
     assert(a.source.disabled() and a.apply.disabled() and a.preview.name():find("No other window"))
+    assert(a.source.values()[a.source.get()]=="No other window is available." and #a.source.sorting()==0,
+      "Empty match picker shows a blank field or offers a fake source")
+    a.cancel.func()
+    assert(not page.tabs.hidden() and a.cancel.hidden() and a.target.get()=="main" and not a.width.hidden())
+    page.native.func()
     windows={main,room,log}
+    local position={"reset","edge","point","x","y"}
+    for _,key in ipairs(position) do assert(a[key].hidden(),key.." visible before opening position") end
     a.advanced.func()
+    for _,key in ipairs(position) do assert(not a[key].hidden(),key.." missing from position") end
     a.x.set(nil,"-41")
     assert(called)
     called=nil
+    C:InspectWindow(log.id)
+    a.advanced.func()
+    assert(not a.point.hidden() and a.edge.hidden(),"Native slots cannot configure collapse direction")
     C:InspectWindow("guild","match")
-    room.limits={minimumWorkspaceWidth=857}
-    assert(a.summary.name():find("857"),"Cold room minimum ignored")
+    room.limits={minimumWorkspaceWidth=857,minimumContentHeight=439}
+    assert(a.summary.hidden() and a.summary.name():find("857") and a.width.desc():find("857") and
+      a.height.desc():find("439"),"Cold room minimum ignored")
     room.limits=nil
     assert(not a.source.hidden() and not a.source.values().guild and not a.keep.get())
+    local caption=a.source.get()
+    assert(a.source.values()[caption]=="Choose a source window." and a.preview.hidden() and a.apply.disabled())
+    local order=a.source.sorting()
+    assert(#order==2 and order[1]=="main" and order[2]~=caption and a.source.values()[order[2]]:find("Log"))
+    a.source.set(nil,caption)
+    assert(not C.inspector.source and a.apply.disabled(),"Prompt became a real source")
     local function choice(option,label)
       for key,text in pairs(option.values()) do
         if text==label or text:sub(1,#label+2)==label.."  " then return key end
@@ -143,14 +208,30 @@ def run():
       error("Missing "..label)
     end
     a.source.set(nil,choice(a.source,"Log"))
-    assert(a.apply.disabled() and a.preview.name():find("Unavailable"))
+    assert(a.apply.disabled() and not a.preview.hidden() and a.preview.name():find("Unavailable"))
     a.source.set(nil,"main")
     a.axis.set(nil,"width")
     a.keep.set(nil,true)
     assert(not a.apply.disabled() and a.preview.name():find("713") and a.preview.name():find("320"))
+    assert(a.preview.name():find("Guild will resize from 410 × 240 to 713 × 320.",1,true))
+    equalSize=true
+    assert(a.preview.name()=="Guild will stay at 410 × 240." and not a.apply.disabled())
+    equalSize=nil
+    assert(a.preview.name():find("Limited by window size") and a.keep.name()=="Keep width in sync with General")
+    assert(a.apply.name()=="Link width" and a.axis.values.width=="Width only" and a.axis.relWidth==.44)
+    a.cancel.func()
+    assert(a.target.get()=="guild" and not a.width.disabled() and not a.keep.get())
+    a.match.func()
+    assert(a.source.get()=="" and a.axis.get()=="both" and a.apply.name()=="Copy once")
+    a.source.set(nil,"main")
+    a.keep.set(nil,true)
+    assert(a.apply.name()=="Link size" and a.keep.name()=="Keep size in sync with General")
+    a.axis.set(nil,"height")
+    assert(a.apply.name()=="Link height" and a.keep.name()=="Keep height in sync with General")
+    a.axis.set(nil,"width")
     a.apply.func()
     assert(a.width.disabled() and not a.height.disabled() and not a.unlinkWidth.hidden())
-    assert(a.summary.name():find("General"))
+    assert(not a.summary.hidden() and a.summary.name():find("General"))
     external=true
     assert(a.unlinkWidth.hidden())
     external=nil
@@ -158,24 +239,36 @@ def run():
     assert(a.height.disabled() and a.summary.name():lower():find("paus"))
     assert(a.reset.disabled() and a.summary.name():find("Unlock to move."))
     a.unlinkWidth.func()
-    assert(a.unlinkWidth.hidden())
+    assert(a.unlinkWidth.hidden() and not a.summary.hidden())
     a.lock.set(nil,false)
+    assert(a.summary.hidden())
     C:InspectWindow("main","copy")
-    assert(a.source.hidden() and not a.destinations.hidden() and a.apply.disabled())
+    assert(a.apply.hidden() and not a.copyApply.hidden() and a.axis.hidden() and not a.copyAxis.hidden())
+    assert(a.copyAxis.values.width=="Width" and a.copyAxis.relWidth==.49 and not a.copyAxis.sorting,
+      "Outbound copying must keep its original selector and option order")
+    assert(a.source.hidden() and not a.destinations.hidden() and a.copyApply.disabled())
     local logKey=choice(a.destinations,"Log")
     a.destinations.set(nil,logKey,true)
-    assert(not a.apply.disabled())
+    assert(not a.copyApply.disabled())
     log.settings.movementLocked=true
-    assert(a.apply.disabled() and not a.destinations.values()[logKey])
+    assert(a.copyApply.disabled() and not a.destinations.values()[logKey])
     log.settings.movementLocked=false
     log.token={}
-    assert(a.apply.disabled())
+    assert(a.copyApply.disabled())
     a.destinations.set(nil,"guild",true)
-    a.apply.func()
+    a.copyApply.func()
     assert(called)
     a.target.set(nil,"guild")
+    a.match.func()
+    a.source.set(nil,"main")
     room.token={}
-    assert(a.width.disabled())
+    assert(a.apply.disabled() and a.title.name():find("Choose another window.",1,true))
+    a.cancel.func()
+    assert(a.cancel.hidden() and not a.target.hidden() and a.target.get()=="",
+      "Cancel must still exit when the selected window was recycled")
+    assert(a.width.disabled() and not a.summary.hidden())
+    assert(a.target.values()[a.target.get()]=="Choose another window." and #a.target.sorting()==3,
+      "Reused destination did not return to a named placeholder")
     a.width.set(nil,"400")
     local group={id="group1",kind="room",token={},settings={},name="Group"}
     windows={main,room,log,group}
@@ -187,67 +280,58 @@ def run():
         row.name,row.token=row.name.." replacement",{}
         local current=choice(field,row.name)
         field.set(nil,stale,true)
-        assert(a.target.get()=="main" and not a.source.get() and a.apply.disabled(),
+        assert(a.target.get()=="main" and a.source.get()=="" and not C.inspector.source and
+          (action=="source" and a.apply or a.copyApply).disabled(),
           "Recycled "..row.kind.." accepted in "..action)
         assert(current~=stale and not a.destinations.get(nil,stale))
         field.set(nil,current,true)
         if action=="destinations" then
-          assert(field.get(nil,current) and not a.apply.disabled())
+          assert(field.get(nil,current) and not a.copyApply.disabled())
           field.set(nil,stale,false)
           assert(field.get(nil,current))
         else
           assert(field.get()==current)
         end
+        -- A valid selection can go stale while the user is reading the preview.
+        row.token={}
+        if action=="source" then
+          assert(field.get()=="" and a.apply.disabled() and a.preview.hidden())
+          a.apply.func()
+        elseif action=="destinations" then
+          assert(not field.get(nil,current) and a.copyApply.disabled())
+          a.copyApply.func()
+        else
+          assert(field.get()=="" and a.width.disabled())
+        end
       end
     end
+    -- Submit a pending numeric edit after losing the original target or edit permission.
     C:InspectWindow("main")
-    """)
-    register_ellesmere(lua)
-    enable_inputs(lua)
-    lua.execute("""
-    local function render() return renderNative("chat","Windows") end
-    local fields=render()
-    assert(fields.Window.value=="main" and inputs.Width:GetText()=="713" and inputs.Height:GetText()=="300")
-    assert(#dualRows>=2,"related inspector actions need to share a row in a wide panel")
-    assert(not fields["Match from"] and not fields.Dimensions)
-    -- Stale native callbacks remain callable after another panel has refreshed.
-    local inspector=options.args.chat.args.windows.args.inspector.args
-    local group=core.Components.WindowManager:SizeWindow("group1")
-    local function recycle(dropdown)
-      local key
-      for id,label in pairs(dropdown.values) do
-        if type(label)=="string" and label:sub(1,#group.name)==group.name then key=id end
-      end
-      group.name,group.token=group.name.." next",{}
-      render()
-      dropdown.set(assert(key))
+    assert(a.target.get()=="main" and a.width.get()=="713" and a.height.get()=="300")
+    for _,pair in ipairs({{"width","height"},{"lock","idle"}}) do
+      local left,right=a[pair[1]],a[pair[2]]
+      assert(left.order+1==right.order and left.relWidth+right.relWidth<=1)
     end
-    recycle(fields.Window)
-    assert(inspector.target.get()=="main")
-    render()["Match size…"].set()
-    recycle(render()["Match from"])
-    assert(not inspector.source.get() and inspector.apply.disabled())
-    render()["Copy size to…"].set()
-    local checkbox=assert(render()[group.name])
-    group.name,group.token="Another group",{}
-    render()
-    checkbox.set(true)
-    assert(inspector.apply.disabled())
-    modules.Config:InspectWindow("main")
-    fields=render()
-    local initial=inputs.Width
-    fields.Window.set("guild")
-    initial:SetText("401")
-    initial:fire("OnEnterPressed")
-    assert(render().Window.value=="guild" and inputs.Width:GetText()=="410")
-    controls["Match size…"].set()
-    local expanded=render()
-    assert(expanded["Match from"].values.main=="General  713 × 300" and expanded.Dimensions.value=="both")
-    expanded["Match from"].set("main")
-    expanded.Dimensions.set("width")
-    expanded["Keep matched"].set(true)
-    render()["Apply match"].set()
-    assert(render()["Unlink width"] and not controls["Match from"])
+    local commit=a.width.set
+    a.lock.set(nil,true)
+    commit(nil,"401")
+    assert(a.width.get()=="713")
+    a.lock.set(nil,false)
+    a.target.set(nil,choice(a.target,group.name))
+    local stale=a.width.set
+    group.token={}
+    stale(nil,"401")
+    assert(a.target.get()=="" and a.width.get()=="" and a.width.disabled())
+    a.target.set(nil,"guild")
+    assert(a.width.get()=="410" and a.height.get()=="240")
+    a.match.func()
+    assert(a.source.values().main=="General  713 × 300" and a.axis.get()=="both")
+    a.source.set(nil,"main")
+    a.axis.set(nil,"width")
+    a.keep.set(nil,true)
+    assert(a.apply.name()=="Link width" and a.cancel.name=="Cancel" and not a.cancel.hidden())
+    a.apply.func()
+    assert(not a.unlinkWidth.hidden() and a.source.hidden() and a.target.get()=="guild")
     """)
 
 

@@ -14,6 +14,7 @@ function m:SetGradient(direction,bottom,top)self.gradient={direction,bottom,top}
 function m:SetIndentedWordWrap()end
 function m:GetStringWidth()return #(self:GetText()or "")*7 end
 function m:GetLineHeight()return 12 end
+function m:GetTextColor() end
 function m:GetStringHeight()return 24 end
 function m:ClearText()self.text=""end
 function CreateColor(r,g,b,a)return {r=r,g=g,b=b,a=a}end
@@ -403,6 +404,24 @@ function row.text:SetWidth(value)
 end
 row:SetDisplayText(secret);row:UpdateFrame()
 assert(not row.sunderHeight and row.points.TOPLEFT.relative==row.text)
+-- Rebinding a font must not inspect a restricted channel, read the
+-- restricted row bounds, or leave old text attached to a changing font.
+function row.text:GetTextColor()return secret,secret,secret,secret end
+local bound,returned=0,0
+function row.text:SetFontObject(name)
+ assert(self:GetText()~=secret,"restricted text remained during font change")
+ bound=bound+1
+end
+function row.text:SetTextColor(...)
+ assert(select("#",...)==4 and rawequal(select(1,...),secret))
+ returned=returned+1
+end
+Core.messageFontRevision=(Core.messageFontRevision or 0)+1
+row:UpdateFrame()
+assert(bound>0 and returned==1 and not row.sunderHeight and row.text:GetText()==secret)
+row:UpdateFrame()
+assert(returned==1,"unchanged message style triggered another font switch")
+row.text.GetTextColor,row.text.SetTextColor,row.text.SetFontObject=nil,nil,nil
 row:SetDisplayText("Readable after reuse");row:UpdateFrame()
 assert(row.sunderHeight and row.text.points.TOPLEFT.relative==row and not row.points.TOPLEFT)
 secret=oldSecret
@@ -746,6 +765,8 @@ end
 W:WorkspaceMenu(W.hub)
 assert(not actions["Delete this group"],"Whispers menu offered deletion")
 group:WorkspaceMenu(group.hub,frame)
+assert(actions["Open Whispers"] and actions["Move to Whispers"] and not actions["Move to "..group:WorkspaceName()],
+ "custom group needs separate open and move choices for Whispers, without a self move")
 assert(actions["Delete this group"],"custom group window menu omitted deletion")
 actions["Delete this group"]()
 assert(dialog and char.messageWorkspaces[id],"opening confirmation removed the group")

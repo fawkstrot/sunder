@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 from lupa.lua51 import LuaRuntime
-from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
+from work.settings_fixture import settings_runtime
 settings = settings_runtime()
 lua=LuaRuntime(unpack_returned_tuples=True)
 lua.globals().fishingDefaults = lua.table_from(dict(settings.globals().core.defaults.profile.fishing))
@@ -161,8 +161,6 @@ print('PASS Fishing lure selection, countdown, inventory, secure attributes and 
 lua.execute(Path('work/fishing_sets.lua').read_text(encoding='utf-8-sig'))
 print('PASS Fishing equipment-set macro lifecycle')
 
-register_ellesmere(settings)
-enable_inputs(settings)
 settings.execute('''
 local fish = options.args.fishing.args
 assert(fish.lureChoice.hidden() and fish.lureDetail.hidden() and fish.lureDisplay.hidden() and fish.lureAlerts.hidden())
@@ -188,78 +186,40 @@ fish.autoLure.set(nil,true)
 assert(fish.lureChoice.get()=="6811" and not fish.lureDisplay.get() and not fish.lureDetail.hidden())
 fish.lureChoice.set(nil,"best")
 assert(fish.lureDetail.hidden())
-renderNative("fishing")
-local box=assert(inputs[fish.key.name])
-box:SetText("ENTER");box.accept:fire("OnClick")
-assert(notice==fish.key.validate(nil,"ENTER") and box:GetText()=="ENTER")
-assert(fish.key.get()=="SPACE" and not modules.Fishing.owner)
-box:SetText("ctrl-f8");box:fire("OnTextChanged",true);box:fire("OnEnterPressed")
-assert(fish.key.get()=="CTRL-F8" and not modules.Fishing.owner)
--- A reset can refresh a focused row. Frame-pool cleanup sends a late blur.
-if fish.manageSettings then fish.manageSettings.func(nil,true) end
-local native=renderNative("fishing")
-local old=assert(inputs[fish.key.name])
-assert(old:GetText()=="CTRL-F8")
-native[fish.resetFeature.name].set()
-popup.accept()
-assert(fish.key.get()=="SPACE")
-old:ClearFocus()
-assert(fish.key.get()=="SPACE","Blurring a retired control reverted a reset")
--- An unchanged default still discards unsubmitted keystrokes on reset.
-local controls=renderNative("fishing")
-local unsaved=inputs[fish.key.name]
-unsaved:SetText("F7");unsaved:fire("OnTextChanged",true)
-controls[fish.resetFeature.name].set();popup.accept();unsaved:ClearFocus()
-assert(fish.key.get()=="SPACE","Unsaved text undid a reset to the current default")
--- Pending user input must not cross a profile switch, even when the key is identical.
-renderNative("fishing")
-local typed=assert(inputs[fish.key.name])
-typed:SetText("F10");typed:fire("OnTextChanged",true)
-core.db:SetProfile("Another")
-assert(fish.key.get()=="SPACE")
-typed.accept:fire("OnClick");typed:ClearFocus()
-assert(fish.key.get()=="SPACE","An earlier profile supplied the new fishing key")
-renderNative("fishing")
-local live=assert(inputs[fish.key.name])
-live:SetText("F9");live:fire("OnTextChanged",true);live:ClearFocus()
-assert(fish.key.get()=="F9","Valid edits no longer save on blur")
-live:SetText("F11");live:fire("OnTextChanged",true);live:fire("OnEnterPressed")
-assert(fish.key.get()=="F11","Current control was retired by its own edit")
-renderNative("fishing")
-local pending=assert(inputs[fish.key.name])
-pending:SetText("F4");pending:fire("OnTextChanged",true)
-fish.key.set(nil,"F3")
-pending:fire("OnEnterPressed")
-assert(fish.key.get()=="F3" and pending:GetText()=="F3","A pending edit overwrote a more recent setting")
-pending:SetText("F5");pending:fire("OnTextChanged",true);pending.accept:fire("OnClick")
-assert(fish.key.get()=="F5","A current input rejected a new edit after resync")
+local key=fish.key
+key.set(nil,"ENTER")
+assert(notice==key.validate(nil,"ENTER") and key.get()=="SPACE" and not modules.Fishing.owner)
+assert(key.validate(nil,"ctrl-f8")==true)
+key.set(nil,"ctrl-f8")
+assert(key.get()=="CTRL-F8" and not modules.Fishing.owner)
 
--- A live key/stage change is visible without rebuilding an unrelated page
--- or discarding a draft. Exercise the real feature event and both hosts.
-local active,shown="fishing",true
-local rebuilds,updates,callbacks=0,0,{}
-function EllesmereUI.GetPluginModuleKey(_,key) return key end
-function EllesmereUI:GetActiveModule() return active end
-function EllesmereUI:IsShown() return shown end
-function EllesmereUI.RegisterWidgetRefresh(fn) callbacks[#callbacks+1]=fn end
-function EllesmereUI:RefreshPage(rebuild)
-  if rebuild then rebuilds=rebuilds+1 end
-  for _,callback in ipairs(callbacks) do callback() end
-end
-local captions={}
-local make=makeFrame
-function makeFrame(kind,...)
-  local widget=make(kind,...)
-  if kind=="Label" then captions[#captions+1]=widget end
-  return widget
-end
-local function caption(text)
-  for _,widget in ipairs(captions) do if widget.text==text then return true end end
-end
+local reset=fish.resetFeature
+assert(reset.hidden())
+fish.manageSettings.func()
+assert(not reset.hidden())
+local pending={}
+assert(reset.confirm(pending))
+local original=core.db:GetCurrentProfile()
+core.db:SetProfile("Another")
+assert(key.get()=="SPACE")
+key.set(nil,"F9")
+reset.func(pending)
+assert(key.get()=="F9","A pending reset affected the new profile")
+core.db:SetProfile(original)
+reset.func(pending)
+assert(key.get()=="CTRL-F8","A stale reset survived the return to the original profile")
+local current={}
+assert(reset.confirm(current))
+reset.func(current)
+assert(key.get()=="SPACE")
+key.set(nil,"F5")
+reset.func(current)
+assert(key.get()=="F5","A confirmation was reused")
+
+-- Live events update the visible status while an unsubmitted key remains in place.
+local updates=0
 local F=modules.Fishing
 F.wanted=true; F.applied="Cast"
-renderNative("fishing")
-local key=assert(inputs[fish.key.name])
 local ace=core.Libs.AceConfigDialog
 local editing=true
 local desc={GetUserDataTable=function()return {"fishing","status",option=fish.status} end,
@@ -272,14 +232,10 @@ local notifications=0
 function core.Libs.AceConfigRegistry:NotifyChange(name)
   assert(name=="Sunder");notifications=notifications+1
 end
-key:fire("OnEditFocusGained");key:SetText("F6");key:fire("OnTextChanged",true)
 function InCombatLockdown() return true end
 F:OnEvent("PLAYER_REGEN_DISABLED")
 assert(aceCaption==fish.status.name() and aceCaption:find("combat"),"Standalone caption stayed stale")
-assert(caption(aceCaption),"Ellesmere caption stayed stale")
-assert(notifications==0 and rebuilds==0 and key:GetText()=="F6","Combat dropped a pending edit")
-key:fire("OnEscapePressed")
-assert(key:GetText()=="F5" and rebuilds==1,"Refresh queued during editing never caught up")
+assert(notifications==0 and key.get()=="F5","Combat interrupted a pending edit")
 editing=false
 F:RefreshFishingOptions()
 assert(notifications==1)
@@ -310,8 +266,13 @@ editing=false
 focused=true;F:RefreshFishingOptions()
 focused=false;visible=false;onBlur(draft.editbox)
 assert(notifications==2,"A released field refreshed a hidden panel")
-local last,prior=updates,rebuilds
-visible=false; active="profile"
+-- A pooled widget can acquire unrelated option metadata before its late blur.
+visible=true;focused=true;F:RefreshFishingOptions()
+fieldInfo={"other","name",option={type="input"}}
+focused=false;onBlur(draft.editbox)
+assert(notifications==2 and key.get()=="F5","A recycled field delivered a stale refresh")
+local last=updates
+visible=false
 F:RefreshFishingOptions()
-assert(updates==last and notifications==2 and rebuilds==prior,"Hidden fish options took over another page")
+assert(updates==last and notifications==2,"Hidden fish options took over another page")
 ''')

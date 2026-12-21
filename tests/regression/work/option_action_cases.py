@@ -1,10 +1,9 @@
 """AceConfig actions keep their activation contract, legibility and pooled state."""
-from work.settings_fixture import enable_inputs, register_ellesmere, root, settings_runtime
+from work.settings_fixture import enable_inputs, root, settings_runtime
 
 
 def run():
     lua = settings_runtime()
-    register_ellesmere(lua)
     enable_inputs(lua)
     lua.execute("""
     UIParent=CreateFrame("Frame")
@@ -31,9 +30,10 @@ def run():
     lua.execute("""
     local widget=build()
     local row,option,events=widget.frame,{},{}
-    core.optionActionIcons={[option]="search"}
+    core.optionActionIcons[option]="search"
     function widget:GetUserData(key) assert(key=="option"); return option end
     function widget:Fire(event) events[event]=(events[event] or 0)+1 end
+    function widget:SetWidth(w) self.frame:SetWidth(w); self:OnWidthSet(w) end
     widget:OnAcquire()
     widget:SetText("Nachrichten durchsuchen")
     row:SetWidth(0)
@@ -47,9 +47,10 @@ def run():
     assert(row.height>32 and row.label.width<=120-24)
     widget:OnWidthSet(310)
     assert(row.height==32)
+    assert(row.edge.alpha==0 and row.fill.alpha==0 and row.label.horizontal=="LEFT", "Flat Home shortcut at rest")
     local idle=row.label.tint[2]
     row:fire("OnEnter")
-    assert(row.label.tint[2]>idle)
+    assert(row.label.tint[2]>idle and row.fill.alpha>0 and row.edge.alpha==0)
     row:fire("OnMouseDown","LeftButton")
     assert(row.label.tint[2]<idle)
     row:fire("OnMouseUp","LeftButton")
@@ -63,10 +64,91 @@ def run():
     assert(disabled<idle and row.label.tint[1]==disabled and events.OnClick==1 and not row.enabled)
     widget:OnRelease()
     widget:OnAcquire()
-    assert(row.enabled and row.label.tint[2]==idle and row.label.text=="")
+    assert(row.enabled and row.label.tint[2]==.87 and row.label.text=="")
+    assert(row.edge.alpha==1 and row.fill.alpha==1 and not row.glyph)
     widget:SetText("Help")
     widget:OnWidthSet(120)
     assert(not row.icon.shown and row.height==32 and row.label.width>120-24)
+    widget:OnRelease()
+    widget:OnAcquire()
+    option=options.args.chat.args.windows.args.inspector.args.apply
+    widget:SetWidth(160)
+    widget:SetText("Copy just this one time")
+    widget:SetCustomData("matchApply")
+    assert(row:GetWidth()>160 and row:GetWidth()<=230 and row:GetHeight()==32,
+      "Make room for a longer primary label before wrapping it")
+    widget:SetWidth(160)
+    widget:SetText("Link width")
+    widget:SetCustomData("matchApply")
+    local bright=row.label.tint[2]
+    option=options.args.chat.args.windows.args.inspector.args.cancel
+    widget:SetCustomData("matchCancel")
+    assert(bright>row.label.tint[2] and not row.glyph and row.edge.alpha==1)
+    widget:OnRelease()
+    widget:OnAcquire()
+    assert(row.label.tint[2]==.87,"Match button colors leaked into another action")
+    """)
+
+    lua.execute("""
+    local home=options.args.home.args
+    local widget=build()
+    local row=widget.frame
+    local option
+    function widget:GetUserData(key) assert(key=="option"); return option end
+    function widget:Fire(event) if event=="OnClick" then option.func() end end
+    for _,key in ipairs({"whispers","favorites","guild","party","search","history","windows","appearance"}) do
+      option=home[key]
+      assert(option.dialogControl==widget.type and option.width=="relative" and option.relWidth==.49)
+      widget:OnAcquire()
+      widget:SetText(option.name)
+      widget:SetCustomData(option.arg)
+      widget:OnWidthSet(180)
+      assert(row.glyph and row.icon.shown and row.label.text==option.name and row.label.horizontal=="LEFT")
+      assert(row.edge.alpha==0 and row.fill.alpha==0 and row.label.width<180 and row:GetHeight()>=32)
+      widget:OnRelease()
+    end
+    local calls=0
+    function modules.Whispers:OpenMessages() calls=calls+1;return true end
+    option=home.whispers
+    widget:OnAcquire()
+    widget:SetText(option.name)
+    widget:SetCustomData(option.arg)
+    widget:SetDisabled(option.disabled())
+    row:fire("OnClick","LeftButton")
+    assert(calls==1)
+    core.db.profile.whispers.enabled=false
+    widget:SetDisabled(option.disabled())
+    row:fire("OnClick","LeftButton")
+    assert(calls==1 and not row.enabled and not row.hover and row.fill.alpha==0)
+    core.db.profile.whispers.enabled=true
+    widget:SetDisabled(option.disabled())
+    assert(row.enabled and row.fill.alpha==0)
+    widget:OnRelease()
+
+    local fields=options.args.chat.args.windows.args.inspector.args
+    fields.target.set(nil,"messages")
+    fields.match.func()
+    assert(fields.apply.disabled() and not fields.cancel.hidden() and fields.apply.name()=="Copy once")
+    fields.source.set(nil,"main")
+    fields.axis.set(nil,"width")
+    fields.keep.set(nil,true)
+    assert(not fields.apply.disabled() and fields.apply.name()=="Link width")
+    fields.cancel.func()
+    assert(fields.cancel.hidden() and fields.target.get()=="messages" and not fields.width.disabled())
+
+    local launcher=core.Components.CreateOptionAction(UIParent)
+    launcher:Bind("Open Sunder settings",nil,function() calls=calls+1 end,120,"primary")
+    launcher:Show()
+    assert(launcher:GetHeight()>32 and not launcher.icon.shown)
+    launcher:fire("OnEnter")
+    launcher:fire("OnMouseDown","LeftButton")
+    launcher:Hide()
+    assert(not launcher.hover and not launcher.pressed)
+    launcher:Bind("Open Sunder settings",nil,function() calls=calls+2 end,260,"primary")
+    launcher:Show()
+    assert(launcher:GetHeight()==32)
+    launcher:fire("OnClick","LeftButton")
+    assert(calls==3)
     """)
 
     # Ace applies GameFontHighlight after setting text. Its justification can
@@ -79,6 +161,18 @@ def run():
       function label:SetJustifyH(value) self.justify=value end
       return label
     end}
+    function gui.WidgetRegistry.Heading()
+      local frame=CreateFrame("Frame")
+      local heading={type="Heading",frame=frame,label=frame:CreateFontString(),
+                     left=frame:CreateTexture(),right=frame:CreateTexture()}
+      function heading:OnAcquire()
+        self.label:SetPoint("CENTER",self.frame,"CENTER")
+        self.label:SetJustifyH("CENTER")
+        self.left:Show()
+        self.right:SetAlpha(1)
+      end
+      return heading
+    end
     function gui.WidgetRegistry.MultiLineEditBox()
       local box={}
       function box:SetJustifyH(v) self.h=v end
@@ -86,7 +180,7 @@ def run():
       return {type="MultiLineEditBox",editBox=box}
     end
     function gui:RegisterWidgetType(name,constructor)
-      assert(name=="SunderOptionLabel" or name=="SunderMultiline")
+      assert(name=="SunderOptionLabel" or name=="SunderMultiline" or name==core.OptionHomeHeading)
       self.WidgetRegistry[name]=constructor
     end
     """)
@@ -100,6 +194,14 @@ def run():
     assert(args.custom.dialogControl=="SunderChatPreview" and not args.other.dialogControl)
     local widgets=core.Libs.AceGUI.WidgetRegistry
     assert(not args.single.dialogControl and args.list.dialogControl=="SunderMultiline")
+    local heading,original=widgets.SunderHomeHeading(),widgets.Heading()
+    original:OnAcquire()
+    for i=1,2 do
+      heading:OnAcquire()
+      assert(heading.type=="SunderHomeHeading" and heading.label.horizontal=="LEFT")
+      assert(heading.label.point[1]=="LEFT" and not heading.left.shown and heading.right.alpha==.33)
+      assert(original.label.horizontal=="CENTER" and original.left.shown and original.right.alpha==1)
+    end
     local list,foreign=widgets.SunderMultiline(),widgets.MultiLineEditBox()
     assert(list.type=="SunderMultiline" and list.editBox.h=="LEFT" and list.editBox.v=="TOP")
     assert(foreign.type=="MultiLineEditBox" and not foreign.editBox.h and not foreign.editBox.v)

@@ -120,7 +120,7 @@ Migration also unions pre-existing character favorites saved only in archive/ope
 Offline and unconfirmed Whispers names retain class color with shared .45 roster opacity. Presence is session-only and passive from current group, Guild or friends. Active and saved contact menus share eligibility-checked Inspect.
 
 
-Open **Chat → Messages** in either host. **Use the same timestamps in every window** applies the chosen 12- or 24-hour format to live and saved messages across rooms. Turn it off for individual windows and a separate Whispers format. Receipt times and saved messages stay intact. Gray is the default display color.
+Open **Chat → Messages** in Sunder settings. **Use the same timestamps in every window** applies the chosen 12- or 24-hour format to live and saved messages across rooms. Turn it off for individual windows and a separate Whispers format. Receipt times and saved messages stay intact. Gray is the default display color.
 
 
 All-chat timestamps are enabled by default, including existing profiles through a one-time policy upgrade. Show timestamps is the shared on/off switch, including Whispers; off remains off after reload. All-window scope retains the common 12/24-hour format.

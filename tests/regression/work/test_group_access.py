@@ -42,7 +42,7 @@ function ResetInstances()
   lastStamp=string.format("%02d:%02d:%02d server time",h,m,GetServerTime()%60)
   resets=resets+1
 end
-INSTANCE_RESET_SUCCESS="%1$s wurde zurückgesetzt."
+INSTANCE_RESET_SUCCESS="%1$s wurde zurÃ¼ckgesetzt."
 INSTANCE_RESET_FAILED="Cannot reset %s."
 C_Timer={After=function(delay,fn) assert(delay==1); timer=fn end}
 function step(n)
@@ -107,7 +107,7 @@ leader=false; ask(); ask(); step(8)
 assert(#sent==1 and sent[1]:find("Ada Vale") and sent[1]:find("offline") and resets==0)
 online=false; step(2); assert(resets==0)
 leader=true; event(nil,"GROUP_ROSTER_UPDATE"); assert(resets==1)
-for _,line in ipairs({"Maraudon was reset.","Maraudon was reset.","unrelated","Test wurde zurückgesetzt.","Cannot reset Keep."}) do
+for _,line in ipairs({"Maraudon was reset.","Maraudon was reset.","unrelated","Test wurde zurÃ¼ckgesetzt.","Cannot reset Keep."}) do
   event(nil,"CHAT_MSG_SYSTEM",line)
 end
 step(6); assert(resets==1 and #sent==1)
@@ -116,7 +116,7 @@ online=true; event(nil,"UNIT_CONNECTION"); step(2); assert(#sent==1)
 -- A brief connection during loading must not lose the report.
 online=false; event(nil,"UNIT_CONNECTION"); step(5); assert(#sent==1 and resets==1)
 online=true; event(nil,"UNIT_CONNECTION"); step(2); assert(#sent==1)
-step(1); assert(#sent==2 and sent[2]=="Ada Vale-Home: Maraudon was reset at "..lastStamp..". Test wurde zurückgesetzt. ("..lastStamp..") Cannot reset Keep.")
+step(1); assert(#sent==2 and sent[2]=="Ada Vale-Home: Maraudon was reset at "..lastStamp..". Test wurde zurÃ¼ckgesetzt. ("..lastStamp..") Cannot reset Keep.")
 assert(not core.db.char.groupResetHistory)
 event(nil,"GROUP_ROSTER_UPDATE"); step(5); assert(resets==1 and #sent==2 and not timer)
 fresh(); ask(); step(59); assert(#sent==1 and resets==0)
@@ -376,16 +376,11 @@ function gui:RegisterWidgetType(key,make) self.WidgetRegistry[key]=make end
 function gui:RegisterAsWidget(widget) return widget end
 function gui:GetNextWidgetNum() return 1 end
 function LibStub() return gui end
-core.Libs={AceGUI=gui,AceConfigRegistry={
-  GetOptionsTable=function() return options end,
-  NotifyChange=function() changes=changes+1 end}}
-core.features={whitelist=feature}; core.defaults={profile={}}
-vars[2]={EVENTS={}}
-function core:GetModule(id)
-  if id=="Ellesmere" then return host end
-  return {Print=function(_,msg) notice=msg end,ApplyLabel=function()end,StyleTree=function()end}
+core.Libs={AceGUI=gui}
+function core:GetModule()
+  return {Print=function(_,msg) notice=msg end,ApplyLabel=function()end}
 end
-host={}; changes=0
+function PlaySound() end
 local methods={}
 function methods:SetScript(k,f) self.scripts[k]=f end
 function methods:GetScript(k) return self.scripts[k] end
@@ -409,11 +404,8 @@ function methods:Hide() self.shown=false end
 function methods:SetFrameStrata(strata) if strata=="TOOLTIP" then popup=self end end
 function CreateFrame(kind,_,parent,template)
   local f=setmetatable({scripts={}}, {__index=function(_,k) return methods[k] or function()end end})
-  if kind=="EditBox" then input=f elseif kind=="Button" and template then accept=f end
   return f
 end
-local function empty() return nil,50 end
-EllesmereUI={Widgets={Toggle=empty,Button=empty,SectionHeader=empty,Dropdown=empty}}
 Enum={AutoCompletePriority={Other=0}}
 AUTOCOMPLETE_LIST={WHISPER_EXTRACT={include=12,exclude=4}}
 C_AutoComplete={GetAutoCompleteResults=function(text,n,pos,full,inc,exc)
@@ -422,23 +414,39 @@ C_AutoComplete={GetAutoCompleteResults=function(text,n,pos,full,inc,exc)
 end}
 """)
 for path in (root.parent / "libs/AceGUI-3.0/widgets/AceGUIWidget-EditBox.lua",
-             root / "CharacterInput.lua", root / "Modules/EllesmereOptions.lua"):
+             root / "CharacterInput.lua"):
     lua.execute(path.read_text(encoding="utf-8-sig"), "Sunder", lua.globals().vars)
 lua.execute("""
 local group=feature.buildOptions()
-group.name="Whitelist"; options={type="group",args={whitelist=group}}
-local page=host:BuildOptionModules(options)[1]
-page.buildPage(page.pages[1],CreateFrame("Frame"),0)
+local registry=core.Libs.AceGUI.WidgetRegistry
+local widget=registry[group.args.add.dialogControl]()
+assert(widget.type=="SunderCharacterInput" and widget.editbox.scripts.OnHide)
+assert(not registry.EditBox().editbox.scripts.OnHide)
+local input,accept=widget.editbox,widget.button
+local changes,submitted=0,nil
+function widget:Fire(event,value)
+  if event=="OnEnterPressed" then
+    changes=changes+1
+    submitted=value
+  end
+end
+local function commit(expected)
+  assert(submitted==expected and group.args.add.validate(nil,submitted)==true)
+  group.args.add.set(nil,submitted)
+  widget:SetText(group.args.add.get())
+  submitted=nil
+end
 input:SetText("Ad",true)
 assert(popup.shown and #popup.matches==2 and popup.matches[2]=="Ada Reed")
 input.scripts.OnEnterPressed(input)
 assert(input:GetText()=="Ada Vale" and changes==0)
 input:ClearFocus(); assert(changes==0)
-accept.scripts.OnClick()
+accept.scripts.OnClick(accept)
+commit("Ada Vale")
 assert(input:GetText()=="" and changes==1 and group.args.person.get()=="ada vale")
-input:SetText("Bad#123",true); accept.scripts.OnClick()
-assert(input:GetText()=="Bad#123" and changes==1 and notice:find("Enter a character"))
+assert(group.args.add.validate(nil,"Bad#123"):find("Enter a character") and group.args.person.get()=="ada vale")
 input:SetText("Zed Wind",true); input.scripts.OnEnterPressed(input)
+commit("Zed Wind")
 assert(changes==2 and group.args.person.get()=="zed wind")
 input:ClearFocus()
 -- No native autocomplete globals. Use direct saved contacts, never account
@@ -458,6 +466,7 @@ IsShiftKeyDown=function()return true end
 input.scripts.OnTabPressed(input); assert(input:GetText()=="Roan Lake")
 IsShiftKeyDown=nil
 input.scripts.OnEnterPressed(input)
+commit("Roan Lake")
 assert(changes==3 and group.args.person.get()=="roan lake" and not popup.shown)
 assert(not group.args.acceptInvite.get() and not group.args.resetInstances.get())
 input:SetText("Roan ",true)
@@ -474,9 +483,11 @@ input:SetText("roan l",true)
 assert(#popup.matches==1)
 input.scripts.OnTabPressed(input)
 assert(input:GetText()=="Roan Lake" and not popup.shown)
-accept.scripts.OnClick()
+accept.scripts.OnClick(accept)
+commit("Roan Lake")
 assert(changes==4 and group.args.person.get()=="roan lake")
-input:SetText("Roan Lake-Forever",true); accept.scripts.OnClick()
+input:SetText("Roan Lake-Forever",true); accept.scripts.OnClick(accept)
+commit("Roan Lake-Forever")
 assert(group.args.person.get()=="roan lake" and #group.args.person.sorting()==3)
 -- A current group member is available even with the Party Chat room closed.
 GetNumSubgroupMembers=function()return 1 end
@@ -484,6 +495,7 @@ NameUtil.GetUnmodifiedUnitFullName=function(unit) assert(unit=="party1"); return
 input:SetText("tal",true)
 assert(popup.shown and #popup.matches==1 and popup.matches[1]=="Tala Stone")
 input.scripts.OnTabPressed(input); input.scripts.OnEnterPressed(input)
+commit("Tala Stone")
 assert(group.args.person.get()=="tala stone" and not group.args.resetInstances.get())
 -- An exact typed name takes priority over a similar native suggestion.
 AUTOCOMPLETE_LIST={WHISPER={include=6,exclude=4}}
@@ -494,14 +506,10 @@ end}
 input:SetText("Tala Stone",true)
 assert(popup.matches[1]=="Tala Stone" and popup.matches[2]=="Tala Stoner")
 input.scripts.OnEnterPressed(input)
+commit("Tala Stone")
 assert(input:GetText()=="" and group.args.person.get()=="tala stone" and #group.args.person.sorting()==4)
 C_AutoComplete=nil; AUTOCOMPLETE_LIST=nil
-local registry=core.Libs.AceGUI.WidgetRegistry
-local widget=registry[group.args.add.dialogControl]()
-assert(widget.type=="SunderCharacterInput" and widget.editbox.scripts.OnHide)
-function widget:Fire() end
 widget.editbox:SetText("Roan L",true)
 widget.editbox.scripts.OnTabPressed(widget.editbox)
-assert(widget.editbox:GetText()=="Roan Lake")
-assert(not registry.EditBox().editbox.scripts.OnHide)
+assert(widget.editbox:GetText()=="Roan Lake" and not submitted)
 """)

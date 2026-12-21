@@ -1,6 +1,6 @@
 # Fishing
 
-Sunder Fishing is available through `/sunder fish options` in standalone and Ellesmere settings. The feature uses `Fishing.lua`, `FishingLures.lua` and `FishingMacro.lua` in `addon/Sunder/Sunder/Modules/`. Disable Better Fishing and reload before testing. Sunder leaves the key alone while that addon is loaded.
+Sunder Fishing is available through `/sunder fish options`. The feature uses `Fishing.lua`, `FishingLures.lua` and `FishingMacro.lua` in `addon/Sunder/Sunder/Modules/`. Disable Better Fishing and reload before testing. Sunder leaves the key alone while that addon is loaded.
 
 ## Controls and saved settings
 
@@ -108,7 +108,7 @@ Native checklist after disabling Better Fishing and reloading:
 3. Disable mode: original SPACE action returns. Change the fishing key; verify the old key is released and no permanent binding changes.
 4. Equip/unequip two different fishing poles with auto mode; verify an existing weapon macro still works. Keep automatic mode and manual toggle macros separate.
 5. Enter combat during both cast-ready and channel states: original binding returns, no blocked-action error; exit resumes requested mode. Change/off mode during combat and confirm the final request wins.
-6. Cancel/timeout a channel, reload, change profiles, and verify CVar/key cleanup. Check settings in standalone and Ellesmere.
+6. Cancel/timeout a channel, reload, change profiles, and verify CVar/key cleanup. Check settings with and without Ellesmere.
 7. Choose two existing equipment sets and create/update the macro; exercise both swap directions, failed swaps, set upgrades/renames/deletion, manager opening and replacement of edited Sunder Fish macros and preservation of unrelated macros.
 
 8. Enable lures with two types in your bags. Verify one item is consumed, the timer matches the native buff and a second press casts. Test a rapid repeat during application. Verify expiry during a channel still permits retrieval.

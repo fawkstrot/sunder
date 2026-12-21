@@ -181,6 +181,7 @@ end
 local original=assert(W:CreateWorkspace("Original"))
 local id,settings=original.hostId,original:HubSettings()
 original:WorkspaceMenu(original.hub)
+assert(actions["Open Whispers"] and not actions["Open Original"],"Group menu forgot Whispers or offered itself")
 local rename,delete,collapse=assert(actions["Rename this window"]),assert(actions["Delete this group"]),assert(actions["Collapse upward"])
 rename()
 local old=dialog
@@ -636,6 +637,7 @@ local row=assert(group.hubTabs[frame])
 W.records[frame].unread=7
 local badges=layouts(row,function() W:UpdateBadges() end)
 assert(row.unread:IsShown() and row.unread:GetText()=="7" and row.personRowOptions.identity==W.records[frame])
+assert(row.underline:IsShown()==row.personRowOptions.selected,"live unread edge disagrees with selection")
 local people=layouts(row,function() group:LayoutPeopleRows(false) end)
 local tabs=layouts(row,function() group:LayoutHubTabs() end)
 local oldCount=cfg.previewConversations
@@ -650,6 +652,9 @@ assert(sample.personRowOptions.identity==second and sample:GetText()==second.nam
 assert(W.previewConversations[W.previewSelected]==first and not sample.personRowOptions.selected)
 local selectedTab=W.previewTabs[2]
 assert(selectedTab.previewBound==first and W.previewTabs[4]==unused and not unused:IsShown())
+assert(selectedTab.underline:IsShown() and not sample.underline:IsShown(),"recycled unread row kept the selected edge")
+assert(sample.unread:IsShown() and sample.selection.rgba[4]>0 and sample.selection.rgba[4]<selectedTab.selection.rgba[4],
+ "unread row needs a badge and a subtler fill than selection")
 W:SetPeopleFilter("unread")
 assert(not selectedTab:IsShown() and sample:IsShown(),"preview needs one filtered and one visible row")
 local show,shows=selectedTab:GetScript("OnShow"),0

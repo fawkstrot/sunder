@@ -1,5 +1,5 @@
-"""The two settings hosts share a wrapping, reusable disclosure button."""
-from work.settings_fixture import enable_inputs, register_ellesmere, root, settings_runtime
+"""Exercise wrapping and reuse of the Sunder disclosure widget."""
+from work.settings_fixture import enable_inputs, root, settings_runtime
 
 
 def run():
@@ -8,10 +8,7 @@ def run():
     args={detail={type="toggle",order=2,name="Detail",get=function() return false end}}
     core:AddDisclosure(args,"more",1,"Show details","Hide details",{"detail"})
     assert(args.more.dialogControl=="SunderDisclosure" and args.more.width=="full")
-    options.args.chat.args.windows={type="group",name="Details",args=args}
     """)
-    register_ellesmere(lua)
-    lua.execute('assert(renderNative("chat","Details")["Show details"])')
     enable_inputs(lua)
     lua.execute("""
     UIParent=CreateFrame("Frame")
@@ -66,34 +63,13 @@ def run():
     button:fire("OnClick")
     assert(not args.detail.hidden())
 
-    local page=nativeModules.chat
-    local parent=CreateFrame("Frame")
-    controls={}
-    page.buildPage("Details",parent,0)
-    local row=parent.accept
-    assert(row.label.text=="Hide details" and row.icon.file:find("collapse%-up"))
-    assert(controls.Detail)
-    local changes=0
-    function EllesmereUI.GetActiveModule() return "chat" end
-    function EllesmereUI.GetPluginModuleKey(id,key) return key end
-    function EllesmereUI:RefreshPage(rebuild)
-      assert(rebuild)
-      changes=changes+1
-    end
-    row:fire("OnClick")
-    assert(args.detail.hidden() and changes==1)
-    local nextParent=CreateFrame("Frame")
-    page.buildPage("Details",nextParent,0)
-    assert(row.parent==nextParent and row.label.text=="Show details" and row.shown)
-    args.more.disabled=true
-    page.buildPage("Details",nextParent,0)
-    assert(not row.enabled)
-    row:fire("OnClick")
-    assert(changes==1)
-    args.more.disabled=false
-    args.more.hidden=true
-    page.buildPage("Details",nextParent,0)
-    assert(not row.shown)
-    row:fire("OnClick")
-    assert(changes==1)
+    widget:OnRelease()
+    button:fire("OnClick")
+    assert(not args.detail.hidden() and button.label.text=="" and not button.shown)
+    widget:OnAcquire()
+    widget:SetText(args.more.name())
+    widget:SetCustomData(args.more.arg)
+    assert(button.enabled and button.label.text=="Hide details" and button.icon.file:find("collapse%-up"))
+    button:fire("OnClick")
+    assert(args.detail.hidden())
     """)

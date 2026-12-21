@@ -99,6 +99,49 @@ partyActive=true;Party:RefreshRoster();drain()
 assert(Party.grouped and Party.totalCount==3 and Party.onlineCount==2 and Party:CanSend())
 assert(Party.room.hub:IsShown() and partyOpens==1 and SELECTED_CHAT_FRAME==selected,"automatic opening stole editor ownership or created another native slot")
 assert(window.editBox.inputType=="PARTY" and Party.conversationLabel:GetText():find("The Deadmines",1,true))
+do
+ local title,detail=Party.conversationLabel,Party.motdLabel
+ local bottom=-title.points.TOPLEFT.y+title:GetHeight()-detail.points.TOPLEFT.y+detail:GetHeight()
+ assert(-Party.captionHelp.points.TOPLEFT.y+Party.captionHelp:GetHeight()==bottom,"Party caption hover target must end at the subtitle")
+ assert(-Party.column.points.TOPLEFT.y+Constants.DOCK_HEIGHT==bottom,"Party transcript should supply the only inner padding")
+ local instance=GetInstanceInfo
+ local full=string.rep("雪",80)
+ GetInstanceInfo=function()return full,"party",1,"Normal" end
+ local leader=Party.leader
+ Party.leader="Local Hero II"
+ local calls=0
+ local function measured(label)calls=calls+1;return #label:GetText()*30 end
+ local oldTitle,oldDetail=rawget(title,"GetUnboundedStringWidth"),rawget(detail,"GetUnboundedStringWidth")
+ title.GetUnboundedStringWidth=measured;detail.GetUnboundedStringWidth=measured
+ Party:LayoutWindow(window)
+ local available=Party.captionHelp:GetWidth()-2*Core:GetModule("Whispers"):BodyPadding()
+ for _,label in ipairs({title,detail})do
+   assert(measured(label)<=available and label:GetText():sub(-3)=="…","room caption needs measured shortening")
+ end
+ assert(title:GetText():sub(1,-4)==string.rep("雪",math.floor((#title:GetText()-3)/3)),"caption split a UTF-8 character")
+ calls=0
+ Party:LayoutWindow(window)
+ assert(calls==0,"unchanged room repeated caption fitting")
+ local width,short=h.hub:GetWidth(),title:GetText()
+ h.hub:SetWidth(width+180)
+ Party:LayoutWindow(window)
+ assert(#title:GetText()>#short,"room grew without refitting its title")
+ h.hub:SetWidth(width)
+ Party:LayoutWindow(window)
+ assert(title:GetText()==short,"room shrank without restoring a bounded title")
+ local add=rawget(GameTooltip,"AddLine")
+ local lines={}
+ GameTooltip.AddLine=function(_,line)lines[#lines+1]=line end
+ Party.captionHelp:GetScript("OnEnter")(Party.captionHelp)
+ assert(lines[1]==full.." · Normal" and lines[2]:find("Local Hero",1,true),"caption lost hover context")
+ Party.captionHelp:GetScript("OnLeave")(Party.captionHelp)
+ GameTooltip.AddLine=add
+ title.GetUnboundedStringWidth=oldTitle;detail.GetUnboundedStringWidth=oldDetail
+ GetInstanceInfo=instance
+ Party.leader=leader
+ Party:LayoutWindow(window)
+ assert(title:GetText():find("The Deadmines",1,true),"caption retained a stale abbreviation")
+end
 assertRoomInput("PARTY")
 assert(Party.filtered[1].name=="Local Hero" and Party.filtered[2].rank=="Tank")
 do
@@ -214,9 +257,11 @@ GetChatWindowMessages=function(id)if id==4 then return "PARTY","RAID","RAID_WARN
 Core.db.char.partyChat.frameID=nil
 local recovered,orphan=Party:SavedFrame();assert(recovered==frame and orphan,"orphan party native slot was not recovered")
 GetChatWindowMessages=info
--- One actual room mover uses the right settings page; the borrowed native frame is excluded.
+-- One actual room mover opens Party settings; the borrowed native frame is excluded.
+registerEditShortcut(EllesmereUI)
 local E=Core:GetModule("Ellesmere");E:SetupEditModeIntegration()
 assert(E.editElements.Sunder_PartyChat and E.editElements.Sunder_PartyChat.frame==Party.room.hub,"party mover did not use the actual shared root")
+checkEditShortcut(assert(E.editElements.Sunder_PartyChat.element.elementOptions),"party")
 assert(not E:IsDetachedEditWindow(ui:GetChatWindow(frame)))
 """)
 

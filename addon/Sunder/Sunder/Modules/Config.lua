@@ -349,7 +349,7 @@ local function getChatOptions()
   general.args.section2.args.chatAlwaysVisible = nil
   messages.args.section2, messages.args.section3 = nil, nil
   alwaysVisible.name = "Keep native chat visible"
-  alwaysVisible.desc = "Keep native messages and tabs visible when a window uses its original fading behavior. Also affects Combat Log messages."
+  alwaysVisible.desc = "Keep chat tabs and messages visible, including Combat Log messages."
   alwaysVisible.order = 1
   visibility.args.chatAlwaysVisible = alwaysVisible
   combatLog.order = 6
@@ -363,7 +363,7 @@ local function getChatOptions()
       editBox = C.Pages.editBox(),
       messages = messages,
       fading = {type = "group", name = "Message fading", order = 5, args = {
-        intro = {type = "description", order = 0, name = "These settings apply to native chat with idle dimming turned off. The Keep native chat visible switch also applies to Combat Log."},
+        intro = {type = "description", order = 0, name = "Turn off idle dimming for a native chat window to let individual messages fade. Combat Log also uses the visibility switch and fade timer."},
         visibility = visibility,
         animation = fades,
       }},
@@ -481,8 +481,6 @@ function Core:RefreshFeatureOptions(section, valuesOnly)
   if state.visible and not state.editing and state.rebuild then
     self.Libs.AceConfigRegistry:NotifyChange("Sunder")
   end
-  local integration = self:GetModule("Ellesmere", true)
-  if integration and integration.RefreshFeatureOptions then integration:RefreshFeatureOptions(section, valuesOnly) end
 end
 
 -- A grip or Edit UI update can affect several matched windows in one pass.
@@ -499,15 +497,8 @@ function C:WindowGeometryChanged(structural)
     self.windowControlsChanged = nil
     state.rebuild = rebuild
     refreshStandalone(state)
-    local integration = Core:GetModule("Ellesmere", true)
-    if integration and integration.RefreshWindowDimensions then integration:RefreshWindowDimensions() end
-    if rebuild then
-      if state.visible and (controlsChanged or not state.editing) then
-        Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
-      end
-      if integration and integration.optionLayout and integration.optionLayout.dimensions then
-        integration:ScheduleOptionsRefresh(true)
-      end
+    if rebuild and state.visible and (controlsChanged or not state.editing) then
+      Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
     end
   end)
 end
@@ -701,11 +692,7 @@ function C:WindowAction(open)
   return function (info)
     if not open() then return end
     if not info or info.appName ~= "Sunder" then return end
-    if info.uiName == "Sunder" then
-      Core:GetModule("Ellesmere"):DismissOptions(info)
-    elseif info.uiName == "AceConfigDialog-3.0" then
-      dismissAceSettings()
-    end
+    if info.uiName == "AceConfigDialog-3.0" then dismissAceSettings() end
   end
 end
 
@@ -756,6 +743,7 @@ function C:OpenSettings(section, subsection)
     local page=self.options.args.chat.args[path[2]].args
     local action
     if section=="windows" and (subsection=="editBox" or subsection=="tabs" or subsection=="combatLog") then
+      self:CancelWindowMatch()
       action=page.native
     elseif section=="whispers" then
       if subsection=="workspaces" then action=page.groupsButton
@@ -767,17 +755,13 @@ function C:OpenSettings(section, subsection)
       Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
     end
   end
-  local eui = _G.EllesmereUI
   local integration = Core:GetModule("Ellesmere")
-  if eui and type(eui.OpenPlugin) == "function" and integration.optionsRegistered then
-    local moduleKey, pageName = integration:GetOptionsDestination(path)
-    local ok, opened = pcall(eui.OpenPlugin, "Sunder", moduleKey, pageName)
-    if ok and opened then return end
-  end
+  if integration.DismissShortcut then integration:DismissShortcut() end
   -- SelectGroup updates Ace's saved path and schedules a redraw. Set it
   -- before Open so the very first controls belong to this destination.
   AceConfigDialog:SelectGroup("Sunder", unpack(path))
   if not integration:IsActive() then
+    if settingsWindow and settingsWindow.frame:IsShown() then settingsWindow.frame:Hide() end
     AceConfigDialog:Open("Sunder")
     local dialog=AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder
     if dialog then
@@ -786,6 +770,8 @@ function C:OpenSettings(section, subsection)
     end
     return
   end
+  local pooled = AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder
+  if pooled and pooled.frame:IsShown() then pooled:Hide() end
   if settingsWindow == nil then
     settingsWindow = AceGUI:Create("Frame")
     -- The pooled controls inside go back to AceGUI; only the kept window carries the skin.
@@ -893,7 +879,7 @@ function C:ShowCopyableText(title, text)
     end)
     copyableFrame:SetLayout("Fill")
 
-    copyableTextBox = AceGUI:Create("MultiLineEditBox")
+    copyableTextBox = AceGUI:Create(Core.OptionMultiline or "MultiLineEditBox")
     copyableTextBox:SetLabel(L("All text is selected"))
     copyableTextBox:DisableButton(true)
     copyableFrame:AddChild(copyableTextBox)
@@ -1037,7 +1023,6 @@ function C:OnDebugCommand()
 end
 
 function C:RefreshConfig(event)
-  Core:DiscardPendingOptionEdits()
   if event then Core.Components.WindowManager:ChangeSizeProfile(event) end
   Core:RefreshChatMotion(event)
   migrateSettings()

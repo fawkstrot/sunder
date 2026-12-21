@@ -803,21 +803,32 @@ local function paintHeaderAction(manager,button,selected,disabled,accent)
   if highlight then highlight:SetVertexColor(1,1,1,0)end
   button.icon:SetVertexColor(r,g,b)
   button.icon:SetAlpha(alpha)
+  button.headerShadow:SetAlpha(disabled and .2 or .88)
   if button.countLabel then button.countLabel:SetTextColor(r,g,b,alpha)end
 end
 
 function Manager:StyleHeaderAction(button)
-  if not button.sunderHeaderAction and button.SetMotionScriptsWhileDisabled then
-    button:SetMotionScriptsWhileDisabled(true)
+  if not button.sunderHeaderAction then
+    if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true)end
+    -- Follow the glyph through press and count offsets without darkening the hit area.
+    local shade=button:CreateTexture(nil,"BORDER")
+    shade:SetPoint("TOPLEFT",button.icon,"TOPLEFT",-1,1)
+    shade:SetPoint("BOTTOMRIGHT",button.icon,"BOTTOMRIGHT",1,-2)
+    shade:SetVertexColor(.012,.009,.006)
+    button.headerShadow=shade
+    button.sunderHeaderAction=true
   end
-  button.sunderHeaderAction=true
   self:RefreshAction(button)
 end
 
 function Manager:RefreshAction(button)
   local selected=button.actionSelected==true
   local key=selected and button.selectedIconKey or button.actionKey
-  if type(key)=="string" then button.icon:SetTexture(ICONS..key..".tga")end
+  if type(key)=="string" then
+    local file=ICONS..key..".tga"
+    button.icon:SetTexture(file)
+    if button.headerShadow then button.headerShadow:SetTexture(file)end
+  end
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor") or {r=.84,g=.66,b=.38}
   local disabled=button.actionDisabled==true
   local hovered=button.hovered==true
@@ -1808,9 +1819,20 @@ function Manager:StyleInsetPanel(panel,host)
   panel.insetRule:SetColorTexture(.7,.75,.8,opacity==0 and 0 or .13)
 end
 
+-- Give pooled labels vertical bounds even when a font change clears
+-- their implicit height. Keep the inset inside the clickable area.
+function Manager:LayoutTextActionLabel(button)
+  local text=button:GetFontString()
+  text:ClearAllPoints()
+  text:SetPoint("TOPLEFT",button,"TOPLEFT",3,-1)
+  text:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-3,1)
+  text:SetJustifyH("CENTER");text:SetJustifyV("MIDDLE")
+  text:SetWordWrap(false)
+end
+
 function Manager:CreateTextAction(parent,label,callback,filter)
   local b=CreateFrame("Button",nil,parent);b:SetNormalFontObject("SunderChatDockFont");b:SetText(label)
-  local text=b:GetFontString();text:ClearAllPoints();text:SetPoint("LEFT",3,0);text:SetPoint("RIGHT",-3,0);text:SetWordWrap(false)
+  self:LayoutTextActionLabel(b)
   local plate=b:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.04)
   if filter then
     b.plate=plate
@@ -1847,7 +1869,7 @@ function Manager:LayoutPersonRow(host,row,options)
   local r,g,b=host:InterfaceAccent()
   row.selection:SetColorTexture(r,g,b,options.selected and .10 or options.unread and .035 or 0)
   row.underline:ClearAllPoints();row.underline:SetPoint("TOPLEFT",0,-2);row.underline:SetPoint("BOTTOMLEFT",0,2);row.underline:SetWidth(1)
-  row.underline:SetColorTexture(r,g,b,.8);row.underline:SetShown(options.selected or options.unread)
+  row.underline:SetColorTexture(r,g,b,.8);row.underline:SetShown(options.selected)
   row.separator:ClearAllPoints();row.separator:SetPoint("BOTTOMLEFT",2,0);row.separator:SetPoint("BOTTOMRIGHT",-2,0);row.separator:SetHeight(1)
   row.separator:SetColorTexture(.7,.75,.8,.065);row.separator:SetShown(options.separator~=false)
   -- On a narrow row reserve the first line for the name and unread badge.

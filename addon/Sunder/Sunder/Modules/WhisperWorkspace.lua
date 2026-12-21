@@ -391,6 +391,7 @@ function W:CreateWorkspaceMenu(owner, build)
   local settings = self:HubSettings()
   local function guarded(menu)
     return {
+      CreateTitle = function (_, name) if menu.CreateTitle then return menu:CreateTitle(name) end end,
       CreateDivider = function () return menu:CreateDivider() end,
       CreateButton = function (_, label, action)
         if not action then return guarded(menu:CreateButton(label)) end
@@ -411,6 +412,7 @@ function W:WorkspaceMenu(owner, frame)
   W:EnsureWorkspaces()
   self:CreateWorkspaceMenu(owner, function (menu)
     local wm=Core.Components.WindowManager
+    menu:CreateTitle(self:WorkspaceName())
     wm:AddRoomMenuActions(menu,self)
     -- Native tabs and unselected rows also open this menu for group moves.
     local record=frame and W.records[frame]
@@ -429,21 +431,33 @@ function W:WorkspaceMenu(owner, frame)
       menu:CreateButton(L("Detach selected conversation"),guarded(function() W:Place(frame,"detached",true) end))
     end
     menu:CreateButton(L("Rename this window"), function () self:PromptWorkspaceName() end)
-    local groups=menu:CreateButton(L("Whisper groups"))
-    groups:CreateButton(L("Open Whispers"), function () W:OpenMessages() end)
+    -- A conversation menu can originate from a native tab, independently
+    -- of this window. Exclude only its actual destination.
+    local here
+    if not frame then here=self.hostId or "messages"
+    elseif placement=="hub" then here=workspace or "messages" end
+    local choices=W:WorkspaceGroups()
+    local groups=here=="messages" and #choices==0 and menu or menu:CreateButton(L("Whisper groups"))
     local function add(label,action) groups:CreateButton(label,guarded(action)) end
+    if here~="messages" then
+      groups:CreateButton(L("Open Whispers"), function () W:OpenMessages() end)
+    end
     add(L("New whisper group"), function ()
       local host = W:CreateWorkspace()
       if host and frame then W:MoveToWorkspace(frame, host.hostId) end
     end)
-    for _, group in ipairs(W:WorkspaceGroups()) do
-      local destination,settings = group.id,group.saved
-      add(L(frame and "Move to %s" or "Open %s", group.name), function ()
-        if Core.db.char.messageWorkspaces[destination]~=settings then return end
-        if frame then W:MoveToWorkspace(frame, destination) else W:GetWorkspace(destination):OpenMessages() end
-      end)
+    if frame and here~="messages" then
+      add(L("Move to Whispers"), function () W:MoveToWorkspace(frame, "messages") end)
     end
-    if frame then add(L("Move to Whispers"), function () W:MoveToWorkspace(frame, "messages") end) end
+    for _, group in ipairs(choices) do
+      local destination,settings = group.id,group.saved
+      if destination~=here then
+        add(L(frame and "Move to %s" or "Open %s", group.name), function ()
+          if Core.db.char.messageWorkspaces[destination]~=settings then return end
+          if frame then W:MoveToWorkspace(frame, destination) else W:GetWorkspace(destination):OpenMessages() end
+        end)
+      end
+    end
     self:AddConversationSortMenu(menu)
     menu:CreateDivider()
     if W:IsCustomWorkspace(self.hostId) then
@@ -1188,9 +1202,14 @@ function W:StyleConversationTab(tab)
   if label then
     label:ClearAllPoints(); label:SetPoint("LEFT", pad + (icon + 4) * 2 + 4, 0)
     label:SetWordWrap(false)
-    if inline then manager:CenterHeaderLabel(label) end
     label:SetWidth(math.max(30, self:TabWidth() - pad * 2 - (icon + 4) * 2 - math.max(24,fontSize*2.2+8)))
     self:WorkspaceFont(label, fontSize, inline)
+    if inline then
+      manager:CenterHeaderLabel(label)
+    else
+      label:SetHeight(self:ConversationTabHeight())
+      label:SetJustifyV("MIDDLE")
+    end
   end
   if tab.unread then
     self:WorkspaceFont(tab.unread,fontSize,inline)

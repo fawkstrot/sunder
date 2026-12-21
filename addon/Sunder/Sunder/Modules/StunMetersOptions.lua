@@ -88,7 +88,7 @@ local function buildTrackingOptions()
     args = {
       enabled = toggle("Enable Stun Meters", 1, "Show active crowd control on your current target."),
       status = {type = "description", order = 2, arg = "liveDescription", name = function() return Meters:GetStatus() end},
-      units = {type = "header", name = "Who to track", order = 2.5},
+      units = {type = "header", name = "Current target and optional focus", order = 2.5},
       trackFocus = toggle("Also track focus", 3, "Give your focus its own stack when it is different from your target."),
       enemiesOnly = toggle("Enemies only", 4, "Limit the target and focus stacks to units you can attack."),
       onlyMine = toggle("Only show my effects", 5, "Limit the display to your own crowd control, including effects the client attributes to your pets."),

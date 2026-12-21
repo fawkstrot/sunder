@@ -8,6 +8,41 @@ local L = Core.Translate or string.format
 local importedProfile
 local importText = ""
 local newProfileName = ""
+local showImport, namePending = false, false
+
+-- Update only the actions beside the active editor. Reopening the panel on
+-- each keystroke would release the focused AceGUI widget and lose the cursor.
+local function disableImportActions(widget, includeReplace)
+  for _, child in ipairs(widget.parent.children) do
+    local info = child:GetUserDataTable()
+    if info[3] == "importNew" or (includeReplace and info[3] == "replaceProfile") then
+      child:SetDisabled(true)
+    end
+  end
+end
+
+local importDraft = {
+  pending = function () return not importedProfile and importText ~= "" end,
+  changed = function (widget, _, value)
+    importText = value
+    if not importedProfile then return end
+    importedProfile = nil
+    disableImportActions(widget, true)
+  end,
+}
+
+local nameDraft = {
+  pending = function () return namePending end,
+  changed = function (widget, _, value)
+    newProfileName, namePending = value, true
+    disableImportActions(widget, false)
+  end,
+}
+
+local function retireImport()
+  importedProfile = nil
+  namePending = newProfileName ~= ""
+end
 
 local PROFILE_OPTION_KEYS = {
   "current",
@@ -118,6 +153,7 @@ local profileLabels = {
 }
 
 local function getProfileOptions()
+  Core.db.RegisterCallback(importDraft, "OnProfileShutdown", retireImport)
   local shared = AceDBOptions:GetOptionsTable(Core.db)
   local args = {}
   for index, key in ipairs(PROFILE_OPTION_KEYS) do
@@ -161,7 +197,7 @@ local function getProfileOptions()
   confirmProfileChange(args.delete, function (_, _, source)
     return args.delete.confirmText.."\n\n"..source
   end, function (_, source) Core.db:DeleteProfile(source) end)
-  local function noImport() return importedProfile == nil end
+  local function hideImport() return not showImport end
   args.transfer = {
     name = "Import and export",
     type = "group",
@@ -185,6 +221,7 @@ local function getProfileOptions()
         end,
       },
       importText = {
+        arg = importDraft,
         name = "Paste a profile string",
         desc = "Paste a Sunder profile export. The data is validated before it can be imported.",
         type = "input",
@@ -199,16 +236,19 @@ local function getProfileOptions()
           if ProfileTransfer:Import(value, Core.defaults.profile) then return true end
           -- Validation failure skips the setter in both hosts. Retire the
           -- previous payload so Replace cannot still apply it.
-          importedProfile, importText = nil, ""
+          importedProfile, importText, showImport = nil, value, false
           return L("Invalid Sunder profile string.")
         end,
         set = function (_, value)
           importText = value
           importedProfile = trim(value) ~= "" and ProfileTransfer:Import(value, Core.defaults.profile) or nil
+          showImport = importedProfile ~= nil
         end,
       },
       newProfileName = {
-        hidden = noImport,
+        hidden = hideImport,
+        dialogControl = Core.OptionProfileName,
+        arg = nameDraft,
         name = "Name for imported profile",
         desc = "Enter a unique name for the imported profile.",
         type = "input",
@@ -218,23 +258,23 @@ local function getProfileOptions()
         validate = function (info, value)
           if trim(value) == "" then return true end
           local valid = validateName(info, value)
-          if valid ~= true then newProfileName = "" end
+          if valid ~= true then newProfileName, namePending = value, true end
           return valid
         end,
-        set = function (_, value) newProfileName = value end,
+        set = function (_, value) newProfileName, namePending = value, false end,
       },
       importNew = {
-        hidden = noImport,
+        hidden = hideImport,
         name = "Import as new",
         desc = "Create and select a new profile using the imported settings.",
         type = "execute",
         order = 21,
         width = 1.1,
         disabled = function (info)
-          return importedProfile == nil or validateName(info, newProfileName) ~= true
+          return not importedProfile or namePending or validateName(info, newProfileName) ~= true
         end,
         func = function (info)
-          if not importedProfile then return end
+          if not importedProfile or namePending then return end
           local name = newProfileName
           local valid = validateName(info, name)
           if valid ~= true then C:Print(valid); return end
@@ -242,18 +282,18 @@ local function getProfileOptions()
           -- see the imported choices on their first OnProfileChanged call.
           Core.db.profiles[name] = copyTable(importedProfile)
           Core.db:SetProfile(name)
-          newProfileName = ""
+          newProfileName, namePending = "", false
           C:Print(L("Imported profile: %s", name))
         end,
       },
       replaceProfile = {
-        hidden = noImport,
+        hidden = hideImport,
         name = "Replace current",
         desc = "Replace the current profile with the imported settings.",
         type = "execute",
         order = 22,
         width = 1.2,
-        disabled = noImport,
+        disabled = function () return not importedProfile end,
       },
     },
   }

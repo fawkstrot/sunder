@@ -117,14 +117,21 @@ local function getGeneralOptions()
       },
       inspector = C:BuildWindowInspector(),
       section3 = {
-        name = "All windows",
+        name = "",
         type = "group",
         inline = true,
-        order = 4,
-        hidden = function() return not C.inspector or C.inspector.mode ~= "position" end,
+        order = 4.1,
         args = {
+          layout = {
+            type = "toggle", name = "Edit layout", order = 4.1, width = "relative", relWidth = .49,
+            disabled = function() return not not Core.sunderEllesmereEditing end,
+            get = C.IsEditingLayout,
+            set = function(_, value)
+              if not Core.sunderEllesmereEditing and value ~= C.IsEditingLayout() then C:CommandAction("lock").run() end
+            end,
+          },
           showAllWindows = {
-            name = "Show all windows", type = "execute", order = 4.2,
+            name = "Show all windows", type = "execute", order = 4.2, width = "relative", relWidth = .49,
             func = function () Core.Components.WindowManager:RunChatWindowCommand("ShowAllChatWindows") end,
           },
         }
@@ -472,7 +479,7 @@ local function getOpacityOptions()
         Core.Components.WindowManager:SetChatIdleDim(id, enabled)
       end},
     fallback = {type = "description", order = 5,
-      name = "Turning off idle dimming for a window restores its original message fading or automatic hiding settings."},
+      name = "When idle, the whole window dims. Uncheck a window to restore its usual fading or auto-hide settings."},
     reset = {type = "execute", name = "Reset window opacity settings", order = 6,
       confirm = Core.ConfirmCurrentProfile, confirmText = "Reset the shared opacity controls and every window's idle dimming preference?",
       func = function (info)
@@ -489,17 +496,28 @@ local function getOpacityOptions()
 end
 
 
--- Start on the selected window. The remaining controls apply to all native tabs.
+-- Keep shared commands and limits outside the selected window's controls.
 function C:OrganizeWindows(chat)
   local source=chat.args
   local windows=source.general
   local args=windows.args
-  args.ellesmereEdit={type="execute",name="Open Ellesmere Edit UI",order=2,arg="navigation",
+  args.sharedGap={type="description",name=" ",width="full",order=2}
+  args.shared={type="header",name="Shared settings",order=3,dialogControl=Core.OptionHomeHeading}
+  args.ellesmereEdit={type="execute",name="Open Ellesmere Edit UI",order=4.2,arg="navigation",width=1.5,
     hidden=function()
       local api=_G.EllesmereUI
       return not (api and api.OpenUnlockMode and api.RegisterUnlockElements and api.RegisterUnlockModeListener)
     end,
-    func=function()local api=_G.EllesmereUI;if api and api.OpenUnlockMode then api:OpenUnlockMode()end end}
+    func=self:WindowAction(function()
+      local api=_G.EllesmereUI
+      if not api or InCombatLockdown() or not pcall(api.OpenUnlockMode,api) then return end
+      if Core.sunderEllesmereEditing then return true end
+      if api.IsUnlockModeActive then
+        local ok,active=pcall(api.IsUnlockModeActive,api)
+        return ok and active
+      end
+    end)}
+  Core:AddDisclosure(args,"layouts",4,"Layout tools and size limits","Layout tools and size limits",{"section3","ellesmereEdit"})
   args.tabs=source.tabs.args.appearance
   args.tabs.name,args.tabs.order="Chat tabs",6
   args.tabs.args.chatTabTooltips.name="Show tab hints"
@@ -512,7 +530,8 @@ function C:OrganizeWindows(chat)
   args.combatLog.name,args.combatLog.order="Combat Log",8
   args.combatLog.args.layout=log.layout
   log.layout.hidden=log.layout.disabled
-  Core:AddDisclosure(args,"native",5,"Tabs, input and Combat Log…","Hide tab and input options",{"tabs","input","combatLog"})
+  Core:AddDisclosure(args,"native",5,"Tabs, input and Combat Log","Tabs, input and Combat Log",{"tabs","input","combatLog"})
+  self:HideDuringWindowMatch(args,{"sharedGap","shared","layouts","section3","ellesmereEdit","native","tabs","input","combatLog"})
   return windows
 end
 
@@ -536,7 +555,7 @@ function C:OrganizeVisibility(chat)
   end}
   args.fallback.order=2.4
   args.reset.order=5
-  Core:AddDisclosure(args,"choose",2.5,"Choose windows…","Hide window choices",{"standardWindows","windows","reset"})
+  Core:AddDisclosure(args,"choose",2.5,"Choose which windows dim…","Hide window choices",{"standardWindows","windows","reset"})
 
   args.fading=native.visibility
   args.fading.name,args.fading.order="Message fading",7

@@ -1,5 +1,5 @@
-"""Live Appearance sample shared by standalone and embedded settings."""
-from work.settings_fixture import enable_inputs, register_ellesmere, root, settings_runtime
+"""Live Appearance sample in Sunder settings."""
+from work.settings_fixture import enable_inputs, root, settings_runtime
 
 
 def run():
@@ -8,7 +8,6 @@ def run():
     assert(core.Components.CreateChatAppearancePreview, "missing shared chat preview")
     assert(not core.Components.CreateChatAppearancePreview({}))
     """)
-    register_ellesmere(lua)
     enable_inputs(lua)
     lua.execute("""
     local frame=getmetatable(CreateFrame("Frame")).__index
@@ -90,5 +89,5 @@ def run():
     p.bodyPadding=8
     change("bodyPadding")
     assert(view.incoming.point[4]==8 and second.incoming.point[4]==8)
-    assert(not next(inputs))
+    assert(options.args.chat.args.appearance.args.preview.dialogControl==widget.type)
     """)

@@ -4,15 +4,17 @@
 
 Each numbered case earns one point only when the whole behavior passes. The 25-point target and baseline are fixed. Work through the stages in order. Start each behavior with a failing fixture or baseline simulator capture, implement in the shared owner, exercise all adapters and review the result. For every increment run the focused checks, then `tools/sunder.py test` through the project virtual environment, check the run log, inspect the complete diff and request independent review. Keep source frozen for checks and review. Update affected guides, commands, Unreleased and dated context alongside the behavior.
 
+On December 21 the player chose one Sunder settings window with an Ellesmere shortcut. Keep every acceptance case. Test the same window with and without Ellesmere, including optional styling, Edit UI links and the unskinned fallback. Review one area with the player before starting the next.
+
 ## 1. Geometry, matching and the Windows inspector
 
 1. General uses live expanded bounds, retains normal size through collapse, animation, hide and maximize, and samples again on command invocation before any combat delay.
 2. Room and detached adapters expose comparable normal outer dimensions, respecting the title allowance, locks, local limits, restore anchors and persistence.
-3. Direct resizing refreshes displayed dimensions in both settings hosts. Lock and per-axis ownership cover ordinary grips, form fields and Edit UI with a usable free axis.
+3. Direct resizing refreshes displayed dimensions with and without Ellesmere. Lock and per-axis ownership cover ordinary grips, form fields and Edit UI with a usable free axis.
 4. Any eligible destination can copy both dimensions or just one from another window with per-target clamping and no incidental changes to source, positioning or visibility.
 5. Keeping an axis matched follows later edits, supports independent sources, pauses on lock, catches up on unlock and keeps the latest size when unlinked.
 6. Cycles, external owners, stale identities, previews, docked and unused windows cannot silently corrupt a relationship or a queued change.
-7. Both hosts present one targeted Windows inspector with paired numeric inputs, live summary, clear ownership, edit layout, lock and position recovery.
+7. Sunder presents one targeted Windows inspector with paired numeric inputs, live summary, clear ownership, edit layout, lock and position recovery.
 8. Window commands open the right target in two clicks. Match size offers source, axis and copy or keep, a result preview and independent unlinking. A secondary action copies to selected windows.
 
 ## 2. Window chrome
@@ -23,8 +25,8 @@ Each numbered case earns one point only when the whole behavior passes. The 25-p
 
 ## 3. Chat settings
 
-12. Both hosts expose the same seven Chat destinations with Windows first. Former links and shortcuts resolve to the relevant replacement.
-13. Reduce fresh-profile visible Chat controls by at least 40 percent by counting reachable non-heading, non-description leaves before disclosures in the shared tree. Measure both trees using the same conditions and report counts.
+12. Both entry points expose the same seven Chat destinations with Windows first. Former links and shortcuts resolve to the relevant replacement.
+13. Reduce fresh-profile visible Chat controls by at least 40 percent by counting reachable non-heading, non-description leaves before disclosures in the shared tree. Use the same conditions to measure the original and current registry.
 14. Appearance groups typography and the shared surface with a meaningful preview, readable defaults and advanced overrides. Preserve saved exceptions.
 15. Messages and Visibility own timestamps, message filters, motion, fade and idle policies with conditional details. Practice stays separate from normal controls.
 16. Whispers, Guild and Party & Raid present routing, lists, history and room choices in player language. Permissions and active behavior agree with displayed values.

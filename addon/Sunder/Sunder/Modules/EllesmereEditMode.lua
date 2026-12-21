@@ -18,16 +18,6 @@ local function canonical(frame)
 end
 local function refresh(key)Core:Dispatch(Constants.ACTIONS.UpdateConfig(key))end
 
--- The mover can register before the plugin. Resolve the same localized page
--- as OpenSettings again on refresh, including for reused native slots.
-local function elementOptions(api,section)
-  if not (api.GetPluginModuleKey and E.GetOptionsDestination and Core.GetSettingsPath) then return end
-  local key,page=E:GetOptionsDestination(Core:GetSettingsPath(section))
-  if type(page)~="string" then return end
-  local ok,module=pcall(api.GetPluginModuleKey,"Sunder",key)
-  if ok and type(module)=="string" then return {module=module,page=page} end
-end
-
 function E:WindowMatchKey(frame)
   if self.editDisabled or not self.editAPI or self.editAPI~=_G.EllesmereUI then return end
   for key,entry in pairs(self.editElements or {})do
@@ -108,7 +98,7 @@ end
 
 function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize,getOwner,getMatchPad)
   local api=_G.EllesmereUI
-  local destination=elementOptions(api,section)
+  local destination=self.EditOptions and self:EditOptions(key,section,frame)
   local existing=self.editElements[key]
   -- Preserve the original geometry through refreshes, but never across owners.
   local snapshots=self.editSession and self.editSession.snapshots
@@ -350,7 +340,10 @@ function E:OnEnable()
   if enable then enable(self)end
   self.editEvents=self.editEvents or CreateFrame("Frame")
   for _,event in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED"})do self.editEvents:RegisterEvent(event)end
-  self.editEvents:SetScript("OnEvent",function()C_Timer.After(0,function()self:SetupEditModeIntegration()end)end)
+  self.editEvents:SetScript("OnEvent",function(_,event,addon)
+    if event=="ADDON_LOADED" and addon=="EllesmereUI" and self.RegisterOptions then self:RegisterOptions() end
+    C_Timer.After(0,function()self:SetupEditModeIntegration()end)
+  end)
   C_Timer.After(0,function()self:SetupEditModeIntegration()end)
 end
 

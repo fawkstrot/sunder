@@ -1,6 +1,6 @@
 # Guild Chat room
 
-Open **Chat → Guild** to enable the room, open it or adjust the roster and collapse direction. Both hosts use the same settings. Looking at the page does not open a room. `/sunder guild` and Ctrl-clicking the minimap button use the same action. If the proposed chat slot belongs to General or Combat Log, Sunder stops before the client changes its filters.
+Open **Chat → Guild** to enable the room, open it or adjust the roster and collapse direction. Looking at the page does not open a room. `/sunder guild` and Ctrl-clicking the minimap button use the same action. If the proposed chat slot belongs to General or Combat Log, Sunder stops before the client changes its filters.
 
 Pressing Enter with Guild Chat selected starts in Guild every time, including after using another channel. The editor keeps its draft. Use the slash shortcut to open General for commands.
 
@@ -37,7 +37,7 @@ Plain left-clicking a real message row or blank message viewport selects its edi
 
 ## Validation and live preview
 
-`tools/sunder.py test` includes `test_guild_chat.py`: native slot/filter isolation, editor default and draft preservation, online counts/rank/note model, search/offline behavior, 1,000-member scanning/virtualization and tall maximized coverage, stale guild cancellation, narrow/short/32 px-font layouts, shared chrome, title-bar movement, unread count behavior, cancelable collapse/reversal, maximize/restore, compact selection/no-send behavior, shell reuse, history identity/timestamps/partial-close handling, full-slot feedback, combat deferral and production message-area handlers. Settings tests include registered Chat pages and standalone/Ellesmere Guild Chat deep links. Existing archive, renderer, input, protection, migration, workflow and release coverage remains enabled.
+`tools/sunder.py test` includes `test_guild_chat.py`: native slot/filter isolation, editor default and draft preservation, online counts/rank/note model, search/offline behavior, 1,000-member scanning/virtualization and tall maximized coverage, stale guild cancellation, narrow/short/32 px-font layouts, shared chrome, title-bar movement, unread count behavior, cancelable collapse/reversal, maximize/restore, compact selection/no-send behavior, shell reuse, history identity/timestamps/partial-close handling, full-slot feedback, combat deferral and production message-area handlers. Settings tests include registered Chat pages and Guild Chat deep links. Existing archive, renderer, input, protection, migration, workflow and release coverage remains enabled.
 
 Live WoW Forever checks remain necessary:
 

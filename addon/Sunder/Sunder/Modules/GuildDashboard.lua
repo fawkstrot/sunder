@@ -18,7 +18,7 @@ end
 local columns={{"name","Name",.42},{"level","Level",.12},{"rank","Rank",.22},{"zone","Location",.24}}
 local function filterButton(parent,label,callback)
   local b=CreateFrame("Button",nil,parent);b:SetNormalFontObject("SunderChatDockFont");b:SetText(label)
-  local label=b:GetFontString();label:ClearAllPoints();label:SetPoint("LEFT",3,0);label:SetPoint("RIGHT",-3,0);label:SetWordWrap(false)
+  wm():LayoutTextActionLabel(b)
   b.plate=b:CreateTexture(nil,"BACKGROUND");b.plate:SetAllPoints()
   b.indicator=b:CreateTexture(nil,"OVERLAY");b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
   function b:Refresh()wm():StyleFilterButton(self,self.selected,self.hovered,theme():InterfaceAccent())end

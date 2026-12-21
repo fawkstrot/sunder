@@ -177,6 +177,9 @@ function Fonts:OnEnable()
     if key == "messageLeading" then
       setSpacing(self.fonts.SunderMessageFont, Core.db.profile.messageLeading)
     end
+    if key == "font" or key == "messageFontSize" or key == "messageLeading" then
+      Core.messageFontRevision = (Core.messageFontRevision or 0) + 1
+    end
 
     if key == "font" or key == "tabFontSize" then
       setFont(self.fonts.SunderChatDockFont, Core.db.profile.tabFontSize, "tabFont")
@@ -354,13 +357,49 @@ function Fonts:WatchEllesmere()
   end
 end
 
+-- AceGUI resets row fonts on every expand, selection and resize. Keep its
+-- indentation and toggle geometry, and restore each label before pool reuse.
+local function alignNavigation(tree)
+  local originals = tree.sunderNavigationAlignment
+  if not originals or tree:GetUserData("appName") ~= "Sunder" then return end
+  for _, button in ipairs(tree.buttons) do
+    local label = button.text
+    if label and button:IsShown() then
+      originals[label] = originals[label] or label:GetJustifyH()
+      label:SetJustifyH("LEFT")
+    end
+  end
+end
+
+local function styleNavigation(container)
+  for _, tree in ipairs(container.children or {}) do
+    if tree.type == "TreeGroup" and tree.buttons and tree.RefreshTree and tree.OnRelease then
+      if not tree.sunderNavigationHooked then
+        tree.sunderNavigationHooked = true
+        _G.hooksecurefunc(tree, "RefreshTree", alignNavigation)
+        _G.hooksecurefunc(tree, "OnRelease", function(widget)
+          if not widget.sunderNavigationAlignment then return end
+          for label, alignment in pairs(widget.sunderNavigationAlignment) do
+            label:SetJustifyH(alignment)
+          end
+          widget.sunderNavigationAlignment = nil
+        end)
+      end
+      tree.sunderNavigationAlignment = tree.sunderNavigationAlignment or {}
+      alignNavigation(tree)
+    end
+  end
+end
+
 function Fonts:EnableTypography()
   self:WatchEllesmere()
   local dialog = Core.Libs.AceConfigDialog
   if not self.optionsHook and dialog and dialog.FeedGroup and _G.hooksecurefunc then
     self.optionsHook=true
-    _G.hooksecurefunc(dialog,"FeedGroup",function(_,appName,_,container)
-      if appName=="Sunder" and container then self:StyleTree(container.frame) end
+    _G.hooksecurefunc(dialog,"FeedGroup",function(_,appName,_,container,_,_,isRoot)
+      if appName ~= "Sunder" or not container then return end
+      self:StyleTree(container.frame)
+      if isRoot then styleNavigation(container) end
     end)
   end
   if not self.typographyEvents then

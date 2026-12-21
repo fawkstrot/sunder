@@ -4,7 +4,7 @@ Open `/sunder` and choose **Whitelist**. On Forever, type the character's full n
 
 Type a few letters to see up to five matches from character whispers, saved contacts, friends and available rosters. Press **Tab** to fill the name and cycle forward, or **Shift+Tab** to cycle backward. You can also click a match or use the arrow keys and Enter. If a name is missing, type it in full.
 
-Click **Accept** (or **Okay** in standalone settings) to add or select the character. You can also press Enter after Tab or with the suggestions closed. Clicking away never adds a partial name. Sunder confirms the selection in chat. Adding the same name again preserves its permissions.
+Click **Okay** to add or select the character. You can also press Enter after Tab or with the suggestions closed. Clicking away never adds a partial name. Sunder confirms the selection in chat. Adding the same name again preserves its permissions.
 
 Check the selected character before granting access. The list belongs to the character you are playing and stays separate from favorites, guild membership and Battle.net friendships.
 
@@ -47,4 +47,4 @@ Only resets handled by the current Sunder character are visible to this tracker.
 
 ## Live verification on Forever
 
-Check both settings hosts, including adding, selecting and removing two different characters. Try an unauthorized invitation and an authorized invitation. Verify the prompt closes on joining. In a disposable run, verify a single acknowledgement, leadership transfer, offline status and the native reset notice. Compare the original reset time with the returning player's party report. During normal runs compare the fourth and fifth warnings to the server's entry behavior. Repeat with the requester remaining online and with a revoked permission. Neither should reset anything.
+Add, select and remove two different characters in Sunder settings with and without Ellesmere. Try an unauthorized invitation and an authorized invitation. Verify the prompt closes on joining. In a disposable run, verify a single acknowledgement, leadership transfer, offline status and the native reset notice. Compare the original reset time with the returning player's party report. During normal runs compare the fourth and fifth warnings to the server's entry behavior. Repeat with the requester remaining online and with a revoked permission. Neither should reset anything.

@@ -1,12 +1,11 @@
-"""The two hosts share one Chat tree. Measure actual fresh-profile visibility."""
+"""Measure fresh-profile visibility in the registered Chat tree."""
 
 from collections import Counter
 
-from work.settings_fixture import register_ellesmere, settings_runtime
+from work.settings_fixture import settings_runtime
 
 
-def visible_controls(lua):
-    return dict(lua.execute(r"""
+VISIBLE_CONTROLS = r"""
 return function(root)
   local leaves = {}
   local function visit(group, path, handler, inherited)
@@ -37,7 +36,11 @@ return function(root)
   visit(root, {}, root.handler, root.hidden)
   return leaves
 end
-""")(lua.globals().options).items())
+"""
+
+
+def visible_controls(lua):
+    return dict(lua.execute(VISIBLE_CONTROLS)(lua.globals().options).items())
 
 
 lua = settings_runtime()
@@ -64,18 +67,10 @@ for key,p in pairs(pages) do
   end
 end
 assert(count==7)
-local modulesList=modules.Ellesmere:BuildOptionModules(options)
-local found
-for _,m in ipairs(modulesList) do
-  assert(not m.key:match("^chat_"))
-  if m.key=="chat" then found=m end
-end
-assert(found and table.concat(found.pages,",")=="Windows,Appearance,Messages,Visibility,Whispers,Guild,Party & Raid")
 local function check(section,sub,a,b)
   local path=core:GetSettingsPath(section,sub)
   assert(#path==2 and path[1]==a and path[2]==b,table.concat(path,"/"))
-  local module,page=modules.Ellesmere:GetOptionsDestination(path)
-  assert(module==a and page==options.args[a].args[b].name)
+  assert(options.args[a].args[b].type=="group")
 end
 check("chat",nil,"chat","windows")
 check("chat","overview","chat","windows")
@@ -95,7 +90,7 @@ assert(not pages.messages.args.section1.args.iconTextureYOffset,"legacy offset s
 assert(options.args.about.args.practice.args.practice and options.args.about.args.practice.args.preview)
 """)
 options_lua = settings_runtime()
-register_ellesmere(options_lua)
+options_lua.globals().visibleControls = options_lua.execute(VISIBLE_CONTROLS)
 options_lua.execute("""
 local p=core.db.profile
 function core:Dispatch() end
@@ -103,7 +98,7 @@ local a=options.args.chat.args.messages.args
 local more=a.section6
 local t=a.section1.args
 local b=a.section5.args
-local group=assert(a.filters,"Expected a separate Message filters group after More message options")
+local group=assert(a.filters,"Expected a separate Message filters group")
 assert(group.type=="group" and group.inline and group.name=="Message filters")
 assert(a.extra.order<group.order and group.order==4.5 and group.order<more.order)
 assert(not b.messageBlacklistEnabled and not b.messageBlacklist and not b.filterStatus)
@@ -113,16 +108,19 @@ assert(f.messageBlacklistEnabled.name==label)
 local function checkFilters(visible,enabled)
   assert(not group.hidden()==visible)
   assert(not f.messageBlacklist.hidden()==enabled and not f.filterStatus.hidden()==enabled)
-  local switch=renderNative("chat","Messages")[label]
-  assert((switch~=nil)==visible,"Ellesmere filter switch visibility disagrees")
-  if visible then assert(switch.value==enabled) end
-  return switch
+  assert(f.messageBlacklistEnabled.get()==enabled)
+  local controls=visibleControls(options)
+  local title="Phrase filters and recent messages"
+  assert(controls["chat.messages.extra"]==(more.hidden() and title.."…" or title), "Message disclosure should name both sections")
+  assert((controls["chat.messages.filters.messageBlacklistEnabled"]==label)==visible)
+  assert((controls["chat.messages.filters.messageBlacklist"]~=nil)==(visible and enabled))
 end
 p.messageBlacklist="TEST FILTER"
 checkFilters(false,false)
 a.extra.func()
 assert(not more.hidden() and not p.messageBlacklistEnabled and p.messageBlacklist=="TEST FILTER")
-checkFilters(true,false).set(true)
+checkFilters(true,false)
+f.messageBlacklistEnabled.set(nil,true)
 a.extra.func()
 assert(more.hidden() and f.messageBlacklist.get()=="TEST FILTER")
 checkFilters(true,true)
@@ -160,10 +158,15 @@ for id,label in pairs({main="General", messages="Whispers", guild="Guild", party
   assert(idle[id].name==label, id.." changes names in Visibility")
   assert(not chooser[id] or chooser[id]==label)
 end
+assert(v.standardWindows.hidden())
 v.choose.func()
-local native=renderNative("chat","Visibility")
-assert(native.General and native.Whispers and native.Guild and native["Party & Raid"])
+assert(not v.standardWindows.hidden())
+local controls=visibleControls(options)
+for _,id in ipairs({"main","messages","guild","party"}) do
+  assert(controls["chat.visibility.standardWindows."..id]==idle[id].name)
+end
 v.choose.func()
+assert(v.standardWindows.hidden())
 local timer=pages.whispers.args.visibility.args.fallback.args
 p.whispers.visibility="timer"
 local old=p.whispers.fadeTime

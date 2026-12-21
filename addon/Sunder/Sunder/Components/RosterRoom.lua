@@ -1,6 +1,32 @@
 local Core,Constants,Utils=unpack(select(2,...))
 local L=Core.Translate or string.format
--- Only short, addon-owned guidance uses this path. Keep live guild and group text intact.
+-- Fit the single visible line. The hover target always reads the original descriptor.
+local function fitCaption(label,message,width,size)
+  local face,height,flags=label:GetFont()
+  local cache=label.roomCaption
+  if cache and cache.message==message and cache.width==width and cache.size==size
+    and cache.face==face and cache.height==height and cache.flags==flags then return end
+  label.roomCaption={message=message,width=width,size=size,face=face,height=height,flags=flags}
+  message=message:gsub("[\r\n]+"," ")
+  local function fits(value)
+    value=value:gsub("|","||")
+    label:SetText(value)
+    return Core.Components.WindowManager:TextWidth(label,value,size)<=width
+  end
+  if fits(message) then return end
+  -- Search character boundaries before escaping literal pipes.
+  local low,high,best=0,#message-1,""
+  while low<=high do
+    local mid=math.floor((low+high)/2)
+    local stop=mid
+    while stop>0 and message:byte(stop+1)>=128 and message:byte(stop+1)<192 do stop=stop-1 end
+    local candidate=message:sub(1,stop):gsub("%s+$","").."…"
+    if fits(candidate)then best=candidate;low=mid+1 else high=stop-1 end
+  end
+  label:SetText((best:gsub("|","||")))
+end
+
+-- Only short, addon-owned guidance uses this path.
 local function layoutGuidance(label,message,width,size)
   local lines,line={},""
   for word in message:gmatch("%S+")do
@@ -535,20 +561,26 @@ function G:LayoutWindow(window)
   local titleSize=size+2
   local subtitle=self.motdLabel
   theme():WorkspaceFont(subtitle,size)
+  subtitle:SetJustifyH("LEFT")
   local lines=1
-  if options.id=="party" and not self.grouped then
+  local guidance=options.id=="party" and not self.grouped
+  if guidance then
+    subtitle.roomCaption=nil
     lines=layoutGuidance(subtitle,motd,width-panelWidth-pad*2,size)
-  else subtitle:SetText(motd:gsub("|","||")) end
+  end
   local subtitleHeight=(size+3)*lines
   subtitle:SetHeight(subtitleHeight)
-  local captionHeight=showCaption and (titleSize+pad*2+(motd~="" and subtitleHeight+2 or 0)) or 0
+  -- The transcript viewport supplies the gap below the last caption line.
+  local titleHeight,subtitleGap=titleSize+3,3
+  local subtitleTop=header+pad+titleHeight+subtitleGap
+  local captionHeight=showCaption and (pad+titleHeight+(motd~="" and subtitleGap+subtitleHeight or 0)) or 0
   self.conversationLabel:ClearAllPoints();self.conversationLabel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth+pad,-header-pad)
-  self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad);self.conversationLabel:SetHeight(titleSize+3)
+  self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad);self.conversationLabel:SetHeight(titleHeight)
   theme():WorkspaceFont(self.conversationLabel,titleSize)
+  self.conversationLabel:SetJustifyH("LEFT")
   local font,_,flags=self.conversationLabel:GetFont();if font then self.conversationLabel:SetFont(font,titleSize,flags or "")end
   self.conversationLabel:SetTextColor(.78,.82,.88)
-  self.conversationLabel:SetText(options.caption(G)~="" and options.caption(G) or options.title(G))
-  self.motdLabel:ClearAllPoints();self.motdLabel:SetPoint("TOPLEFT",self.conversationLabel,"BOTTOMLEFT",0,-3);self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad-titleSize-6)
+  self.motdLabel:ClearAllPoints();self.motdLabel:SetPoint("TOPLEFT",self.conversationLabel,"BOTTOMLEFT",0,-subtitleGap);self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-subtitleTop)
   self.captionHelp:ClearAllPoints();self.captionHelp:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-header);self.captionHelp:SetSize(math.max(1,width-panelWidth),captionHeight)
   local top=math.max(0,h:HeaderHeight()-Constants.DOCK_HEIGHT)+captionHeight+(anchor.position=="ABOVE" and extent or 0)
   self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
@@ -589,8 +621,12 @@ function G:LayoutWindow(window)
   self.conversationLabel:SetShown(showCaption and not replaceChat);self.motdLabel:SetShown(showCaption and not replaceChat and motd~="");self.captionHelp:SetShown(showCaption and not replaceChat)
   if not replaceChat then
     self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-drawerWidth-pad,-header-pad)
-    self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-drawerWidth-pad,-header-pad-titleSize-6)
+    self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-drawerWidth-pad,-subtitleTop)
     self.captionHelp:SetWidth(math.max(1,width-panelWidth-drawerWidth))
+    local available=width-panelWidth-drawerWidth-pad*2
+    local caption=options.caption(G)
+    fitCaption(self.conversationLabel,caption~="" and caption or options.title(G),available,titleSize)
+    if not guidance then fitCaption(subtitle,motd,available,size) end
   end
   if window.readOnlyTranscript then
     local transcript=window.readOnlyTranscript

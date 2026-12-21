@@ -21,15 +21,15 @@ EllesmereUI={_ELEMENT_SETTINGS_MAP={},
  RegisterUnlockElements=function(_,elements)for _,e in ipairs(elements)do registry[e.key]=e end end,
  UnregisterUnlockElement=function(_,key)registry[key]=nil end,
  RegisterUnlockModeListener=function(_,owner,listener)listeners[owner]=listener end,
- UnregisterUnlockModeListener=function(_,owner)listeners[owner]=nil end,
- GetPluginModuleKey=function(id,key)return "plugin:"..id..":"..key end}
+ UnregisterUnlockModeListener=function(_,owner)listeners[owner]=nil end}
+registerEditShortcut(EllesmereUI)
 assert(eui:SetupEditModeIntegration() and listeners.Sunder)
 local main=registry.Sunder_Chat
 assert(main and main.setWidth and main.setHeight and main.ownsPosition)
 main.setWidth(main.key,nil);main.setHeight(main.key,nil)
 assert(Core.db.profile.frameWidth==600 and Core.db.profile.frameHeight==300,"empty Edit UI size reset geometry")
 local link=assert(main.elementOptions,"Main mover has no public options link")
-assert(link.module=="plugin:Sunder:chat" and link.page=="Fenster")
+checkEditShortcut(link,"windows","main")
 assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"Mover changed private Ellesmere state")
 Core.db.profile.whispers.enabled=true;Core.db.profile.whispers.mode="hub"
 W:OpenMessages();W:SetMinimized(true,true)
@@ -45,7 +45,7 @@ main.savePosition(main.key,"CENTER","CENTER",20,25)
 assert(Core.db.profile.positionAnchor.point=="BOTTOMLEFT")
 local whispers=registry.Sunder_Whispers_messages
 link=assert(whispers.elementOptions,"Whispers mover has no public options link")
-assert(link.module=="plugin:Sunder:chat" and link.page=="Flüstern")
+checkEditShortcut(link,"whispers")
 whispers.setWidth(whispers.key,800);whispers.setHeight(whispers.key,500)
 assert(W:HubSettings().hubWidth==800 and W:HubSettings().hubHeight==500)
 listeners.Sunder(false,"discard")

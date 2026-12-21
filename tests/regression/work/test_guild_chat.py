@@ -386,14 +386,15 @@ local registry={}
 C_Timer.NewTicker=function(_,callback)return {fn=callback,Cancel=function(self)self.cancelled=true end}end
 EllesmereUI={_ELEMENT_SETTINGS_MAP={},RegisterUnlockElements=function(_,list)for _,element in ipairs(list)do registry[element.key]=element end end,
  UnregisterUnlockElement=function(_,key)registry[key]=nil end,
- RegisterUnlockModeListener=function()end,GetPluginModuleKey=function(id,key)return "plugin:"..id..":"..key end}
+ RegisterUnlockModeListener=function()end}
+registerEditShortcut(EllesmereUI)
 local oldWindows,oldHosts=ui.state.windows,W.workspaces
 ui.state.windows={[G.frame:GetName()]=ui:GetChatWindow(G.frame)};W.workspaces={}
 eui.editElements={};eui:RefreshEditElements()
 assert(registry.Sunder_GuildChat and registry.Sunder_GuildChat.getFrame()==G.room.hub)
 assert(not registry["Sunder_"..G.frame:GetName()],"guild room exposed duplicate native mover")
 local link=assert(registry.Sunder_GuildChat.elementOptions,"Guild mover has no public options link")
-assert(link.module=="plugin:Sunder:chat" and link.page=="Gildenchat")
+checkEditShortcut(link,"guild")
 assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"Guild mover changed private Ellesmere state")
 local lockedSettings=G.room:HubSettings();local lockedWidth=G.room.hub:GetWidth()
 lockedSettings.movementLocked=true
@@ -558,6 +559,18 @@ local function unboxed()
 end
 manager:StyleHeaderAction(action)
 unboxed()
+local shade=assert(action.headerShadow,"header actions lost contrast against bright scenery")
+assert(shade.points.TOPLEFT.relative==action.icon and shade.points.BOTTOMRIGHT.relative==action.icon
+ and shade.points.TOPLEFT.x==-1 and shade.points.BOTTOMRIGHT.y==-2 and shade:GetAlpha()>=.75,
+ "glyph shadow is detached, boxed or too faint")
+function shade:SetTexture(file)self.file=file end
+function action.icon:SetTexture(file)self.file=file end
+action.actionKey="lock"
+manager:SetActionSelected(action,true,"lock")
+assert(shade.file==action.icon.file and shade.file:find("lock-filled.tga",1,true),"selected lock has a stale shadow")
+action.actionKey="roster"
+manager:SetActionSelected(action,false)
+assert(shade.file==action.icon.file and shade.file:find("roster.tga",1,true),"reused shadow retained old shape")
 assert(action.icon:GetAlpha()>=.8 and action.icon.tint[1]>action.icon.tint[3],"faint or cool bronze glyph")
 local idle=action.icon.tint[2]
 action:GetScript("OnEnter")()
@@ -569,11 +582,13 @@ action:GetScript("OnDisable")()
 action:GetScript("OnMouseDown")(action,"LeftButton")
 action:GetScript("OnEnter")()
 assert(action.icon.points.CENTER.y==0 and action.icon:GetAlpha()<.5,"disabled icon responded to input")
+assert(action.headerShadow==shade and shade:GetAlpha()<.4,"disabled hover retained an active glyph shadow")
 action:GetScript("OnEnable")();action:GetScript("OnLeave")()
 local pin=manager:CreateAction(root,"pin","Pin",function()end)
-assert(not pin.sunderHeaderAction and not pin.headerPlate,"a body control acquired header styling")
+assert(not pin.sunderHeaderAction and not pin.headerPlate and not pin.headerShadow,"a body control acquired header styling")
 style="current";manager:StyleHeaderAction(action);unboxed()
-assert(action.icon:GetAlpha()>=.8,"neutral action lost contrast")
+assert(action.icon:GetAlpha()>=.8 and action.headerShadow==shade and shade:GetAlpha()>=.75,
+ "neutral action lost contrast or allocated another shadow")
 style="bronze";manager:StyleHeaderAction(action);unboxed()
 C_Texture=oldAtlas
 profile.headerBackgroundColor,defaults.headerBackgroundColor=oldHeader,oldDefault
@@ -961,13 +976,30 @@ G.room.hub:Show();G.room:SetMinimized(false,true);G.room:LayoutHub()
 assert(G.motdLabel:IsShown() and G.motdLabel:GetText()==GetGuildRosterMOTD())
 assert(G.conversationLabel.font[2]>W:InterfaceTextSize())
 assert(G.motdLabel.points.TOPRIGHT and G.captionHelp:GetHeight()>W:InterfaceTextSize()*2)
+local savedPadding=Core.db.profile.bodyPadding
+for _,message in ipairs({"Welcome home.",""})do
+ GetGuildRosterMOTD=function()return message end
+ for _,pad in ipairs({0,8,16})do
+  Core.db.profile.bodyPadding=pad
+  G.room:LayoutHub()
+  local title,detail=G.conversationLabel,G.motdLabel
+  assert(-title.points.TOPLEFT.y==G.room:HeaderHeight()+pad)
+  local bottom=pad+title:GetHeight()
+  if message~="" then bottom=bottom-detail.points.TOPLEFT.y+detail:GetHeight() end
+  assert(G.captionHelp:GetHeight()==bottom,"Guild hover area should end at the last caption line")
+  assert(-G.column.points.TOPLEFT.y+Constants.DOCK_HEIGHT==G.room:HeaderHeight()+bottom,"Guild transcript should supply the only inner padding")
+ end
+end
+Core.db.profile.bodyPadding=savedPadding
+GetGuildRosterMOTD=motd
+G.room:LayoutHub()
 local cfg=G.room:HubSettings()
 if not cfg then cfg={};Core.db.char.guildChat.roomGeometry=cfg end
 cfg.movementLocked=true
 G.room.roomResize:GetScript("OnMouseDown")(G.room.roomResize,"LeftButton")
 G.room.hubResize:GetScript("OnMouseDown")(G.room.hubResize,"LeftButton")
 assert(not G.room.roomResize.resizeState and not G.room.hubResize.resizeState,"locked room resize began")
-cfg.movementLocked=false;GetGuildRosterMOTD=motd
+cfg.movementLocked=false
 """)
 
 renderer=root.joinpath('Components/SlidingMessageFrame.lua').read_text(encoding='utf-8')
@@ -1764,3 +1796,6 @@ window_position_cases.run(lua)
 
 from work import window_constraint_cases
 window_constraint_cases.run(lua)
+
+from work import guild_drawer_cases
+guild_drawer_cases.run(lua)

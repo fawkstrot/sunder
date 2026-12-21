@@ -78,3 +78,32 @@ test("Scrolled General holds its row on arrival until a left click jumps to late
     transcript:SetDemoMode(false)
     assert(ok, failure)
 end)
+
+test("Reused message rows and wrapped height follow the current chat font", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local option = core:GetModule("Config").options.args.chat.args.appearance.args.typography.args.messageFontSize
+    local before = option.get()
+    local renderer = core:GetModule("UIManager"):GetSlidingMessageFrame(ChatFrame1)
+    local row = renderer.messageFramePool:Acquire()
+    local ok, failure = pcall(function()
+        row.text:SetTextColor(.8, .3, .65, 1)
+        row:SetDisplayText(("A long message that wraps. "):rep(6))
+        row:UpdateFrame()
+        for _, size in ipairs({24, 13}) do
+            option.set(nil, size)
+            row:UpdateFrame()
+            local _, actual = row.text:GetFont()
+            assertEquals(size, actual)
+            local height = row.text:GetStringHeight()
+            assertTrue(height > size, "Expected multiline text")
+            assertTrue(math.abs(row.sunderHeight - height - 2 * row.sunderTextPadding) < 1,
+                "Visible and measured line heights disagree")
+            local r, g, b = row.text:GetTextColor()
+            assertTrue(math.abs(r-.8) < .01 and math.abs(g-.3) < .01 and math.abs(b-.65) < .01,
+                "Changing the font lost the sender color")
+        end
+    end)
+    renderer.messageFramePool:Release(row)
+    option.set(nil, before)
+    assert(ok, failure)
+end)

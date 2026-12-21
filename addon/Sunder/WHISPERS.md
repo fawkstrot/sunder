@@ -19,7 +19,8 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 ## Find a person and reply
 
 - **All** includes open conversations and closed ones with saved messages. A starred contact with no messages appears only in **Favorites** until your first exchange.
-- **Unread** shows people with unread messages. The gold number counts messages. The number in the title briefly pulses for new unread whispers.
+- The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
+- **Unread** shows people with unread messages. The number in the title briefly pulses for new unread whispers.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
 - Click the title's unread count to find an open conversation in that window. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
@@ -36,7 +37,7 @@ Use the star and pin beside a name. Filled icons show active choices. Pinned fav
 
 Drag an open name toward the insertion marker to reorder it. For a one-time sort, choose **Sort open conversations** in the window menu, then **Sort by name**, **Most unread first** or **Recent activity first**. Sorting uses the displayed names and keeps favorites and pins in their usual order. It applies to open conversations in the current filter, or to all open tabs in that window. Closed conversations and saved contacts keep their places. Sorting is available when two open conversations in the view have the same favorite and pin status.
 
-Under **Whisper groups…**, create or open a named window. Each character can have up to eight additional groups. Names can be up to 32 characters long. The list and move menus use the same names and order. Move a conversation through its right-click menu or drag it onto another group's title. Each window keeps its own selection and position. To remove a group, open its window menu and confirm **Delete this group**. Its conversations return to Whispers with their drafts and history.
+Choose **New whisper group** from the Whispers window menu. Once you have a group, use **Whisper groups** in that menu to open another window or move a conversation. Only other destinations appear. You can also create or open a named window under **Chat → Whispers → Whisper groups…**. Each character can have up to eight additional groups. Names can be up to 32 characters long. The list and move menus use the same names and order. Move a conversation through its right-click menu or drag it onto another group's title. Each window keeps its own selection and position. To remove a group, open its window menu and confirm **Delete this group**. Its conversations return to Whispers with their drafts and history.
 
 ## Manage windows and alerts
 

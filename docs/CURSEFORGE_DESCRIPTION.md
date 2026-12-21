@@ -38,7 +38,7 @@ Mark individual bag items with visible lock badges and quick bag controls. Sunde
 
 ## Your interface
 
-Choose shared fonts, colors, backgrounds and spacing, with optional Whispers overrides. Use `/sunder opacity` to adjust idle and combat dimming. Combat Log stays exempt. Standalone settings and Ellesmere use the same profile. Native fonts and movement controls work without Ellesmere.
+Choose shared fonts, colors, backgrounds and spacing, with optional Whispers overrides. Use `/sunder opacity` to adjust idle and combat dimming. Combat Log stays exempt. Open Sunder settings directly with `/sunder` or use the shortcut under **Sunder → Settings** in Ellesmere. Native fonts and movement controls work without Ellesmere.
 
 Open settings with `/sunder` or click the minimap emblem. Right-click it for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. `/sun` is available when no other addon owns it.
 

@@ -180,7 +180,9 @@ function G:RefreshGuildInfo()
   p.invite:SetEnabled(self:CanInviteMember(person))
   p.favorite:SetEnabled(person~=nil);wm():SetActionSelected(p.favorite,self:IsMemberFavorite(person),"favorite")
   p.body:SetText(table.concat(lines,"\n\n"));theme():WorkspaceFont(p.body,theme():InterfaceTextSize())
-  local textHeight=p.body:GetStringHeight();p.child:SetHeight(math.max(1,textHeight+8))
+  p.body:SetJustifyH("LEFT");p.body:SetJustifyV("TOP");p.body:SetWordWrap(true);p.body:SetHeight(0)
+  local textHeight=math.max(1,p.body:GetStringHeight())
+  p.body:SetHeight(textHeight);p.child:SetHeight(textHeight+8)
   p.scroll:SetVerticalScroll(math.max(0,math.min(p.scroll:GetVerticalScroll(),p.child:GetHeight()-p.scroll:GetHeight())))
   wm():UpdateListScrollIndicator(p.scroll,p.child,true)
 end
@@ -196,7 +198,8 @@ function G:LayoutGuildInfo(sidebar,top,height)
   p.back:ClearAllPoints();p.back:SetPoint("TOPLEFT",pad,-pad);p.back:SetSize(22,22)
   local titleLeft=pad+(self.infoMode=="member" and 26 or 0)
   p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",titleLeft,-pad);p.title:SetPoint("TOPRIGHT",-pad-26,-pad);p.title:SetHeight(size+4);theme():WorkspaceFont(p.title,size)
-  p.detail:ClearAllPoints();p.detail:SetPoint("TOPLEFT",pad,-pad-size-8);p.detail:SetPoint("TOPRIGHT",-pad,-pad-size-8);p.detail:SetHeight(size+3);wm():ApplyPersonDetailFont(theme(),p.detail)
+  if self.infoMode=="member"then p.title:SetJustifyH("LEFT");p.title:SetWordWrap(false)end
+  p.detail:ClearAllPoints();p.detail:SetPoint("TOPLEFT",titleLeft,-pad-size-8);p.detail:SetPoint("TOPRIGHT",-pad,-pad-size-8);p.detail:SetHeight(size+3);wm():ApplyPersonDetailFont(theme(),p.detail)
   local footer=self.infoMode=="member" and 38 or pad
   p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-pad-size*2-18);p.viewport:SetPoint("BOTTOMRIGHT",-pad,footer)
   p.child:SetWidth(math.max(1,width-pad*2));p.body:ClearAllPoints();p.body:SetPoint("TOPLEFT");p.body:SetWidth(math.max(1,width-pad*2-wm():ScrollRightInset(0)))
@@ -204,7 +207,7 @@ function G:LayoutGuildInfo(sidebar,top,height)
   p.invite:ClearAllPoints();p.invite:SetPoint("LEFT",p.whisper,"RIGHT",4,0);p.invite:SetSize(math.max(1,(width-pad*2-34)/2),24)
   p.favorite:ClearAllPoints();p.favorite:SetPoint("BOTTOMRIGHT",-pad,pad);p.favorite:SetSize(24,24)
   for _,button in ipairs({p.whisper,p.invite})do
-    local label=button:GetFontString();theme():WorkspaceFont(label,size);label:ClearAllPoints();label:SetPoint("LEFT",3,0);label:SetPoint("RIGHT",-3,0);label:SetWordWrap(false)
+    theme():WorkspaceFont(button:GetFontString(),size)
   end
   self:LayoutGuildDashboard(width,pad,size)
   local minimum=self.room.minimumContentHeight

@@ -1,10 +1,9 @@
 """Exercise direct actions and help destinations on the shared settings registry."""
-from work.settings_fixture import register_ellesmere, settings_runtime
+from work.settings_fixture import settings_runtime
 
 
 def run():
     lua = settings_runtime()
-    register_ellesmere(lua)
     lua.execute("""
     local home=options.args.home.args
     local profile=core.db:GetCurrentProfile()
@@ -18,8 +17,7 @@ def run():
     local calls={}
     function modules.Config:InspectWindow(id) calls[#calls+1]=id end
     function modules.Config:OpenSettings(page) calls[#calls+1]=page end
-    local panel=renderNative("home")
-    panel[home.windows.name].set()
+    home.windows.func()
     home.appearance.func()
     assert(table.concat(calls,",")=="main,appearance")
     assert(home.windows.arg=="navigation" and home.appearance.arg=="navigation")
@@ -32,8 +30,7 @@ def run():
     diag.more.func()
     assert(not diag.pratHistory.hidden())
     function modules.Config:OnDebugCommand() diagnosticCalled=true end
-    local diagnostic=renderNative("about","Diagnostics")
-    diagnostic[diag.report.name].set()
+    diag.report.func()
     assert(diagnosticCalled)
     local cmd=about.commands.args
     for i,group in ipairs(modules.Config.CommandGroups) do

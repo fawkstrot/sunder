@@ -4,11 +4,11 @@ Stun Meters shows active crowd control on your current target as a stack of cast
 
 ## Set it up
 
-1. Open `/sunder stuns` and enable Stun Meters on **Tracking**.
+1. Open `/sunder stuns` and enable Stun Meters on **Tracking**. Your current target is tracked automatically. Turn on **Also track focus** to see a separate stack when your focus and target differ.
 2. Choose **Preview abilities** beside the tracking status or use `/sunder stuns preview` to see a looping example with overlapping effects. The preview can run with live tracking disabled.
 3. Use `/sunder stuns move` and drag the title outside combat. Click the finish button or run the same command to return to the live display. Set **Lock position** to finish any active drag and disable Move and Reset position. You can still stop a preview while locked.
 
-You can also open these commands from **Stun Meters** in the Sunder minimap menu. Standalone and Ellesmere settings share the same controls and profile.
+You can also open these commands from **Stun Meters** in the Sunder minimap menu.
 
 The **Tracking** page shows whether live tracking is enabled and whether the client could start its aura display. Moving the stack and playing the preview are available independently of live tracking.
 

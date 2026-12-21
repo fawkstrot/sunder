@@ -39,42 +39,30 @@ assert(options.person.get() == "roan lake" and #options.person.sorting() == 1, "
 assert(options.resetInstances.get() and options.acceptInvite.get(), "Existing permissions were lost")
 print("SUNDER_SIM_WHITELIST: visible suggestions, Tab, accept and saved permissions passed")
 
--- Build Sunder's Ellesmere input on simulator frames. Stand in only for the
--- external plugin's unrelated widgets. No native suggestions are required.
-local originalUI = EllesmereUI
-local function spacer() return nil, 50 end
-EllesmereUI = {Widgets = {SectionHeader = spacer, Toggle = spacer, Button = spacer, Dropdown = spacer}}
-local root = core.Libs.AceConfigRegistry:GetOptionsTable("Sunder", "dialog", "Sunder-1.0")
-local page
-for _, module in ipairs(core:GetModule("Ellesmere"):BuildOptionModules(root)) do
-  if module.key == "whitelist" then page = module end
-end
-local host = CreateFrame("Frame", nil, UIParent)
-host:SetSize(860, 500)
-host:SetPoint("CENTER")
-page.buildPage(page.pages[1], host, 0)
-local field, accept
-for _, row in ipairs({host:GetChildren()}) do
-  for _, child in ipairs({row:GetChildren()}) do
-    if child:IsObjectType("EditBox") then field = child end
-    if child:IsObjectType("Button") and child:GetText() == ACCEPT then accept = child end
-  end
-end
-assert(field and accept and field:IsVisible(), "Missing Ellesmere character input")
+-- The refreshed AceGUI field must pick up a new archive contact.
+A_Admin.AdvanceTime(0.1)
+local field = assert(characterBox(), "Missing refreshed character input")
+assert(field:GetText() == "", "Accepted name was retained")
+field:SetFocus()
+field:Insert("Bad#123")
+field.obj.button:Click()
+assert(field:GetText() == "Bad#123" and options.person.get() == "roan lake", "Invalid name changed selection")
+assert(#options.person.sorting() == 1, "Invalid name added a character")
+field:SetText("")
 char.whisperArchive["WHISPER:tala moss"] = {kind = "WHISPER", target = "Tala Moss", lines = {}}
 field:SetFocus()
 field:Insert("Tal")
 A_Admin.AdvanceTime(0.05)
 assert(popupFor(field) == popup and popup.matches[1] == "Tala Moss", "Missing archived contact")
 field:GetScript("OnTabPressed")(field)
-assert(field:GetText() == "Tala Moss" and not popup:IsVisible(), "Ellesmere completion failed")
-accept:Click()
+assert(field:GetText() == "Tala Moss" and not popup:IsVisible(), "Archive completion failed")
+assert(options.person.get() == "roan lake" and #options.person.sorting() == 1, "Tab added a character")
+field.obj.button:Click()
 A_Admin.AdvanceTime(0.05)
-assert(options.person.get() == "tala moss" and field:GetText() == "", "Ellesmere Accept failed")
+assert(options.person.get() == "tala moss" and assert(characterBox()):GetText() == "", "Accept failed")
 assert(not options.resetInstances.get() and not options.acceptInvite.get(), "Unexpected new permissions")
-host:Hide()
-EllesmereUI = originalUI
-print("SUNDER_SIM_WHITELIST: Ellesmere input, archive-only suggestion and new permissions passed")
+assert(#options.person.sorting() == 2, "Expected two distinct characters")
+print("SUNDER_SIM_WHITELIST: archive-only suggestion and new permissions passed")
 
 local sent, resets = {}, 0
 local oldSend, oldReset = C_ChatInfo.SendChatMessage, ResetInstances

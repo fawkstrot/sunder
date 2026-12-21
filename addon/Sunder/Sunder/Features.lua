@@ -2,13 +2,13 @@ local Core = unpack(select(2, ...))
 local L = Core.Translate or string.format
 local CHAT_SECTIONS = {windows=true, appearance=true, messages=true, visibility=true, whispers=true, guild=true, party=true}
 
--- A disclosure affects only this view. Reveal the existing controls in place
--- so both renderers keep the same callbacks, validation and ownership.
+-- A disclosure is local to its options table. Most track a toggle. A view
+-- with its own mode can supply a predicate for the same chevron instead.
+local expanded = setmetatable({},{__mode="k"})
+Core.disclosureExpanded = expanded
+
 function Core:AddDisclosure(args,key,order,showLabel,hideLabel,keys,initiallyOpen)
   assert(not args[key],"Duplicate disclosure "..key)
-  -- Both presenters read the same state without parsing translated names.
-  self.disclosureExpanded=self.disclosureExpanded or setmetatable({},{__mode="k"})
-  local expanded=self.disclosureExpanded
   local option={type="execute",order=order,width="full",arg="disclosure",dialogControl="SunderDisclosure"}
   local function reveal(value) expanded[option]=not not value end
   if type(initiallyOpen)=="function" then initiallyOpen=initiallyOpen() end
@@ -30,7 +30,7 @@ function Core:AddDisclosure(args,key,order,showLabel,hideLabel,keys,initiallyOpe
 end
 
 -- One config provider per feature. New features add a module and register here;
--- the standalone tree and optional Ellesmere pages share the resulting schema.
+-- the Sunder dialog and Blizzard settings category share the resulting schema.
 Core.features = {}
 
 function Core:RegisterFeature(id, feature)
@@ -40,14 +40,7 @@ function Core:RegisterFeature(id, feature)
   self.features[id] = feature
 end
 
--- A reset to the current value still invalidates any unsubmitted edits.
--- This token is session-only and also tells cached input pages to rebuild.
-function Core:DiscardPendingOptionEdits()
-  self.optionEditRevision = (self.optionEditRevision or 0) + 1
-end
-
--- Use the same explicit confirmation in each host. A host-wide Reset &
--- Reload cannot describe preserved data or bind the prompt to this profile.
+-- Keep reset and its profile-bound confirmation on the feature's own page.
 local function addFeatureReset(group, feature)
   if not feature.resetPrompt then return end
   local page = group
@@ -59,7 +52,6 @@ local function addFeatureReset(group, feature)
     disabled = function() return InCombatLockdown() end,
     func = function(info)
       if not Core.AcceptCurrentProfile(info) or InCombatLockdown() then return end
-      Core:DiscardPendingOptionEdits()
       feature.resetOptions()
     end,
   }
@@ -89,20 +81,20 @@ function Core:BuildOptions()
             local profile=self.db:GetCurrentProfile():gsub("|","||")
             return L("Current profile: %s", profile)
           end},
-        rooms = {type="header", name="Chat rooms", order=1},
+        rooms = {type="header", dialogControl=Core.OptionHomeHeading, name="Chat rooms", order=1},
         whisperHelp = {type="description", order=1.5, name=function()return whisperHelp() or "" end,
           hidden=function()return not whisperHelp()end},
         whispers = shortcut("messages", 2),
         favorites = shortcut("favorites", 3, "Show favorites"),
         guild = shortcut("guild", 4),
         party = shortcut("party", 5),
-        find = {type="header", name="Find messages", order=6},
+        find = {type="header", dialogControl=Core.OptionHomeHeading, name="Find messages", order=6},
         search = shortcut("search", 7, "Search history"),
         history = shortcut("history", 8),
-        customize = {type="header", name="Set up chat", order=8.1},
+        customize = {type="header", dialogControl=Core.OptionHomeHeading, name="Set up chat", order=8.1},
         windows = navigate("Window settings", 8.2, function() config:InspectWindow("main") end),
         appearance = navigate("Chat appearance", 8.3, function() config:OpenSettings("appearance") end),
-        launcher = {type="header", name="Minimap", order=9},
+        launcher = {type="header", dialogControl=Core.OptionHomeHeading, name="Minimap", order=9},
         minimap = {name = "Show minimap button", type = "toggle", order = 10,
           get = function () return not Core.db.global.minimap.hide end,
           set = function (_, value) Core:GetModule("Minimap"):SetHidden(not value) end},

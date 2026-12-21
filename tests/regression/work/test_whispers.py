@@ -43,12 +43,22 @@ assert(bw.editBox:GetParent()==W.hubContent and bw.tab:GetParent()==W.parking)
 assert(W.selected==bob and bw.slidingMessageFrame:GetParent()==W.hubContent)
 do
  local oldMenu,actions=MenuUtil,{}
+ local title,parents
  MenuUtil={CreateContextMenu=function(owner,build)
+   parents={}
    local menu={CreateDivider=function()end}
-   function menu:CreateButton(label,action)actions[label]=action;return self end
+   function menu:CreateTitle(label)title=label end
+   function menu:CreateButton(label,action)
+     actions[label]=action
+     if not action then parents[label]=true end
+     return self
+   end
    build(owner,menu)
  end}
  W:WorkspaceMenu(W.hub,bob)
+ assert(title==W:WorkspaceName(),"Whispers window menu has no title")
+ assert(not actions["Open Whispers"] and not actions["Move to Whispers"],"Whispers offered itself as a destination")
+ assert(actions["New whisper group"] and not parents["Whisper groups"],"Only choice needs an extra submenu")
  local reply,detach=assert(actions["Reply to this person"]),assert(actions["Detach selected conversation"])
  assert(actions["Close window"] and not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Reply:IsShown())
  W.selected=nil

@@ -35,6 +35,7 @@ end
 
 local function direction(row,option)
   local open=Core.disclosureExpanded[option]
+  if type(open)=="function" then open=open() end
   row.icon:SetTexture(icons..(open and "collapse-up" or "collapse-down")..".tga")
 end
 

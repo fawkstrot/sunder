@@ -1,19 +1,30 @@
 # Unreleased
 
-- The redesigned menus and window controls now use the game language in German, Spanish (Spain), French, Italian, Korean, Brazilian Portuguese, Russian, Simplified Chinese and Traditional Chinese. Long dropdown values have more space in Ellesmere.
+- Editing a pasted profile string now disables both import actions until you click **Accept** again. A pending confirmation can no longer apply an earlier string. After editing the name, press Enter before choosing **Import as new**.
+- The colored edge in Whispers marks only the selected person. Unread conversations keep their badges. Guild and Party leave more room for messages below the caption.
+- The minimap’s **Chat windows** menu groups General’s actions under its name. Visibility explains which windows dim, Messages names phrase filters in the menu, and Stun Meters identifies your current target and optional focus.
 
-- Home displays the active profile and links directly to window and appearance settings. Help & about groups commands by task and includes diagnostics. Profiles separates switching, transfer and maintenance.
+- Sunder now has one settings window. Open it with `/sunder` or choose **Sunder → Settings → Quick access → Open Sunder settings** in Ellesmere. Ellesmere search lists the shortcut. Use Sunder’s menu for individual options. Edit UI still opens the relevant Sunder page, and optional fonts, accents and window skins remain available.
+
+- Changing chat text size updates wrapped messages immediately. Narrow Guild and Party captions shorten on screen and show the full text on hover. Guild information tabs, member details and conversation tabs stay legible after resizing.
+- Window menus identify the current window. Whispers leaves out redundant moves. Copy messages and Diagnostics start at the top left.
+- **Chat → Windows** puts the window name, width and height together. Open **Position and collapse** to center or place one window. **Layout tools and size limits** groups Edit layout, Show all windows, shared minimums and the optional Ellesmere Edit UI link.
+- **Match size…** now shows the selected window, the source and the resulting dimensions together. **Copy once** is the default. Turn on sync to link width, height or both. The action and **Cancel** return to the selected window.
+
+- The redesigned menus and window controls now use the game language in German, Spanish (Spain), French, Italian, Korean, Brazilian Portuguese, Russian, Simplified Chinese and Traditional Chinese.
+
+- Settings now line up categories and indent their pages. Home shows the active profile and eight icon shortcuts, including window and appearance settings. Help & about groups commands by task and includes diagnostics. Profiles separates switching, transfer and maintenance.
 - Item Protection distinguishes saved copies from active locks and has one bag padlock setting. Whitelist shows permissions and removal for the selected character.
 - Fishing shows the active key action and reveals gear, macro and lure settings when needed. Auctions lists the watched items and accepts minimum profit in gold, silver and copper.
 - Nameplates separates friendly display, plate overrides and world graphics. Stun Meters puts preview beside the tracking status and lets you search by spell name or rank ID. A pending filter reset can no longer clear a different profile.
 
-- Window dimensions and Fishing controls catch up when you leave an unchanged field in standalone settings. Pending edits stay intact. Phrase filters appear below the button that reveals them. Watchlists wrap, and multiline editors show saved text from the top left.
+- Window dimensions and Fishing controls catch up when you leave an unchanged field. Pending edits stay intact. Phrase filters appear below the button that reveals them. Watchlists wrap, and multiline editors show saved text from the top left.
 - Windows and Visibility use the same names for each room. A single matched dimension leaves related actions together. Appearance shows the active frame below the Automatic choice. World and camera links directly to Plate overrides.
-- Both settings hosts start Chat with Windows. Appearance previews font, color, padding and frame changes. Messages collects timestamps and keeps active phrase filters visible. More options open in place without changing saved values.
+- Windows is the first page under Chat. Appearance previews font, color, padding and frame changes. Messages collects timestamps and keeps active phrase filters visible. More options open in place without changing saved values.
 - Visibility combines combat and idle dimming, native fading and the Normal, Reduced and Off motion choices. Whispers now owns its conversation layout. Find Guild and Party & Raid next to it, and open Help & about → Practice for sample chat.
 
 - Open rooms, search and saved conversations from Home or the minimap menu. Home also opens favorite contacts. Settings step aside when a window opens. Key bindings, commands and shortcuts now use readable names. Updates between numbered builds show the new version notice.
-- Standalone and Ellesmere settings share navigation and actions. Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
+- Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
 - Sort open conversations by displayed name, unread count or recent activity. Long Whispers lists keep their place. A recycled row cannot redirect a pending action. You can read and close an existing Battle.net conversation while presence is unavailable. Search and practice stay readable in compact windows. Samples stay separate from real contacts and groups.
 - Room creation leaves reserved General and Combat Log slots intact. Party Chat respects manual-only mode after combat and handles unknown member levels. Opening Previous groups keeps live Party unread counts until you return to live chat.
 - Item Protection reports a saved lock that needs attention. Auction recommendations update after purchases and market changes. Fishing, Nameplates and Stun Meters give clearer feedback about unavailable settings.

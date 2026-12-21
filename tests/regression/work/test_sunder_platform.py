@@ -6,6 +6,8 @@ from pathlib import Path
 from lupa.lua51 import LuaRuntime
 from PIL import Image
 
+from work.settings_fixture import settings_runtime
+
 root = Path(os.environ['SUNDER_ADDON_ROOT']).resolve()
 project = Path(__file__).resolve().parents[3]
 
@@ -103,33 +105,6 @@ core:OnInitialize()
 assert(core.db.profile.frameWidth == 600 and core.db.global.minimap.angle == 225)
 
 function core:Localize(text) return text end
-core.Libs.AceConfigDialog = {Open = function(_,app) openedApp = app end,
-  SelectGroup = function(_,app,group) openedGroup = group end}
-''')
-lua.execute((root/'Sunder/Modules/Config.lua').read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
-lua.execute('''
-modules.Config.Pages.profile = function() return {type = "group", name = "Profiles", args = {}} end
-''')
-lua.execute((root/'Sunder/Features.lua').read_text(), 'Sunder', lua.globals().vars)
-lua.execute('''
--- Exercise the extension contract with a synthetic module. The shipped Chat
--- hierarchy is validated from the actual TOC in test_settings094.
-core:RegisterFeature("example", {name = "Example", order = 10, buildOptions = function()
-  return {type = "group", args = {
-    last = {type = "group",name = "Last",order = 4,args = {}},
-    first = {type = "group",name = "First",order = 1,args = {}},
-    third = {type = "group",name = "Third",order = 3,args = {}},
-    second = {type = "group",name = "Second",order = 2,args = {}},
-    about = {},profile = {},
-  }}
-end})
-options = core:BuildOptions()
-assert(options.name == "Sunder" and options.args.home and options.args.example)
-assert(not options.args.example.args.about and not options.args.example.args.profile)
-assert(options.args.example.childGroups == "tab")
-assert(not pcall(function() core:RegisterFeature("example", {}) end), 'duplicate feature accepted')
-core:RegisterFeature("future", {name = "Future", buildOptions = function() return {type = "group",args = {}} end})
-assert(core:BuildOptions().args.future, 'new feature missing from config')
 ''')
 
 # Test optional skinning on the real integration module, including the absence case.
@@ -154,38 +129,72 @@ e:OnInitialize()
 assert(e:IsActive() and e:GetFontPath() == "EUIFont.ttf" and core.fontRefreshed)
 ''')
 
-# Native EUI pages preserve extension order from the shared feature schema.
-lua.execute('''
-core.Libs.AceConfigRegistry = {GetOptionsTable = function() return options end}
-''')
-lua.execute((root/'Sunder/Modules/EllesmereOptions.lua').read_text(), 'Sunder', lua.globals().vars)
-lua.execute('''
-local groups = modules.Ellesmere:BuildOptionModules(options)
-assert(groups[1].key == "home")
-local example
-for _,g in ipairs(groups) do if g.key == "example" then example = g end end
-assert(example and table.concat(example.pages, ",") == "First,Second,Third,Last")
-EllesmereUI = nil
-modules.Ellesmere:RegisterOptions()
-assert(not modules.Ellesmere.optionsRegistered, 'absent EUI did not fall back')
-''')
+# Register the extension with shipped AceConfig and resolve its tab through Sunder.
+registry = settings_runtime()
+registry.execute('''
+core:RegisterFeature("example", {name = "Example", order = 10, buildOptions = function()
+  return {type = "group", args = {
+    last = {type = "group",name = "Last",order = 4,args = {}},
+    first = {type = "group",name = "First",order = 1,args = {}},
+    third = {type = "group",name = "Third",order = 3,args = {}},
+    second = {type = "group",name = "Second",order = 2,args = {}},
+    about = {},profile = {},
+  }}
+end})
+local registry=core.Libs.AceConfigRegistry
+registry:RegisterOptionsTable("Sunder",core:BuildOptions())
+local tree=registry:GetOptionsTable("Sunder","dialog","AceConfigDialog-3.0")
+assert(tree.name == "Sunder" and tree.args.home and tree.args.example)
+assert(not tree.args.example.args.about and not tree.args.example.args.profile)
+assert(tree.args.example.childGroups == "tab")
+assert(not pcall(function() core:RegisterFeature("example", {}) end), 'duplicate feature accepted')
+core:RegisterFeature("future", {name = "Future", buildOptions = function() return {type = "group",args = {}} end})
+assert(core:BuildOptions().args.future, 'new feature missing from config')
+local tabs=tree.args.example.args
+local names={"first","second","third","last"}
+for order,id in ipairs(names) do
+  assert(tabs[id].order==order and tabs[id].name:lower()==id)
+end
 
-# Actual OpenSettings method: native interface, unavailable API, and standalone fallback.
-lua.execute('''
-C = modules.Config
-modules.Ellesmere.skin = nil
-C:OpenSettings("chat")
-assert(openedApp == "Sunder" and openedGroup == "chat")
-modules.Ellesmere.optionsRegistered = true
-EllesmereUI = {OpenPlugin = function(id,group) nativeId,nativeGroup = id,group; return true end}
-C:OpenSettings()
-assert(nativeId == "Sunder" and nativeGroup == "home")
-EllesmereUI.OpenPlugin = function() return false end
-C:OpenSettings("chat")
-assert(openedGroup == "chat")
-EllesmereUI.OpenPlugin = function() error("missing native options") end
-C:OpenSettings("home")
-assert(openedGroup == "home", 'native failure prevented fallback')
+local dialog=core.Libs.AceConfigDialog
+local openedApp,openedGroup,openedPage
+function dialog:Open(app) openedApp=app end
+function dialog:SelectGroup(app,group,page)
+  assert(app=="Sunder")
+  openedGroup,openedPage=group,page
+end
+local C=modules.Config
+local e=modules.Ellesmere
+EllesmereUI=nil
+e:RegisterOptions()
+assert(not e.shortcutAPI)
+local function open(section,subsection,group,page)
+  openedApp,openedGroup,openedPage=nil,nil,nil
+  C:OpenSettings(section,subsection)
+  assert(openedApp=="Sunder" and openedGroup==group and openedPage==page)
+end
+open("chat",nil,"chat","windows")
+local redirects=0
+EllesmereUI={OpenPlugin=function() redirects=redirects+1; return true end}
+e:RegisterOptions()
+assert(not e.shortcutAPI)
+open("example","third","example","third")
+local registrations,pluginID,plugin=0
+function EllesmereUI.RegisterPlugin(id,spec)
+  registrations=registrations+1
+  pluginID,plugin=id,spec
+  return true
+end
+e:RegisterOptions()
+e:RegisterOptions()
+assert(e.shortcutAPI==EllesmereUI and registrations==1,"Expected one shortcut registration")
+assert(pluginID=="Sunder" and #plugin.modules==1)
+local shortcut=plugin.modules[1]
+assert(shortcut.key=="settings" and shortcut.title=="Settings")
+assert(#shortcut.pages==1 and shortcut.pages[1]=="Quick access")
+open(nil,nil,"home")
+open("example","first","example","first")
+assert(redirects==0,"Opening Sunder settings redirected to Ellesmere")
 ''')
 
 # Launcher: settings click, no-menu fallback, round/square positioning and persisted drag.
@@ -241,4 +250,4 @@ b.scripts.OnClick(b,"LeftButton"); assert(configClicks == 2, 'drag opened config
 b.scripts.OnDragStop()
 assert(not b.scripts.OnUpdate)
 ''')
-print('Platform checks passed: migration, event ownership, feature schema, EUI/fallback navigation, minimap controls.')
+print('Platform checks passed: migration, event ownership, feature schema, settings navigation and optional shortcut, minimap controls.')

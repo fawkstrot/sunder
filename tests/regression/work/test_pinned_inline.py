@@ -62,6 +62,11 @@ host:ReorderConversation(frame,50,false);assert(W.records[host.hubOrder[1]].pinn
 -- Native and sample geometry can return to two rows without losing settings.
 cfg.singleRowHeader=false;W:RefreshHubStyle()
 assert(W:PreviewTop()==W:HeaderHeight())
+local selected=W.previewTabs[W.previewSelected or 1]
+local label=selected:GetFontString()
+label:SetHeight(0)
+W:StyleConversationTab(selected)
+assert(label:GetHeight()==W:ConversationTabHeight(),"selected conversation tab has no visible label height")
 assert(W.previewNavigation.all.points.LEFT.x<W.hubTitle.points.LEFT.x)
 assert(not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Reply:IsShown() and W.hubActionButtons.Windows:IsShown(),"two-row mode must retain the shared compact window menu")
 cfg.singleRowHeader=true;W:RefreshHubStyle()

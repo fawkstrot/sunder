@@ -18,13 +18,18 @@ test("The standalone dialog selects Home, features and nested chat destinations"
         local frame = dialog.OpenFrames.Sunder
         assertNotNil(frame)
         assertTrue(frame.frame:IsShown())
-        assertTrue(frame.frame:GetWidth() >= 620, "An undersized tree clips profile and opacity labels")
+        assertTrue(frame.frame:GetWidth() >= 680, "An undersized tree clips profile and visibility labels")
         assertEquals(expected, dialog:GetStatusTable("Sunder").groups.selected)
     end
     expectPage("nameplates", "nameplates")
     expectPage("whispers", "chat\001whispers")
     expectPage("party", "chat\001party")
-    expectPage("opacity", "chat\001opacity")
+    expectPage("opacity", "chat\001visibility")
+    expectPage("visibility", "chat\001visibility")
+    expectPage("windows", "chat\001windows")
+    expectPage("messages", "chat\001messages")
+    expectPage("appearance", "chat\001appearance")
+    expectPage("guild", "chat\001guild")
     expectPage("itemProtection", "itemProtection")
     expectPage("profile", "profile")
     expectPage(nil, "home")
@@ -44,6 +49,54 @@ test("The standalone dialog selects Home, features and nested chat destinations"
     borrowed:Release()
 end)
 
+test("Matching General reads a live resize and keeps only the requested axis", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local config, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
+    local wm = core.Components.WindowManager
+    local fields = config.options.args.chat.args.windows.args.inspector.args
+    local mover = core:GetModule("UIManager").moverFrame
+    local resize = assert(mover.resizeOptions)
+    local function drag(w, h)
+        resize.apply(w, h)
+        resize.finish()
+        wm:WindowGeometryChanged(mover)
+    end
+    local width, height = wm:WindowSize("main")
+    local roomWidth, roomHeight = wm:WindowSize("messages")
+    local ok, failure = pcall(function()
+        config:InspectWindow("messages", "match")
+        assertEquals("messages", fields.target.get())
+        assertEquals("Choose a source window.", fields.source.values()[fields.source.get()])
+        assertTrue(fields.apply.disabled())
+        fields.source.set(nil, "main")
+        fields.axis.set(nil, "width")
+        fields.keep.set(nil, true)
+        drag(734, 312)
+        assertTrue(fields.preview.name():find("734", 1, true) ~= nil)
+        assertFalse(fields.apply.disabled())
+        fields.apply.func()
+        assertEquals("734", fields.width.get())
+        assertTrue(fields.width.disabled())
+        assertFalse(fields.height.disabled())
+        fields.lock.set(nil, true)
+        drag(705, 285)
+        assertEquals("734", fields.width.get())
+        fields.lock.set(nil, false)
+        assertEquals("705", fields.width.get())
+        fields.unlinkWidth.func()
+        drag(777, 315)
+        assertEquals("705", fields.width.get())
+        assertEquals(string.format("%.0f", roomHeight), fields.height.get())
+    end)
+    wm:SetWindowLocked("messages", false)
+    wm:UnlinkWindowSize("messages", "width")
+    wm:WriteWindowSize(wm:SizeWindow("messages"), roomWidth, roomHeight)
+    drag(width, height)
+    if dialog.OpenFrames.Sunder then dialog.OpenFrames.Sunder:Hide() end
+    config.inspector = nil
+    assert(ok, failure)
+end)
+
 local function findOption(container, option)
     assert(option ~= nil, "Missing registry option")
     local seen = {}
@@ -57,7 +110,7 @@ local function findOption(container, option)
         end
     end
     local control = visit(container)
-    assert(control, "Expected "..option.name.." in "..table.concat(seen, "/"))
+    assert(control, "Expected "..tostring(option.name).." in "..table.concat(seen, "/"))
     return control
 end
 
@@ -68,8 +121,12 @@ test("Standalone feature resets honor cancel and reset only the named feature", 
     local whispers = profile.whispers
     local previous = whispers.hubWidth
     local pad = profile.bodyPadding
-    local option = config.options.args.itemProtection.args.resetFeature
+    local page = config.options.args.itemProtection.args
+    local option = page.resetFeature
     config:OpenSettings("itemProtection")
+    assertTrue(option.hidden())
+    findOption(dialog.OpenFrames.Sunder, page.manageSettings).frame:Click()
+    assertFalse(option.hidden())
     local function prompt()
         local button = findOption(dialog.OpenFrames.Sunder, option)
         assertNotNil(button)
@@ -105,7 +162,7 @@ test("Home reveals Whispers and search after Ace redraws the panel", function()
     end
     local function launch(key)
         config:OpenSettings()
-        button(key):Fire("OnClick")
+        button(key).frame:Click()
         -- Exercise the deferred Ace close after ActivateControl's redraw.
         local update = dialog.frame:GetScript("OnUpdate")
         assertNotNil(update)
@@ -114,12 +171,12 @@ test("Home reveals Whispers and search after Ace redraws the panel", function()
     end
     cfg.enabled = false
     config:OpenSettings()
-    assertTrue(button("whispers").disabled)
-    assertTrue(button("favorites").disabled)
+    assertFalse(button("whispers").frame:IsEnabled())
+    assertFalse(button("favorites").frame:IsEnabled())
     cfg.enabled, cfg.conversationLayout = true, "tabs"
     config:OpenSettings()
-    assertFalse(button("whispers").disabled)
-    assertTrue(button("favorites").disabled)
+    assertTrue(button("whispers").frame:IsEnabled())
+    assertFalse(button("favorites").frame:IsEnabled())
     cfg.conversationLayout = "list"
     launch("whispers")
     assertTrue(whispers.hub:IsVisible())

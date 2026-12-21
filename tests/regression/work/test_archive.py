@@ -311,8 +311,9 @@ function methods:SetDisabled(value) self.disabled=value end
 function methods:SetRelativeWidth(value) self.fraction=value end
 function methods:SetCallback(event,callback)self[event]=callback end
 local noop=function()end
+Core.OptionMultiline="SunderMultiline"
 Core.Libs.AceGUI={Create=function(_,kind)
- local widget=setmetatable({}, {__index=function(_,key)return methods[key] or noop end})
+ local widget=setmetatable({type=kind}, {__index=function(_,key)return methods[key] or noop end})
  widgets[#widgets+1]=widget;return widget end}
 function Core:Localize(text)return text end
 function Core:GetModule(name,...)
@@ -390,6 +391,7 @@ drain()
 assert(#failures==0,table.concat(failures,", "))
 manager.ApplySurface=originalSurface
 view.copy:GetScript("OnClick")()
+assert(widgets[2].type==Core.OptionMultiline,"copied messages should use the top-left editor")
 assert(widgets[2].text:find("history line 500",1,true) and widgets[2].text:find("history line 471",1,true)
   and not widgets[2].text:find("history line 470",1,true),"copy page included another page")
 firstRow:GetScript("OnMouseDown")(firstRow)
@@ -491,6 +493,7 @@ for i=1,104 do db.lines[i]={"journal "..i,receivedAt=1000+i} end
 local start=#widgets
 copyModule:ShowLog(db,function() clearRequested=true end)
 local older,newer,clear,view=widgets[start+2],widgets[start+3],widgets[start+4],widgets[start+5]
+assert(view.type==Core.OptionMultiline,"history pages should use the top-left editor")
 assert(view.text:find("journal 104",1,true))
 assert(not older.disabled and newer.disabled and not clear.disabled)
 assert(older.fraction+newer.fraction+clear.fraction<=1,"paging actions must fit one toolbar row")

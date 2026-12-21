@@ -60,7 +60,7 @@ local function skinWindow(S, window, parts)
   for _, part in ipairs(parts or {}) do
     if part.type == "EditBox" and S.EditBox then
       callSkin(S.EditBox, part.editbox)
-    elseif part.type == "MultiLineEditBox" and S.Panel then
+    elseif (part.type == "MultiLineEditBox" or part.type == Core.OptionMultiline) and S.Panel then
       callSkin(S.Panel, part.scrollBG, {inset = true})
     end
   end

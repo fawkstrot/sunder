@@ -4,6 +4,9 @@ if not gui or not gui.RegisterWidgetType then return end
 
 local icons = "Interface\\AddOns\\Sunder\\Media\\Icons\\"
 local function paint(row)
+  -- Home shortcuts read like destinations. Other execute actions stay framed.
+  row.edge:SetAlpha(row.glyph and 0 or 1)
+  row.fill:SetAlpha(row.glyph and (row.disabled or not (row.hover or row.pressed)) and 0 or 1)
   if row.disabled then
     row.edge:SetColorTexture(.23,.22,.21,1)
     row.fill:SetColorTexture(.11,.11,.11,1)
@@ -19,10 +22,18 @@ local function paint(row)
     row.fill:SetColorTexture(.23,.19,.14,1)
     row.label:SetTextColor(1,.96,.82)
     row.icon:SetVertexColor(1,.82,.52)
+  elseif row.role=="matchApply" or row.role=="primary" then
+    row.edge:SetColorTexture(.67,.49,.26,1)
+    row.fill:SetColorTexture(.27,.20,.12,1)
+    row.label:SetTextColor(1,.90,.73)
+  elseif row.role=="matchCancel" or row.role=="secondary" then
+    row.edge:SetColorTexture(.31,.30,.29,1)
+    row.fill:SetColorTexture(.135,.135,.135,1)
+    row.label:SetTextColor(.88,.87,.85)
   else
     row.edge:SetColorTexture(.36,.30,.23,1)
     row.fill:SetColorTexture(.15,.14,.13,1)
-    row.label:SetTextColor(.98,.87,.70)
+    if row.glyph then row.label:SetTextColor(.97,.91,.82) else row.label:SetTextColor(.98,.87,.70) end
     row.icon:SetVertexColor(.86,.67,.42)
   end
 end
@@ -46,8 +57,28 @@ local function fit(row,width)
   if row:GetHeight()~=height then row:SetHeight(height) end
 end
 
-gui:RegisterWidgetType("SunderAction",function()
-  local row=CreateFrame("Button",nil,UIParent)
+-- Grow a long label within the available space for the paired actions.
+local function actionWidth(row,width)
+  local limit=row.role=="matchApply" and 224 or row.role=="matchCancel" and 144
+  if not limit then return width end
+  local measured=Core.Components.WindowManager:TextWidth(row.label,row.label:GetText() or "",14)
+  return math.max(width,math.min(limit,measured+24))
+end
+
+local function setAppearance(row,glyph,role)
+  row.glyph,row.role=glyph,role
+  row.icon:SetTexture(glyph and icons..glyph..".tga" or nil)
+  paint(row)
+end
+
+local function setDisabled(row,disabled)
+  row.disabled=disabled
+  row:SetEnabled(not disabled)
+  reset(row)
+end
+
+local function createAction(parent)
+  local row=CreateFrame("Button",nil,parent)
   row:Hide()
   row.edge=row:CreateTexture(nil,"BACKGROUND")
   row.edge:SetPoint("TOPLEFT",row,"TOPLEFT",2,-1)
@@ -65,11 +96,11 @@ gui:RegisterWidgetType("SunderAction",function()
   row:SetScript("OnEnter",function(self)
     self.hover=true
     paint(self)
-    self.obj:Fire("OnEnter")
+    if self.obj then self.obj:Fire("OnEnter") end
   end)
   row:SetScript("OnLeave",function(self)
     reset(self)
-    self.obj:Fire("OnLeave")
+    if self.obj then self.obj:Fire("OnLeave") end
   end)
   row:SetScript("OnMouseDown",function(self,button)
     self.pressed=button=="LeftButton"
@@ -79,10 +110,38 @@ gui:RegisterWidgetType("SunderAction",function()
   row:SetScript("OnHide",reset)
   row:SetScript("OnClick",function(self,...)
     if self.disabled then return end
-    gui:ClearFocus()
-    self.obj:Fire("OnClick",...)
+    if self.obj then
+      gui:ClearFocus()
+      self.obj:Fire("OnClick",...)
+    elseif self.activate then
+      self.activate()
+    end
   end)
 
+  return row
+end
+
+-- The Ellesmere shortcut uses the same button feedback as Sunder settings.
+function Core.Components.CreateOptionAction(parent)
+  local row=createAction(parent)
+  function row:Bind(name,glyph,activate,width,role)
+    self.activate=activate
+    Core:GetModule("Fonts"):ApplyLabel(self.label,14)
+    self.label:SetText(name)
+    setAppearance(self,glyph,role)
+    self:SetWidth(width)
+    fit(self,width)
+  end
+  function row:SetDisabled(disabled)
+    if self.disabled==disabled then return end
+    setDisabled(self,disabled)
+    self:EnableMouse(not disabled)
+  end
+  return row
+end
+
+gui:RegisterWidgetType("SunderAction",function()
+  local row=createAction(UIParent)
   local widget={type="SunderAction",frame=row}
   function widget:OnAcquire()
     Core:GetModule("Fonts"):ApplyLabel(row.label,14)
@@ -92,24 +151,23 @@ gui:RegisterWidgetType("SunderAction",function()
   function widget:OnRelease()
     row:Hide()
     row.label:SetText("")
-    row.glyph=nil
+    row.glyph,row.role=nil,nil
     row.icon:SetTexture(nil)
     row.icon:Hide()
   end
   function widget:SetDisabled(value)
-    row.disabled=value
-    row:SetEnabled(not value)
-    reset(row)
+    setDisabled(row,value)
   end
   function widget:SetText(name)
     row.label:SetText(name)
   end
   -- AceConfigDialog supplies the option after text and fixed width.
-  function widget:SetCustomData()
-    row.glyph=Core.optionActionIcons and Core.optionActionIcons[self:GetUserData("option")]
-    if row.glyph then row.icon:SetTexture(icons..row.glyph..".tga") end
-    fit(row,row:GetWidth())
+  function widget:SetCustomData(role)
+    setAppearance(row,Core.optionActionIcons and Core.optionActionIcons[self:GetUserData("option")],role)
+    local width=row:GetWidth()
+    local desired=actionWidth(row,width)
+    if desired>width then self:SetWidth(desired) else fit(row,width) end
   end
   function widget:OnWidthSet(width) fit(row,width) end
   return gui:RegisterAsWidget(widget)
-end,1)
+end,3)

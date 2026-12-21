@@ -1,6 +1,6 @@
 # Typography
 
-Open **Chat → Appearance** or use `/sunder appearance` in either host. The two-line sample uses your message font, size, spacing, colors and frame. **Text options…** reveals role overrides including typing, menus and bubbles. **More colors and fades…** covers unread accents, edge fades and the input area. Check final rendering in the Forever client.
+Open **Chat → Appearance** or use `/sunder appearance`. The two-line sample uses your message font, size, spacing, colors and frame. **Text options…** reveals role overrides including typing, menus and bubbles. **More colors and fades…** covers unread accents, edge fades and the input area. Check final rendering in the Forever client.
 
 ## The cascade
 

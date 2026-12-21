@@ -137,15 +137,35 @@ local function layoutMetrics(row)
   return width,clearance
 end
 
+-- A FontString can keep the old metrics when the same font family is
+-- assigned again. Rebind both sides of measurement once per type change.
+-- Keep the full family (including its native alphabet fallbacks).
+local function rebindMessageFont(label, ...)
+  label:SetFontObject("ChatFontNormal")
+  label:SetFontObject("SunderMessageFont")
+  -- GetTextColor can return nothing or restricted channels. Pass the
+  -- channels straight back without inspecting their values.
+  if select("#", ...) >= 3 then label:SetTextColor(...) end
+end
+
+local function refreshMessageFont(label)
+  local revision = Core.messageFontRevision or 0
+  if label.sunderFontRevision ~= revision then
+    rebindMessageFont(label, label:GetTextColor())
+    label.sunderFontRevision = revision
+  end
+end
+
 -- Rows chained above secret text inherit secret geometry, so heights are measured on a detached FontString.
 local measureText
 local function measureTextHeight(text, width)
   if measureText == nil then
     measureText = UIParent:CreateFontString(nil, "BACKGROUND", "SunderMessageFont")
+    measureText.sunderFontRevision = Core.messageFontRevision or 0
     measureText:SetPoint("TOPLEFT", UIParent, "TOPLEFT")
     measureText:Hide()
   end
-  measureText:SetFontObject("SunderMessageFont")
+  refreshMessageFont(measureText)
   measureText:SetWidth(width)
   applyWrap(measureText)
   local lineHeight = measureText:GetLineHeight()
@@ -239,6 +259,7 @@ function MessageLineMixin:Init()
 
   if self.text == nil then
     self.text = self:CreateFontString(nil, "ARTWORK", "SunderMessageFont")
+    self.text.sunderFontRevision = Core.messageFontRevision or 0
   end
   self.text:SetIndentedWordWrap(Core.db.profile.indentWordWrap)
 
@@ -356,6 +377,7 @@ function MessageLineMixin:UpdateFrame()
   self:UpdateFadeSettings()
   self:WithTextDetached(function ()
     self:SetWidth(frameWidth)
+    refreshMessageFont(self.text)
     self.text:SetWidth(textWidth)
     applyWrap(self.text)
   end)
