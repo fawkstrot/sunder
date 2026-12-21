@@ -230,11 +230,12 @@ cfg.conversationLayout="list"
 launcher:OpenMenu({})
 assert(not items["Open Whispers"].disabled)
 assert(home.whisperHelp.hidden())
-for _,key in ipairs({"whispers","favorites","guild","party","search","history"}) do
-  -- Ace Flow wraps fixed-size actions onto their own row when two cannot fit.
-  local width=home[key].width
-  assert(type(width)=="number" and width*170>=180 and 2*width*170<=650 and #home[key].name<=16,
-    "Home actions should pair at the default size and wrap on narrow panels")
+for _,key in ipairs({"whispers","favorites","guild","party","search","history","windows","appearance"}) do
+  -- The compact panel has approximately 440 px in its Ace Flow column.
+  local option=home[key]
+  assert(option.width=="relative" and option.relWidth*440>=180 and 2*option.relWidth<1,
+    "Keep Home shortcuts paired at compact and default widths")
+  assert(#option.name<=16,"Keep the English Home action labels concise")
 end
 -- Ace lends the same top-level widget to other addons. Restrict resizing only
 -- during our use, without assuming the original dimensions were Ace defaults.

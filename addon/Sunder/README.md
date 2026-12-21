@@ -7,7 +7,9 @@ Sunder uses the game language for its settings, window menus, and feedback. Char
 ## Find a setting
 
 - **Home** shows your current profile. Open a room or search history, then use **Window settings** or **Chat appearance** for setup.
-- **Chat** has seven pages in both hosts. Use **Windows** for size matching, **Appearance** for the live sample and styling, **Messages** for timestamps, and **Visibility** for dimming and motion. **Whispers**, **Guild** and **Party & Raid** cover room behavior. Try samples in **Help & about → Practice**.
+- **Chat** has seven pages in both hosts. Use **Windows** for size matching, **Appearance** for the live sample and styling, **Messages** for timestamps and phrase filters, and **Visibility** for dimming and motion. **Whispers**, **Guild** and **Party & Raid** cover room behavior. Try samples in **Help & about → Practice**.
+- In **Appearance**, **Automatic** follows Ellesmere’s Forever look when available and uses Sunder neutral otherwise. The page also shows the current frame.
+- To hide a phrase, open **Messages → More message options…** and turn on **Hide messages by phrase**. Enter one phrase per line. Active filters stay visible. Turning the filter off keeps the list for later.
 - Open the three-line window menu for **Window settings**, **Arrange window** and the position lock. **Window settings** shows normal width and height. Choose **Match size…** on the window you want to change. Select a source, then copy once or enable **Keep matched**. A lock pauses matching. Matches with detached native slots last until docking, closing or ending the session.
 - **Item Protection** locks individual physical copies. Remove protection before moving, equipping or using a copy. Check before selling, trading or destroying it. Those routes still require live verification.
 - **Fishing**, **Nameplates**, **Auctions**, **Stun Meters** and **Whitelist** have their own pages. Whitelist permissions start off and apply to individual characters.

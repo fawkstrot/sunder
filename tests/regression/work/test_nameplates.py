@@ -106,6 +106,17 @@ local distanceOverride=advanced.distance.args[range.."Override"]
 local distanceSource=advanced.distance.args[range.."Source"]
 local view=args.world.args[graphics]
 local viewOverride=args.world.args[graphics.."Override"]
+local world=args.world.args
+local jump=assert(world.openOverrides,"World settings must lead to their shared switch")
+local path
+function N:OpenSettings(a,b) path=a.."/"..b end
+assert(jump.arg=="navigation" and not jump.hidden())
+jump.func()
+assert(path=="nameplates/advanced" and writes==count and not config.advancedEnabled)
+assert(viewOverride.hidden() and world[graphics.."Source"].name():find("View distance",1,true))
+config.overrides={[graphics]="6"}
+assert(not viewOverride.hidden() and viewOverride.disabled() and not view.hidden() and view.get()==6)
+config.overrides=nil
 local enemies=advanced.visibility.args.nameplateShowEnemies
 assert(distance.type=="range" and distance.min==10 and distance.max==45 and distance.step==1)
 assert(distance.disabled() and distanceOverride.disabled() and distance.get()==45)
@@ -126,6 +137,7 @@ cvars[range]="45.000000"
 distanceOverride.set(nil,true)
 assert(not distanceOverride.get(), "a stale callback enabled an override with advanced overrides off")
 advanced.advancedEnabled.set({"advancedEnabled"},true)
+assert(jump.hidden() and not viewOverride.hidden() and not viewOverride.disabled())
 assert(not distanceOverride.disabled() and distance.disabled())
 distanceOverride.set(nil,true)
 assert(not distance.hidden() and not distance.disabled())

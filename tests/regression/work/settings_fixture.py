@@ -145,9 +145,15 @@ def enable_inputs(lua):
       "SetAllPoints","SetFrameLevel"}) do
       frame[key]=function() end
     end
-    function frame:ClearAllPoints() self.point=nil end
-    function frame:SetPoint(...) self.point={...} end
+    function frame:ClearAllPoints() self.point,self.anchors=nil,nil end
+    function frame:SetPoint(...)
+      self.point={...}
+      self.anchors=self.anchors or {}
+      self.anchors[self.point[1]]=self.point
+    end
     function frame:SetAlpha(value) self.alpha=value end
+    function frame:SetJustifyH(h) self.horizontal=h end
+    function frame:SetJustifyV(v) self.vertical=v end
     function frame:GetStringWidth() return #(self.text or "")*8 end
     function frame:GetFrameLevel() return 1 end
     function frame:SetSize(w,h) self.width,self.height=w,h end

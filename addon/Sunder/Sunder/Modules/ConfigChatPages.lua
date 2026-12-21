@@ -435,6 +435,7 @@ local function idleWindowOption(id, name, order, desc)
 end
 
 local function getOpacityOptions()
+  local names = Core.Components.WindowManager.standardWindowNames
   local combatOpacity = opacityOption("combatOpacity", "Combat opacity (%)", 2,
     "Whole-window opacity from entering combat until leaving it. Hover and typing can reveal the window. Default: 5%.", 0)
   combatOpacity.disabled = function () return not chatOpacityValue("combatEnabled") end
@@ -455,10 +456,10 @@ local function getOpacityOptions()
         "Outside combat, a new incoming message restores the window until you click, scroll or type in it."),
     }},
     standardWindows = {type = "group", name = "Dim when idle", order = 3, inline = true, args = {
-      main = idleWindowOption("main", "Main chat", 1, "Applies to General and docked tabs."),
-      messages = idleWindowOption("messages", "Whispers", 2),
-      guild = idleWindowOption("guild", "Guild Chat", 3),
-      party = idleWindowOption("party", "Party Chat", 4),
+      main = idleWindowOption("main", names.main, 1, "Applies to General and docked tabs."),
+      messages = idleWindowOption("messages", names.messages, 2),
+      guild = idleWindowOption("guild", names.guild, 3),
+      party = idleWindowOption("party", names.party, 4),
       other = idleWindowOption("detached-whispers", "Detached whispers (default)", 5,
         "Applies to detached whisper windows without an individual idle dimming preference."),
     }},

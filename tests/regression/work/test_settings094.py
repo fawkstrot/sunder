@@ -826,6 +826,28 @@ end
 EllesmereUI.PanelPP={CreateBorder=function(container) container.border=true end}
 local panel=renderNative("profile")
 local new=assert(inputs[args.new.name])
+local paste=inputs[args.transfer.args.importText.name]
+assert(paste.horizontal=="LEFT" and paste.vertical=="TOP" and (paste.height or 0)>=42,
+  "An empty multiline editor needs an initial visible area")
+local scroll=paste.parent
+local function innerHeight(child, parentHeight)
+  return parentHeight+child.anchors.TOPLEFT[3]-child.anchors.BOTTOMRIGHT[3]
+end
+local box=scroll.parent
+local page=innerHeight(scroll,innerHeight(box,box.parent.height))
+assert(paste.height<=page, "An empty editor must not show an overflow thumb")
+function paste:HasFocus() return self.focus end
+function scroll:GetHeight() return 60 end
+function scroll:GetVerticalScroll() return self.offset or 0 end
+function scroll:SetVerticalScroll(n) self.offset=n end
+paste:fire("OnCursorChanged",0,-110,0,14)
+assert(not scroll.offset,"A synthetic cursor change must not scroll a passive field")
+paste.focus=true
+paste:fire("OnCursorChanged",0,-110,0,14)
+assert(scroll.offset==64)
+paste:fire("OnCursorChanged",0,-20,0,14)
+assert(scroll.offset==20)
+paste.focus=nil
 assert(new.accept.styled and inputs[args.transfer.args.importText.name].parent.parent.border,
   "Input rows did not use the available Ellesmere button and panel styling")
 new:SetText("Partly typed");new:ClearFocus()
@@ -1168,6 +1190,39 @@ assert(builds==0,"A layout update dropped an active numeric draft")
 function width:HasFocus() return false end
 width:fire("OnEditFocusLost")
 assert(builds==1 and width:GetText()=="670" and size=="670","Deferred refresh lost or stale text committed")
+-- The same delivery must catch up once an unchanged Ace input loses focus.
+local activeField={HasFocus=function(self)return self.focused end,
+  HookScript=function(self,event,callback)
+    assert(event=="OnEditFocusLost" and not self.hook,"Added a second blur hook")
+    self.hook=callback
+  end}
+local fieldInfo={option=fields.width}
+function field:GetUserDataTable() return fieldInfo end
+field.editbox=activeField
+activeField.focused=true
+size="680";modules.Config:WindowGeometryChanged()
+size="690";modules.Config:WindowGeometryChanged()
+assert(field.text=="640")
+activeField.focused=false
+assert(activeField.hook,"A focused Ace field never subscribed to catch up")(activeField)
+assert(field.text=="690","An unchanged Ace dimension did not catch up on blur")
+-- A draft created after the resize still belongs to the user.
+activeField.focused=true
+size="700";modules.Config:WindowGeometryChanged()
+field.text="725";field.button={IsShown=function()return true end}
+activeField.focused=false;activeField.hook(activeField)
+assert(field.text=="725")
+field.button=nil
+-- The old callback must not touch a pooled replacement.
+activeField.focused=true;size="710";modules.Config:WindowGeometryChanged()
+local delayed
+function C_Timer.After(_,cb)assert(not delayed);delayed=cb end
+activeField.focused=false;activeField.hook(activeField)
+for k in pairs(fieldInfo) do fieldInfo[k]=nil end
+fieldInfo.option=fields.width
+field.text="880"
+assert(delayed)()
+assert(field.text=="880","A delayed refresh crossed AceGUI ownership")
 """)
 
 from work import window_inspector_cases

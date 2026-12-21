@@ -48,7 +48,11 @@ function core:Dispatch() end
 local wm=core.Components.WindowManager
 local frameStyle=appearance.args.surfaces.args.windowFrameStyle
 assert(frameStyle.get()=="inherit" and wm:FrameStyle()=="current")
+assert(frameStyle.values.inherit=="Automatic" and frameStyle.desc:find("Ellesmere",1,true))
+local active=appearance.args.surfaces.args.active
+assert(active.name()=="Active frame: Sunder neutral")
 modules.Ellesmere.renderedWindowLook="forever"
+assert(active.name()=="Active frame: Aged bronze, following Ellesmere Forever")
 assert(wm:FrameStyle()=="bronze")
 frameStyle.set(nil,"current")
 assert(wm:FrameStyle()=="current")

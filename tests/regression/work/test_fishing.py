@@ -285,8 +285,33 @@ F:RefreshFishingOptions()
 assert(notifications==1)
 F:RefreshFishingOptions(true)
 assert(notifications==1 and updates>=3,"A timer tick rebuilt the settings")
+-- Controls can change while the key has focus, even if the value is unchanged.
+local fieldInfo={"fishing","key",option=fish.key}
+function draft:GetUserDataTable()return fieldInfo end
+local focused=true
+local onBlur
+function draft.editbox:HasFocus()return focused end
+function draft.editbox:HookScript(script,handler)
+  assert(script=="OnEditFocusLost" and not onBlur)
+  onBlur=handler
+end
+F:RefreshFishingOptions()
+F:RefreshFishingOptions()
+assert(notifications==1 and onBlur,"Missing refresh of focused key")
+focused=false; onBlur(draft.editbox)
+assert(notifications==2,"An unchanged key kept equipment controls stale")
+focused=true; F:RefreshFishingOptions(true)
+focused=false; onBlur(draft.editbox)
+assert(notifications==2,"A caption tick rebuilt controls on blur")
+focused=true; F:RefreshFishingOptions()
+editing=true;focused=false;onBlur(draft.editbox)
+assert(notifications==2,"A pending edit was discarded on blur")
+editing=false
+focused=true;F:RefreshFishingOptions()
+focused=false;visible=false;onBlur(draft.editbox)
+assert(notifications==2,"A released field refreshed a hidden panel")
 local last,prior=updates,rebuilds
 visible=false; active="profile"
 F:RefreshFishingOptions()
-assert(updates==last and notifications==1 and rebuilds==prior,"Hidden fish options took over another page")
+assert(updates==last and notifications==2 and rebuilds==prior,"Hidden fish options took over another page")
 ''')

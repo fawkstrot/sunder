@@ -72,7 +72,7 @@ The sliders and built-in window choices follow the active profile. Named Whisper
 
 ## Shared frame style
 
-In **Appearance > Frames & colors > Window frame**, select **Follow Ellesmere**, **Aged bronze**, or **Sunder neutral**. Follow Ellesmere uses Aged bronze for the Forever look. In a mixed setup, it follows Forever trim on the damage meter or minimap. Pick Aged bronze directly to use it standalone or use Sunder neutral for the original frame.
+Open **Chat → Appearance → Frames and colors** and choose a **Frame style**. **Automatic** uses Sunder neutral by default. It switches to Aged bronze when Ellesmere uses its Forever look, including mixed setups with Forever trim on the damage meter or minimap. The **Active frame** line identifies the result. Choose **Aged bronze** or **Sunder neutral** directly to keep that style in either host.
 
 Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Warm title glyphs sit directly on the bronze band. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
 

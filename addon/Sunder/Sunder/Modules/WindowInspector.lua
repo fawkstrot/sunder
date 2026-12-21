@@ -58,9 +58,10 @@ local function summary()
       if not external then matched=true end
     end
   end
-  if matched and window.settings.movementLocked then lines[#lines+1]=L("Matching paused until you unlock this window.") end
-  local movable,reason = wm:CanPositionWindow(window.id)
-  if not movable and reason then lines[#lines+1]=reason end
+  local paused = matched and window.settings.movementLocked
+  if paused then lines[#lines+1]=L("Matching paused until you unlock this window.") end
+  local movable,reason,code = wm:CanPositionWindow(window.id)
+  if not movable and reason and not (paused and code=="locked") then lines[#lines+1]=reason end
   return table.concat(lines,"\n")
 end
 
@@ -200,7 +201,8 @@ local function unlink(axis,name,order)
     local owner,_,external=wm:SizeOwner(window.id,axis)
     return not owner or external
   end
-  return {type="execute", name=name, order=order, width="relative", relWidth=.49, hidden=hidden,
+  -- A single matched axis must not split Lock and Edit layout across rows.
+  return {type="execute", name=name, order=order, width="full", hidden=hidden,
     func=function() if not hidden() then wm:UnlinkWindowSize(target().id,axis) end end}
 end
 
@@ -290,18 +292,6 @@ function C:BuildWindowInspector()
       name=function() return (preview()) end},
     apply={type="execute",order=16,hidden=hideApply,disabled=cannotApply,func=apply,
       name=function() return C.inspector and C.inspector.keep and L("Apply match") or L("Copy once") end},
-    edge={type="select",name="Collapse toward",order=17,
-      hidden=function() local window=target(); return not window or window.kind=="native" end,
-      values=wm:CollapseEdgeValues(),
-      get=function() local window=target(); return window and window.settings.minimizeEdge or "TOP" end,
-      set=function(_,edge) local window=target(); if window then wm:SetWindowCollapseEdge(window.id,edge) end end},
-    idle={type="toggle",name="Dim when idle",order=18,width="relative",relWidth=.49,
-      hidden=function() local window=target(); return not window or not window.opacityID end,
-      get=function() local window=target(); return window and window.opacityID and wm:GetChatIdleDim(window.opacityID) or false end,
-      set=function(_,value)
-        local window=target()
-        if window and window.opacityID then wm:SetChatIdleDim(window.opacityID,value) end
-      end},
     reset={type="execute",name="Reset position",order=19,width="relative",relWidth=.49,disabled=cannotPosition,
       func=function() if not cannotPosition() then wm:ResetWindowPosition(target().id) end end},
     advanced=disclosure("position","Advanced layout…",20),
@@ -317,5 +307,18 @@ function C:BuildWindowInspector()
       end},
     x=offset("x","Horizontal offset",22),
     y=offset("y","Vertical offset",23),
+    -- Native slots omit collapse, so keep optional fields after paired actions.
+    edge={type="select",name="Collapse toward",order=24,
+      hidden=function() local window=target(); return not window or window.kind=="native" end,
+      values=wm:CollapseEdgeValues(),
+      get=function() local window=target(); return window and window.settings.minimizeEdge or "TOP" end,
+      set=function(_,edge) local window=target(); if window then wm:SetWindowCollapseEdge(window.id,edge) end end},
+    idle={type="toggle",name="Dim when idle",order=25,width="relative",relWidth=.49,
+      hidden=function() local window=target(); return not window or not window.opacityID end,
+      get=function() local window=target(); return window and window.opacityID and wm:GetChatIdleDim(window.opacityID) or false end,
+      set=function(_,value)
+        local window=target()
+        if window and window.opacityID then wm:SetChatIdleDim(window.opacityID,value) end
+      end},
   }}
 end

@@ -142,8 +142,8 @@ function Core:BuildAppearanceOptions(chat, whispers)
     editor = group("Typing area", 4, take(editor, {"editBoxBackgroundColor", "editBoxMessageSeparatorColor"})),
 
     windowFrameStyle=field("windowFrameStyle","select","Frame style",1,{
-      values={inherit="Follow Ellesmere",current="Sunder neutral",bronze="Aged bronze"},
-      desc="Follow Ellesmere uses Aged bronze for the Forever look, including mixed setups where the damage meter or minimap uses Forever. Sunder neutral is the fallback.",
+      values={inherit="Automatic",current="Sunder neutral",bronze="Aged bronze"},
+      desc="Automatic uses Sunder neutral unless Ellesmere uses the Forever look on the UI, damage meter or minimap. Then it uses Aged bronze.",
       set=function(_,value)
         Core.db.profile.windowFrameStyle=value
         Core:Dispatch(Constants.ACTIONS.UpdateConfig("windowFrameStyle"))

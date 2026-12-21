@@ -43,6 +43,18 @@ def run():
     modules.Whispers.previewActive=true
     assert(page.windowSettings.disabled())
     modules.Whispers.previewActive=nil
+    local inspect=options.args.chat.args.windows.args.inspector.args
+    assert(inspect.unlinkWidth.width=="full" and inspect.unlinkHeight.width=="full",
+      "An optional single unlink action must not displace lock/layout or match/copy")
+    assert(inspect.idle.order>inspect.advanced.order and inspect.edge.order>inspect.advanced.order,
+      "An absent native collapse control must not displace the layout actions")
+    inspect.target.set(nil,"messages")
+    assert(wm:MatchWindowSize("messages","main","width",true))
+    inspect.lock.set(nil,true)
+    assert(inspect.summary.name():find("Matching paused") and not inspect.summary.name():find("Unlock this window"),
+      "One locked match should have just one unlock hint")
+    inspect.unlinkWidth.func()
+    assert(inspect.summary.name():find("Unlock this window"))
     """)
     lua = settings_runtime()
     lua.execute("""

@@ -71,12 +71,12 @@ function Core:BuildOptions()
   local function shortcut(key, order, brief)
     local action = config:CommandAction(key)
     return {type = "execute", name = brief or action.label, desc = brief and action.label,
-      -- Native Ace Flow pairs two 320 px actions or wraps one onto each line.
-      func = action.run, order = order, arg = "openWindow", width = 320 / 170,
+      -- Preserve pairs as Ace Flow resizes. SunderAction wraps long labels.
+      func = action.run, order = order, arg = "openWindow", width = "relative", relWidth = .49,
       disabled = action.unavailable and function () return action.unavailable() ~= nil end}
   end
   local function navigate(name, order, run)
-    return {type="execute", name=name, order=order, width=320 / 170, arg="navigation", func=run}
+    return {type="execute", name=name, order=order, width="relative", relWidth=.49, arg="navigation", func=run}
   end
   local whisperHelp = config:CommandAction("favorites").unavailable
   local args = {
@@ -186,6 +186,12 @@ function Core:PrepareOptions(options)
     for _, option in pairs(group.args or {}) do
       if option.type == "execute" and not option.dialogControl and not option.confirm then
         option.dialogControl = "SunderAction"
+      elseif not option.dialogControl and not option.control then
+        if option.type == "description" then
+          option.dialogControl = self.OptionLabel
+        elseif option.type == "input" and option.multiline then
+          option.dialogControl = self.OptionMultiline
+        end
       end
       if option.type == "execute" and option.arg == "openWindow" then
         option.func = config:WindowAction(option.func)

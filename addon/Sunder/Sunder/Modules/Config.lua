@@ -399,6 +399,39 @@ function C:RefreshWindowSizeOptions()
   if self.options then self:WindowGeometryChanged() end
 end
 
+-- AceGUI clears the userdata table when a pooled widget is released. Keep
+-- the pending work there and recheck ownership after any Enter/OK handling.
+local refreshStandalone
+local refreshOnBlur = {}
+local function preserveEdit(widget, info, state)
+  local box = widget.editbox
+  if widget.button and widget.button:IsShown() then return true end
+  if not box or not box:HasFocus() then return false end
+  if state.valuesOnly or not box.HookScript then return true end
+
+  local pending = info[refreshOnBlur] or {}
+  pending.section = state.section
+  pending.rebuild = pending.rebuild or state.rebuild
+  info[refreshOnBlur] = pending
+  if not box.sunderRefreshHook then
+    box.sunderRefreshHook = true
+    box:HookScript("OnEditFocusLost", function()
+      local request = widget:GetUserDataTable()[refreshOnBlur]
+      if not request then return end
+      C_Timer.After(0, function()
+        local current = widget:GetUserDataTable()
+        if current[refreshOnBlur] ~= request then return end
+        current[refreshOnBlur] = nil
+        refreshStandalone(request)
+        if request.visible and request.rebuild and not request.editing then
+          Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
+        end
+      end)
+    end)
+  end
+  return true
+end
+
 -- AceConfigDialog injects option metadata into pooled widgets. Walk the
 -- current children at delivery time so no recycled controls are retained.
 local function refreshPanel(widget, state)
@@ -410,9 +443,7 @@ local function refreshPanel(widget, state)
     if option.arg == "liveDescription" and type(option.name) == "function" then
       widget:SetText(option.name(info))
     elseif option.type == "input" then
-      if (widget.button and widget.button:IsShown()) or (widget.editbox and widget.editbox:HasFocus()) then
-        state.editing = true
-      end
+      if preserveEdit(widget, info, state) then state.editing = true end
     elseif option.type == "toggle" and widget.SetValue and type(option.get) == "function" then
       widget:SetValue(option.get(info))
     end
@@ -422,8 +453,7 @@ local function refreshPanel(widget, state)
       widget:SetText(option.name(info))
     elseif option.type == "input" then
       -- AceGUI leaves its Accept button up for unsubmitted edits after blur.
-      local pending = widget.button and widget.button:IsShown()
-      if pending or (widget.editbox and widget.editbox:HasFocus()) then
+      if preserveEdit(widget, info, state) then
         state.editing = true
       else
         widget:SetText(option.get(info))
@@ -435,7 +465,7 @@ local function refreshPanel(widget, state)
   end
 end
 
-local function refreshStandalone(state)
+function refreshStandalone(state)
   refreshPanel(AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder, state)
   local panels = AceConfigDialog.BlizOptions and AceConfigDialog.BlizOptions.Sunder
   if panels then
@@ -446,9 +476,9 @@ end
 -- Events can change a feature while its page is open. Update live captions
 -- in place. Only refresh choices on that page and preserve outstanding edits.
 function Core:RefreshFeatureOptions(section, valuesOnly)
-  local state = {section=section}
+  local state = {section=section, valuesOnly=valuesOnly, rebuild=not valuesOnly}
   refreshStandalone(state)
-  if state.visible and not state.editing and not valuesOnly then
+  if state.visible and not state.editing and state.rebuild then
     self.Libs.AceConfigRegistry:NotifyChange("Sunder")
   end
   local integration = self:GetModule("Ellesmere", true)
@@ -467,6 +497,7 @@ function C:WindowGeometryChanged(structural)
     local mode = self.inspector and self.inspector.mode
     local rebuild = controlsChanged or mode=="match" or mode=="position"
     self.windowControlsChanged = nil
+    state.rebuild = rebuild
     refreshStandalone(state)
     local integration = Core:GetModule("Ellesmere", true)
     if integration and integration.RefreshWindowDimensions then integration:RefreshWindowDimensions() end

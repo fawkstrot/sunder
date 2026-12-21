@@ -12,14 +12,14 @@ local function readable(value)
   return (not canaccessvalue or canaccessvalue(value)) and type(value)=="number" and math.abs(value)<math.huge
 end
 
-local function unavailable(text)
-  return false, Core.Localize and Core:Localize(text) or text
+local function unavailable(text, code)
+  return false, Core.Localize and Core:Localize(text) or text, code
 end
 
 local function canPosition(window)
   if not window then return unavailable("Select an available window.") end
   if InCombatLockdown() then return unavailable("Wait until combat ends to move this window.") end
-  if not Manager:CanMove(window.settings) then return unavailable("Unlock this window to move it.") end
+  if not Manager:CanMove(window.settings) then return unavailable("Unlock this window to move it.", "locked") end
   if Core.sunderEllesmereEditing then return unavailable("Finish editing the layout first.") end
   local host, frame, state = window.host, window.frame, window.state or window.settings
   local root = window.kind=="main" and frame and frame.layoutContainer

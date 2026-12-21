@@ -467,8 +467,16 @@ local function getMessageOptions()
               Core.db.profile.mouseOverTooltips = input
             end,
           },
+        }
+      },
+      filters = {
+        name = "Message filters",
+        type = "group",
+        inline = true,
+        order = 4.5,
+        args = {
           messageBlacklistEnabled = {
-            name = "Message blacklist",
+            name = "Hide messages by phrase",
             desc = "Hide chat messages containing any blocked phrase.\nDefault: off",
             type = "toggle",
             order = 5.3,
@@ -481,7 +489,7 @@ local function getMessageOptions()
             end,
           },
           messageBlacklist = {
-            name = "Blocked phrases",
+            name = "Phrases to hide",
             desc = "Enter one plain-text phrase per line. Matching ignores letter case and repeated whitespace.",
             type = "input",
             multiline = 8,
@@ -711,13 +719,12 @@ function C:OrganizeMessages(chat,whispers)
   behavior.emoteStyle.hidden=emotesOff
   behavior.indentWordWrap.name="Indent wrapped lines"
   behavior.mouseOverTooltips.name="Show tooltips for links"
-  behavior.messageBlacklistEnabled.name="Hide messages that contain a phrase"
-  behavior.messageBlacklist.name="Phrases to hide"
-  behavior.messageBlacklist.hidden=function()return not filtered()end
-  behavior.filterStatus={type="description",order=5.32,name=function()
+  local filters=args.filters.args
+  filters.messageBlacklist.hidden=function()return not filtered()end
+  filters.filterStatus={type="description",order=5.32,name=function()
     if not (Core.db.profile.messageBlacklist or ""):find("%S") then return "Add a phrase to start filtering." end
     return "Phrase filtering is active. Enter one phrase per line."
-  end,hidden=behavior.messageBlacklist.hidden}
+  end,hidden=filters.messageBlacklist.hidden}
   args.section6.args.scrollbackLines.name="Lines available for copying"
   local extras=args.section6.args
   extras.resetIcons={type="execute",name="Restore default icon alignment",order=7,
@@ -729,7 +736,7 @@ function C:OrganizeMessages(chat,whispers)
   Core:AddDisclosure(args,"extra",4,"More message options…","Hide message options",{"section6"})
   -- Show the original switch while exploring more options or when filtering
   -- is active. Expanding this section must never turn saved phrases back on.
-  behavior.messageBlacklistEnabled.hidden=function(info)
+  args.filters.hidden=function(info)
     return not filtered() and args.section6.hidden(info)
   end
   return page

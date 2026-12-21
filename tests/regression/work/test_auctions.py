@@ -210,6 +210,10 @@ assert(Trades.enabled and Receipts.enabled and Auctions.events)
 local options = Core.features.auctions.buildOptions().args
 assert(options.open.name=="Open results and trade log" and options.open.order < options.watchlist.order)
 assert(options.watchlist.order < options.advanced.order and options.advanced.arg=="disclosure")
+assert(options.watchlist.width=="full" and (options.watchlist.multiline or 0)>=3,
+  "A populated list needs enough editor space to review the IDs")
+local many="2770, 2771, 2772, 3858, 10620, 2589, 2592, 4306,\\n4338, 14047, 2318, 2319, 4234, 4304, 8170, 765"
+assert(options.watchlist.validate(nil,many)==true and #Auctions.ParseWatchlist(many)==16)
 assert(options.watchSummary.name():find("Default watchlist",1,true) and options.watchSummary.name():find("Wool Cloth",1,true),
   "A blank watchlist must show the actual default items without scanning")
 local itemName=C_Item.GetItemNameByID

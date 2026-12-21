@@ -363,6 +363,8 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       args.world={type="group",name=group[2],order=3,args=options}
       options.enableHelp={type="description",order=1,name="Turn on advanced overrides in Plate overrides to change these settings.",
         hidden=function() return config().advancedEnabled end}
+      options.openOverrides={type="execute",name="Open plate overrides",order=1.5,arg="navigation",
+        hidden=options.enableHelp.hidden,func=function() Core:GetModule("Config"):OpenSettings("nameplates","advanced") end}
       options.status=friendly.status
       -- A saved world preference shares the original master switch. Bind
       -- consent to the current profile and its world settings in both hosts.
@@ -411,6 +413,9 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       local slider = type(minimum) == "number"
       local function preferred() return config().overrides and config().overrides[key] end
       local function active() return preferred() ~= nil and preferred() ~= "" end
+      -- With the shared switch off, summarize inherited world settings in
+      -- one line. A saved override must remain visible before confirmation.
+      local function summarize() return group[1]=="world" and not config().advancedEnabled and not active() end
       local function unavailable() return read(key)==nil or clientReadOnly(key)
         or (preset and not control[7] and tonumber(defaultValue(key))==nil) end
       local function unusable() return unavailable() or (active() and not requested(control,preferred())) end
@@ -446,7 +451,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
           return math.max(minimum,math.min(option.max,value))
         end
         options[key.."Override"]={type="toggle",name=L("Override %s", subject),order=11+index*3,
-          get=active,hidden=unusable,
+          get=active,hidden=function() return summarize() or unusable() end,
           disabled=function() return not config().advancedEnabled or unavailable() end,
           set=function(_, enabled) if not unusable() then store(enabled and tostring(option.get()) or "",enabled) end end,
         }
@@ -468,6 +473,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
           if active() and unusable() then
             return L("%s · Saved value %s is unavailable.\n%s", translated, preferred(), describe(key,format))
           end
+          if summarize() then return translated.."  "..describe(key,format) end
           return describe(key,format)
         end}
       options[key.."Clear"]={type="execute",order=13.5+index*3,name=L("Clear saved override for %s", subject),

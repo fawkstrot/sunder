@@ -99,6 +99,7 @@ Sunder\Modules\Fonts.lua
 Sunder\Components\ChatAppearancePreview.lua
 Sunder\Components\OptionDisclosure.lua
 Sunder\Components\OptionAction.lua
+Sunder\Components\OptionText.lua
 Sunder\Modules\Hyperlinks.lua
 Sunder\Modules\NewsData.lua
 Sunder\Modules\News.lua

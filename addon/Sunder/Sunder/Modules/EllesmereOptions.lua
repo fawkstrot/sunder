@@ -406,7 +406,11 @@ end
 local function inputRow(ctx, text, option, getText, commit)
   local multiline = option.multiline
   local characterInput = Core.CharacterInput and option.dialogControl == Core.CharacterInput
-  local height = multiline and (math.max(3, tonumber(multiline) or 4) * 14 + 82) or 50
+  local editorHeight = multiline and math.max(3, tonumber(multiline) or 4) * 14
+  -- Reserve the label and gaps (32), both scroll insets (12) and the
+  -- action footer (42). One spare unit absorbs fractional pixel rounding
+  -- so an empty editor does not advertise overflow at different scales.
+  local height = editorHeight and editorHeight + 87 or 50
   if ctx.prebuild then return ctx.y - height end
   local width = ctx.parent:GetWidth() - ctx.pad * 2
   local frame = CreateFrame("Frame", nil, ctx.parent)
@@ -443,11 +447,24 @@ local function inputRow(ctx, text, option, getText, commit)
     scroll:SetPoint("TOPLEFT", 6, -6)
     scroll:SetPoint("BOTTOMRIGHT", -26, 6)
     editBox = CreateFrame("EditBox", nil, scroll)
+    -- Seed a visible area before native multiline reflow. A width-only
+    -- scroll child can stay at zero height even after it receives text.
+    editBox:SetSize(width - 80, editorHeight)
     editBox:SetMultiLine(true)
     editBox:SetFontObject("ChatFontNormal")
-    editBox:SetWidth(width - 80)
+    Core:AlignOptionEditor(editBox)
     scroll:SetScrollChild(editBox)
-    -- An empty box is one line tall, so the whole frame focuses it.
+    editBox:SetScript("OnCursorChanged", function(box, _, y, _, lineHeight)
+      if not box:HasFocus() then return end
+      local offset, page = scroll:GetVerticalScroll(), scroll:GetHeight()
+      local top = math.max(0, -y)
+      if top < offset then
+        scroll:SetVerticalScroll(top)
+      elseif top + lineHeight > offset + page then
+        scroll:SetVerticalScroll(top + lineHeight - page)
+      end
+    end)
+    -- The whole frame focuses even a one-line or empty editor.
     container:EnableMouse(true)
     container:SetScript("OnMouseDown", function () editBox:SetFocus() end)
     if Ellesmere.skin then

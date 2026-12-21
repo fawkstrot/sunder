@@ -1,5 +1,9 @@
 local Core, Constants, Utils = unpack(select(2, ...))
 local Manager = Core.Components.WindowManager
+-- Keep names stable across the inspector and idle preferences, including
+-- disabled rooms that cannot currently be used as matching targets.
+local names = {main="General", messages="Whispers", guild="Guild", party="Party & Raid"}
+Manager.standardWindowNames = names
 local function label(text) return Core.Localize and Core:Localize(text) or text end
 
 -- A descriptor is a short-lived view of the existing owner. Never open a
@@ -8,7 +12,7 @@ function Manager:SizeWindows()
   local ui = Core:GetModule("UIManager", true)
   local controls = ui and ui.mainControls
   local main = self:Settings("main")
-  local windows = {{id="main", name=label("General"), kind="main", host=controls,
+  local windows = {{id="main", name=label(names.main), kind="main", host=controls,
     frame=ui and ui.moverFrame, settings=main, state=main, token=Core.db.profile, opacityID="main"}}
   local function room(id, name, settings, host, state, opacityID, limits)
     if not settings or (host and (host.previewActive or host.transientSettings)) then return end
@@ -17,7 +21,7 @@ function Manager:SizeWindows()
   end
   local whispers = Core:GetModule("Whispers", true)
   if whispers and whispers.Settings and whispers:Settings().enabled then
-    room("messages", label("Whispers"), whispers:Settings(), whispers)
+    room("messages", label(names.messages), whispers:Settings(), whispers)
     for _, group in ipairs(whispers:WorkspaceGroups()) do
       room(group.id, group.name, group.saved, whispers.workspaces and whispers.workspaces[group.id],
         nil, "workspace:"..group.id, whispers)
@@ -27,7 +31,7 @@ function Manager:SizeWindows()
     local controller = self.chatRooms and self.chatRooms[id]
     if controller and controller:IsRoomEnabled() then
       local settings, state = controller:RoomGeometry()
-      room(id, label(id == "guild" and "Guild" or "Party & Raid"), settings, controller.room, state, nil, controller)
+      room(id, label(names[id]), settings, controller.room, state, nil, controller)
     end
   end
   local native = {}

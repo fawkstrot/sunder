@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from work.settings_fixture import settings_runtime
+from work.settings_fixture import register_ellesmere, settings_runtime
 
 
 def visible_controls(lua):
@@ -95,6 +95,7 @@ assert(not pages.messages.args.section1.args.iconTextureYOffset,"legacy offset s
 assert(options.args.about.args.practice.args.practice and options.args.about.args.practice.args.preview)
 """)
 options_lua = settings_runtime()
+register_ellesmere(options_lua)
 options_lua.execute("""
 local p=core.db.profile
 function core:Dispatch() end
@@ -102,17 +103,32 @@ local a=options.args.chat.args.messages.args
 local more=a.section6
 local t=a.section1.args
 local b=a.section5.args
-assert(more.hidden() and b.messageBlacklistEnabled.hidden())
+local group=assert(a.filters,"Expected a separate Message filters group after More message options")
+assert(group.type=="group" and group.inline and group.name=="Message filters")
+assert(a.extra.order<group.order and group.order==4.5 and group.order<more.order)
+assert(not b.messageBlacklistEnabled and not b.messageBlacklist and not b.filterStatus)
+local f=group.args
+local label="Hide messages by phrase"
+assert(f.messageBlacklistEnabled.name==label)
+local function checkFilters(visible,enabled)
+  assert(not group.hidden()==visible)
+  assert(not f.messageBlacklist.hidden()==enabled and not f.filterStatus.hidden()==enabled)
+  local switch=renderNative("chat","Messages")[label]
+  assert((switch~=nil)==visible,"Ellesmere filter switch visibility disagrees")
+  if visible then assert(switch.value==enabled) end
+  return switch
+end
 p.messageBlacklist="TEST FILTER"
+checkFilters(false,false)
 a.extra.func()
-assert(not more.hidden() and not b.messageBlacklistEnabled.hidden())
-assert(not p.messageBlacklistEnabled and b.messageBlacklist.hidden() and p.messageBlacklist=="TEST FILTER")
-b.messageBlacklistEnabled.set(nil,true)
+assert(not more.hidden() and not p.messageBlacklistEnabled and p.messageBlacklist=="TEST FILTER")
+checkFilters(true,false).set(true)
 a.extra.func()
-assert(more.hidden() and not b.messageBlacklistEnabled.hidden() and not b.messageBlacklist.hidden())
-assert(b.messageBlacklist.get()=="TEST FILTER")
-b.messageBlacklistEnabled.set(nil,false)
-assert(b.messageBlacklistEnabled.hidden() and p.messageBlacklist=="TEST FILTER")
+assert(more.hidden() and f.messageBlacklist.get()=="TEST FILTER")
+checkFilters(true,true)
+f.messageBlacklistEnabled.set(nil,false)
+checkFilters(false,false)
+assert(p.messageBlacklist=="TEST FILTER")
 local r=more.args.resetIcons
 assert(r.hidden())
 local default=p.iconTextureYOffset
@@ -137,6 +153,17 @@ for _,item in ipairs({pages.guild.args.collapse,pages.party.args.collapse,pages.
   assert(item.values.TOP==edge.TOP and item.values.BOTTOM==edge.BOTTOM, "collapse choices disagree across windows")
 end
 local v=pages.visibility.args
+-- A window keeps its name when switching from sizing to visibility.
+local idle=v.standardWindows.args
+local chooser=pages.windows.args.inspector.args.target.values()
+for id,label in pairs({main="General", messages="Whispers", guild="Guild", party="Party & Raid"}) do
+  assert(idle[id].name==label, id.." changes names in Visibility")
+  assert(not chooser[id] or chooser[id]==label)
+end
+v.choose.func()
+local native=renderNative("chat","Visibility")
+assert(native.General and native.Whispers and native.Guild and native["Party & Raid"])
+v.choose.func()
 local timer=pages.whispers.args.visibility.args.fallback.args
 p.whispers.visibility="timer"
 local old=p.whispers.fadeTime

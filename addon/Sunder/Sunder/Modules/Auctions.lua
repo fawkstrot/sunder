@@ -632,7 +632,7 @@ Core:RegisterFeature("auctions", {
       end},
       watchHelp = {type = "description", order = 2.5,
         name = "Enter up to 16 item IDs or links separated by spaces or commas. Clear the field to restore the default list."},
-      watchlist = {type = "input", name = "Custom watchlist", order = 3, width = "full", get = getSetting, set = setSetting,
+      watchlist = {type = "input", name = "Custom watchlist", order = 3, width = "full", multiline = 3, get = getSetting, set = setSetting,
         validate = function(_, value) local items, failure = Auctions.ParseWatchlist(value); return items and true or failure end},
       limits = {type = "header", name = "Purchase limits", order = 3.5},
       maxTradePercent = range("Spend per trade (%)", 4, 1, 10, 1, "Maximum share of available gold to spend on one trade."),
