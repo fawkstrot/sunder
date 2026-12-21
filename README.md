@@ -56,6 +56,7 @@ The default target is `C:/Program Files (x86)/World of Warcraft/_forever_/Interf
 | `tools/`, `tests/` | Validation, release tooling and fixtures |
 | `docs/` | Architecture, feature guides and validation records |
 | `tests/simulator/`, `tools/simulator.py` | [Isolated Forever simulator](docs/SIMULATOR.md) scenarios and launcher |
+| `.agents/skills/sunder-hillclimb/`, `.codex/hooks.json` | [Sunder request workflow](docs/DEVELOPMENT.md#codex-workflow) and its project reminder |
 | `.agents/skills/superpowers/` | Project workflow skills and their [MIT license](.agents/skills/superpowers/LICENSE) |
 | `experiments/WowSoundTrigger/` | [Standalone Windows experiment](experiments/WowSoundTrigger/README.md), excluded from addon packages |
 

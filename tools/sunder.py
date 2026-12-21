@@ -115,7 +115,8 @@ REGRESSIONS = (
     'work/test_chat_window_opacity.py', 'work/test_group_access.py', 'work/test_entry_points.py',
     'work/test_sunder_platform.py',
 )
-TOOLING = ('test_migration.py', 'test_workflow.py', 'test_release.py', 'test_simulator.py', 'test_runner.py')
+TOOLING = ('test_migration.py', 'test_workflow.py', 'test_release.py', 'test_simulator.py', 'test_runner.py',
+           'test_hillclimb.py')
 DEFAULT_JOBS = min(4, os.cpu_count() or 1)
 
 

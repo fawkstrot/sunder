@@ -20,7 +20,7 @@ Use a focused run while editing. Run the full suite before delivery. The dry run
 
 ### Current ownership
 
-The current suite has **30 Lua behavior roots and five tooling roots**. A reachability check accounts for 67 Python regression scripts, including all 66 originals and `entry_points`. Six shared fixture modules provide setup. A separate instrumented run observed 75 script executions. All 67 scripts reached Lua assertions. The trace counted calls, including repeated checks inside loops and setup. It cannot measure branch coverage. The two sweeps of the timed message scenario exercise both conversation layouts. Guild, Party and transcript geometry no longer replay the entire Whispers chain.
+The current suite has **30 Lua behavior roots and six tooling roots**. A reachability check accounts for 67 Python regression scripts, including all 66 originals and `entry_points`. Six shared fixture modules provide setup. A separate instrumented run observed 75 script executions. All 67 scripts reached Lua assertions. The trace counted calls, including repeated checks inside loops and setup. It cannot measure branch coverage. The two sweeps of the timed message scenario exercise both conversation layouts. Guild, Party and transcript geometry no longer replay the entire Whispers chain.
 
 | To exercise | Run with `test --focus` |
 | --- | --- |
@@ -34,6 +34,9 @@ The current suite has **30 Lua behavior roots and five tooling roots**. A reacha
 | Stun effects and overlay rendering | `stun_meters stun_meters_view stun_meters_nameplates` |
 | Auction watchlist, model, reader, refresh, trades, receipts and ledger | `auctions auction_model auction_reader auction_refresh auction_trades auction_receipts auction_ledger` |
 | Migration, gate behavior, temporary deployment, packaging, release and simulator launcher | `migration runner workflow release simulator` |
+| Sunder project instructions, skill discovery paths and prompt reminder | `hillclimb` |
+
+For workflow changes, run `python tools/sunder.py test --focus hillclimb runner` and the full suite. The reminder test limits execution to a static shell echo and supplies only synthetic input. It cannot grant hook trust or prove how an agent will behave. Repeat the [pressure scenarios](../HILLCLIMB_LOG.md) in fresh contexts after changing skill behavior. Compare decisions, data preservation and evidence. Test destructive failure modes only in a disposable repository with synthetic changes.
 
 In the nested map below, the Whispers sequence through `favorites095` runs under that root. `archive` also exercises the history setup. `global_appearance` and `edit_registration0910` still use the Whispers setup, with `editmode099` under the latter. The two item roots exercise `item_protection090`, with `item_badges091` under `item_clicks093`. `editors_bounds` runs the `glassy` and `resize` scenarios.
 
@@ -141,6 +144,7 @@ Assertion tracing also found four misleading checks. The toast inset guard read 
 | --- | --- |
 | `tests/regression/work/test_entry_points.py` | Added after the baseline. Resolves binding labels, opens launcher actions, checks Help destinations and the upgrade notice, verifies legacy and current links and rejects formatting debris in release notes |
 | `tests/test_runner.py` | Static reachability, focused selection, output markers, nested failures and dry runs. An injected installed hash mismatch must restore both original folders |
+| `tests/test_hillclimb.py` | Project instruction budget, skill entry point and local links, static prompt-independent reminder in different working directories |
 | `tests/test_migration.py` | Independent database import, aliases and collisions, media remapping, profile transfers and asset resolution |
 | `tests/test_workflow.py` | Temporary-target installation, preservation, rollback and deterministic clean and upgrade archives. Fixtures must avoid overwriting real deployment pointers or sibling builds |
 | `tests/test_release.py` | Local preparation, release types, guards, version lookup and manifest checks using mocked network responses |

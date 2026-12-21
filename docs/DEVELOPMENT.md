@@ -2,6 +2,16 @@
 
 Start with [current status and validation](CONTEXT.md), [test coverage](TESTING.md) and the [interface review](INTERFACE_REVIEW.md). The dated implementation notes below record earlier configurations and test counts. Use the current feature guides and the CLI for new work.
 
+## Codex workflow
+
+Start a fresh Codex session in Sunder after changing [project instructions](../AGENTS.md). They route every request, including follow-ups, to [sunder-hillclimb](../.agents/skills/sunder-hillclimb/SKILL.md). The [module invariants](AGENT_INVARIANTS.md) continue the root guide. Keeping the root within [Codex's default 32 KiB budget](https://learn.chatgpt.com/docs/agent-configuration/agents-md) avoids cutting off later rules. No global configuration is needed.
+
+The [project hook](../.codex/hooks.json) adds a fixed reminder on prompt submission. It uses a literal echo command with no prompt processing, storage, network access or Git operations. In a trusted checkout, open `/hooks` in the Codex CLI to inspect and trust the Sunder `UserPromptSubmit` entry. Codex [requires review again when the definition changes](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks). The project instructions still apply while the hook awaits approval or where hooks are unavailable.
+
+Questions, proposals and review requests stay read-only unless the user authorizes edits. Ask one interactive question when a choice matters. For approved changes, the [implementation loop](../.agents/skills/sunder-hillclimb/references/iteration.md) connects the bundled Superpowers skills to Sunder's research, ownership, testing and review requirements. Use the [run log](../HILLCLIMB_LOG.md) to resume from the last verified result. A failed trial never authorizes clearing the user's checkout.
+
+Use the installed addon workflow below for addon work. A change confined to repository tooling, agent instructions or development guides needs no game installation or player-facing release note. Compare current guidance and update the relevant skills, guides, tests and dated context together.
+
 ## Character permissions and group requests
 
 Register character permissions through `Core.Whitelist:RegisterPermission(id, label, changed, description)` before settings are built. Use a unique stable string ID and check `Core.Whitelist:Allows(name, id)` at the action boundary. The optional change callback receives the normalized key and grant state. See [Whitelist](WHITELIST.md) and `tests/regression/work/test_group_access.py` for lifecycle and validation.

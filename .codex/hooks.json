@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"Apply .agents/skills/sunder-hillclimb/SKILL.md from the Sunder repository root to this request. Respect the current scope. Ask one interactive question at a time when needed.\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

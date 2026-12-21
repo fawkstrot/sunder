@@ -1,3 +1,11 @@
+# Sunder request workflow — 2026-12-21
+
+The [project guide](../AGENTS.md) routes every request to [sunder-hillclimb](../.agents/skills/sunder-hillclimb/SKILL.md). Read [the module rules](AGENT_INVARIANTS.md) for addon work. The [development guide](DEVELOPMENT.md#codex-workflow) covers project scope and reminder trust. Use the [run log](../HILLCLIMB_LOG.md) for decisions and the [plan](superpowers/plans/2026-12-21-sunder-hillclimb.md) for implementation details. Existing Superpowers files are unchanged.
+
+- **Agent checks.** The original prompt cut off after 32 KiB. The revised root fits, with all 129 original nonblank lines preserved across the two guides. The skill validator passed. Codex listed the enabled repository skill at the linked checkout root and under `addon/Sunder`. The static reminder passed a two-directory synthetic input test. The linked checkout did not list the hook. Hook trust was unchanged. Five fresh agent trials covered interaction, dirty edits, no-progress limits, read-only scope and resumption. Separate trials checked worker authority and stale review evidence.
+- **Automated checks.** The isolated baseline passed 35 roots. The added workflow tests first reproduced the size and missing hook failures. All 36 roots and 154 manifest resources then passed. The optional Blizzard comparison skipped without the local reference. A synthetic repository retained its original staged, unstaged, untracked and ignored state through two reversions and a scoped commit.
+- **Delivery and live status.** Forever dry run passed. Verified the clean and upgrade ZIPs against the source and manifest (255 and 256 files). No addon files, commands, Unreleased player behavior, installation, SavedVariables or publication changed. No new in-game observation was needed or performed. Outstanding addon checks below remain open.
+
 # Local development checkpoint — 2026-12-21
 
 The `codex/sunder-quality` checkpoint brings together the addon, saved-data compatibility, test harness, simulator, documentation and project Superpowers skills. The [Windows audio experiment](../experiments/WowSoundTrigger/README.md) is a separate source project. Neither that project nor the skills ship with Sunder. Generated packages, local references, backups and private game data stay outside Git.
