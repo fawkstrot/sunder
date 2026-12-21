@@ -212,6 +212,19 @@ function Manager:WriteWindowSize(window, width, height, following)
   end
 end
 
+local function refreshHeader(window)
+  local host=window.host
+  local header=host and host.nativeHeader or window.window and window.window.detachedLayout.dock
+  if header and header.windowControls and header.windowControls.fitMainActions then
+    header.windowControls.fitMainActions(true)
+    if header.ScheduleTabOrder then header:ScheduleTabOrder() end
+  elseif host and host.hubChrome and host.hubActionButtons and host.LayoutHeaderStrip then
+    host:LayoutHeaderStrip()
+  elseif host and host.hubActionButtons then
+    Manager:RefreshRoomActions(host)
+  end
+end
+
 function Manager:SetWindowLocked(id, locked)
   local window = self:SizeWindow(id)
   if not window then return false end
@@ -221,7 +234,7 @@ function Manager:SetWindowLocked(id, locked)
   local dock = window.window and window.window.detachedLayout.dock
   local button = host and host.movementLockButton or dock and dock.windowControls and dock.windowControls.lock
   if button then button:Refresh() end
-  if host and host.hubActionButtons then self:RefreshRoomActions(host) end
+  refreshHeader(window)
   if window.kind == "main" then
     local ui = Core:GetModule("UIManager")
     if ui.mainControls and ui.mainResize and ui.mainResize.SetShown then ui:RefreshMainResizeGrips() end
@@ -248,7 +261,6 @@ function Manager:SetWindowCollapseEdge(id, edge, expected)
   end
   if not settings or expected and settings ~= expected then return end
   settings.minimizeEdge = edge
-  local host = window and window.host
-  if host and host.hubActionButtons then self:RefreshRoomActions(host) end
+  if window then refreshHeader(window) end
   self:WindowControlsChanged()
 end

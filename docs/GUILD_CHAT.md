@@ -8,7 +8,7 @@ Pressing Enter with Guild Chat selected starts in Guild every time, including af
 
 The room owns one native chat slot named Guild Chat and receives GUILD messages there. If a saved room loses its Guild subscription, Sunder repairs it on open and after native chat settings refresh. While the room is open, including when minimized, General hides duplicate Guild messages only while the room's receiver is ready. General keeps its saved subscriptions and resumes displaying Guild messages when the room closes or cannot receive them. Other windows keep their own filters and delivery. Native rendering, hyperlinks, commands and sending remain in charge. Creating a new slot or attaching protected geometry waits for combat to finish. An existing unprotected room can open during combat.
 
-The visible shell is a dedicated room root using the **same shared header primitives as Whispers**, not the parked native chat tab. Drag its title or an empty part of the title bar. Header controls close the view, open settings, show/hide members, minimize/restore, and maximize/restore the previous size. Collapse uses WindowManager's shared cancelable geometric clip and preserves the expanded geometry. The shared corner resize handle is available outside global edit mode; a window lock prevents both movement and resizing, including maximize. The room is hard-clamped to screen. Ellesmere Edit UI registers this actual room root once, with size/position save/discard, minimized-state restoration and a Guild Chat settings link; the hidden native slot is excluded from duplicate movers. Shared fonts, accent, horizontal background fades and the 8 px body inset apply. Header metrics remain separate. One continuous body surface spans the message and roster columns; there is no second column fade or added top gradient.
+The visible shell is a dedicated room root using the **same shared header primitives as Whispers**, not the parked native chat tab. Drag its title or an empty part of the title bar. The header offers the roster, window menu, collapse and Close. Use the menu for Guild information and settings. **Arrange window** contains minimize, directional collapse and maximize or restore size. Collapse uses WindowManager's shared cancelable geometric clip and preserves the expanded geometry. The shared corner resize handle is available outside global edit mode; a window lock prevents both movement and resizing, including maximize. The room is hard-clamped to screen. Ellesmere Edit UI registers this actual room root once, with size/position save/discard, minimized-state restoration and a Guild Chat settings link; the hidden native slot is excluded from duplicate movers. Shared fonts, accent, horizontal background fades and the 8 px body inset apply. Header metrics remain separate. One continuous body surface spans the message and roster columns; there is no second column fade or added top gradient.
 
 The header close button hides the room while retaining its native recipient/history source; opening the launcher restores the view. **Minimize to General** puts the room on a tab above General. **Collapse upward** and **Collapse downward** keep the header interactive. After maximizing, choose **Restore window size** to return to the previous dimensions. Room position, expanded size, minimized/maximized status and restore geometry are stored per character. The native tab is parked out of the visible dock. If the managed source is externally docked, layout returns it to the room; it is not an alternate visible shell. Do not rename/reuse the managed native slot for unrelated chat: startup verifies its saved slot ID and Guild Chat name before attaching.
 
@@ -61,10 +61,10 @@ Both room types now share subtle neutral perimeter/header rules, a distinct side
 
 Drag the subtle lower-right corner of either room to resize without entering unlock mode. Guild expanded view caps at 1100 × 720 UI units for readable ultrawide layouts; normal saved bounds restore afterward. Scroll tracks remain subtle and thumbs only appear with overflow. Existing global unlock/Ellesmere workflows remain available.
 
-The title text, empty title bar and grip support dragging. The title-bar lock stores a per-room movement preference and prevents title/grip movement; resizing remains separate. The continuous room backing is painted beneath the shared horizontal edge fade.
+Drag the title or empty title bar to move. The per-room lock prevents movement, resizing and maximize. The continuous room backing is painted beneath the shared horizontal edge fade.
 
 
-Title text, empty header and grip support dragging. The title-bar lock saves a per-room position preference; resizing remains separate. Shared edge fades paint above continuous body backing.
+Drag the title or an empty part of the header when unlocked. Shared edge fades paint above continuous body backing.
 
 
 ### Quiet minimized Guild activity
@@ -87,7 +87,7 @@ Collapse/restore uses the WindowManager transition shared with Whispers. Downwar
 Collapse/restore uses the WindowManager transition shared with Whispers. Downward collapse interpolates position and height together before retaining the bottom anchor. The header chat icon/count share Whispers colors: blue-gray at zero, theme accent when unread.
 
 
-Guild and Whispers now use the same semantic header command set and transition/maximize implementation. Square means maximize; overlapping squares mean restore size; chevrons collapse up/down or restore the collapsed window; member-list icon toggles roster; menu icon opens window actions; the return-to-main icon is reserved for native docking. Roster visibility has persistent selected feedback and a state-specific tooltip.
+Guild and Whispers now use the same semantic header command set and transition/maximize implementation. One chevron collapses and restores. Use the member icon for the roster and the menu for window actions. Return to General is reserved for native docking. Roster visibility has persistent selected feedback and a state-specific tooltip.
 
 
 The message indicator uses the exact Whispers header icon/label geometry and idle/unread opacity policy. Roster selected feedback refreshes immediately after hide/show. Guild body backing shrinks through WindowManager with opaque, clipped content; it hides only at collapse completion.
@@ -140,7 +140,7 @@ Guild Info scroll content is nested inside an explicit clipped viewport, shared 
 
 The Guild Info subtitle displays the current MOTD across Overview, Members and About, rather than repeating roster totals. It stays a single bounded line, normalizes announcement line breaks, and clears when no MOTD exists. About retains the complete announcement. Member cards retain their person metadata.
 
-The minus action minimizes Guild into a tab above General. The tab shows online members and a nonzero unread badge; click to restore. The receiver stays active, and bounded event-driven roster scans keep the online count current while tabbed. This differs from directional collapse, which leaves the title bar in place.
+**Arrange window → Minimize to General** puts Guild in a tab above General. The tab shows online members and a nonzero unread badge; click to restore. The receiver stays active, and bounded event-driven roster scans keep the online count current while tabbed. This differs from directional collapse, which leaves the title bar in place.
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 

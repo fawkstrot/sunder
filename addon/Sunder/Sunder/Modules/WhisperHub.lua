@@ -316,7 +316,7 @@ function W:SyncWorkspacePresentation()
 end
 
 function W:SaveHubGeometry()
-  if not self.hub or self.previewWindowState and not self.previewActive then return end
+  if not self.hub or (self.previewWindowState or W.startingSimulation) and not self.previewActive then return end
   local cfg = self:HubSettings()
   local point, _, _, x, y = self.hub:GetPoint(1)
   cfg.hubPoint, cfg.hubX, cfg.hubY = point, x, y

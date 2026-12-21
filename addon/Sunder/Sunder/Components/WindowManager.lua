@@ -24,8 +24,8 @@ Manager.HEADER_TITLE_GAP=3
 function Manager:HeaderHeight() return Constants.DOCK_HEIGHT end
 function Manager:HeaderRowHeight() return Constants.DOCK_ROW_HEIGHT end
 function Manager:HeaderRowInset() return (self:HeaderHeight()-self:HeaderRowHeight())/2 end
-function Manager:HeaderButtonSize() return 19 end
-function Manager:HeaderButtonGap() return 3 end
+function Manager:HeaderButtonSize() return 24 end
+function Manager:HeaderButtonGap() return 1 end
 function Manager:HeaderTitleInset() return 8 end
 function Manager:HeaderFontSize(size) return math.min(size, self:HeaderRowHeight()-4) end
 function Manager:CenterHeaderLabel(label)
@@ -780,43 +780,35 @@ function Manager:UpdateUnreadBadge(label,count,size,compact)
   return width
 end
 
-local HEADER_PLATE_NORMAL="common-button-tertiary-square-normal"
-local HEADER_PLATE_HOVER="common-button-tertiary-square-hover"
-local function PaintBronzeAction(manager,button,active,disabled)
-  local plate=button.headerPlate
-  if not plate then
-    plate=button:CreateTexture(nil,"BACKGROUND",nil,1)
-    button.headerPlate=plate
+-- Header art is a single silhouette. A continuous frame and a lit glyph
+-- carry the theme, including on the bronze rim. Keep row states separate.
+local function paintHeaderAction(manager,button,selected,disabled,accent)
+  local bronze=manager:FrameStyle()=="bronze"
+  local r,g,b=.94,.90,.82
+  if bronze then r,g,b=1,.87,.64 end
+  local alpha=.83
+  if disabled then
+    alpha=.36
+  elseif selected then
+    r,g,b=accent.r,accent.g,accent.b
+    if button.hovered then r,g,b=.75*r+.25,.75*g+.25,.75*b+.25 end
+    alpha=1
+  elseif button.hovered then
+    r,g,b=1,.78,.35
+    alpha=1
   end
-  local offset=button.iconOffsetX or 0
-  local size=math.max(1,math.min(manager:HeaderButtonSize(),button:GetHeight(),button:GetWidth()+offset*2))
-  plate:SetSize(size,size)
-  plate:SetPoint("CENTER",button,"CENTER",offset,0)
-  if manager.nativeHeaderPlates==nil then
-    local probe=C_Texture and C_Texture.GetAtlasInfo
-    manager.nativeHeaderPlates=not not (probe and probe(HEADER_PLATE_NORMAL) and probe(HEADER_PLATE_HOVER))
-  end
-  if manager.nativeHeaderPlates and plate.SetAtlas then
-    local atlas=active and HEADER_PLATE_HOVER or HEADER_PLATE_NORMAL
-    if button.headerPlateAtlas~=atlas then
-      plate:SetAtlas(atlas,false)
-      button.headerPlateAtlas=atlas
-    end
-    plate:SetVertexColor(1,1,1,disabled and .5 or 1)
-  else
-    local brightness=active and 1 or .65
-    plate:SetColorTexture(.27*brightness,.18*brightness,.095*brightness,disabled and .3 or .72)
-  end
-  plate:Show()
   button.plate:SetColorTexture(0,0,0,0)
   local highlight=button:GetHighlightTexture()
   if highlight then highlight:SetVertexColor(1,1,1,0)end
-  local shade=active and 1 or .85
-  button.icon:SetVertexColor(.95*shade,.82*shade,.60*shade)
-  button.icon:SetAlpha(disabled and .5 or 1)
+  button.icon:SetVertexColor(r,g,b)
+  button.icon:SetAlpha(alpha)
+  if button.countLabel then button.countLabel:SetTextColor(r,g,b,alpha)end
 end
 
 function Manager:StyleHeaderAction(button)
+  if not button.sunderHeaderAction and button.SetMotionScriptsWhileDisabled then
+    button:SetMotionScriptsWhileDisabled(true)
+  end
   button.sunderHeaderAction=true
   self:RefreshAction(button)
 end
@@ -830,13 +822,8 @@ function Manager:RefreshAction(button)
   local hovered=button.hovered==true
   local active=not disabled and (selected or hovered)
   if button.sunderHeaderAction then
-    if self:FrameStyle()=="bronze" then
-      PaintBronzeAction(self,button,active,disabled)
-      return
-    end
-    if button.headerPlate then button.headerPlate:Hide()end
-    local highlight=button:GetHighlightTexture()
-    if highlight then highlight:SetVertexColor(accent.r,accent.g,accent.b,.08)end
+    paintHeaderAction(self,button,selected,disabled,accent)
+    return
   end
   button.icon:SetVertexColor(active and accent.r or .65,active and accent.g or .7,active and accent.b or .78)
   button.icon:SetAlpha(disabled and .25 or active and 1 or button.iconOpacity or 1)
@@ -862,27 +849,46 @@ function Manager:CreateAction(parent,key,tooltip,action,style)
   end
   b:SetScript("OnEnter",function()b.hovered=true;self:RefreshAction(b);b:ShowActionTooltip()end)
   b:SetScript("OnLeave",function()b.hovered=nil;self:RefreshAction(b);GameTooltip:Hide()end)
-  b:SetScript("OnMouseDown",function()icon:ClearAllPoints();icon:SetPoint("CENTER",b.iconOffsetX or 0,-1)end)
-  b:SetScript("OnMouseUp",function()icon:ClearAllPoints();icon:SetPoint("CENTER",b.iconOffsetX or 0,0)end)
-  b:SetScript("OnDisable",function()b.actionDisabled=true;self:RefreshAction(b)end)
+  local function release()
+    icon:ClearAllPoints();icon:SetPoint("CENTER",b.iconOffsetX or 0,0)
+  end
+  b:SetScript("OnMouseDown",function(_,mouse)
+    if b.actionDisabled or mouse and mouse~="LeftButton" then return end
+    if b.windowSource then b.pressedSource=b.windowSource() end
+    icon:ClearAllPoints();icon:SetPoint("CENTER",b.iconOffsetX or 0,-1)
+  end)
+  b:SetScript("OnMouseUp",release)
+  b:SetScript("OnDisable",function()b.actionDisabled=true;release();self:RefreshAction(b)end)
   b:SetScript("OnEnable",function()b.actionDisabled=nil;self:RefreshAction(b)end)
-  b:SetScript("OnHide",function()b.hovered=nil;icon:ClearAllPoints();icon:SetPoint("CENTER",b.iconOffsetX or 0,0);self:RefreshAction(b)end)
-  b:SetScript("OnClick",action)
+  b:SetScript("OnHide",function()
+    if b.hovered and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(b) then GameTooltip:Hide()end
+    b.hovered=nil;release();self:RefreshAction(b)
+  end)
+  b:SetScript("OnClick",function(...)
+    local pressed=b.pressedSource
+    b.pressedSource=nil
+    if pressed and pressed~=b.windowSource() then return end
+    return action(...)
+  end)
   if style then style(b)end
   self:RefreshAction(b)
   return b
 end
 function Manager:CreateLock(parent,settings,stop,style)
   local b
-  b=self:CreateAction(parent,"unlock",function()return settings().movementLocked and "Unlock window size and position" or "Lock window size and position"end,function()
+  local function toggle()
     local cfg=settings()
     if not self.SetWindowLocked or not self:SetWindowLocked(cfg, not cfg.movementLocked) then
       cfg.movementLocked=not cfg.movementLocked
     end
     stop();b:Refresh()
     if b.hovered == true then b:ShowActionTooltip() end
-  end,style)
-  b.sunderHeaderAction=true
+  end
+  b=self:CreateAction(parent,"unlock",function()
+    return settings().movementLocked and "Unlock position and size" or "Lock position and size"
+  end,toggle,style)
+  b.windowCommand=toggle
+  self:StyleHeaderAction(b)
   function b:Refresh()self.actionKey=settings().movementLocked and "lock" or "unlock";Manager:SetActionSelected(self,settings().movementLocked,"lock")end
   b:Refresh();return b
 end
@@ -900,7 +906,11 @@ function Manager:RaiseNativeActions(header)
 end
 
 function Manager:CreateNativeHeader(header,options)
-  if header.windowControls then return header.windowControls end
+  if header.windowControls then
+    local controls=header.windowControls
+    if controls.fitMainActions then controls.fitMainActions(true) end
+    return controls
+  end
   local controls=CreateFrame("Frame",nil,header);header.windowControls=controls
   header.windowTitleInset=self:HeaderTitleInset()
   if header.scrollFrame then
@@ -908,7 +918,7 @@ function Manager:CreateNativeHeader(header,options)
     header.scrollFrame:EnableMouse(false)
     if header.scrollFrame.child then header.scrollFrame.child:EnableMouse(false)end
   end
-  controls:SetPoint("RIGHT",header,"RIGHT",-4,0);controls:SetSize(50,self:HeaderRowHeight())
+  controls:SetPoint("RIGHT",header,"RIGHT",-4,0);controls:SetSize(50,self:HeaderButtonSize())
   controls:SetFrameLevel(header:GetFrameLevel()+5)
   local settings=options.settings
   local style=function(b)
@@ -916,41 +926,60 @@ function Manager:CreateNativeHeader(header,options)
     if w and w.StyleWindowIcon then w:StyleWindowIcon(b)else self:StyleHeaderAction(b)end
   end
   controls.style=style
-  controls.lock=self:CreateLock(controls,settings,options.onLockChanged or options.stop,style)
   local host=options.host or {}
+  if not host.HubSettings then function host:HubSettings()return settings()end end
+  host.nativeHeader=header
+  host.nativeSource=options.source
+  host.isMainHeader=not not options.host
   host.hubActionButtons={}
+  controls.lock=self:CreateLock(controls,settings,function()
+    (options.onLockChanged or options.stop)()
+    controls.fitMainActions(true)
+  end,style)
   host.movementLockButton=controls.lock
   if options.host then
     self:CreateCollapseActions(controls,host,options.collapse,style)
     host.hubActionButtons.Maximize=self:CreateWindowAction(controls,"Maximize",host,options.maximize,style)
   end
-  for _,entry in ipairs({{"Settings","settings",options.settingsAction},{"Dock","dock",options.dockAction},{"Search","search",options.searchAction}}) do
-    if entry[3] then
-      local button=self:CreateWindowAction(controls,entry[1],host,entry[3],style)
-      controls[entry[2]]=button
-      host.hubActionButtons[entry[1]]=button
-    end
+  local function add(id,field,command)
+    if not command then return end
+    local button=self:CreateWindowAction(controls,id,host,command,style)
+    controls[field]=button
+    host.hubActionButtons[id]=button
+    return button
   end
+  add("Settings","settings",options.settingsAction)
+  add("Dock","dock",options.dockAction)
+  add("Search","search",options.searchAction)
+  local close=add("Close","close",options.closeAction)
+  if close then
+    close.windowEnabled=options.closeEnabled
+    close.windowAvailable=options.closeAvailable
+    close:RegisterEvent("PLAYER_REGEN_DISABLED")
+    close:RegisterEvent("PLAYER_REGEN_ENABLED")
+    close:SetScript("OnEvent",function()
+      close:SetEnabled(options.closeEnabled())
+    end)
+  end
+  add("Windows","menu",function(owner)self:NativeWindowMenu(owner,host)end)
   controls.buttons={controls.lock}
   for _,button in pairs(host.hubActionButtons) do table.insert(controls.buttons,button) end
+  for _,button in ipairs(controls.buttons) do button.windowSource=options.source end
   self:RaiseNativeActions(header)
-  local lastStep,lastMinimized,lastSearchShown
-  local function fitActions()
-    -- Preserve room for a native tab if a main header is below normal size.
-    local searchShown=not (options.host and controls.search and header:GetWidth()<50+#controls.buttons*10)
-    if controls.search and searchShown~=lastSearchShown then controls.search:SetShown(searchShown) end
-    local count=#controls.buttons-(host.minimized and 1 or 0)-(searchShown and 0 or 1)
-    local preferredStep=self:HeaderButtonSize()+self:HeaderButtonGap()
-    local step=options.host and math.max(10,math.min(preferredStep,math.floor((header:GetWidth()-50)/count))) or preferredStep
-    if step==lastStep and host.minimized==lastMinimized and searchShown==lastSearchShown then return end
-    lastStep,lastMinimized,lastSearchShown=step,host.minimized,searchShown
-    local gap=math.min(self:HeaderButtonGap(),step-8)
-    local width=self:LayoutHeaderActions(host,controls,2,nil,step-gap,gap)
-    controls:SetWidth(width)
-    header.windowActionWidth=width+6
+  local lastWidth,lastMinimized,lastLocked,lastEdge,lastClose
+  function controls.fitMainActions(force)
+    local current=settings()
+    if not current then return end
+    local width,locked,edge=header:GetWidth(),current.movementLocked,self:CollapseEdge(host)
+    local available=not options.closeAvailable or options.closeAvailable()
+    if not force and width==lastWidth and host.minimized==lastMinimized and locked==lastLocked
+        and edge==lastEdge and available==lastClose then return end
+    lastWidth,lastMinimized,lastLocked,lastEdge,lastClose=width,host.minimized,locked,edge,available
+    local span=self:LayoutHeaderActions(host,controls,2,56)
+    controls:SetWidth(span)
+    header.windowActionWidth=span+6
   end
-  if options.host then controls.fitMainActions=fitActions end
-  fitActions()
+  controls.fitMainActions()
   self:BindDrag(header,options.start,options.stop)
   return controls
 end
@@ -1116,14 +1145,14 @@ Manager.windowActions={
   Close={icon="close",tooltip="Close window"},
   Minimize={icon="minimize",tooltip="Minimize to General",enabled=function(host)return not host.previewActive end},
   Settings={icon="settings",tooltip="Settings for this window"},
-  Windows={icon="window-menu",tooltip="Window and conversation actions"},
+  Windows={icon="window-menu",tooltip="Window menu"},
   Maximize={icon="maximize",tooltip="Maximize window",enabled=function(host)local cfg=host:HubSettings();return cfg and not cfg.movementLocked end},
   CollapseTop={icon="collapse-up",tooltip="Collapse upward"},
   CollapseBottom={icon="collapse-down",tooltip="Collapse downward"},
-  Archive={icon="archive",tooltip="Previous groups",enabled=function(host)return not host.minimized end},
+  Archive={icon="archive",tooltip="Previous groups",enabled=function(host)return not host.minimized or not host.isolatedRoom end},
   Info={icon="info",tooltip="Guild information",enabled=function(host)return not host.minimized end},
-  Roster={icon="roster",tooltip="Show / hide member roster",enabled=function()return true end},
-  Dock={icon="dock",tooltip="Return to General / main chat tabs"},
+  Roster={icon="roster",tooltip="Show member roster",enabled=function()return true end},
+  Dock={icon="dock",tooltip="Return to General"},
   Search={icon="search",tooltip="Search messages",enabled=function(host)return not host.previewActive end},
 }
 function Manager:CanCloseWindow(host)
@@ -1131,16 +1160,27 @@ function Manager:CanCloseWindow(host)
   return settings and not settings.movementLocked
 end
 
+function Manager:CanUseAction(button)
+  local host,id=button.windowHost,button.windowAction
+  if id=="Close" and not self:CanCloseWindow(host) then return false end
+  if button.windowAvailable and not button.windowAvailable() then return false end
+  if button.windowEnabled then return button.windowEnabled() end
+  local enabled=self.windowActions[id].enabled
+  return not enabled or enabled(host)
+end
+
 function Manager:CreateWindowAction(parent,id,host,action,style)
   local spec=assert(self.windowActions[id],"Unknown window capability: "..tostring(id))
   local button
-  button=self:CreateAction(parent,spec.icon,function()return button.windowTooltip or spec.tooltip end,function(...)
-    if id=="Close" and not self:CanCloseWindow(host) then return end
+  local function command(...)
+    if not self:CanUseAction(button) then return end
     action(...)
     self:RefreshRoomActions(host)
     if button.hovered and button.ShowActionTooltip then button:ShowActionTooltip()end
-  end,style)
+  end
+  button=self:CreateAction(parent,spec.icon,function()return button.windowTooltip or spec.tooltip end,command,style)
   button.windowAction=id;button.windowHost=host
+  button.windowCommand=command
   self:StyleHeaderAction(button)
   return button
 end
@@ -1155,22 +1195,40 @@ function Manager:CreateCollapseActions(parent,host,collapse,style)
   end
 end
 
+-- Secondary commands are also the adapters for menu activation. A utility
+-- shell without a window menu keeps its own visible buttons.
+local secondaryActions={Favorite=true,Pin=true,Settings=true,Maximize=true,Minimize=true,Info=true,Archive=true,Reply=true,Detach=true}
+local function primary(host,id,button)
+  if id=="Close" and not Manager:CanCloseWindow(host) then return false end
+  if id=="CollapseTop" or id=="CollapseBottom" then
+    return (id=="CollapseBottom")==(Manager:CollapseEdge(host)=="BOTTOM")
+  end
+  if id=="Lock" then return not host.hubActionButtons.Windows or host:HubSettings().movementLocked==true end
+  if button.windowAvailable and not button.windowAvailable() then return false end
+  if host.hubActionButtons.Windows then return not secondaryActions[id] end
+  if id=="Close" then return true end
+  return button:IsShown()
+end
+
 function Manager:RefreshRoomActions(host)
-  for _,button in pairs(host.hubActionButtons or {})do
+  local buttons=host.hubActionButtons or {}
+  if host.movementLockButton and buttons.Windows then
+    host.movementLockButton:Refresh()
+    host.movementLockButton:SetShown(primary(host,"Lock",host.movementLockButton))
+  end
+  for name,button in pairs(buttons)do
     local id=button.windowAction
+    if buttons.Windows or id=="Close" or id=="CollapseTop" or id=="CollapseBottom" then
+      button:SetShown(primary(host,name,button) and not button.headerFolded)
+    end
     if id then
       local spec=self.windowActions[id]
       button.actionKey=spec.icon;button.windowTooltip=button.windowTooltipOverride or spec.tooltip
       if button.windowEnabled then button:SetEnabled(button.windowEnabled())elseif spec.enabled then button:SetEnabled(spec.enabled(host))end
-      if id=="Close" then button:SetShown(self:CanCloseWindow(host)) end
       if id=="Maximize" and host.maximized then button.actionKey="restore-size";button.windowTooltip="Restore window size" end
-      if id=="CollapseTop" or id=="CollapseBottom" then
-        local bottom=host.minimized and self:CollapseEdge(host)=="BOTTOM"
-        button:SetShown(not host.minimized or (id=="CollapseBottom")==bottom)
-        if host.minimized then
-          button.actionKey=bottom and "collapse-up" or "collapse-down"
-          button.windowTooltip="Restore window"
-        end
+      if (id=="CollapseTop" or id=="CollapseBottom") and host.minimized then
+        button.actionKey=self:CollapseEdge(host)=="BOTTOM" and "collapse-up" or "collapse-down"
+        button.windowTooltip="Restore window"
       end
       if button.windowSelected then
         button.actionSelected=not not button.windowSelected()
@@ -1182,16 +1240,18 @@ function Manager:RefreshRoomActions(host)
     end
   end
 end
--- Rightmost first. Missing capabilities and hidden controls reserve no space.
-local headerOrder={"Close","Settings","Lock","Maximize","Minimize","CollapseTop","CollapseBottom","Windows","Dock","Info","Archive","Roster","Detach","Search","Reply"}
-function Manager:LayoutHeaderActions(host,parent,right,reserved,size,gap)
+
+-- Rightmost first. Fold less frequent commands into the menu before
+-- sacrificing text, pointer targets or the native tab's drag region.
+local headerOrder={"Close","Lock","Dock","CollapseTop","CollapseBottom","Windows","Roster","Search","Settings","Maximize","Minimize","Info","Archive","Detach","Reply"}
+local foldOrder={"Search","Roster","Dock","CollapseTop","CollapseBottom","Close"}
+function Manager:LayoutHeaderActions(host,parent,right,reserved)
   self:RefreshRoomActions(host)
-  size=size or self:HeaderButtonSize()
-  gap=gap or self:HeaderButtonGap()
-  local actions,extras={},0
+  local size,gap=self:HeaderButtonSize(),self:HeaderButtonGap()
+  local actions,span={},right
   for _,id in ipairs(headerOrder)do
     local button=id=="Lock" and host.movementLockButton or host.hubActionButtons[id]
-    if button and button:IsShown() then
+    if button and primary(host,id,button) then
       local label=button.windowCount and button.windowCount() or nil
       local extra=0
       if label then
@@ -1199,36 +1259,47 @@ function Manager:LayoutHeaderActions(host,parent,right,reserved,size,gap)
           button.countLabel=button:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
           self:CenterHeaderLabel(button.countLabel)
         end
-        host:WorkspaceFont(button.countLabel,host:InterfaceTextSize(),true)
-        button.countLabel:SetText(label);extra=(button.countLabel:GetStringWidth())+6
+        local font=self:HeaderFontSize(host:InterfaceTextSize())
+        host:WorkspaceFont(button.countLabel,font,true)
+        button.countLabel:SetText(label);extra=self:TextWidth(button.countLabel,label,font)+6
       end
-      actions[#actions+1]={button=button,extra=extra,label=label}
-      extras=extras+extra
+      actions[id]={button=button,extra=extra}
+      span=span+size+gap+extra
     end
   end
-  local minimumRight=right+extras+#actions*(size+gap)
-  if reserved and #actions>0 then
-    local minimumSize,minimumGap=math.min(16,size),math.min(1,gap)
-    minimumRight=right+extras+#actions*(minimumSize+minimumGap)
-    local available=math.floor((host.hub:GetWidth()-reserved-right-extras)/#actions)
-    if available<size+gap then
-      gap=minimumGap
-      size=math.max(minimumSize,math.min(size,available-gap))
+  local minimum=span
+  if reserved and actions.Windows then
+    local available=(host.nativeHeader or host.hub):GetWidth()-reserved
+    -- The minimum covers essential controls. Addition of an optional
+    -- action must never force a wider chat window during a responsive pass.
+    for _,id in ipairs(foldOrder)do
+      local action=actions[id]
+      if action then
+        minimum=minimum-size-gap-action.extra
+        action.button.headerFolded=span>available
+        action.button:SetShown(not action.button.headerFolded)
+        if action.button.headerFolded then span=span-size-gap-action.extra end
+      end
     end
   end
-  local height,icon=self:HeaderRowHeight(),math.min(14,size-3)
-  for _,action in ipairs(actions) do
-    local button,extra=action.button,action.extra
-    button:ClearAllPoints();button:SetPoint("RIGHT",parent,"RIGHT",-right,0)
-    if action.label then button.countLabel:ClearAllPoints();button.countLabel:SetPoint("LEFT",button,"LEFT",size,0)end
-    button.iconOffsetX=-extra/2
-    button:SetSize(size+extra,height);button.icon:SetSize(icon,icon)
-    if host.StyleWindowIcon then host:StyleWindowIcon(button) end
-    if action.label then button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",button,"LEFT",(size-icon)/2,0)end
-    self:StyleHeaderAction(button)
-    right=right+button:GetWidth()+gap
+  for _,id in ipairs(headerOrder) do
+    local action=actions[id]
+    if action and action.button:IsShown() then
+      local button,extra=action.button,action.extra
+      button:ClearAllPoints();button:SetPoint("RIGHT",parent,"RIGHT",-right,0)
+      if button.countLabel then
+        button.countLabel:ClearAllPoints();button.countLabel:SetPoint("LEFT",button,"LEFT",size,0)
+      end
+      button.iconOffsetX=-extra/2
+      button:SetSize(size+extra,size)
+      button.icon:SetSize(16,16)
+      button.icon:ClearAllPoints();button.icon:SetPoint("CENTER",button.iconOffsetX,0)
+      if host.StyleWindowIcon then host:StyleWindowIcon(button) end
+      self:StyleHeaderAction(button)
+      right=right+size+extra+gap
+    end
   end
-  return right,minimumRight
+  return right,minimum
 end
 function Manager:CollapseToward(host,edge)
   if host.finishCollapse then host.finishCollapse()end
@@ -1308,32 +1379,90 @@ function Manager:ShowAllChatWindows()
 end
 
 
-function Manager:AddRoomMenuActions(menu,host)
-  local collapsed = host.minimized
-  menu:CreateButton(collapsed and "Expand window" or "Collapse window", function()
-    if not host.roomController then
-      host.hubOpenedAt = GetTime()
-      host.lastUserInteraction = host.hubOpenedAt
-    end
-    host:SetMinimized(not collapsed)
+function Manager:NativeWindowMenu(owner,host)
+  local source=host.isMainHeader and "main" or host.nativeSource and host.nativeSource()
+  local window=self:SizeWindow(source)
+  if not window then return end
+  Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
+    if menu.CreateTitle then menu:CreateTitle(window.name)end
+    self:AddRoomMenuActions(menu,host,window)
   end)
-  local maximize = self.windowActions.Maximize
-  if maximize.enabled(host) then
-    menu:CreateButton(host.maximized and "Restore window size" or maximize.tooltip, function()
-      if not maximize.enabled(host) then return end
-      if host.roomController then host.roomController:ToggleMaximized()
-      else self:ToggleMaximized(host) end
-    end)
-  end
-  self:AddApplyWindowSizeAction(menu,host)
 end
 
-function Manager:AddApplyWindowSizeAction(menu,source)
+-- Resolve options, menu items and title glyphs against the same owner.
+-- A pooled tab or a changed lock can invalidate an already-open menu.
+function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
+  local actions=host.hubActionButtons or {}
+  local sample=host.previewActive or host.isolatedRoom
+  if not sample then window=window or self:SizeWindow(host) end
+  local settings=host:HubSettings()
+  local function current()
+    if ownerCurrent and not ownerCurrent() then return false end
+    if sample then return settings==host:HubSettings() and (host.previewActive or host.isolatedRoom) end
+    if not window then return not host.nativeHeader and not host.previewActive end
+    local now=self:SizeWindow(window.id)
+    if not now or now.token~=window.token then return false end
+    if host.nativeSource then return host.nativeSource()==now.frame end
+    return now.host==host
+  end
+  local function add(label,id,valid,parent)
+    local button=actions[id]
+    if not button or not button.windowCommand then return end
+    local function allowed()
+      return current() and (not valid or valid()) and self:CanUseAction(button)
+    end
+    local item=(parent or menu):CreateButton(label,function()
+      if allowed() then button.windowCommand(button,"LeftButton") end
+    end)
+    if item and item.SetEnabled and not allowed() then item:SetEnabled(false) end
+  end
+  if window then
+    self:AddApplyWindowSizeAction(menu,window.id,current)
+    if menu.CreateDivider then menu:CreateDivider()end
+  end
+  if window or sample then
+    local locked=not self:CanMove(settings)
+    menu:CreateButton(locked and "Unlock position and size" or "Lock position and size",function()
+      if not current() or self:CanMove(settings)==locked then return end
+      if window then self:SetWindowLocked(window.id,not locked)
+      else host.movementLockButton.windowCommand() end
+    end)
+  end
+  if actions.CollapseTop then
+    local layout=menu:CreateButton("Arrange window")
+    local collapsed,maximized=not not host.minimized,not not host.maximized
+    local bottom=self:CollapseEdge(host)=="BOTTOM"
+    local function unchanged()
+      return collapsed==(not not host.minimized) and bottom==(self:CollapseEdge(host)=="BOTTOM")
+    end
+    if actions.Maximize and self:CanMove(host:HubSettings()) then
+      add(maximized and "Restore window size" or "Maximize window","Maximize",
+        function()return maximized==(not not host.maximized)end,layout)
+    end
+    if collapsed then
+      add("Expand window",bottom and "CollapseBottom" or "CollapseTop",unchanged,layout)
+    else
+      add("Collapse upward","CollapseTop",unchanged,layout)
+      add("Collapse downward","CollapseBottom",unchanged,layout)
+    end
+    if not sample then add("Minimize to General","Minimize",nil,layout) end
+  end
+  for _,id in ipairs({"Search","Roster","Dock","Close"}) do
+    local button=actions[id]
+    if button and button.headerFolded and primary(host,id,button) and (id~="Close" or host.nativeHeader or host.previewActive) then
+      add(button.windowTooltip,id)
+    end
+  end
+  if host.previewActive then add("Whispers settings","Settings") end
+  if not host.nativeHeader and menu.CreateDivider then menu:CreateDivider() end
+end
+
+function Manager:AddApplyWindowSizeAction(menu,source,valid)
   local window = self:SizeWindow((not source or source.isDocked) and "main" or source)
   if not window then return end
   local function open(mode)
     local current = self:SizeWindow(window.id)
-    if current and current.token == window.token then
+    if current and current.token == window.token and (not valid or valid()) then
       Core:GetModule("Config"):InspectWindow(window.id,mode)
     end
   end
@@ -1411,7 +1540,9 @@ end
 Manager.PEOPLE_SIDEBAR_WIDTH=130
 Manager.PEOPLE_TRANSCRIPT_RESERVE=220
 function Manager:PeopleSidebarWidth(width)
-  return math.max(1,math.min(self.PEOPLE_SIDEBAR_WIDTH,width-self.PEOPLE_TRANSCRIPT_RESERVE))
+  local typeSize=tonumber(Core.db.profile.tabFontSize) or 13
+  local preferred=self.PEOPLE_SIDEBAR_WIDTH+math.max(0,math.min(60,(typeSize-14)*7))
+  return math.max(1,math.min(preferred,width-self.PEOPLE_TRANSCRIPT_RESERVE))
 end
 
 -- Scroll owners supply a top-origin offset and range. Pointer geometry and
@@ -1618,12 +1749,21 @@ function Manager:FormatPersonDetail(person)
   if class~="" then text=text~="" and text.." · "..class or class end
   return (text:gsub("|","||"))
 end
-function Manager:StylePersonDetail(host,label,person)
+function Manager:StylePersonDetail(host,label,person,available)
   person=person or {}
   local text=self:FormatPersonDetail(person)
   self:ApplyPersonDetailFont(host,label)
   local color=self:PersonColor(person.name,person)
   label:SetText(text);label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE")
+  if available and text~="" then
+    local size=self:PersonDetailSize(host)
+    if self:TextWidth(label,text,size)>available then
+      local level=tonumber(person.level)
+      text=level and level>0 and tostring(math.floor(level)) or ""
+      label:SetText(text)
+      if text~="" and self:TextWidth(label,text,size)>available then text="";label:SetText("") end
+    end
+  end
   label:SetTextColor(color and color.r or .6,color and color.g or .65,color and color.b or .7,person.online==false and .4 or .68)
   label:SetShown(text~="")
   return text~=""
@@ -1721,7 +1861,7 @@ function Manager:LayoutPersonRow(host,row,options)
     end
   end
   local detailWidth=math.max(1,row:GetWidth()-right-9)
-  local shown=self:StylePersonDetail(host,secondary,options.person)
+  local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth)
   if row.unread then
     local count=options.unreadCount or 0
     local badgeWidth=self:UpdateUnreadBadge(row.unread,count,size,true)

@@ -546,37 +546,42 @@ assert(not surface.header.mask and not surface.fade.sunderGradientParts.left.mas
 style="bronze";options.opacity=.37;manager:ApplySurface(root,options)
 assert(surface.bronzeMask==mask and surface.header.mask==mask and surface.bronzeBorder==border and border[1]:IsShown()
  and not surface.edges[1]:IsShown(),"style switch recreated or overlapped borders")
-local oldPlates,oldSetAtlas=manager.nativeHeaderPlates,methods.SetAtlas
-local normal,hover="common-button-tertiary-square-normal","common-button-tertiary-square-hover"
-C_Texture={GetAtlasInfo=function(name)return (name==normal or name==hover) and {} or nil end}
-manager.nativeHeaderPlates=nil
-function methods:SetAtlas(name)self.atlas=name end
 local action=manager:CreateAction(root,"roster","Roster",function()end)
 local highlight=action:GetHighlightTexture()
 function action:GetHighlightTexture()return highlight end
-action:SetSize(64,22);action.iconOffsetX=-24
+function highlight:SetVertexColor(...) self.tint={...} end
+function action.icon:SetVertexColor(...) self.tint={...} end
+action:SetSize(64,24);action.iconOffsetX=-20
+local function unboxed()
+  assert(not action.headerPlate and action.plate.rgba[4]==0 and highlight.tint[4]==0,
+    "a header action retained a box")
+end
 manager:StyleHeaderAction(action)
-local plate=action.headerPlate
-assert(plate.atlas==normal and plate:GetWidth()==16 and plate:GetHeight()==16 and plate.points.CENTER.x==-24,
- "count text widened or displaced the action plate")
+unboxed()
+assert(action.icon:GetAlpha()>=.8 and action.icon.tint[1]>action.icon.tint[3],"faint or cool bronze glyph")
+local idle=action.icon.tint[2]
 action:GetScript("OnEnter")()
-assert(plate.atlas==hover and action.plate.rgba[4]==0,"header hover used a rectangular overlay")
+unboxed()
+assert(action.icon:GetAlpha()==1 and action.icon.tint[2]~=idle,"hover gave no feedback")
+action:GetScript("OnMouseDown")(action,"LeftButton")
+assert(action.icon.points.CENTER.y==-1 and action.icon.points.CENTER.x==-20,"press moved the glyph off its column")
 action:GetScript("OnDisable")()
-assert(plate.atlas==normal and action.icon:GetAlpha()==.5,"hover restored a disabled header icon")
+action:GetScript("OnMouseDown")(action,"LeftButton")
+action:GetScript("OnEnter")()
+assert(action.icon.points.CENTER.y==0 and action.icon:GetAlpha()<.5,"disabled icon responded to input")
 action:GetScript("OnEnable")();action:GetScript("OnLeave")()
 local pin=manager:CreateAction(root,"pin","Pin",function()end)
-assert(not pin.headerPlate,"a body control acquired a header plate")
-style="current";manager:StyleHeaderAction(action)
-assert(not plate:IsShown(),"neutral style retained the bronze plate")
-style="bronze";manager:StyleHeaderAction(action)
-assert(action.headerPlate==plate and plate:IsShown() and plate.atlas==normal,"returning to bronze recreated the plate")
-C_Texture,manager.nativeHeaderPlates,methods.SetAtlas=oldAtlas,oldPlates,oldSetAtlas
+assert(not pin.sunderHeaderAction and not pin.headerPlate,"a body control acquired header styling")
+style="current";manager:StyleHeaderAction(action);unboxed()
+assert(action.icon:GetAlpha()>=.8,"neutral action lost contrast")
+style="bronze";manager:StyleHeaderAction(action);unboxed()
+C_Texture=oldAtlas
 profile.headerBackgroundColor,defaults.headerBackgroundColor=oldHeader,oldDefault
 manager.FrameStyle=frameStyle;methods.CreateLine=createLine
 methods.CreateMaskTexture,methods.AddMaskTexture,methods.RemoveMaskTexture=createMask,addMask,removeMask
 Core.Components.PaintGradientTexture=originalPaint
 """)
-print("Bronze chrome passed: continuous backing, chamfers, native action plates, hover and disabled states, and in-place theme switching.")
+print("Bronze chrome passed: continuous backing, chamfers, unboxed controls, hover, press and disabled states, and in-place theme switching.")
 
 lua.execute("""
 local wm=Core.Components.WindowManager
@@ -719,20 +724,31 @@ lua.execute("""
 local wm=Core.Components.WindowManager
 for _,host in ipairs({W,G.room})do
  host.hub:Show();host:SetMinimized(false,true)
- wm:RefreshRoomActions(host)
+ host:HubSettings().minimizeEdge="TOP"
+ host:LayoutHeaderStrip()
  local actions=host.hubActionButtons
  assert(actions.Maximize.actionKey=="maximize" and actions.CollapseTop.actionKey=="collapse-up" and actions.CollapseBottom.actionKey=="collapse-down")
- assert(actions.Settings.points.RIGHT.x>actions.Maximize.points.RIGHT.x and actions.Maximize.points.RIGHT.x>actions.CollapseTop.points.RIGHT.x)
- assert(actions.CollapseTop.points.RIGHT.x>actions.CollapseBottom.points.RIGHT.x and actions.Settings.points.RIGHT.x>host.movementLockButton.points.RIGHT.x and host.movementLockButton.points.RIGHT.x>actions.Maximize.points.RIGHT.x)
  local lock=host.movementLockButton
+ assert(not actions.Settings:IsShown() and not actions.Maximize:IsShown() and not lock:IsShown())
+ assert(actions.CollapseTop:IsShown() and not actions.CollapseBottom:IsShown() and not actions.Minimize:IsShown())
+ assert(actions.Close:IsShown() and actions.Windows:IsShown() and actions.Search:IsShown())
+ local primary=0
+ for _,button in pairs(actions)do
+   if button:IsShown()then
+     primary=primary+1
+     assert(button:GetWidth()>=24 and button:GetHeight()==24 and button.icon:GetWidth()==16,
+       "small title action "..tostring(button.windowAction))
+   end
+ end
+ assert(primary==(host==W and 4 or 5),"excess primary room actions "..primary)
  local closeX=actions.Close.points.RIGHT.x
- assert(actions.Close:IsShown() and closeX>actions.Settings.points.RIGHT.x)
- lock:GetScript("OnClick")(lock)
- assert(not actions.Close:IsShown() and actions.Settings.points.RIGHT.x==closeX)
+ assert(closeX>actions.CollapseTop.points.RIGHT.x and actions.CollapseTop.points.RIGHT.x>actions.Windows.points.RIGHT.x)
+ assert(wm:SetWindowLocked(host,true))
+ assert(not actions.Close:IsShown() and lock:IsShown() and lock.actionSelected and lock.points.RIGHT.x==closeX)
  host:LayoutHeaderStrip()
  assert(not actions.Close:IsShown() and lock:IsShown())
  lock:GetScript("OnClick")(lock)
- assert(actions.Close:IsShown() and actions.Settings.points.RIGHT.x<closeX)
+ assert(actions.Close:IsShown() and actions.Close.points.RIGHT.x==closeX and not lock:IsShown())
  assert(actions.Maximize.windowTooltip=="Maximize window")
  local width,height=host.hub:GetWidth(),host.hub:GetHeight()
  wm:ToggleMaximized(host)
@@ -903,6 +919,18 @@ LOCALIZED_CLASS_NAMES_MALE={MAGE="Mage",WARRIOR="Warrior"}
 local wm=Core.Components.WindowManager
 local row=CreateFrame("Button",nil,UIParent);row:SetNormalFontObject("SunderChatDockFont")
 local label=row:GetFontString();label:SetWidth(64);label:SetPoint("LEFT",25,0)
+-- Extra type space comes from the sidebar while preserving a usable transcript.
+local oldTabSize=Core.db.profile.tabFontSize
+Core.db.profile.tabFontSize=20
+assert(wm:PeopleSidebarWidth(412)>=160 and 412-wm:PeopleSidebarWidth(412)>=220)
+assert(wm:PeopleSidebarWidth(340)<=120)
+Core.db.profile.tabFontSize=oldTabSize
+local short=UIParent:CreateFontString()
+function short:GetUnboundedStringWidth()return #self:GetText()*7 end
+wm:StylePersonDetail(W,short,{level=55,class="Death Knight"},52)
+assert(short:GetText()=="55","short metadata exposed half a class")
+wm:StylePersonDetail(W,short,{level=55,class="Death Knight"},160)
+assert(short:GetText()=="55 · Death Knight","wider metadata lost class")
 W:LayoutPersonDetails(row,"Test Mage",{level=34,classFile="MAGE",online=true})
 assert(row.personDetails:GetText()=="34 · Mage" and row.personDetails:GetWidth()<=row:GetWidth()-8)
 assert(row.personDetails.font[2]<W:InterfaceTextSize() and row.personDetails.textColor[4]<1)

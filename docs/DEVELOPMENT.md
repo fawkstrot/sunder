@@ -658,7 +658,7 @@ Forever has reusable Blizzard NineSlice layouts rather than a single frame that 
 
 The reference Damage Done places a 22-unit control band and 6-unit rail inside the bronze rim. Sunder centers its controls within the fixed 28-unit outer title and seats the native quest header atlas three units below the rim. One masked body-colored backing meets the content at the lower title boundary and shows through the translucent rail. Custom-colored, neutral, or atlas-unavailable titles use the shared separator and shadow. Body and title artwork retain their own opacity. Keep separate conversation tab and content spacing controls.
 
-Use WindowManager's header action paint for the 19-unit Aged bronze normal and hover plates with warm original Sunder glyphs. Keep button hit areas, roster counts, tooltip behavior, compact width, and command-specific state. Body actions and row toggles use their own shared presentation. [Ellesmere damage meter style](https://github.com/EllesmereGaming/EllesmereUI/blob/main/EllesmereUIDamageMeters/EUI_DamageMeters_Style.lua)
+WindowManager paints original 16-unit title glyphs with 24-unit targets and one unit of separation. Keep both frame styles free of button boxes. Use an ivory or bronze tint at rest, local hover tint, a press offset and persistent selection. Generate the masks with `tools/build_action_states.py`. Layout and overflow share capability callbacks. Body actions and row toggles retain their own shared presentation. [Ellesmere damage meter style](https://github.com/EllesmereGaming/EllesmereUI/blob/main/EllesmereUIDamageMeters/EUI_DamageMeters_Style.lua)
 
 ## Title movement and unread counts
 

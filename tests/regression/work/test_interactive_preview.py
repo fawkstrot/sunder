@@ -53,10 +53,32 @@ real:OpenMessages();real:SetMinimized(true,true)
 local state=char.messageWindowStates[real.hostId]
 assert(state and state.minimized)
 local anchor=real:HubSettings().hubPoint
+local originalEdge=real.collapsedEdge
+real:HubSettings().minimizeEdge=originalEdge=="TOP" and "BOTTOM" or "TOP"
 cfg.previewConversations=12;W:StartPreview()
 assert(#W.previewConversations==12 and cfg.previewConversations==12,"preview rewrote a chosen sample count")
 local first,second=W.previewConversations[1],W.previewConversations[2]
+local beforeWidth,beforeHeight=W.hub:GetWidth(),W.hub:GetHeight()
+local realLock,realEdge,realMax=cfg.movementLocked,cfg.minimizeEdge,cfg.maximized
+W:WorkspaceMenu(W.hub)
+assert(not actions["Window settings"] and not actions["Match size…"] and not actions["Copy size to…"])
+local staleLock=assert(actions["Lock position and size"],"missing sample lock")
+local staleSettings=assert(actions["Whispers settings"],"missing sample settings")
+local staleMax=assert(actions["Maximize window"],"missing sample maximize")
+local staleDown=assert(actions["Collapse downward"],"missing alternate edge in sample menu")
+assert(actions["Collapse upward"])
+staleLock();assert(W:HubSettings().movementLocked and W.movementLockButton:IsShown() and cfg.movementLocked==realLock)
+W:WorkspaceMenu(W.hub);assert(not actions["Maximize window"])
+actions["Unlock position and size"]()
+staleDown();assert(W.minimized and W.collapsedEdge=="BOTTOM" and cfg.minimizeEdge==realEdge)
+W:WorkspaceMenu(W.hub);actions["Expand window"]();if W.finishCollapse then W.finishCollapse()end
+W:WorkspaceMenu(W.hub);actions["Collapse upward"]();assert(W.minimized and W.collapsedEdge=="TOP")
+W:SetMinimized(false,true)
+staleMax();assert(W.maximized and cfg.maximized==realMax)
+W:WorkspaceMenu(W.hub);actions["Restore window size"]();assert(not W.maximized)
+staleMax();assert(W.maximized and cfg.maximized==realMax)
 W:PreviewConversationMenu(W.previewTabs[1],first)
+assert(not actions["Lock position and size"],"person menu unexpectedly contained window operations")
 local staleSort=assert(actions["Sort by name"])
 local staleDetach=assert(actions["Detach sample conversation"])
 actions["New group with this sample"]()
@@ -72,7 +94,12 @@ actions["Move to "..real:WorkspaceName()]()
 assert(third.host==real and not real.minimized and char.messageWindowStates[real.hostId]==state,"sample changed a real group's saved visibility")
 W:ClearPreviewData()
 assert(real.minimized and char.messageWindowStates[real.hostId].minimized,"sample cleanup lost a minimized group")
+staleMax();staleDown();staleLock();staleSettings()
+assert(not W.minimized and not W.maximized and cfg.movementLocked==realLock and cfg.minimizeEdge==realEdge)
+assert(W.hub:GetWidth()==beforeWidth and W.hub:GetHeight()==beforeHeight,"sample geometry leaked out of the session")
 assert(real:HubSettings().hubPoint==anchor,"restoring the sample destination moved the saved group")
+assert(real.collapsedEdge==originalEdge,"sampling changed a previously collapsed group's direction")
+real:HubSettings().minimizeEdge=originalEdge
 real:SetMinimized(false,true)
 local order=char.messageTabOrders and char.messageTabOrders.messages
 staleSort();staleDetach()

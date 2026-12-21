@@ -204,6 +204,15 @@ function DetachedChatDockMixin:CreateMoverOverlay(parent)
   self.editMode = not not Core.sunderMoverUnlocked
 end
 
+-- Match the native tab menu. PopIn also restores subscribed chats to General.
+local function nativeClose(frame)
+  if not frame or frame.isDocked or not IsBuiltinChatWindow or IsBuiltinChatWindow(frame) then return end
+  if frame.isTemporary and frame.chatType ~= "WHISPER" and frame.chatType ~= "BN_WHISPER" then
+    return FCF_Close
+  end
+  return FCF_PopInWindow
+end
+
 function DetachedChatDockMixin:SetTab(tab)
   if tab == nil then
     return
@@ -212,7 +221,20 @@ function DetachedChatDockMixin:SetTab(tab)
   self:SetEditMode(self.editMode)
   tab:SetParent(self)
   tab:SetFrameStrata(self:GetFrameStrata());tab:SetFrameLevel(self:GetFrameLevel()+2)
-  Core.Components.WindowManager:CreateNativeHeader(self,{
+  local wm = Core.Components.WindowManager
+  local function source() return self.tab and self.tab.chatFrame end
+  local function enabledClose(frame)
+    if not InCombatLockdown() and wm:CanMove(self:WindowSettings()) then return nativeClose(frame) end
+  end
+  wm:CreateNativeHeader(self,{
+    source=source,
+    closeAvailable=function()return nativeClose(source()) ~= nil end,
+    closeEnabled=function()return enabledClose(source()) ~= nil end,
+    closeAction=function()
+      local frame = source()
+      local close = enabledClose(frame)
+      if close then close(frame) end
+    end,
     settings=function()return self:WindowSettings()end,
     dockAction=function()Core:GetModule("UIManager"):DockWindow(self.tab.chatFrame)end,
     searchAction=function()

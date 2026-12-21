@@ -89,4 +89,4 @@ Archive member previews, selected-group summaries and preview tooltips omit the 
 
 Archive surfaces inherit the Party root’s body backing and edge fade. PartyHistory supplies archive sidebar and toolbar geometry through RoomSurfaceLayout, including later appearance refreshes. The archive toolbar remains above the transcript fade. Its member preview uses the shared 130 px people-pane target. The fixed header and expanded-window minimums use the same WindowManager geometry as General, Combat Log, Guild and Whispers.
 
-The minus action minimizes Party/Raid into a shared tab above General, with a nonzero unread badge. The receiver, group transitions, history and duplicate suppression remain active while tabbed. Automatic joins preserve this state; click the tab to restore. Directional collapse remains available separately.
+**Arrange window → Minimize to General** puts Party or Raid in a tab above General and shows a badge for unread messages. The receiver, group transitions, history and duplicate suppression remain active while tabbed. Automatic joins preserve this state; click the tab to restore. Directional collapse remains available separately.

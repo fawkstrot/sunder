@@ -1,11 +1,46 @@
 from contextlib import chdir
 import os
+import runpy
 from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
+from PIL import Image
 
 root = Path(os.environ['SUNDER_ADDON_ROOT']).resolve()
 project = Path(__file__).resolve().parents[3]
+
+# Measure the shipped alpha masks at the shared header size. Ignore faint
+# resampling fringes when checking ink bounds, but count them in stroke mass.
+header_icons = (
+    'close', 'search', 'window-menu', 'collapse-up', 'collapse-down', 'dock',
+    'lock', 'lock-filled', 'unlock', 'roster', 'info', 'archive', 'maximize',
+    'restore-size', 'minimize',
+)
+masks = {}
+for name in header_icons:
+    with Image.open(root / 'Media/Icons' / f'{name}.tga') as icon:
+        assert icon.size == (32, 32) and icon.mode == 'RGBA', name
+        mask = masks[name] = icon.getchannel('A')
+        small = mask.resize((18, 18), Image.Resampling.LANCZOS)
+        left, top, right, bottom = small.point(lambda a: 255 if a >= 128 else 0).getbbox()
+        assert 13 <= max(right - left, bottom - top) <= 16, (name, right - left, bottom - top)
+        minimum_mass = 28 if name == 'minimize' else 35 if name.startswith('collapse-') else 60
+        assert sum(small.get_flattened_data()) >= minimum_mass * 255, f'{name} too thin'
+        displayed = mask.resize((16, 16), Image.Resampling.LANCZOS)
+        x1, y1, x2, y2 = displayed.point(lambda a: 255 if a >= 128 else 0).getbbox()
+        assert 12 <= max(x2 - x1, y2 - y1) <= 14, name
+        assert sum(displayed.get_flattened_data()) >= minimum_mass * 255 * (16 / 18) ** 2, name
+        assert icon.convert('RGB').getextrema() == ((255, 255),) * 3, name
+assert len({mask.tobytes() for mask in masks.values()}) == len(header_icons)
+assert masks['collapse-up'].transpose(Image.Transpose.FLIP_TOP_BOTTOM).tobytes() == masks['collapse-down'].tobytes()
+assert masks['lock'].getpixel((16, 21)) < 32 and masks['lock-filled'].getpixel((16, 21)) > 224
+
+# Rebuild in memory only, including when validating a staged addon snapshot.
+generator = runpy.run_path(str(project / 'tools/build_action_states.py'))
+assert set(generator['HEADERS']) == set(header_icons)
+build_icon = generator['header_icon']
+for name, mask in masks.items():
+    assert build_icon(name).getchannel('A').tobytes() == mask.tobytes(), f'Stale {name}.tga'
 
 # LibStub is the versioned registry for every Ace module Sunder loads.
 # Upstream tests use loadfile("../LibStub.lua") and fresh globals. Only the

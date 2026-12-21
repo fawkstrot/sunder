@@ -14,6 +14,7 @@ function W:EnsureWorkspaces()
 end
 
 function W:HubSettings()
+  if self.previewGeometry then return self.previewGeometry.settings end
   if self.transientSettings then return self.transientSettings end
   if not self.hostId or self.hostId == "messages" then return W:Settings() end
   return Core.db.char.messageWorkspaces[self.hostId] or self.retiredWorkspaceSettings
@@ -403,14 +404,32 @@ function W:CreateWorkspaceMenu(owner, build)
 end
 
 function W:WorkspaceMenu(owner, frame)
-  if self.previewActive then return self:PreviewConversationMenu(owner, self.previewConversations[self.previewSelected or 1]) end
+  if self.previewActive then return self:PreviewConversationMenu(owner, self.previewConversations[self.previewSelected or 1], true) end
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
   W:EnsureWorkspaces()
   self:CreateWorkspaceMenu(owner, function (menu)
-    local add=W:ConversationMenuButton(menu,frame)
-    menu:CreateButton("Open Whispers", function () W:OpenMessages() end)
-    Core.Components.WindowManager:AddRoomMenuActions(menu,self)
+    local wm=Core.Components.WindowManager
+    wm:AddRoomMenuActions(menu,self)
+    -- Native tabs and unselected rows also open this menu for group moves.
+    local record=frame and W.records[frame]
+    local placement,workspace=record and record.placement,record and record.workspace
+    local selected=placement=="hub" and frame==self.selected and W:HubFor(frame)==self
+    local current=frame and W:ConversationGuard(frame)
+    local function guarded(action)
+      return function()
+        if current and (not current() or record.placement~=placement or record.workspace~=workspace) then return end
+        if selected and self.selected~=frame then return end
+        action()
+      end
+    end
+    if selected then
+      menu:CreateButton("Reply to this person",guarded(function() W:SelectConversation(frame,true) end))
+      menu:CreateButton("Detach selected conversation",guarded(function() W:Place(frame,"detached",true) end))
+    end
     menu:CreateButton("Rename this window", function () self:PromptWorkspaceName() end)
+    local groups=menu:CreateButton("Whisper groups")
+    groups:CreateButton("Open Whispers", function () W:OpenMessages() end)
+    local function add(label,action) groups:CreateButton(label,guarded(action)) end
     add("New whisper group", function ()
       local host = W:CreateWorkspace()
       if host and frame then W:MoveToWorkspace(frame, host.hostId) end
@@ -429,6 +448,9 @@ function W:WorkspaceMenu(owner, frame)
       menu:CreateButton("Delete this group", function () W:PromptRemoveWorkspace(self.hostId) end)
     end
     menu:CreateButton("Whispers settings", function () Core:GetModule("Config"):OpenSettings("whispers") end)
+    if wm:CanCloseWindow(self) then
+      menu:CreateButton("Close window", function () if wm:CanCloseWindow(self) then self:CloseMessages() end end)
+    end
   end)
 end
 
@@ -1206,8 +1228,7 @@ function W:LayoutHeaderStrip()
   end
   self.hubTitle:ClearAllPoints(); self.hubTitle:SetPoint("LEFT",self.hubChrome,"LEFT",titleInset,0)
   self.hubActionButtons.Favorite:Hide(); self.hubActionButtons.Pin:Hide()
-  local conversationActions=not self:SingleRowHeader() and not (self.IsConversationList and self:IsConversationList())
-  for _, name in ipairs({"Detach", "Reply"}) do self.hubActionButtons[name]:SetShown(conversationActions) end
+  self.hubActionButtons.Detach:Hide(); self.hubActionButtons.Reply:Hide()
   local reserved=manager:RoomHeaderMinimumWidth(self,titleInset)
   if self:SingleRowHeader() then
     local titleWidth=math.max(52,math.min(100,self:InterfaceTextSize()*7))

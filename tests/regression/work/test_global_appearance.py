@@ -245,10 +245,12 @@ local collapse,maximize=host.hubActionButtons.CollapseTop,host.hubActionButtons.
 local function click(b)b:GetScript("OnClick")(b,"LeftButton")end
 assert(lock:GetFrameLevel()>ui.dock.scrollFrame.child:GetFrameLevel()+1)
 ui.dock:SetWidth(100);Core.Components.WindowManager:ApplyNativeSurface(root,ui.dock)
-assert(ui.dock.windowActionWidth+ui.dock.windowTitleInset+Constants.DOCK_ROW_HEIGHT<100 and lock:GetWidth()<=13)
+assert(ui.dock.windowActionWidth+ui.dock.windowTitleInset+Constants.DOCK_ROW_HEIGHT<100 and not lock:IsShown())
+assert(host.hubActionButtons.Windows:IsShown() and host.hubActionButtons.Windows:GetWidth()==24)
 assert(not host.hubActionButtons.Search:IsShown(),"compact header left no usable room for native tabs")
 ui.dock:SetWidth(515);Core.Components.WindowManager:ApplyNativeSurface(root,ui.dock)
-assert(lock:GetWidth()==19 and lock:GetHeight()==22 and lock.points.RIGHT.y==0)
+assert(not lock:IsShown() and ui.dock.windowActionWidth==8+3*25 and collapse:GetHeight()==24)
+assert(collapse.points.RIGHT.y==0 and collapse.icon:GetWidth()==16)
 assert(ui.dock.windowControls.points.RIGHT.y==0 and not ui.dock.windowControls.move)
 assert(ui.dock.windowTitleInset==8 and ui.dock.mouseEnabled and ui.dock.scrollFrame.mouseEnabled==false
  and ui.dock.scrollFrame.child.mouseEnabled==false,"empty native title drag does not own input")
@@ -260,7 +262,21 @@ local config=Core:GetModule("Config")
 local target="guild"
 function config:InspectWindow(id)target=id end
 function config:OpenSettings()end
-click(actions.Settings)
+local fonts=Core:GetModule("Fonts")
+local oldCreate,oldMenu=fonts.CreateContextMenu,MenuUtil
+local commands,layout={},{}
+local menu={CreateDivider=function()end,CreateTitle=function()end}
+local sub={CreateButton=function(_,name,run)layout[name]=run end}
+function menu:CreateButton(name,run)
+ if name=="Arrange window" then return sub end
+ commands[name]=run;return self
+end
+function menu:SetEnabled()end
+MenuUtil={CreateContextMenu=function(owner,build)build(owner,menu)end}
+function fonts:CreateContextMenu(owner,build)MenuUtil.CreateContextMenu(owner,build)end
+click(actions.Windows)
+assert(commands["Match size…"] and commands["Copy size to…"])
+assert(commands["Window settings"])()
 assert(target=="main","General settings retained another window as target")
 local getModule,selected=Core.GetModule,GENERAL_CHAT_DOCK.selected
 local opened
@@ -274,14 +290,23 @@ click(actions.Search);assert(opened=="all")
 GENERAL_CHAT_DOCK.selected=ChatFrame2
 click(actions.Search);assert(opened==ChatFrame2)
 Core.GetModule=getModule;GENERAL_CHAT_DOCK.selected=selected
-assert(actions.Settings.points.RIGHT.x>maximize.points.RIGHT.x and maximize.points.RIGHT.x>collapse.points.RIGHT.x)
-assert(collapse.points.RIGHT.x>actions.CollapseBottom.points.RIGHT.x and actions.Settings.points.RIGHT.x>lock.points.RIGHT.x and lock.points.RIGHT.x>maximize.points.RIGHT.x)
-click(lock)
+assert(not actions.Settings:IsShown() and not maximize:IsShown() and not actions.CollapseBottom:IsShown())
+assert(actions.Windows.points.RIGHT.x>actions.Search.points.RIGHT.x and collapse.points.RIGHT.x>actions.Windows.points.RIGHT.x)
+assert(commands["Lock position and size"])()
+assert(lock:IsShown() and lock:GetWidth()==24 and lock.points.RIGHT.y==0 and ui.dock.windowActionWidth==8+4*25)
 assert(host:HubSettings().movementLocked and lock.actionSelected and maximize.disabled and ui.mainResize.finished)
 ui.dock:GetScript("OnDragStart")(ui.dock,"LeftButton");assert(not ui.moverFrame.dragging)
 assert(not ui.mainResize:IsShown() and not ui.moverFrame.resizeHandle:IsShown())
 click(maximize);assert(root:GetWidth()==515)
-click(lock);assert(not maximize.disabled)
+click(lock);assert(not maximize.disabled and not lock:IsShown())
+commands={};click(actions.Windows)
+assert(not commands["Maximize window"] and layout["Maximize window"] and layout["Collapse upward"] and layout["Collapse downward"])
+ui.dock:SetWidth(100);Core.Components.WindowManager:ApplyNativeSurface(root,ui.dock)
+click(actions.Windows)
+assert(commands["Search messages"] and not actions.Search:IsShown(),"compact layout dropped Search")
+ui.dock:SetWidth(515);Core.Components.WindowManager:ApplyNativeSurface(root,ui.dock)
+assert(actions.Search:IsShown() and actions.Search:GetWidth()==24)
+fonts.CreateContextMenu,MenuUtil=oldCreate,oldMenu
 GENERAL_CHAT_DOCK.selected=ChatFrame2
 click(collapse);local step=root:GetScript("OnUpdate")
 step(root,.12);assert(root:GetHeight()>28 and root:GetHeight()<240 and root.clipsChildren)
@@ -295,8 +320,8 @@ click(maximize)
 local anchor=Core.db.profile.positionAnchor
 assert(root:GetWidth()==515 and root:GetHeight()==240 and anchor.point=="BOTTOMLEFT" and anchor.xOfs==19 and anchor.yOfs==41)
 local down=host.hubActionButtons.CollapseBottom
-assert(down:IsShown() and collapse:IsShown())
-click(down)
+assert(not down:IsShown() and collapse:IsShown())
+layout["Collapse downward"]()
 local tick=root:GetScript("OnUpdate")
 tick(root,.12)
 assert(root:GetPoint(1)=="BOTTOMLEFT" and root:GetHeight()>28 and root:GetHeight()<240)
@@ -308,8 +333,8 @@ click(down)
 tick=root:GetScript("OnUpdate");tick(root,.12)
 assert(root:GetPoint(1)=="BOTTOMLEFT" and root:GetHeight()>28 and root:GetHeight()<240)
 tick(root,.12)
-assert(root:GetPoint(1)=="TOPLEFT" and down:IsShown() and collapse:IsShown())
-click(collapse);Core:Dispatch(Constants.EVENTS.EDIT_BOX_VISIBILITY_CHANGED,true,{sunderParent=root,HasFocus=function()return true end})
+assert(root:GetPoint(1)=="TOPLEFT" and down:IsShown() and not collapse:IsShown())
+click(down);Core:Dispatch(Constants.EVENTS.EDIT_BOX_VISIBILITY_CHANGED,true,{sunderParent=root,HasFocus=function()return true end})
 assert(not host.minimized and not root:GetScript("OnUpdate") and root:GetHeight()==240)
 click(maximize);Core.db.profile.frameWidth=600;Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameWidth"))
 assert(not host.maximized and not Core.db.profile.mainChatRestore)

@@ -42,7 +42,7 @@ Under **Groups**, create or open a named window. Each character can have up to e
 
 Drag the title or empty header space to move a window. Drag the lower-right corner to resize. Double-click the title to maximize or restore. The lock protects both position and size. Use `/sunder lock` to start or finish editing the chat layout. If the main Whispers window is hard to find, use **Window settings → Reset position**. Unlock the window first.
 
-The arrow collapses the body to the title. **Collapse toward** chooses the fixed edge for the next collapse under **Window behavior** for Whispers or **Groups** for each custom group. The minus button puts a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
+The arrow collapses the body to the title. **Collapse toward** chooses the fixed edge for the next collapse under **Window behavior** for Whispers or **Groups** for each custom group. Open the window menu and choose **Arrange window → Minimize to General** to put a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
 
 Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with five visible by default. Scroll for older entries. Click a notification to open its conversation and clear that person's waiting alerts. Dismissing a notification leaves the message unread. Turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. New messages can still count as unread until you return to the bottom.
 
@@ -83,7 +83,7 @@ Use `/sunder appearance` for **Typography** and **Frames & colors**, including c
 
 Use `/sunder practice`, choose **Whispers** and type in **Practice reply (local only)** for a short exchange. Choose **Exit practice** to finish.
 
-Use `/sunder preview` or **Whispers → Samples** for a larger inbox. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Reply and search are disabled in this preview.
+Use `/sunder preview` or **Whispers → Samples** for a larger inbox. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Open the window menu to try locking, collapsing or maximizing. These changes last for the preview. Reply, search and size matching are unavailable while sampling.
 
 **Generate incoming message batch** adds 50 messages by default and plays one sound if enabled. Set automatic notifications every 2–30 seconds or choose **Run five-minute message test** to try bursts and quiet periods with a temporary 12-second idle delay. The countdown includes a stop control. **Clear all sample data** also turns off automatic sample notifications. Real whisper activity ends the preview. Samples never reach live recipients or saved history.
 

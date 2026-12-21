@@ -11,7 +11,7 @@ assert(W.previewTabScroll.points.TOPLEFT.y==-3 and W.previewTabScroll.points.TOP
 assert(W.previewTabScroll.points.TOPRIGHT.x==-W.headerActionWidth)
 assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:BodyPadding())
 assert(not W.hubActionButtons.Detach:IsShown() and W.hubActionButtons.Search:IsShown() and W.hubActionButtons.Search.disabled)
-assert(W.hubActionButtons.Windows:IsShown() and W.hubActionButtons.CollapseTop:IsShown() and W.hubActionButtons.CollapseBottom:IsShown())
+assert(W.hubActionButtons.Windows:IsShown() and W.hubActionButtons.CollapseTop:IsShown()~=W.hubActionButtons.CollapseBottom:IsShown())
 local width=W.hub:GetWidth()
 W.hub:SetWidth(370);W:RefreshHubStyle()
 local tabSpace=W.hub:GetWidth()-W.headerTitleEnd-W.headerActionWidth
@@ -63,7 +63,7 @@ host:ReorderConversation(frame,50,false);assert(W.records[host.hubOrder[1]].pinn
 cfg.singleRowHeader=false;W:RefreshHubStyle()
 assert(W:PreviewTop()==W:HeaderHeight())
 assert(W.previewNavigation.all.points.LEFT.x<W.hubTitle.points.LEFT.x)
-assert(W.hubActionButtons.Detach:IsShown())
+assert(not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Reply:IsShown() and W.hubActionButtons.Windows:IsShown(),"two-row mode must retain the shared compact window menu")
 cfg.singleRowHeader=true;W:RefreshHubStyle()
 ''')
 print('Pinned-first and single-row header checks passed: all sorts, drag boundaries, native persistence, sample identity, exact content insets, bounded controls and two-row fallback.')

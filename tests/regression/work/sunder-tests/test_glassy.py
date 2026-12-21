@@ -88,6 +88,15 @@ self = {scripts = {}}
 function self:GetScript(k) return self.scripts[k] end
 function self:SetScript(k,v) self.scripts[k] = v end
 function self:RegisterForDrag() end
+function self:HookScript(key,fn)
+  local original=self.scripts[key]
+  self.scripts[key]=function(...)original(...);fn(...)end
+end
+function self:IsSelected()return self.selected end
+function IsControlKeyDown()return ctrl end
+function IsShiftKeyDown()return shift end
+nativeDouble=0
+self.scripts.OnDoubleClick=function()nativeDouble=nativeDouble+1 end
 function self:GetParent() return self.parent end
 self.parent = dock
 self.chatFrame = frame
@@ -129,7 +138,30 @@ local titleScripts={OnDragStart=function()mainStarts=mainStarts+1 end,OnDragStop
 function dock:GetScript(key)return titleScripts[key]end
 self.scripts.OnDragStart(self,"LeftButton");self.scripts.OnDragStop(self,"LeftButton")
 assert(mainStarts==1 and mainStops==1 and nativeStarts==1 and nativeStops==1,"General title did not move its window")
+local previousModule=Core.GetModule
+local toggles=0
+local manager={mainControls={},ToggleMainMaximized=function()toggles=toggles+1 end}
+function manager:GetChatWindow()return self.window end
+manager.window={tab=self}
+function Core:GetModule(name)if name=="UIManager" then return manager end end
+local double=self.scripts.OnDoubleClick
+self.selected=true
+alt=false
+double(self,"LeftButton");double(self,"LeftButton")
+assert(toggles==2 and nativeDouble==2,"General double click must toggle once and keep native callbacks")
+double(self,"RightButton")
+ctrl=true;double(self,"LeftButton");ctrl=false
+shift=true;double(self,"LeftButton");shift=false
+alt=true;double(self,"LeftButton");alt=false
+combat=true;double(self,"LeftButton");combat=false
+prefs.movementLocked=true;double(self,"LeftButton");prefs.movementLocked=false
+self.selected=false;double(self,"LeftButton");self.selected=true
+frame.isDocked=false;double(self,"LeftButton");frame.isDocked=true
 ChatFrame1=previousMain
+double(self,"LeftButton")
+ChatFrame1=frame;manager.window=nil;double(self,"LeftButton");ChatFrame1=previousMain
+assert(toggles==2 and nativeDouble==12,"modified, unavailable or secondary tab toggled General")
+Core.GetModule=previousModule
 nativeStarts,nativeStops=0,0
 frame.isDocked=false
 ''')
@@ -159,6 +191,10 @@ function MakeFrame(_, _, parent)
     if key:match("^[A-Z]") then return noop end
   end})
   function o:SetScript(k,v) self.scripts[k] = v end
+  function o:SetEnabled(value) self.enabled = value end
+  function o:RegisterEvent(event)
+    self.events=self.events or {};self.events[event]=true
+  end
   function o:IsShown() return self.shown ~= false end
   function o:SetSize(w,h) self.width,self.height=w,h end
   function o:GetWidth() return self.width or 0 end
@@ -173,12 +209,56 @@ for k,v in pairs(Core.Components.DetachedChatDockMixin)do testDock[k]=v end
 testDock.UpdateMoverBounds=function()end
 Core.sunderMoverUnlocked = true
 testDock:CreateMoverOverlay(parent)
+testDock.width=400
+function IsBuiltinChatWindow(f)return f==frame end
 testDock:SetTab({chatFrame = frame, SetParent = noop, SetFrameStrata = noop,SetFrameLevel=noop,
   ClearAllPoints = noop, SetPoint = function(self,point,anchor,relative,x,y)self.anchorY=y end})
 assert(testDock.moverOverlay.shown and testDock.moverOverlay.parent == parent)
 local controls=testDock.windowControls
 assert(type(controls)=="table" and controls.search.actionKey=="search" and testDock.windowTitleInset==8 and not controls.move)
-assert(testDock.windowActionWidth==8+22*#controls.buttons,"detached toolbar did not reserve space for search")
+local close=controls.close
+local source=close.windowHost.nativeSource
+assert(source()==frame and controls.menu:IsShown() and not controls.lock:IsShown())
+assert(not close:IsShown() and not close.windowAvailable(),"builtin tab exposed Close")
+local function checkWidth()
+  local count=0
+  for _,button in ipairs(controls.buttons)do if button:IsShown()then count=count+1 end end
+  assert(testDock.windowActionWidth==8+25*count,"detached toolbar did not reserve visible actions")
+end
+checkWidth()
+local popped,closed=0,0
+function FCF_PopInWindow(f)assert(f==testDock.tab.chatFrame);popped=popped+1 end
+function FCF_Close(f)assert(f==testDock.tab.chatFrame);closed=closed+1 end
+close.scripts.OnClick()
+local custom={GetName=function()return "ChatFrame5"end}
+testDock.tab.chatFrame=custom
+controls.fitMainActions()
+assert(source()==custom and close:IsShown() and close.windowAvailable() and close.windowEnabled())
+checkWidth()
+close.scripts.OnClick()
+custom.isTemporary=true;custom.chatType="BN_WHISPER";close.scripts.OnClick()
+custom.chatType="OTHER";close.scripts.OnClick()
+assert(close.events and close.events.PLAYER_REGEN_DISABLED and close.events.PLAYER_REGEN_ENABLED)
+combat=true;close.scripts.OnEvent(close,"PLAYER_REGEN_DISABLED")
+assert(not close.windowEnabled() and close.enabled==false);close.scripts.OnClick()
+combat=false;close.scripts.OnEvent(close,"PLAYER_REGEN_ENABLED")
+assert(close.enabled==true and close.windowCommand,"leaving combat left the detached close disabled")
+close.scripts.OnMouseDown(close,"LeftButton")
+testDock.tab.chatFrame={GetName=function()return "ChatFrame6"end}
+close.scripts.OnMouseUp(close,"LeftButton");close.scripts.OnClick(close)
+assert(popped==2,"a pressed action closed the wrong replacement tab")
+testDock.tab.chatFrame=custom
+custom.isDocked=true;assert(not close.windowAvailable());close.scripts.OnClick();custom.isDocked=false
+testDock:WindowSettings().movementLocked=true
+controls.fitMainActions()
+assert(controls.lock:IsShown() and not close:IsShown())
+checkWidth()
+close.scripts.OnClick()
+testDock:WindowSettings().movementLocked=false
+FCF_Close=nil;assert(not close.windowAvailable());close.scripts.OnClick()
+assert(popped==2 and closed==1,"native Close did not guard or dispatch the correct frame")
+testDock.tab.chatFrame=frame
+controls.fitMainActions()
 assert(testDock.tab.anchorY==0,"detached tab is offset from the title bar center")
 local lock=testDock.windowControls.lock
 lock.scripts.OnClick();assert(testDock:WindowSettings().movementLocked)

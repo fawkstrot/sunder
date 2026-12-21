@@ -41,6 +41,31 @@ W.PulseHeaderUnread=oldPulse
 assert(W.hub:IsShown() and W.records[bob].placement=="hub" and not bob.isDocked)
 assert(bw.editBox:GetParent()==W.hubContent and bw.tab:GetParent()==W.parking)
 assert(W.selected==bob and bw.slidingMessageFrame:GetParent()==W.hubContent)
+do
+ local oldMenu,actions=MenuUtil,{}
+ MenuUtil={CreateContextMenu=function(owner,build)
+   local menu={CreateDivider=function()end}
+   function menu:CreateButton(label,action)actions[label]=action;return self end
+   build(owner,menu)
+ end}
+ W:WorkspaceMenu(W.hub,bob)
+ local reply,detach=assert(actions["Reply to this person"]),assert(actions["Detach selected conversation"])
+ assert(actions["Close window"] and not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Reply:IsShown())
+ W.selected=nil
+ reply();detach()
+ assert(not W.selected and W.records[bob].placement=="hub","stale conversation menu acted on prior selection")
+ W.selected=bob
+ local oldSelect,oldMove=W.SelectConversation,W.MoveToWorkspace
+ local replied,moved
+ function W:SelectConversation(frame,focus)replied=frame==bob and focus end
+ function W:MoveToWorkspace(frame,id)moved=frame==alice and id=="messages" end
+ reply();assert(replied,"valid reply did not focus its conversation")
+ W:WorkspaceMenu(W.hub,alice)
+ actions["Move to Whispers"]()
+ assert(moved,"native tab lost its group destinations")
+ W.SelectConversation,W.MoveToWorkspace=oldSelect,oldMove
+ MenuUtil=oldMenu
+end
 cara,cw=conversation("ChatFrame13","Cara-Realm")
 W:OnWindowOpened(cara);W:OnNativeMessage(cara,1);drain()
 assert(W.selected==bob and not cw.slidingMessageFrame:IsShown(),"new conversation replaced current reading")

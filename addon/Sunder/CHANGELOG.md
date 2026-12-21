@@ -39,7 +39,7 @@
 - Added Auctions for WoW Forever faction houses, enabled by default. The scan results rank relist candidates and below-vendor deals, show current price tiers and baseline progress, and refresh while open. The trade log matches player-confirmed buys, postings, and collected auction mail to trial lots.
 - Open **Window settings** to see and edit the current dimensions. Choose **Match size…** to copy another window once or keep following its width, height or both. **Copy size to…** lets you select several destinations. Locking a window pauses its matches.
 - Chat windows use a fixed 28-unit title bar and a shaded lower seam. Bronze mode uses Blizzard's native header art when available. Removed the header gap and all dedicated title-bar appearance controls and presets.
-- Continued the background behind the translucent header seam, centered chat titles and controls, and gave Aged bronze window actions shared Blizzard button plates and warm glyphs.
+- Simplified chat headers with unboxed icons and one reversible collapse arrow. Open the window menu to lock, arrange or configure a window. Less frequent actions move into the menu at narrow widths.
 - Drag the title bar to move a chat window. Header unread counts fit between the title icon and name, with a dim zero and a slow gold pulse on new unread messages.
 - Added a shared Aged bronze chat window frame that follows Ellesmere's Forever look by default. Choose the bronze or neutral frame directly in Appearance.
 - The bronze frame also follows mixed Ellesmere setups when the damage meter or minimap uses Forever.

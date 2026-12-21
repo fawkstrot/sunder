@@ -181,7 +181,7 @@ end
 local original=assert(W:CreateWorkspace("Original"))
 local id,settings=original.hostId,original:HubSettings()
 original:WorkspaceMenu(original.hub)
-local rename,delete,collapse=assert(actions["Rename this window"]),assert(actions["Delete this group"]),assert(actions["Collapse window"])
+local rename,delete,collapse=assert(actions["Rename this window"]),assert(actions["Delete this group"]),assert(actions["Collapse upward"])
 rename()
 local old=dialog
 old.editBox:SetText("Obsolete")

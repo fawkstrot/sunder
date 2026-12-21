@@ -2,6 +2,14 @@
 
 This guide records the December 20, 2026 review and the checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Window controls reviewed December 21, 2026
+
+General and room headers use a single reversible collapse control. [The window menu](WINDOW_MANAGEMENT.md#commands-and-visual-meanings) carries arrangement actions, so a smaller width never requires a smaller click target. Check for overlap and readable counts in the simulator. Exercise mouse-down, hover and inherited lock state separately.
+
+- The [Forever tab implementation](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua#L564-L589) in the Gethe community mirror distinguishes built-ins, temporary windows and whispers. Sunder repeats the native eligibility and dispatch checks when a player closes a detached tab. Check combat and reused slots.
+- The [Forever menu guide](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Menu/11_0_0_MenuImplementationGuide.lua) supports a button with nested children. Use that for Arrange window and Whisper groups. The pinned reference build 1.60.1.70959 exposes disabled mouse motion on buttons and unbounded string width in its generated UI documentation. Probe availability and keep the fallback.
+- Installed EllesmereUIDamageMeters 10.2.3, `EUI_DamageMeters_Window.lua` lines 817–860, separates hover tint from click handling. Sunder keeps its own artwork, with persistent selection and the same unboxed glyphs in both frame styles.
+
 ## Where players find things
 
 | Task | Standalone | Ellesmere |

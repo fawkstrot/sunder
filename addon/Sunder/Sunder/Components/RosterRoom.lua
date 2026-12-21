@@ -27,15 +27,27 @@ function G:RenderRoster()
   if not self.panel or not self.panel:IsVisible() then return end
   self.renderingRoster=true
   local pad=theme():BodyPadding();local size=theme():InterfaceTextSize()
-  self.guildLabel:SetText("Members")
-  self.countLabel:SetText((self.onlineCount or 0).." online")
   if self.compact then
     self.scroll:Hide();self.search:Hide();self.guildLabel:Hide();self.countLabel:Hide();self.empty:Hide()
     Core.Components.WindowManager:UpdateListScrollIndicator(self.scroll,self.child,false)
     for _,row in ipairs(self.rows)do row:Hide()end
     self.renderingRoster=nil;return
   end
-  self.scroll:Show();self.search:SetShown(not options.showSearch or options.showSearch(G));self.guildLabel:Show();self.countLabel:Show()
+  self.scroll:Show();self.search:SetShown(not options.showSearch or options.showSearch(G))
+  local wm=Core.Components.WindowManager
+  local available=math.max(1,self.panel:GetWidth()-2*pad)
+  local count=(self.onlineCount or 0).." online"
+  self.guildLabel:SetText("Members")
+  self.countLabel:SetText(count)
+  local titleWidth=wm:TextWidth(self.guildLabel,"Members",size)
+  local countWidth=wm:TextWidth(self.countLabel,count,size)
+  local both=titleWidth+4+countWidth<=available
+  if countWidth>available then self.countLabel:SetText((self.onlineCount or 0).."/"..(self.totalCount or 0)) end
+  self.guildLabel:SetWidth(titleWidth)
+  self.guildLabel:SetShown(both)
+  self.countLabel:SetWidth(both and available-titleWidth-4 or available)
+  self.countLabel:SetJustifyH(both and "RIGHT" or "LEFT")
+  self.countLabel:Show()
   local list=self.filtered or {};local detailSize=Core.Components.WindowManager:PersonDetailSize(theme());local rowHeight=Core.Components.WindowManager:PersonRowHeight(theme())
   self.rowHeight=rowHeight
   local height=math.max(1,self.scroll:GetHeight());local maximum=math.max(0,#list*rowHeight-height)
@@ -238,7 +250,7 @@ function G:EnsureRoom()
   self.room=h;h.isolatedRoom=options.isolated
   function h:WorkspaceName()return options.title(G)end
   function h:HasExpandedPeopleList()return G:HasExpandedPeopleList()end
-  function h:HubSettings()return state().roomGeometry end
+  function h:HubSettings()return (G:RoomGeometry())end
   function h:SingleRowHeader()return true end
   function h:IsConversationList()return false end
   function h:RoomSidebarWidth()return G.panel and G.panel:IsShown() and G.panel:GetWidth() or 0 end
@@ -277,10 +289,30 @@ function G:EnsureRoom()
     if not (MenuUtil and MenuUtil.CreateContextMenu)then return end
     Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
       menu:CreateTitle(options.title(G))
-      Core.Components.WindowManager:AddRoomMenuActions(menu,self)
-      menu:CreateButton(options.title(G).." settings",function()Core:GetModule("Config"):OpenSettings(options.settings)end)
-      if Core.Components.WindowManager:CanCloseWindow(self) then
-        menu:CreateButton("Close window",function()if Core.Components.WindowManager:CanCloseWindow(self) then G:CloseRoom()end end)
+      local wm=Core.Components.WindowManager
+      local frame,session=G.frame,options.session and options.session()
+      local function current()
+        return G.room==self and G.frame==frame and (not options.session or session and session==options.session())
+      end
+      wm:AddRoomMenuActions(menu,self,nil,current)
+      local id=options.infoActionID or "Info"
+      local button=self.hubActionButtons[id]
+      if button and wm:CanUseAction(button) then
+        local minimized=self.minimized
+        local selected=not minimized and not not options.infoSelected(G)
+        local label=selected and "Hide guild information" or "Show guild information"
+        if id=="Archive" then label=selected and "Hide previous groups" or "Show previous groups" end
+        menu:CreateButton(label,function()
+          if not current() or not wm:CanUseAction(button) or minimized~=self.minimized
+            or selected~=(not self.minimized and not not options.infoSelected(G)) then return end
+          button.windowCommand(button,"LeftButton")
+        end)
+      end
+      if options.settings then
+        menu:CreateButton(options.title(G).." settings",function()Core:GetModule("Config"):OpenSettings(options.settings)end)
+      end
+      if wm:CanCloseWindow(self) then
+        menu:CreateButton("Close window",function()if current() and wm:CanCloseWindow(self) then G:CloseRoom()end end)
       end
     end)
   end
@@ -300,7 +332,12 @@ function G:EnsureRoom()
     {options.infoActionID or "Info","info","Guild information",function()options.infoAction(G)end},
     {"Roster","roster","Show / hide members",function()self:ToggleRoster()end},
   }
-  for _,action in ipairs(actions)do if action[1]~=(options.infoActionID or "Info") or options.info then h.hubActionButtons[action[1]]=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,action[1],h,action[4],function(b)h:StyleWindowIcon(b)end)end end
+  for _,action in ipairs(actions)do
+    local id=action[1]
+    if (id~=(options.infoActionID or "Info") or options.info) and (id~="Settings" or options.settings) then
+      h.hubActionButtons[id]=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,id,h,action[4],function(b)h:StyleWindowIcon(b)end)
+    end
+  end
   if not options.isolated then
     local search=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,"Search",h,function()
       if self.frame then Core:GetModule("ChatCopy"):ShowSearch(self.frame) end
@@ -488,8 +525,8 @@ function G:LayoutWindow(window)
   self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
   self.column:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT",0,anchor.position=="BELOW" and extent or 0);self.column:Show()
   self.toggle:ClearAllPoints();self.toggle:SetPoint("TOPLEFT",2,-pad);self.toggle:SetSize(20,20);self.toggle:SetShown(self.compact)
-  self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad);self.guildLabel:SetHeight(size+4);self.guildLabel:SetWidth(60)
-  self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPLEFT",self.guildLabel,"TOPRIGHT",4,0);self.countLabel:SetPoint("TOPRIGHT",-pad,-pad);self.countLabel:SetHeight(size+4)
+  self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad);self.guildLabel:SetHeight(size+4)
+  self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPRIGHT",-pad,-pad);self.countLabel:SetHeight(size+4)
   for _,label in ipairs({self.guildLabel,self.countLabel})do label:SetWordWrap(false);label:SetJustifyH("LEFT");theme():WorkspaceFont(label,size)end
   self.countLabel:SetJustifyH("RIGHT");self.guildLabel:SetTextColor(.58,.62,.68);self.countLabel:SetTextColor(theme():InterfaceAccent())
   local searchTop=pad+size+8
@@ -502,7 +539,11 @@ function G:LayoutWindow(window)
   local listTop=searchTop
   if showSearch then
     self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(size+10)
-    theme():WorkspaceFont(self.searchPlaceholder,math.max(10,size-1));self.searchPlaceholder:SetWidth(math.max(1,panelWidth-pad*2-26));self.searchPlaceholder:SetWordWrap(false)
+    local hint,hintSize,hintWidth=self.searchPlaceholder,math.max(10,size-1),math.max(1,panelWidth-pad*2-26)
+    theme():WorkspaceFont(hint,hintSize)
+    hint:SetWidth(hintWidth);hint:SetWordWrap(false);hint:SetJustifyH("LEFT")
+    hint:SetText("Find a member…")
+    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),hintSize)>hintWidth then hint:SetText("Find") end
     listTop=searchTop+size+10+6
   end
   if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end

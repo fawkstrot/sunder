@@ -55,7 +55,8 @@ local function createRoom()
     end
   end
   C.InstallRosterRoom(r,{
-    id="chatPractice", isolated=true, frameName="SunderChatPracticeRoom", settings="whispers",
+    id="chatPractice", isolated=true, frameName="SunderChatPracticeRoom",
+    session=function()return Practice.active and Practice.events end,
     title=function()return "Practice · "..r.kind end,
     caption=function()return r.caption or r.kind end, subtitle=function()return "" end,
     hasRoster=function()return #r.members>0 end, showSearch=function()return r.kind=="Raid" end,
@@ -160,10 +161,6 @@ local function createRoom()
   h.QueueMinimizedWhisper=C.WhisperToastQueue
   function h:OpenMinimizedWhisper(entry)
     if entry and entry.sample then r:OpenWhisper(entry.person) end
-  end
-  function h:WorkspaceMenu()end
-  for _,key in ipairs({"Windows","Settings"}) do
-    h.hubActionButtons[key]:Hide();h.hubActionButtons[key]=nil
   end
   return r
 end

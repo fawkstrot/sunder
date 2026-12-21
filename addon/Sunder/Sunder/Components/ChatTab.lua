@@ -387,6 +387,18 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
   -- Pooled temporary tabs can be initialized again; retain native handlers once.
   if not self.sunderDragHandlersSaved then
     self.sunderDragHandlersSaved = true
+    -- Keep native double-click minimization on detached tabs.
+    self:HookScript("OnDoubleClick", function(tab, button)
+      if button ~= "LeftButton" or tab.chatFrame ~= _G.ChatFrame1 or not tab.chatFrame.isDocked
+        or not tab:IsSelected() or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
+        or InCombatLockdown() then return end
+      local wm = Core.Components.WindowManager
+      local manager = Core:GetModule("UIManager")
+      local window = manager:GetChatWindow(tab.chatFrame)
+      if window and window.tab == tab and manager.mainControls and wm:CanMove(wm:Settings("main")) then
+        manager:ToggleMainMaximized()
+      end
+    end)
     self.sunderOriginalDragStart = self:GetScript("OnDragStart")
     self.sunderOriginalDragStop = self:GetScript("OnDragStop")
   end

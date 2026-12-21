@@ -1,41 +1,112 @@
+"""Rebuild Sunder's tintable action textures from original silhouettes."""
 from pathlib import Path
-from PIL import Image, ImageDraw
-root=Path(__file__).resolve().parents[1]/'addon/Sunder/Media/Icons'
-for name in ('favorite','pin','lock'):
-    image=Image.open(root/(name+'.tga')).convert('RGBA')
-    if name=='lock':
-        scale=image.width/32
-        ImageDraw.Draw(image).rounded_rectangle(tuple(round(v*scale) for v in (7,14,25,27)),radius=max(1,round(2*scale)),fill=(255,255,255,255))
-    else:
-        alpha=image.getchannel('A')
-        mask=alpha.point(lambda value:255 if value>64 else 0)
-        ImageDraw.floodfill(mask,(0,0),128)
-        fill=mask.point(lambda value:255 if value==0 else 0)
-        image.paste((255,255,255,255),(0,0,image.width,image.height),fill)
-    image.save(root/(name+'-filled.tga'))
-print('Rebuilt selected action textures from existing silhouettes.')
 
-# Distinct semantic header symbols, drawn at 4x for consistent small-size edges.
-for name in ('maximize','restore-size','window-menu','roster','dock','collapse-up','collapse-down','info'):
-    image=Image.new('RGBA',(128,128));draw=ImageDraw.Draw(image)
-    def line(points): draw.line([(x*4,y*4) for x,y in points],fill='white',width=6,joint='curve')
-    def box(bounds): draw.rectangle(tuple(v*4 for v in bounds),outline='white',width=6)
-    if name=='info':
-        draw.ellipse((20,20,108,108),outline='white',width=6)
-        draw.ellipse((59,36,69,46),fill='white');line([(16,14),(16,24)])
-    elif name=='maximize': box((6,6,26,26))
-    elif name=='restore-size':
-        line([(11,6),(26,6),(26,21)]);box((6,11,21,26))
-    elif name=='window-menu':
-        for y in (9,16,23): line([(7,y),(25,y)])
-    elif name=='roster':
-        draw.ellipse((24,24,56,56),outline='white',width=6)
-        draw.arc((12,64,68,116),180,360,fill='white',width=6)
-        for y in (10,17,24): line([(20,y),(28,y)])
-    elif name=='dock':
-        box((5,6,27,26));line([(5,12),(27,12)]);line([(22,20),(11,20),(15,16)]);line([(11,20),(15,24)])
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1] / 'addon/Sunder/Media/Icons'
+HEADERS = (
+    'close', 'search', 'window-menu', 'collapse-up', 'collapse-down', 'dock',
+    'lock', 'lock-filled', 'unlock', 'roster', 'info', 'archive', 'maximize',
+    'restore-size', 'minimize',
+)
+
+
+def header_icon(name):
+    """Draw in 18-unit display coordinates, supersample, then export at 32px."""
+    scale = 16
+    mask = Image.new('L', (18 * scale,) * 2)
+    draw = ImageDraw.Draw(mask)
+
+    def polygon(*points, ink=255):
+        draw.polygon([(round(x * scale), round(y * scale)) for x, y in points], fill=ink)
+
+    def bevel(x, y, right, bottom, cut=.6, ink=255):
+        polygon((x + cut, y), (right - cut, y), (right, y + cut),
+                (right, bottom - cut), (right - cut, bottom), (x + cut, bottom),
+                (x, bottom - cut), (x, y + cut), ink=ink)
+
+    def circle(x, y, radius, ink=255):
+        draw.ellipse(tuple(round(v * scale) for v in
+                           (x - radius, y - radius, x + radius, y + radius)), fill=ink)
+
+    if name == 'search':
+        circle(7.5, 7.5, 5.75)
+        circle(7.5, 7.5, 3.8, 0)
+        polygon((10, 11.75), (11.75, 10), (16.4, 14.65), (14.65, 16.4))
+    elif name == 'window-menu':
+        for y in (3, 8, 13):
+            bevel(2, y, 16, y + 2)
+    elif name in ('collapse-up', 'collapse-down'):
+        polygon((1.75, 11.5), (9, 4.75), (16.25, 11.5),
+                (14.75, 13), (9, 7.75), (3.25, 13))
+        if name == 'collapse-down':
+            mask = mask.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    elif name == 'close':
+        for x, other in ((2, 16), (16, 2)):
+            offset = 1.5 if x == 2 else -1.5
+            polygon((x, 3.5), (x + offset, 2), (other, 14.5), (other - offset, 16))
+    elif name == 'dock':
+        # A return arrow entering an open window.
+        bevel(2, 2, 14, 16, 1)
+        bevel(4, 4, 12, 14, .25, 0)
+        bevel(10, 5.5, 15, 12.5, 0, 0)
+        polygon((5, 9), (9, 5.25), (9, 8), (16.5, 8),
+                (16.5, 10), (9, 10), (9, 12.75))
+    elif name in ('lock', 'lock-filled', 'unlock'):
+        circle(9, 6, 4.5)
+        circle(9, 6, 2.5, 0)
+        bevel(4, 6, 14, 11, 0, 0)
+        bevel(4.5, 6, 6.5, 9, 0)
+        if name != 'unlock':
+            bevel(11.5, 6, 13.5, 9, 0)
+        else:
+            bevel(11, 5, 14, 7, 0, 0)
+        bevel(3, 7.5, 15, 16.5, 1.25)
+        if name != 'lock-filled':
+            bevel(5, 9.5, 13, 14.5, .4, 0)
+    elif name == 'roster':
+        circle(5.5, 5.75, 3)
+        polygon((1.25, 15), (1.25, 12), (3.25, 10.25), (7.75, 10.25),
+                (9.75, 12), (9.75, 15))
+        for y in (4, 8.5, 13):
+            bevel(11.25, y, 16.75, y + 2, .4)
+    elif name == 'info':
+        circle(9, 9, 7.5)
+        circle(9, 9, 5.75, 0)
+        circle(9, 5.85, 1.15)
+        bevel(8, 8.25, 10, 13, .25)
+    elif name == 'archive':
+        bevel(2.5, 3, 15.5, 15.5, 1)
+        bevel(4.25, 7, 13.75, 13.75, .25, 0)
+        bevel(1.5, 2.5, 16.5, 7)
+        bevel(3.25, 4.25, 14.75, 5.25, .25, 0)
+        bevel(7, 8.5, 11, 10.25, .4)
+    elif name == 'maximize':
+        bevel(2, 2, 16, 16, 1)
+        bevel(4, 4, 14, 14, .25, 0)
+    elif name == 'restore-size':
+        bevel(6, 2, 16, 12, 1)
+        bevel(5, 4, 14, 13, 0, 0)
+        bevel(2, 6, 12, 16, 1)
+        bevel(4, 8, 10, 14, .25, 0)
+    elif name == 'minimize':
+        bevel(2, 11, 16, 13.25)
     else:
-        points=[(8,19),(16,11),(24,19)] if name=='collapse-up' else [(8,13),(16,21),(24,13)]
-        line(points)
-    image.resize((32,32),Image.Resampling.LANCZOS).save(root/(name+'.tga'))
-print('Rebuilt semantic window action icons.')
+        raise ValueError(name)
+
+    image = Image.new('RGBA', (32, 32), 'white')
+    image.putalpha(mask.resize(image.size, Image.Resampling.LANCZOS))
+    return image
+
+
+if __name__ == '__main__':
+    for name in ('favorite', 'pin'):
+        image = Image.open(ROOT / f'{name}.tga').convert('RGBA')
+        mask = image.getchannel('A').point(lambda value: 255 if value > 64 else 0)
+        ImageDraw.floodfill(mask, (0, 0), 128)
+        fill = mask.point(lambda value: 255 if value == 0 else 0)
+        image.paste('white', (0, 0, image.width, image.height), fill)
+        image.save(ROOT / f'{name}-filled.tga')
+    for name in HEADERS:
+        header_icon(name).save(ROOT / f'{name}.tga')
+    print('Rebuilt selected action textures and semantic window icons.')

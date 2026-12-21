@@ -67,12 +67,17 @@ do
   MenuUtil={CreateContextMenu=function(owner,build) build(owner,menu) end}
   function fonts:CreateContextMenu(...) MenuUtil.CreateContextMenu(...) end
   h:WorkspaceMenu(h.hub)
+  local history=assert(actions["Show previous groups"])
+  h.minimized=true
+  history()
+  assert(not Party.historyMode,"stale history command ran while collapsed")
+  h.minimized=false
   local maximize=assert(actions["Maximize window"])
   h:HubSettings().movementLocked=true
   actions={};h:WorkspaceMenu(h.hub)
   assert(not actions["Maximize window"] and not actions["Close window"],"locked menu offered geometry changes")
   maximize();assert(not h.maximized,"stale menu bypassed the lock")
-  assert(actions["Collapse window"] and actions["Party Chat settings"])
+  assert(actions["Collapse upward"] and actions["Collapse downward"] and actions["Party Chat settings"])
   h:HubSettings().movementLocked=false
   fonts.CreateContextMenu=previousCreate;MenuUtil=previousMenu
 end
@@ -137,6 +142,22 @@ local session=Party.sessionKey
 partyRaid=true
 for i=1,40 do units["raid"..i]={name="Raid Member "..i,guid="RaidGUID"..i,role="DAMAGER",leader=i==1}end
 Party:RefreshRoster();drain()
+do
+ local sidebar,size,measure=manager.PeopleSidebarWidth,W.InterfaceTextSize,manager.TextWidth
+ function manager:TextWidth(label,text,fontSize)
+  if label==Party.countLabel and text:find(" online") then return 132 end
+  if label==Party.searchPlaceholder then return #text*10 end
+  return measure(self,label,text,fontSize)
+ end
+ manager.PeopleSidebarWidth=function()return 130 end
+ W.InterfaceTextSize=function()return 20 end
+ Party:LayoutWindow(window)
+ assert(not Party.guildLabel:IsShown(),"large Members label overlaps online count")
+ assert(Party.searchPlaceholder:GetText()~="Find a member…" and Party.searchPlaceholder:GetText()~="","narrow search prompt clipped")
+ assert(Party.countLabel:GetText()==Party.onlineCount.."/"..Party.totalCount,"crowded online count lost totals")
+ manager.PeopleSidebarWidth,W.InterfaceTextSize,manager.TextWidth=sidebar,size,measure
+ Party:LayoutWindow(window)
+end
 assert(Party.sessionKey==session and Party.room:WorkspaceName()=="Raid Chat" and Party.configuredType=="RAID")
 assertRoomInput("RAID")
 assert(Party.totalCount==40 and #Party.rows<40,"raid roster is not virtualized")
@@ -471,6 +492,23 @@ end
 readable(r.room.hub)
 assert(W.hub.windowSurface.fade.paint.a<1,"private backing changed live Whispers")
 local controls=practice.controls
+local stalePracticeLock,stalePracticeClose
+do
+ local fonts=Core:GetModule("Fonts")
+ local previousMenu,previousCreate=MenuUtil,fonts.CreateContextMenu
+ local actions={}
+ local menu={CreateTitle=function()end,CreateDivider=function()end}
+ function menu:CreateButton(label,fn)actions[label]=fn or true;return self end
+ MenuUtil={CreateContextMenu=function(owner,build)build(owner,menu)end}
+ function fonts:CreateContextMenu(...)MenuUtil.CreateContextMenu(...)end
+ assert(r.room.hubActionButtons.Windows and r.room.hubActionButtons.Windows:IsShown(),"practice lost window actions")
+ r.room:WorkspaceMenu(r.room.hub)
+ assert(actions["Collapse upward"] and actions["Collapse downward"] and actions["Maximize window"])
+ assert(not actions["Window settings"] and not actions["Match size…"] and not actions["Show previous groups"])
+ stalePracticeLock=assert(actions["Lock position and size"])
+ stalePracticeClose=assert(actions["Close window"])
+ MenuUtil,fonts.CreateContextMenu=previousMenu,previousCreate
+end
 local function chapterIs(name)
  for _,button in ipairs(controls.chapters) do
    assert((button.indicator.rgba[4]>0)==(button:GetText()==name),"active practice chapter is unclear")
@@ -484,6 +522,8 @@ assert(controls.draftHint:IsVisible() and not controls.draft:IsShown(),"there is
 practice:Stop()
 function W.hub:GetLeft()return 16 end
 practice:Open()
+stalePracticeLock();stalePracticeClose()
+assert(practice.active and not r.room:HubSettings().movementLocked,"old practice menu affected the replacement chapter")
 assert(leftOf(controls)>=556 and leftOf(r.room.hub)>=556,
  "a fresh practice session covered Whispers after it moved to the left")
 W.hub.GetLeft=liveLeft

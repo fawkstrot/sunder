@@ -15,23 +15,23 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 | Normal corner resize | Yes | Yes | Yes | Yes |
 | Shared backing, fade and outline | Yes | Yes | Yes | Yes |
 | Automatic window opacity | General dock | Except Combat Log | Per window | Per room |
-| Settings | Chat windows | Only when mapped | Whispers | Matching room settings |
+| Window settings | General | This detached window | This workspace | This room |
 | Return to main | Already docked | Yes | Conversation destination menu | Own room |
 | Collapse up/down | Both directions to native tabs | Omitted | Yes | Yes |
 | Maximize/restore size | Yes | Native size controls | Yes | Yes |
-| Window menu | Native tabs | Native tabs | Yes | Yes |
+| Window menu | Yes, plus native tab menus | Yes, plus native tab menus | Yes | Yes |
 
 ## Commands and visual meanings
 
-Semantic IDs choose a stable icon and default tooltip through `windowActions` and `CreateWindowAction`. Callbacks supply behavior. `LayoutHeaderActions` places supported controls in the same order from the right: close, settings, lock, maximize, minimize to General, collapse up, collapse down, menu, then type-specific controls. Locking hides Close and reclaims its space immediately. The roster-room menu follows the same close policy. Settings, unlock, collapse and conversation controls stay available. Guild and Party add roster; Party also provides Previous groups; Whispers people-list conversation actions stay in person menus rather than a redundant header toolbar.
+**Window menu** is the three-line control on every chat window. Choose **Window settings**, **Match size…**, **Copy size to…** or **Lock position and size**. A filled lock replaces Close on a locked window. Click it to unlock. The menu keeps the same lock state, and offers room-specific actions when available.
 
-- Square: maximize; overlapping squares: restore size.
-- Three lines: window/conversation menu.
-- Member/list symbol: roster visibility, with selected plate and state-specific tooltip.
-- Arrow into tabbed frame: return native chat to General/main.
-- Chevron up/down: collapse toward that edge; while collapsed, only one chevron remains and it points in the opening direction.
-- Filled padlock: position locked; outline open padlock: movable.
-- The number between the icon and window name shows unread messages. Zero is dim. New unread messages give the gold number one slow pulse.
+- **General** shows search, the menu and one chevron. The arrow collapses toward the chosen edge and points back to restore. Choose **Arrange window** to maximize, restore size or collapse toward either edge. Double-click the active General tab to toggle maximize.
+- **Detached tabs** add **Return to General**. Close follows the native tab rules. Combat Log and other built-in tabs cannot be closed here. Native filters and tab menus remain available.
+- **Rooms** add Close where permitted. **Arrange window → Minimize to General** puts the room above General. Use the member icon and its online count to show or hide a roster. The window menu holds Guild information, Previous groups or actions for the selected conversation.
+- **Sample windows** keep arrangement commands. The sample Whispers menu can open Whispers settings, while practice keeps its own isolated controls. Neither admits size matching. Closing a preview discards its temporary geometry. Stale menu actions cannot change a different session.
+- **Unread messages** appear between the title mark and name. A dim zero stays quiet. New messages give a nonzero gold count one slow pulse.
+
+`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. The 16-unit glyphs have 24-unit targets, measured roster labels and one unit between adjacent buttons. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
 
@@ -72,9 +72,9 @@ The sliders and built-in window choices follow the active profile. Named Whisper
 
 In **Appearance > Frames & colors > Window frame**, select **Follow Ellesmere**, **Aged bronze**, or **Sunder neutral**. Follow Ellesmere uses Aged bronze for the Forever look. In a mixed setup, it follows Forever trim on the damage meter or minimap. Pick Aged bronze directly to use it standalone or use Sunder neutral for the original frame.
 
-Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Title actions use the native bronze normal and hover plates with warm Sunder glyphs. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
+Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Warm title glyphs sit directly on the bronze band. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
 
-Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use Sunder's shaded seam. Sunder settings expose the whole-window frame style and content padding. The title bar has no dedicated sliders, color pickers, icon overrides or presets. Titles cap displayed text at 18 UI units to fit the fixed row. Narrow room headers compact their action spacing before raising the window minimum.
+Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use Sunder's shaded seam. Sunder settings expose the whole-window frame style and content padding. The title bar has no dedicated sliders, color pickers, icon overrides or presets. Titles cap displayed text at 18 UI units to fit the fixed row. Narrow room headers fold commands into the menu before raising the window minimum.
 
 ## Interaction and work bounds
 
@@ -189,7 +189,7 @@ The shared body frame gates the visibility of its backing, sidebar and divider. 
 
 ### General and Combat Log header controls
 
-The shared native dock has a lock, two directional collapse chevrons, and a maximize/restore-size square. Locking stops active movement and resizing, disables maximize, and consumes docked-tab drag events before native dragging or reordering begins. Tab clicks, native filters, overflow selection and context menus remain available. Unlock to move, resize or rearrange the tabs again.
+The shared native dock shows one reversible chevron and a window menu with directional collapse and maximize or restore commands. Locking stops active movement and resizing, disables maximize, and consumes docked-tab drag events before native dragging or reordering begins. Tab clicks, native filters, overflow selection and context menus remain available. Unlock to move, resize or rearrange the tabs again.
 
 UIManager owns the main window's native geometry adapter. Collapse clips the existing container to its header through WindowManager:AnimateHeight and keeps the dock available even with automatic fading enabled. Both tabs keep their receiver, history and selected state. A focused native chat entry can expand the dock. Maximize saves the profile's original dimensions and anchor, applies the shared room size target, and restores the saved values on the next click. Manually changing the size exits maximize. The minimize state and lock live with the per-character main-window controls. Both collapse directions and maximize disable in combat.
 
@@ -228,7 +228,7 @@ RosterRoom:RoomSurfaceLayout delegates alternate view geometry to feature adapte
 
 ## Minimize to General
 
-WindowManager owns the Minimize capability (minus icon), SetTabMinimized/RemoveMinimizedTab, minimized-host registry and responsive tab strip. Whispers workspaces and RosterRoom hosts opt in through shared action construction; main/native adapters retain their existing collapse/docking capabilities. Directional collapse remains separate. Minimize collapses and hides the shell without closing its native receiver, retaining geometry/drafts/history. Restoring expands the original host, releases no draft, and follows its existing unread acknowledgement policy. Combat queues the requested transition until PLAYER_REGEN_ENABLED; closing cancels pending work.
+WindowManager owns the Minimize to General menu capability, SetTabMinimized/RemoveMinimizedTab, minimized-host registry and responsive tab strip. Whispers workspaces and RosterRoom hosts opt in through shared action construction; main/native adapters retain their existing collapse/docking capabilities. Directional collapse remains separate. Minimize collapses and hides the shell without closing its native receiver, retaining geometry/drafts/history. Restoring expands the original host, releases no draft, and follows its existing unread acknowledgement policy. Combat queues the requested transition until PLAYER_REGEN_ENABLED; closing cancels pending work.
 
 The strip anchors above General, follows native movement/resize through anchors, wraps at narrow widths, and lives under UIParent so General's collapse clip cannot cut it off. It has no idle update script; layout stamps avoid repeated anchor/style mutations. WindowManager owns tab metrics and shared unread badges. Room controllers supply unread/online data; Guild roster updates remain bounded/event-driven while its tab is present. Whispers and room per-character state record tabMinimized independently of directional collapse. Incoming show attempts cannot unhide a tabbed shell.
 
