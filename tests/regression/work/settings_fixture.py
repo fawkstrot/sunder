@@ -159,6 +159,7 @@ def enable_inputs(lua):
     function frame:CreateFontString() self.label=makeFrame("Label",nil,self);return self.label end
     function frame:CreateTexture() return makeFrame("Texture",nil,self) end
     function frame:SetScript(event,callback) self.scripts[event]=callback end
+    function frame:GetScript(event) return self.scripts[event] end
     function frame:HookScript(event,callback)
       local previous=self.scripts[event]
       self.scripts[event]=function(...) if previous then previous(...) end; callback(...) end

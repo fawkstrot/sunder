@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local F = Core:GetModule("Fishing")
 local function cfg() return Core.db.profile.fishing end
 
@@ -22,23 +23,23 @@ end
 function F:IsLureItem(id) return byID[id] ~= nil end
 
 local function name(item)
-  return C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item[1]) or item[3]
+  return C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item[1]) or L(item[3])
 end
 
 function F:LureChoices()
-  local values = {best = "Best available"}
+  local values = {best = L("Best available")}
   for _, item in ipairs(lures) do
     -- Keep the two long English labels within the native dropdown. The
     -- selected choice below and the live indicator keep the full item name.
     local label = name(item):gsub("^Aquadynamic ", "")
-    values[item.key] = label.." (+"..item[2]..")"
+    values[item.key] = L("%s (+%d)", label, item[2])
   end
   return values
 end
 
 function F:LureChoiceDetail()
   local item = byID[tonumber(cfg().lureChoice)]
-  if item then return ("Only %s (+%d) will be used."):format(name(item), item[2]) end
+  if item then return L("Only %s (+%d) will be used.", name(item), item[2]) end
 end
 
 -- nil means the client could not establish whether the slot is clear.
@@ -130,7 +131,7 @@ local function tick(self)
     return
   end
   local color = seconds <= 30 and "|cffffba55" or "|cffffffff"
-  self.lureText = ("Lure  %s%d:%02d|r"):format(color, math.floor(seconds / 60), seconds % 60)
+  self.lureText = L("Lure  %s%d:%02d|r", color, math.floor(seconds / 60), seconds % 60)
   display(self)
 end
 
@@ -143,9 +144,9 @@ function F:StopLure()
 end
 
 function F:LureStatus()
-  if not cfg().autoLure then return " Auto-apply lures off." end
-  if not self.lureText then return " Equip a fishing pole for lures." end
-  return " "..self.lureText.."."..(self.lureStock and (" Stock: "..self.lureStock..".") or "")
+  if not cfg().autoLure then return " "..L("Auto-apply lures off.") end
+  if not self.lureText then return " "..L("Equip a fishing pole for lures.") end
+  return " "..(self.lureStock and L("%s. Stock: %d.", self.lureText, self.lureStock) or L("%s.", self.lureText))
 end
 
 function F:UpdateLure()
@@ -174,8 +175,8 @@ function F:UpdateLure()
     local warning = choice..(stock == 0 and ":empty" or ":low")
     if self.lureWarning ~= warning then
       self.lureWarning = warning
-      self:Notify(stock == 0 and "Out of selected lures. Fishing will continue without one."
-        or ("Low lure supply. %d remaining."):format(stock))
+      self:Notify(stock == 0 and L("Out of selected lures. Fishing will continue without one.")
+        or L("Low lure supply. %d remaining.", stock))
     end
   else
     self.lureWarning = nil
@@ -195,10 +196,10 @@ function F:UpdateLure()
     return
   end
   stopClock(self)
-  if active then self.lureText = "Pole enchant active"
-  elseif active == nil or not stock then self.lureText = "Lure check unavailable"
-  elseif stock == 0 then self.lureText = "No lures left"
-  elseif not item then self.lureText = "No usable lure"
-  else self.lureText = (nextItem and "Apply  " or "Next  ")..name(item).."  |cffffba55+"..item[2].."|r" end
+  if active then self.lureText = L("Pole enchant active")
+  elseif active == nil or not stock then self.lureText = L("Lure check unavailable")
+  elseif stock == 0 then self.lureText = L("No lures left")
+  elseif not item then self.lureText = L("No usable lure")
+  else self.lureText = L(nextItem and "Apply  %s  |cffffba55+%d|r" or "Next  %s  |cffffba55+%d|r", name(item), item[2]) end
   display(self)
 end

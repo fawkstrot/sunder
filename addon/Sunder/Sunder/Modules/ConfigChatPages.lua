@@ -1,6 +1,6 @@
 local Core, Constants, Utils = unpack(select(2, ...))
 local C = Core:GetModule("Config")
-local L = function(text) return Core:Localize(text) end
+local L = Core.Translate or string.format
 
 local LSM = Core.Libs.LSM
 local SettingsValues = C.SettingsValues
@@ -77,8 +77,8 @@ local function getGeneralOptions()
           },
           backgroundFadeLeftPercent = {
             name = "Left fade percent",
-            desc = "Controls how gradually Sunder backgrounds fade at the left edge. Shorter distances create a sharper fade; 0 disables it.\nDefault: "..
-              string.format("%.2f", Core.defaults.profile.backgroundFadeLeftPercent).."%\nMin: 0%\nMax: 100%",
+            desc = L("A shorter fade makes the left edge sharper. Set to 0 to disable it.\nDefault %s%% · Range 0–100%%",
+              Core.defaults.profile.backgroundFadeLeftPercent),
             type = "range",
             order = 3.9,
             min = 0,
@@ -96,8 +96,8 @@ local function getGeneralOptions()
           },
           backgroundFadeRightPercent = {
             name = "Right fade percent",
-            desc = "Controls how gradually Sunder backgrounds fade at the right edge. Shorter distances create a sharper fade; 0 disables it.\nDefault: "..
-              string.format("%.2f", Core.defaults.profile.backgroundFadeRightPercent).."%\nMin: 0%\nMax: 100%",
+            desc = L("A shorter fade makes the right edge sharper. Set to 0 to disable it.\nDefault %s%% · Range 0–100%%",
+              Core.defaults.profile.backgroundFadeRightPercent),
             type = "range",
             order = 4,
             min = 0,
@@ -193,8 +193,8 @@ local function getEditBoxOptions()
           editBoxFontFlags = C.CreateFontOutlineOption("editBoxFontFlags", 1.05),
           editBoxFontSize = {
             name = "Font size",
-            desc = "Sets the size of typed chat text and the chat-type label.\nDefault: "..
-              Core.defaults.profile.editBoxFontSize.."\nMin: 1\nMax: 100",
+            desc = L("Size of typed text and the chat type label.\nDefault %s · Range 1–100",
+              Core.defaults.profile.editBoxFontSize),
             type = "range",
             min = 1,
             max = 100,
@@ -212,8 +212,8 @@ local function getEditBoxOptions()
           },
           editBoxVerticalPadding = {
             name = "Vertical padding",
-            desc = "Adds space above and below typed text as a fraction of the line height.\nDefault: "..
-              Core.defaults.profile.editBoxVerticalPadding.."\nMin: 0\nMax: "..MAX_EDIT_BOX_VERTICAL_PADDING,
+            desc = L("Space above and below typed text, measured in lines.\nDefault %s · Range 0–%s",
+              Core.defaults.profile.editBoxVerticalPadding, MAX_EDIT_BOX_VERTICAL_PADDING),
             type = "range",
             min = 0,
             max = MAX_EDIT_BOX_VERTICAL_PADDING,
@@ -260,8 +260,8 @@ local function getEditBoxOptions()
           },
           editBoxFadeInDuration = {
             name = "Fade in duration",
-            desc = "Controls how the edit-box background fades when chat opens or closes.\nDefault: "..
-              Core.defaults.profile.editBoxFadeInDuration.." seconds\nMin: 0\nMax: 5",
+            desc = L("Time for the input background to appear.\nDefault %s seconds · Range 0–5",
+              Core.defaults.profile.editBoxFadeInDuration),
             type = "range",
             order = 1.26,
             min = 0,
@@ -278,8 +278,8 @@ local function getEditBoxOptions()
           },
           editBoxFadeOutDuration = {
             name = "Fade out duration",
-            desc = "Controls how the edit-box background fades when chat opens or closes.\nDefault: "..
-              Core.defaults.profile.editBoxFadeOutDuration.." seconds\nMin: 0\nMax: 5",
+            desc = L("Time for the input background to disappear.\nDefault %s seconds · Range 0–5",
+              Core.defaults.profile.editBoxFadeOutDuration),
             type = "range",
             order = 1.27,
             min = 0,
@@ -296,8 +296,8 @@ local function getEditBoxOptions()
           },
           editBoxBackgroundEasing = {
             name = "Background easing",
-            desc = "Controls how the edit-box background fades when chat opens or closes.\nDefault: "..
-              EASING_VALUES[Core.defaults.profile.editBoxBackgroundEasing],
+            desc = L("How the input background fades in and out.\nDefault %s",
+              EASING_VALUES[Core.defaults.profile.editBoxBackgroundEasing]),
             type = "select",
             order = 1.25,
             values = EASING_VALUES,
@@ -356,8 +356,8 @@ local function getEditBoxOptions()
           },
           editBoxEasing = {
             name = "Movement easing",
-            desc = "Controls how messages move when the chat entry field opens or closes.\nDefault: "..
-              EASING_VALUES[Core.defaults.profile.editBoxEasing],
+            desc = L("How messages move when the input box opens and closes.\nDefault %s",
+              EASING_VALUES[Core.defaults.profile.editBoxEasing]),
             type = "select",
             order = 2.3,
             width = 1,
@@ -405,7 +405,7 @@ local function getOpacityWindows()
   local windows = {}
   local whispers = Core:GetModule("Whispers", true)
   for _, group in ipairs(whispers and whispers:WorkspaceGroups() or {}) do
-    windows["workspace:"..group.id] = "Whisper group: "..group.name
+    windows["workspace:"..group.id] = L("Whisper group: %s", group.name)
   end
   local manager = Core.Components.WindowManager
   local ui = Core:GetModule("UIManager", true)
@@ -421,7 +421,7 @@ local function getOpacityWindows()
         else
           if whispers then name = whispers:ConversationName(frame) end
         end
-        windows[id] = "Detached: "..Utils.chatWindowLabel(frame, name)
+        windows[id] = L("Detached: %s", Utils.chatWindowLabel(frame, name))
       end
     end
   end
@@ -529,9 +529,9 @@ function C:OrganizeVisibility(chat)
     local combat=chatOpacityValue("combatEnabled") and math.min(active,chatOpacityValue("combatOpacity"))
     local function percent(value)return math.floor(value*100+.5) end
     if combat then
-      return string.format(L("Reading %d%%   ·   Idle %d%%   ·   In combat %d%%"),percent(active),percent(idle),percent(combat))
+      return L("Reading %d%%   ·   Idle %d%%   ·   In combat %d%%",percent(active),percent(idle),percent(combat))
     end
-    return string.format(L("Reading %d%%   ·   Idle %d%%   ·   No combat dimming"),percent(active),percent(idle))
+    return L("Reading %d%%   ·   Idle %d%%   ·   No combat dimming",percent(active),percent(idle))
   end}
   args.fallback.order=2.4
   args.reset.order=5

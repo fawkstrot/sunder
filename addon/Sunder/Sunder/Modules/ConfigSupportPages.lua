@@ -1,7 +1,7 @@
 local Core, Constants = unpack(select(2, ...))
 local C = Core:GetModule("Config")
 
-local L = function(text) return Core:Localize(text) end
+local L = Core.Translate or string.format
 local OpenNews = Constants.ACTIONS.OpenNews
 
 local PRAT_UI_MODULES = {
@@ -20,15 +20,15 @@ local PRAT_UI_MODULES = {
   "SideTabs",
 }
 
-local function formatList(items)
+local function formatList(items, moduleIDs)
   local lines = {}
-  for index, item in ipairs(items) do lines[index] = L(item) end
+  for index, item in ipairs(items) do lines[index] = moduleIDs and item or L(item) end
   return "• "..table.concat(lines, "\n• ")
 end
 
 local function getPratUiModuleGuidance()
   return L("Sunder replaces the native-frame behavior of these modules. Keep them disabled:").."\n"..
-    formatList(PRAT_UI_MODULES)
+    formatList(PRAT_UI_MODULES, true)
 end
 
 local function getPratModule(moduleName)
@@ -103,7 +103,7 @@ local function getEnabledPratUiModules()
   if #enabled == 0 then
     return L("|cff80ff80No conflicting Prat UI modules are enabled.|r")
   end
-  return L("|cffff8080Enabled Prat UI modules that Sunder replaces:|r").."\n"..formatList(enabled)
+  return L("|cffff8080Enabled Prat UI modules that Sunder replaces:|r").."\n"..formatList(enabled, true)
 end
 
 local function getPratTimestampStatus()
@@ -114,6 +114,10 @@ local function getPratTimestampStatus()
     "Disable it and use Sunder timestamps to prevent Prat from embedding timestamps in retained native history.")
 end
 
+
+local function shortcut(keys, description)
+  return "|cffffd100"..keys.."|r  "..L(description)
+end
 
 local function getShortcutOptions()
   return {
@@ -132,16 +136,19 @@ local function getShortcutOptions()
             fontSize = "medium",
             width = "full",
             order = 1,
-            name = "|cffffd100Left / Right|r  Move the cursor.\n\n"..
-              "|cffffd100Home / End|r  Jump to the beginning / end.\n\n"..
-              "|cffffd100Ctrl+Left / Right|r  Move by word.\n\n"..
-              "|cffffd100Ctrl+E|r  Jump to the end.\n\n"..
-              "|cffffd100Ctrl+W|r  Delete the previous word.\n\n"..
-              "|cffffd100Ctrl+U|r  Delete from the cursor to the beginning.\n\n"..
-              "|cffffd100Ctrl+K|r  Delete from the cursor to the end.\n\n"..
-              "|cffffd100Ctrl+Y|r  Insert the text last removed by Ctrl+U or Ctrl+K.\n\n"..
-              "|cffffd100Ctrl+A / C / X / V|r  Select all / copy / cut / paste.\n\n"..
-              "Ctrl+U, K and Y are unavailable during Blizzard's chat messaging lockdown.",
+            nameLocalized = true,
+            name = table.concat({
+              shortcut(L("Left / Right"), "Move the cursor."),
+              shortcut(L("Home / End"), "Jump to the beginning / end."),
+              shortcut(L("Ctrl+Left / Right"), "Move by word."),
+              shortcut("Ctrl+E", "Jump to the end."),
+              shortcut("Ctrl+W", "Delete the previous word."),
+              shortcut("Ctrl+U", "Delete from the cursor to the beginning."),
+              shortcut("Ctrl+K", "Delete from the cursor to the end."),
+              shortcut("Ctrl+Y", "Insert the text last removed by Ctrl+U or Ctrl+K."),
+              shortcut("Ctrl+A / C / X / V", "Select all / copy / cut / paste."),
+              L("Ctrl+U, K and Y are unavailable during Blizzard's chat messaging lockdown."),
+            }, "\n\n"),
           },
         },
       },
@@ -171,8 +178,9 @@ local function getShortcutOptions()
             fontSize = "medium",
             width = "full",
             order = 1,
-            name = "|cffffd100Alt + key|r  Use your WoW keybinding. Release Alt to resume typing.\n\n"..
-              "|cffffd100Shift-click a quest or item|r  Insert its link while chat is active.",
+            nameLocalized = true,
+            name = shortcut(L("Alt + key"), "Use your WoW keybinding. Release Alt to resume typing.").."\n\n"..
+              L("|cffffd100Shift-click a quest or item|r  Insert its link while chat is active."),
           },
         },
       },
@@ -337,7 +345,7 @@ local function getAboutOptions()
     troubleshoot=link("Check chat integrations", "compatibility", 5),
     release={type="header", name="About Sunder", order=6},
     version={type="description", width="full", fontSize="medium", order=7, nameLocalized=true,
-      name=string.format(L("Sunder version %s"),Core.Version)},
+      name=L("Sunder version %s", Core.Version)},
     whatsNew={type="execute", name="What’s new", width="relative", relWidth=.49, order=8,
       arg="navigation",func=function() Core:Dispatch(OpenNews()) end},
     reportIssue={type="execute", name="Report an issue", width="relative", relWidth=.49, order=9,

@@ -1,11 +1,12 @@
 local Core=unpack(select(2,...))
+local L = Core.Translate or string.format
 local P=Core:GetModule("ItemProtection")
 Core.defaults.profile.itemProtection={enabled=true,tooltip=true,bagControls=true,alwaysShowControls=false}
 _G.BINDING_HEADER_SUNDER="Sunder"
-_G.BINDING_NAME_ROTBOT_FOREVER_PROTECT_ITEM="Toggle item protection (previous binding)"
-_G.BINDING_NAME_SUNDER_PROTECT_ITEM="Toggle protection for the item under the cursor"
-_G.BINDING_NAME_SUNDER_OPEN_CHAT="Open the selected chat"
-_G.BINDING_NAME_SUNDER_OPEN_CHAT_SLASH="Start a chat command"
+_G.BINDING_NAME_ROTBOT_FOREVER_PROTECT_ITEM=L("Toggle item protection (previous binding)")
+_G.BINDING_NAME_SUNDER_PROTECT_ITEM=L("Toggle protection for the item under the cursor")
+_G.BINDING_NAME_SUNDER_OPEN_CHAT=L("Open the selected chat")
+_G.BINDING_NAME_SUNDER_OPEN_CHAT_SLASH=L("Start a chat command")
 
 local function accessible(value)
   if _G.canaccessvalue then return _G.canaccessvalue(value) end
@@ -78,7 +79,7 @@ function P:EnsureLock(item)
       if confirmed==nil or not sameCopy(item.location,id) then return "Native lock status unavailable" end
     end
     if not confirmed then
-      self.errors[id]=ok and "Client did not apply the native lock." or tostring(err)
+      self.errors[id]=ok and L("Client did not apply the native lock.") or tostring(err)
       return "Not locked"
     end
   elseif not self.owned[id] then
@@ -114,7 +115,7 @@ function P:Release(id)
     if not resolved then return false end
     byGUID=C_Item.UnlockItemByGUID
     if not location and not byGUID then
-      self.errors[id]="The protected copy is no longer in its original slot."
+      self.errors[id]=L("The protected copy is no longer in its original slot.")
       return false
     end
   end
@@ -125,12 +126,12 @@ function P:Release(id)
   end
   if locked then
     local called,result=pcall(byGUID or C_Item.UnlockItem,byGUID and id or location)
-    if not called then self.errors[id]="Could not release native lock: "..tostring(result);return false end
+    if not called then self.errors[id]=L("Could not release native lock: %s",tostring(result));return false end
     -- The native functions normally return nothing. Only an absent item
     -- leaves us without a location where we can confirm the release.
     if not accessible(result) or result==false
       or (location and (self:IsLocked(location)~=false or not sameCopy(location,id))) then
-      self.errors[id]="Could not confirm that the native lock was released."
+      self.errors[id]=L("Could not confirm that the native lock was released.")
       return false
     end
   end
@@ -198,28 +199,28 @@ function P:Schedule(discover)
   end)
 end
 function P:Protect(id)
-  if not cfg().enabled then return self:Notify("Enable Item Protection first.") end
-  if not self:Available() then return self:Notify("This client does not expose the required native item-lock APIs.") end
-  if InCombatLockdown() then return self:Notify("Change item protection after combat.") end
+  if not cfg().enabled then return self:Notify(L("Enable Item Protection first.")) end
+  if not self:Available() then return self:Notify(L("This client does not expose the required native item-lock APIs.")) end
+  if InCombatLockdown() then return self:Notify(L("Change item protection after combat.")) end
   if not guid(id) then return end
   local item=self:Inventory()[id]
-  if not item then return self:Notify("That item is no longer in your bags. Select it again.") end
+  if not item then return self:Notify(L("That item is no longer in your bags. Select it again.")) end
   local record={itemID=item.info.itemID}
   if accessible(item.info.hyperlink) and type(item.info.hyperlink)=="string" then record.link=item.info.hyperlink end
   self:Records()[id]=record
   self:Refresh()
   refreshOptions()
-  if self.owned[id] and self:IsLocked(item.location) then self:Notify("Native lock applied. Unprotect this copy before moving or using it.")
-  else self:Notify("Item saved, but not locked yet: "..(self.errors[id] or self.status[id] or "item busy")) end
+  if self.owned[id] and self:IsLocked(item.location) then self:Notify(L("Native lock applied. Unprotect this copy before moving or using it."))
+  else self:Notify(L("Item saved, but not locked yet: %s",self.errors[id] or L(self.status[id] or "item busy"))) end
 end
 function P:Unprotect(id)
-  if InCombatLockdown() then return self:Notify("Change item protection after combat.") end
+  if InCombatLockdown() then return self:Notify(L("Change item protection after combat.")) end
   self.errors=self.errors or {};self.owned=self.owned or {}
-  if not self:Release(id) then return self:Notify("Native lock could not be released. Protection remains saved.") end
+  if not self:Release(id) then return self:Notify(L("Native lock could not be released. Protection remains saved.")) end
   self:Records()[id]=nil
   if self.status then self.status[id]=nil end
   refreshOptions()
-  self:Notify("Item protection removed.")
+  self:Notify(L("Item protection removed."))
 end
 function P:Toggle(id)
   if self:Records()[id] then self:Unprotect(id) else self:Protect(id) end
@@ -234,7 +235,7 @@ function P:Hovered()
 end
 function P:ToggleHovered()
   local id=self:Hovered()
-  if not id then return self:Notify("Hover a bag item, then use the Sunder item-protection key binding. You can also select an item in /sunder items.") end
+  if not id then return self:Notify(L("Hover a bag item, then use the Sunder item-protection key binding. You can also select an item in /sunder items.")) end
   self:Toggle(id)
 end
 _G.SunderToggleHoveredItem=function() P:ToggleHovered() end
@@ -249,17 +250,17 @@ function P:OnTooltip(tooltip,bag,slot)
   if not ok or not item or not cfg().tooltip or not self:Records()[item.guid] then return end
   tooltip:AddLine(" ")
   if cfg().enabled and self.owned[item.guid] and self:IsLocked(item.location) then
-    tooltip:AddLine("Sunder: Native item lock active",1,.8,.35)
-    tooltip:AddLine("Unprotect before moving or using this copy.",.72,.76,.82)
-  else tooltip:AddLine("Sunder: Saved for protection — lock not active",1,.45,.25) end
+    tooltip:AddLine(L("Sunder: Native item lock active"),1,.8,.35)
+    tooltip:AddLine(L("Unprotect before moving or using this copy."),.72,.76,.82)
+  else tooltip:AddLine(L("Sunder: Saved for protection — lock not active"),1,.45,.25) end
   tooltip:Show()
 end
 function P:Candidates()
-  local values={__choose="Choose an item…"}
+  local values={__choose=L("Choose an item…")}
   for id,item in pairs(self:Inventory()) do
     if not self:Records()[id] then
-      local name=accessible(item.info.hyperlink) and item.info.hyperlink or ("Item "..tostring(item.info.itemID))
-      values[id]=name.."  (bag "..item.bag..", slot "..item.slot..")"
+      local name=accessible(item.info.hyperlink) and item.info.hyperlink or L("Item %s",tostring(item.info.itemID))
+      values[id]=L("%s  (bag %d, slot %d)",name,item.bag,item.slot)
     end
   end
   return values
@@ -285,16 +286,17 @@ local function protectionSummary()
     if savedState(P,id)=="Native lock active" then active=active+1 end
   end
   if saved==0 then return "Protect one copy of an item without locking other copies." end
-  if not cfg().enabled then return string.format("Saved copies: %d. Protection is off.",saved) end
-  return string.format("Saved copies: %d. Active locks: %d. Needs attention: %d.",saved,active,saved-active)
+  if not cfg().enabled then return L("Saved copies: %d. Protection is off.",saved) end
+  return L("Saved copies: %d. Active locks: %d. Needs attention: %d.",saved,active,saved-active)
 end
 function P:SavedValues()
   local values={}
   for id,record in pairs(self:Records()) do
     local state,item=savedState(self,id)
-    local name=record.link or string.format("Item %s",tostring(record.itemID))
-    values[id]=item and string.format("%s (bag %d, slot %d) — %s",name,item.bag,item.slot,state)
-      or string.format("%s — %s",name,state)
+    state=L(state)
+    local name=record.link or L("Item %s",tostring(record.itemID))
+    values[id]=item and L("%s (bag %d, slot %d) — %s",name,item.bag,item.slot,state)
+      or L("%s — %s",name,state)
   end
   return values
 end
@@ -336,7 +338,7 @@ function P:DiscoverButtons()
   end
   for _,candidate in ipairs(pending) do
     local ok,err=pcall(self.AddBadge,self,candidate)
-    if not ok then self.lastError="Bag control: "..tostring(err) end
+    if not ok then self.lastError=L("Bag control: %s",tostring(err)) end
   end
 end
 function P:AddBadge(itemButton)
@@ -356,7 +358,7 @@ function P:AddBadge(itemButton)
     if mouseButton~="LeftButton" then return end
     local item=self:ButtonItem(itemButton)
     if item and item.guid==badge.pressedGUID then
-      if CursorHasItem and CursorHasItem() then self:Notify("Clear your cursor before changing item protection.")
+      if CursorHasItem and CursorHasItem() then self:Notify(L("Clear your cursor before changing item protection."))
       else self:Toggle(item.guid) end
     end
     badge.pressedGUID=nil
@@ -367,10 +369,10 @@ function P:AddBadge(itemButton)
     if not item then return end
     GameTooltip:SetOwner(badge,"ANCHOR_RIGHT")
     local saved=self:Records()[item.guid]
-    GameTooltip:AddLine(saved and "Unprotect item" or "Protect item",1,.82,.4)
-    GameTooltip:AddLine(saved and "Click to remove this copy's lock." or "Click to lock this copy in your bags.",.8,.82,.86)
+    GameTooltip:AddLine(saved and L("Unprotect item") or L("Protect item"),1,.82,.4)
+    GameTooltip:AddLine(saved and L("Click to remove this copy's lock.") or L("Click to lock this copy in your bags."),.8,.82,.86)
     if saved and not (self.owned and self.owned[item.guid] and self:IsLocked(item.location)) then
-      GameTooltip:AddLine("Protection saved; native lock is not active.",1,.45,.2)
+      GameTooltip:AddLine(L("Protection saved; native lock is not active."),1,.45,.2)
     end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
@@ -427,7 +429,7 @@ function P:WithBankSortLocks(sort,...)
       -- Refresh the owned location by GUID; stale slot numbers never identify a lock.
       self.owned[item.guid]=item
       if not self:Release(item.guid) or self:IsLocked(item.location) then
-        self:Notify("Bank sort paused: an item lock could not be released.")
+        self:Notify(L("Bank sort paused: an item lock could not be released."))
         return
       end
     end
@@ -448,12 +450,12 @@ function P:WithBankSortLocks(sort,...)
   self.bankSortInProgress=nil
   if not restored then
     self.refreshing=nil
-    self.lastError="Restoring item locks after bank sort: "..tostring(err)
+    self.lastError=L("Restoring item locks after bank sort: %s",tostring(err))
     self:Notify(self.lastError);self:Schedule()
   else
     for _,item in ipairs(release) do
       if self:Records()[item.guid] and not self.owned[item.guid] then
-        self:Notify("An item could not be relocked after bank sort. Check Item Protection status.");break
+        self:Notify(L("An item could not be relocked after bank sort. Check Item Protection status."));break
       end
     end
   end
@@ -521,7 +523,7 @@ function P:OnEnable()
       elapsed=elapsed+dt
       if elapsed<.1 then return end
       elapsed=0;local ok,err=pcall(self.UpdateBadges,self)
-      if not ok then self.badgeDriver:Hide();self.lastError="Bag control: "..tostring(err) end
+      if not ok then self.badgeDriver:Hide();self.lastError=L("Bag control: %s",tostring(err)) end
     end)
   end
   self.badgeDriver:Hide()
@@ -554,7 +556,7 @@ Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOpti
     overview={type="description",order=1,fontSize="medium",arg="liveDescription",name=protectionSummary},
     enabled={type="toggle",name="Enable item protection",order=2,disabled=function()return InCombatLockdown() end,
       get=function()return cfg().enabled end,set=function(_,value)
-        if InCombatLockdown() then P:Notify("Change item protection after combat.");return end
+        if InCombatLockdown() then P:Notify(L("Change item protection after combat."));return end
         cfg().enabled=value
         P:Refresh()
         P:UpdateBadges()
@@ -564,7 +566,7 @@ Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOpti
       if not P:Available() then return "Native item locks are unavailable on this client." end
       if InCombatLockdown() then return "You can change item locks after combat." end
       if not cfg().enabled then return "Turn on protection to lock saved copies in your bags." end
-      if P.lastError then return string.format("Last lock error: %s",P.lastError) end
+      if P.lastError then return L("Last lock error: %s",P.lastError) end
       return "Remove protection before moving, equipping or using a saved copy."
     end},
     verification={type="description",order=4,

@@ -1,5 +1,6 @@
 local Core, Constants, Utils = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local L = Core.Translate or string.format
 local WM = Core.Components.WindowManager
 
 Core.defaults.profile.whispers = {
@@ -159,7 +160,7 @@ end
 function W:ConversationMenuButton(menu,frame)
   local current=frame and W:ConversationGuard(frame)
   return function(label,action)
-    menu:CreateButton(label,function()
+    menu:CreateButton(L(label),function()
       if not current or current() then action() end
     end)
   end
@@ -384,10 +385,10 @@ function W:PlayNotification(preview, quiet)
   if path and path ~= "" and path ~= 1 then
     local ok, played = pcall(PlaySoundFile, path, cfg.soundChannel)
     if ok and played and not preview then self.lastSound = now end
-    self.lastSoundTest = ok and played and "Sound playback started." or "Unable to play sound. Restart WoW after adding audio files; check audio settings and the selected path."
+    self.lastSoundTest = ok and played and L("Sound playback started.") or L("Unable to play sound. Restart WoW after adding audio files; check audio settings and the selected path.")
     if preview and not quiet then Core:GetModule("Config"):Print(self.lastSoundTest) end
   elseif preview and not quiet then
-    Core:GetModule("Config"):Print("Choose a sound or enter an installed custom sound file first.")
+    Core:GetModule("Config"):Print(L("Choose a sound or enter an installed custom sound file first."))
   end
 end
 
@@ -798,7 +799,7 @@ function W:OnEnable()
       events:SetScript("OnEvent",function()
         if not W:Settings().enabled then return end
         W.lastUndeliverableTime=GetTime()
-        local warning="Battle.net reported an undeliverable whisper. Check the recipient in Friends before retrying."
+        local warning=L("Battle.net reported an undeliverable whisper. Check the recipient in Friends before retrying.")
         if _G.UIErrorsFrame then UIErrorsFrame:AddMessage(warning,1,.45,.2) end
         Core:GetModule("Config"):Print(warning)
       end)

@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local N = Core:GetModule("Nameplates")
 local keys = {
   visible="nameplateShowFriendlyPlayers", names="nameplateShowOnlyNameForFriendlyPlayerUnits",
@@ -211,20 +212,20 @@ function N:Refresh()
 end
 local function describe(key, format)
   local current = read(key)
-  if current == nil then return "Unavailable on this client." end
+  if current == nil then return L("Unavailable on this client.") end
   local lease = N:Ledger()[key]
   local value = format(current)
   if lease and same(current, lease.applied) then
     local owner = lease.adjustedRequest and "Adjusted by the client" or "Sunder override"
-    return ("Current: %s · %s\nInherited: %s · %s"):format(value, owner, format(lease.original), lease.source or source(key, lease.original))
+    return L("Current: %s · %s\nInherited: %s · %s", value, L(owner), format(lease.original), L(lease.source or source(key, lease.original)))
   end
   if clientReadOnly(key) then
-    return ("Current: %s · %s\nLocked by the client."):format(value, source(key,current))
+    return L("Current: %s · %s\nLocked by the client.", value, L(source(key,current)))
   end
   if N.blocked and N.blocked[key] and N:Desired()[key] then
-    return ("Current: %s · Changed outside Sunder. Use Apply preferences in Friendly display to take over again."):format(value)
+    return L("Current: %s · Changed outside Sunder. Use Apply preferences in Friendly display to take over again.", value)
   end
-  return ("Current: %s · %s."):format(value, source(key,current))
+  return L("Current: %s · %s.", value, L(source(key,current)))
 end
 local function refreshOptions()
   if Core.RefreshFeatureOptions then return Core:RefreshFeatureOptions("nameplates") end
@@ -305,14 +306,14 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
     sizeHeader={type="header",name="Friendly and enemy nameplates",order=6.5},
     size={type="select",name="Size for both sides",desc="Changes both friendly and enemy nameplates. Keep game setting restores the previous value if Sunder still controls it.",order=7,values=function()
       local e=Enum and Enum.NamePlateSize
-      local values={[0]="Keep game setting"}
-      if e then for _, pair in ipairs({{"Small","Small"},{"Medium","Medium"},{"Large","Large"},{"ExtraLarge","Extra large"},{"Huge","Huge"}}) do if e[pair[1]] then values[e[pair[1]]]=pair[2] end end end
+      local values={[0]=L("Keep game setting")}
+      if e then for _, pair in ipairs({{"Small","Small"},{"Medium","Medium"},{"Large","Large"},{"ExtraLarge","Extra large"},{"Huge","Huge"}}) do if e[pair[1]] then values[e[pair[1]]]=L(pair[2]) end end end
       return values
     end,get=get,set=set,disabled=function() return unsupported("size")() or not (Enum and Enum.NamePlateSize) end},
     reapply={type="execute",name="Apply preferences",order=8,desc="Reapply all enabled settings, including world and camera overrides and settings changed by another addon.",
       disabled=function()return not (config().enabled or config().advancedEnabled) end},
   }
-  local function onOff(value) return value == "1" and "On" or "Off" end
+  local function onOff(value) return L(value == "1" and "On" or "Off") end
   local sizeValues = friendly.size.values
   local function nativeSize(value)
     local values = sizeValues()
@@ -328,7 +329,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
   }) do
     sources[#sources+1]=entry[1]
     friendly[entry[1]]={type="description",order=9+index,fontSize="small",arg="liveDescription",
-      name=function() return entry[4] .. "\n" .. describe(entry[2],entry[3]) end}
+      name=function() return L(entry[4]) .. "\n" .. describe(entry[2],entry[3]) end}
   end
   Core:AddDisclosure(friendly,"showSources",9,"Show current and inherited values","Hide current and inherited values",sources)
   local args = {friendly={type="group",name="Friendly display",order=1,args=friendly}}
@@ -403,6 +404,8 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
     end
     for index, control in ipairs(group[3]) do
       local key, label = unpack(control)
+      local translated = L(label)
+      local subject = translated == label and label:lower() or translated
       local minimum, maximum = control[3], control[4]
       local preset = minimum == "preset"
       local slider = type(minimum) == "number"
@@ -421,7 +424,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
         N:Refresh()
       end
       local function format(value)
-        if not minimum then return value == "1" and "On" or "Off" end
+        if not minimum then return onOff(value) end
         return tostring(tonumber(value) or value)
       end
       local option = {
@@ -442,17 +445,17 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
           local value = tonumber(preferred()) or tonumber(read(key)) or minimum
           return math.max(minimum,math.min(option.max,value))
         end
-        options[key.."Override"]={type="toggle",name=("Override %s"):format(label:lower()),order=11+index*3,
+        options[key.."Override"]={type="toggle",name=L("Override %s", subject),order=11+index*3,
           get=active,hidden=unusable,
           disabled=function() return not config().advancedEnabled or unavailable() end,
           set=function(_, enabled) if not unusable() then store(enabled and tostring(option.get()) or "",enabled) end end,
         }
       elseif preset then
         option.values=function()
-          local values={[""]="Inherit"}
+          local values={[""]=L("Inherit")}
           local default=defaultValue(key)
-          if tonumber(default) then values.default="Blizzard default ("..format(default)..")" end
-          if control[7] then values["0"]="Disable vertical check" end
+          if tonumber(default) then values.default=L("Blizzard default (%s)", format(default)) end
+          if control[7] then values["0"]=L("Disable vertical check") end
           return values
         end
       else
@@ -463,11 +466,11 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
         hidden=function() return unavailable() and not active() end,
         name=function()
           if active() and unusable() then
-            return ("%s · Saved value %s is unavailable.\n%s"):format(label, preferred(), describe(key,format))
+            return L("%s · Saved value %s is unavailable.\n%s", translated, preferred(), describe(key,format))
           end
           return describe(key,format)
         end}
-      options[key.."Clear"]={type="execute",order=13.5+index*3,name=("Clear saved override for %s"):format(label:lower()),
+      options[key.."Clear"]={type="execute",order=13.5+index*3,name=L("Clear saved override for %s", subject),
         hidden=function() return not active() or not unusable() end,
         func=function() if active() and unusable() then store("") end end}
     end

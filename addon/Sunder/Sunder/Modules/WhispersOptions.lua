@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local L = Core.Translate or string.format
 local Config = Core:GetModule("Config")
 
 local function settings() return Core.db.profile.whispers end
@@ -15,7 +16,7 @@ local function field(key, kind, name, order, extra)
 end
 
 local function sounds()
-  local values = {soft = "Sunder — Soft chime", bell = "Sunder — Bell", custom = "Custom file path"}
+  local values = {soft = L("Sunder — Soft chime"), bell = L("Sunder — Bell"), custom = L("Custom file path")}
   for name, path in pairs(Core.Libs.LSM:HashTable("sound")) do
     if path ~= 1 then values["lsm:"..name] = name end
   end

@@ -3,7 +3,7 @@ local Core, Constants, Utils = unpack(select(2, ...))
 local AceHook = Core.Libs.AceHook
 
 local UnlockMover = Constants.ACTIONS.UnlockMover
-local L = function(text) return Core:Localize(text) end
+local L = Core.Translate or string.format
 
 local Colors = Constants.COLORS
 
@@ -29,7 +29,7 @@ local IsCombatLog = IsCombatLog
 local IsShiftKeyDown = IsShiftKeyDown
 local Menu = Menu
 local MenuUtil = MenuUtil
-local MINIMIZE = MINIMIZE or "Minimize Window"
+local MINIMIZE = MINIMIZE or L("Minimize Window")
 local Mixin = Mixin
 local NEW_CHAT_WINDOW = NEW_CHAT_WINDOW
 local NUM_CHAT_WINDOWS = NUM_CHAT_WINDOWS
@@ -340,7 +340,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
         GameTooltip:SetText(self.Text:GetText() or self.chatFrame:GetName(), 1, 1, 1)
         GameTooltip:AddLine(L("Click to select"), 0.8, 0.8, 0.8)
         local movesWindow = self.chatFrame == _G.ChatFrame1 or not self.chatFrame.isDocked
-        GameTooltip:AddLine(movesWindow and "Drag to move this window" or L("Drag to reorder"), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(movesWindow and L("Drag to move this window") or L("Drag to reorder"), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L("Shift-click to copy"), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L("Right-click for chat options"), 0.8, 0.8, 0.8)
         Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()

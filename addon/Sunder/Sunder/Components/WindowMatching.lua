@@ -1,7 +1,7 @@
 local Core = unpack(select(2, ...))
 local Manager = Core.Components.WindowManager
 local axes = {"width", "height"}
-local function L(text) return Core.Localize and Core:Localize(text) or text end
+local L = Core.Translate or string.format
 
 -- Room IDs are per character. Separate profiles as well, so a change in one
 -- layout cannot follow a link created in another. Native slots are recycled,
@@ -347,9 +347,9 @@ function Manager:CopyWindowSize(from, selected, axis, snapshot)
     end
   end
   if not InCombatLockdown() then
-    local message = L("Windows resized: %d."):format(changed)
-    if limited > 0 then message = message.." "..L("%d used their minimum size."):format(limited) end
-    if skipped > 0 then message = message.." "..L("%d locked or matched windows skipped."):format(skipped) end
+    local message = L("Windows resized: %d.", changed)
+    if limited > 0 then message = message.." "..L("%d used their minimum size.", limited) end
+    if skipped > 0 then message = message.." "..L("%d locked or matched windows skipped.", skipped) end
     report(message)
   end
   return changed > 0, changed == 0 and L("Choose an unlocked window.") or nil

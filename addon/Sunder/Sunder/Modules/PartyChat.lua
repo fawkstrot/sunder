@@ -1,4 +1,5 @@
 local Core,Constants=unpack(select(2,...))
+local L=Core.Translate or string.format
 local P=Core:GetModule("PartyChat")
 local function safe(v)return not _G.canaccessvalue or _G.canaccessvalue(v)end
 local function text(v)return safe(v) and type(v)=="string" and not v:find("|K",1,true) and v or ""end
@@ -6,7 +7,8 @@ local function cfg()return Core.db.profile.partyChat end
 local function state()Core.db.char.partyChat=Core.db.char.partyChat or {};return Core.db.char.partyChat end
 local function theme()return Core:GetModule("Whispers")end
 local GROUP_TYPES={"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"}
-local function title()return P.raid and "Raid Chat" or "Party Chat"end
+local readyLabels={ready="Ready",notready="Not ready",waiting="Waiting"}
+local function title()return P.raid and L("Raid Chat") or L("Party Chat")end
 local function grouped()
   return IsInGroup and IsInGroup() and (cfg().followRaid or not (IsInRaid and IsInRaid())) or false
 end
@@ -15,22 +17,22 @@ local function channel()
   return IsInRaid and IsInRaid() and "RAID" or "PARTY"
 end
 local function subtitle()
-  if not P.grouped then return "Join a party or raid to chat."end
+  if not P.grouped then return L("Join a party or raid to chat.")end
   local parts={}
-  if P.leader then parts[#parts+1]="Leader: "..P.leader end
-  if P.roles then for _,entry in ipairs({{"TANK","tank"},{"HEALER","healer"},{"DAMAGER","damage"}})do local n=P.roles[entry[1]]or 0;if n>0 then parts[#parts+1]=n.." "..entry[2]end end end
-  if P.readyCheck then parts[#parts+1]=tostring(P.readyCount or 0).."/"..tostring(P.totalCount or 0).." ready"end
+  if P.leader then parts[#parts+1]=L("Leader: %s",P.leader) end
+  if P.roles then for _,entry in ipairs({{"TANK","%d tank"},{"HEALER","%d healer"},{"DAMAGER","%d damage"}})do local n=P.roles[entry[1]]or 0;if n>0 then parts[#parts+1]=L(entry[2],n)end end end
+  if P.readyCheck then parts[#parts+1]=L("%d/%d ready",P.readyCount or 0,P.totalCount or 0)end
   return table.concat(parts," · ")
 end
 local function caption()
-  if not P.grouped then return P.hasRecentHistory and "Previous group" or "Not in a party."end
+  if not P.grouped then return P.hasRecentHistory and L("Previous group") or L("Not in a party.")end
   local name,kind,difficulty
   if GetInstanceInfo then local ignored;name,kind,ignored,difficulty=GetInstanceInfo()end
   if text(name)~="" and kind~="none"then return text(name)..(text(difficulty)~="" and " · "..difficulty or "")end
-  return (P.raid and "Raid" or "Party").." · "..tostring(P.totalCount or 0).." members"
+  return L("%s · %d members",P.raid and L("Raid") or L("Party"),P.totalCount or 0)
 end
 Core.defaults.profile.partyChat={enabled=true,autoOpen=true,followRaid=true,rosterShown=true,remember=true}
-Core.Components.InstallRosterRoom(P,{id="party",frameName="SunderPartyRoom",editKey="Sunder_PartyChat",settings="party",showSearch=function(p)return p.raid end,nativeTitle="Party Chat",info=true,infoActionID="Archive",infoTooltip="Previous groups",infoAction=function(p)p:ToggleHistory()end,infoSelected=function(p)return p.historyMode end,nativeGroups={PARTY=true,PARTY_LEADER=true,RAID=true,RAID_LEADER=true,RAID_WARNING=true,INSTANCE_CHAT=true,INSTANCE_CHAT_LEADER=true},title=title,caption=caption,subtitle=subtitle,
+Core.Components.InstallRosterRoom(P,{id="party",frameName="SunderPartyRoom",editKey="Sunder_PartyChat",settings="party",showSearch=function(p)return p.raid end,nativeTitle="Party Chat",info=true,infoActionID="Archive",infoTooltip=L("Previous groups"),infoAction=function(p)p:ToggleHistory()end,infoSelected=function(p)return p.historyMode end,nativeGroups={PARTY=true,PARTY_LEADER=true,RAID=true,RAID_LEADER=true,RAID_WARNING=true,INSTANCE_CHAT=true,INSTANCE_CHAT_LEADER=true},title=title,caption=caption,subtitle=subtitle,
   state=state,profile=cfg,scope=function()return P.sessionKey end,historyKey="partyRoomHistory",inputChannel=function(p)return p.channel end,
   historyTypes={"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"}})
 function P:IsRoom(frame)return cfg().enabled and frame~=nil and frame==self.frame end
@@ -54,7 +56,7 @@ function P:IsMemberPinned(member)return member and (state().pins or {})[member.k
 function P:ToggleMemberPin(member)
   if not member or member.guildKey~=self.sessionKey then return end
   local pins=state().pins or {};state().pins=pins
-  if not pins[member.key]then local count=0;for _ in pairs(pins)do count=count+1 end;if count>=200 then return self:Report("You can pin up to 200 group members.")end end
+  if not pins[member.key]then local count=0;for _ in pairs(pins)do count=count+1 end;if count>=200 then return self:Report(L("You can pin up to 200 group members."))end end
   pins[member.key]=not pins[member.key] or nil;self:FilterRoster(false)
 end
 function P:OpenWhisper(member)
@@ -102,9 +104,9 @@ function P:RefreshRoster()
       local connected=not UnitIsConnected or UnitIsConnected(unit);connected=safe(connected) and connected==true
       local status=GetReadyCheckStatus and text(GetReadyCheckStatus(unit))or ""
       if status=="ready"then ready=ready+1 end
-      status=({ready="Ready",notready="Not ready",waiting="Waiting"})[status] or status
-      local rank=isLeader and (raid and "Raid leader" or "Party leader") or role=="TANK" and "Tank" or role=="HEALER" and "Healer" or role=="DAMAGER" and "Damage" or "Member"
-      if not connected then rank=rank.." · Offline"elseif self.readyCheck and status~=""then rank=rank.." · "..status end
+      if readyLabels[status] then status=L(readyLabels[status]) end
+      local rank=isLeader and (raid and L("Raid leader") or L("Party leader")) or role=="TANK" and L("Tank") or role=="HEALER" and L("Healer") or role=="DAMAGER" and L("Damage") or L("Member")
+      if not connected then rank=rank.." · "..L("Offline")elseif self.readyCheck and status~=""then rank=rank.." · "..status end
       if isLeader then leader=name end
       roles[role]=(roles[role]or 0)+1
       if connected then online=online+1 end
@@ -116,7 +118,7 @@ function P:RefreshRoster()
   end
   self.rosterComplete=not active or #list==count
   if active and not self.groupInitialized and state().fingerprint and #list<count then
-    self.waitingForRoster=true;self.rosterStatus="Waiting for party members…";return
+    self.waitingForRoster=true;self.rosterStatus=L("Waiting for party members…");return
   end
   self.waitingForRoster=nil
   table.sort(identities);local fingerprint=table.concat(identities,";")
@@ -143,7 +145,7 @@ function P:RefreshRoster()
   theme():QueuePersonRefresh()
   if self.rosterComplete then saved.fingerprint=active and fingerprint or nil end
   self.hasRecentHistory=self.hasRecentHistory or Core.db.char.partyRoomHistory and #(Core.db.char.partyRoomHistory.lines or {})>0
-  self.rosterStatus=active and "No matching members." or "No party members."
+  self.rosterStatus=active and L("No matching members.") or L("No party members.")
   if self.frame then
     if InCombatLockdown() and self.configuredType~=self.channel then self.pendingConfigure=true
     elseif self.configuredType~=self.channel then self:ConfigureFrame(self.frame,false)end
@@ -166,7 +168,7 @@ function P:ConfigureFrame(frame,created)
   if self.closedSlots then self.closedSlots[frame]=nil end
   if created then
     if not (frame.RemoveAllMessageGroups or ChatFrame_RemoveAllMessageGroups) or not (frame.AddMessageGroup or ChatFrame_AddMessageGroup)then
-      self.frame=nil;if FCF_Close then FCF_Close(frame)end;self:Report("Dedicated group chat is unavailable on this client.");return false
+      self.frame=nil;if FCF_Close then FCF_Close(frame)end;self:Report(L("Dedicated group chat is unavailable on this client."));return false
     end
     if frame.RemoveAllMessageGroups then frame:RemoveAllMessageGroups()else ChatFrame_RemoveAllMessageGroups(frame)end
     for _,kind in ipairs(GROUP_TYPES)do
@@ -195,7 +197,7 @@ function P:LayoutWindow(window)
   if handled and self.column then
     if not self.conversationEmpty then self.conversationEmpty,self.conversationEmptyIcon=Core.Components.WindowManager:CreateEmptyConversation(self.column,"",{icon=false})end
     local empty=window.chatFrame:GetNumMessages()==0
-    self.conversationEmpty:SetText(self.grouped and "No messages yet.\n\nGroup messages will appear here." or "Your next group starts here.\n\nJoin a party or raid to chat.")
+    self.conversationEmpty:SetText(self.grouped and L("No messages yet.\n\nGroup messages will appear here.") or L("Your next group starts here.\n\nJoin a party or raid to chat."))
     theme():WorkspaceFont(self.conversationEmpty,theme():InterfaceTextSize())
     self.conversationEmpty:SetWidth(math.max(1,self.column:GetWidth()-theme():BodyPadding()*2));self.conversationEmpty:SetWordWrap(true)
     self.conversationEmpty:SetShown(empty and self.grouped);self.conversationEmptyIcon:Hide()
@@ -217,7 +219,7 @@ function P:ResumeOpen()
 end
 function P:Open(automatic,passive,history)
   if not cfg().enabled then
-    if not automatic and not passive then self:Report("Enable Party Chat in Sunder’s Chat settings first.") end
+    if not automatic and not passive then self:Report(L("Enable Party Chat in Sunder’s Chat settings first.")) end
     return
   end
   if automatic==true and not self.grouped then return end
@@ -227,7 +229,7 @@ function P:Open(automatic,passive,history)
     if not automatic or not self.pendingOpen then
       self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=true,automatic,passive,history
     end
-    if not automatic and InCombatLockdown() then self:Report("Party Chat will open after combat.") end
+    if not automatic and InCombatLockdown() then self:Report(L("Party Chat will open after combat.")) end
     return
   end
   local minimized=false

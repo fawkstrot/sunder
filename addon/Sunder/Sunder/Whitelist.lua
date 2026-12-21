@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local Access = {}
 Core.Whitelist = Access
 local permissions, order, selected = {}, {}, nil
@@ -100,7 +101,7 @@ local function add(value)
   local existing = list[key]
   list[key] = existing or {name = label, grants = {}}
   selectCharacter(key)
-  Core:GetModule("Config"):Print((existing and "Selected " or "Added ")..list[key].name.." in Whitelist.")
+  Core:GetModule("Config"):Print(L(existing and "Selected %s in Whitelist." or "Added %s in Whitelist.", list[key].name))
 end
 
 -- Both hosts return the same info on acceptance. A replaced entry or a
@@ -109,7 +110,7 @@ local function confirmRemoval(info)
   local entry = entries()[selected]
   if not entry then return end
   info.whitelistEntry, info.whitelistRevision = entry, revision
-  return ("Remove %s from the whitelist and revoke all their permissions?"):format(entry.name)
+  return L("Remove %s from the whitelist and revoke all their permissions?", entry.name)
 end
 
 local function remove(info)
@@ -126,7 +127,7 @@ local function empty() return next(entries()) == nil end
 local function noSelection() return not entries()[selected] end
 
 local function choices()
-  local values = {[NO_SELECTION] = empty() and "No characters yet" or "Select a character"}
+  local values = {[NO_SELECTION] = L(empty() and "No characters yet" or "Select a character")}
   for key, entry in pairs(entries()) do values[key] = entry.name end
   return values
 end
@@ -157,7 +158,7 @@ Core:RegisterFeature("whitelist", {
       grants = {type = "header", order = 2, hidden = noSelection,
         name = function()
           local entry = entries()[selected]
-          return entry and ("Permissions for %s"):format(entry.name) or "Permissions"
+          return entry and L("Permissions for %s", entry.name) or "Permissions"
         end},
       remove = {type = "execute", name = "Remove and revoke access", order = afterPermissions, width = "full",
         hidden = noSelection, disabled = noSelection, confirm = confirmRemoval, func = remove},

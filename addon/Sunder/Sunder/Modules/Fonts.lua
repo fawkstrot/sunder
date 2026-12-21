@@ -326,7 +326,7 @@ end
 
 function Fonts:ExternalBubbleFonts()
   local ui = _G.EllesmereUI
-  local values = {__global="Inherit Ellesmere global font"}
+  local values = {__global=(Core.Translate or string.format)("Inherit Ellesmere global font")}
   if ui and ui.BuildFontDropdownData then
     local ok, data = pcall(ui.BuildFontDropdownData)
     if ok and type(data)=="table" then

@@ -1,7 +1,7 @@
 local Core = unpack(select(2, ...))
 local C = Core:GetModule("Config")
 local wm = Core.Components.WindowManager
-local L = function(text) return Core:Localize(text) end
+local L = Core.Translate or string.format
 
 -- Keep selections out of SavedVariables. A native slot or group ID can be
 -- recycled while the settings page is open, including during an edit.
@@ -53,7 +53,7 @@ local function summary()
   for _,axis in ipairs({"width","height"}) do
     local name, _, external = wm:SizeOwner(window.id,axis,windows)
     if name then
-      lines[#lines+1] = (axis=="width" and L("Width follows %s") or L("Height follows %s")):format(name)
+      lines[#lines+1] = (axis=="width" and L("Width follows %s",name) or L("Height follows %s",name))
         ..(external and "  ·  "..L("Managed by Ellesmere") or "")
       if not external then matched=true end
     end
@@ -241,7 +241,7 @@ function C:BuildWindowInspector()
       values=function() return choices(false) end,
       get=function() return choiceKey(target()) end,
       set=function(_,key) local window=chosenWindow(key); if window then selectTarget(window) end end},
-    summary={type="description",order=2,arg="windowDimension",name=summary},
+    summary={type="description",order=2,arg="windowDimension",name=summary,nameLocalized=true},
     width=dimension("width","Width",3),
     height=dimension("height","Height",4),
     unlinkWidth=unlink("width","Unlink width",5),

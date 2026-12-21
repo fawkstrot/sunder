@@ -2,6 +2,8 @@
 
 Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, search and the conversation log. Right-click the emblem for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. Drag to reposition it. `/sun` works when another addon hasn't claimed it.
 
+Sunder uses the game language for its settings, window menus, and feedback. Character names, chat titles you create, and profile names keep their original spelling. Type slash commands as shown, even when the surrounding help is translated.
+
 ## Find a setting
 
 - **Home** shows your current profile. Open a room or search history, then use **Window settings** or **Chat appearance** for setup.

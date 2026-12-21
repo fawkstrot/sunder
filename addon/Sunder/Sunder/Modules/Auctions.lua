@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local Auctions = Core:GetModule("Auctions")
 local Ledger, Model, Reader = Core.AuctionLedger, Core.AuctionModel, Core.AuctionReader
 local Refresh, Trades, Receipts = Core.AuctionRefresh, Core.AuctionTrades, Core.AuctionReceipts
@@ -99,7 +100,8 @@ end
 function Auctions.ItemName(itemID)
   local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
   if name and name ~= "" and name ~= "Unknown" and name ~= _G.UNKNOWN and name ~= _G.UNKNOWNOBJECT then return name end
-  return Model.DefaultNames[itemID] or ("Item %d"):format(itemID)
+  local fallback = Model.DefaultNames[itemID]
+  return fallback and L(fallback) or L("Item %d", itemID)
 end
 
 function Auctions:Watchlist()
@@ -626,7 +628,7 @@ Core:RegisterFeature("auctions", {
         local items, names = Auctions:Watchlist(), {}
         for i, id in ipairs(items) do names[i] = Auctions.ItemName(id) end
         local title = items == Model.DefaultWatchlist and "Default watchlist (%d): %s" or "Watching (%d): %s"
-        return title:format(#items, table.concat(names, ", "))
+        return L(title, #items, table.concat(names, ", "))
       end},
       watchHelp = {type = "description", order = 2.5,
         name = "Enter up to 16 item IDs or links separated by spaces or commas. Clear the field to restore the default list."},

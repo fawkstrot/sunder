@@ -1,4 +1,5 @@
 local Core,_,Utils=unpack(select(2,...))
+local L=Core.Translate or string.format
 local P=Core:GetModule("PartyChat")
 local function theme()return Core:GetModule("Whispers")end
 local function wm()return Core.Components.WindowManager end
@@ -187,20 +188,18 @@ function P:RoomSurfaceLayout()
   return self.panel and self.panel:IsShown() and self.panel:GetWidth() or 0,0
 end
 local function changeLabel(change)
-  if change.kind=="ended" then return "Left the group" end
-  if change.kind=="baseline" then return "Roster recorded · "..#change.joined.." members" end
+  if change.kind=="ended" then return L("Left the group") end
+  if change.kind=="baseline" then return L("Roster recorded · %d members",#change.joined) end
   local parts={}
-  local function add(people,verb)
+  local function add(people,single,multiple)
     if #people==0 then return end
-    local label
-    if #people==1 then label=wm():FormatPersonName(people[1].name,people[1])
-    else label=#people.." members" end
-    parts[#parts+1]=label.." "..verb
+    parts[#parts+1]=#people==1 and L(single,wm():FormatPersonName(people[1].name,people[1])) or L(multiple,#people)
   end
-  add(change.joined,"joined");add(change.left,"left")
-  if #change.renamed>1 then parts[#parts+1]=#change.renamed.." names changed" end
+  add(change.joined,"%s joined","%d members joined")
+  add(change.left,"%s left","%d members left")
+  if #change.renamed>1 then parts[#parts+1]=L("%d names changed",#change.renamed) end
   for _,rename in ipairs(#change.renamed==1 and change.renamed or {}) do
-    parts[#parts+1]=wm():FormatPersonName(rename.before.name,rename.before).." is now "..wm():FormatPersonName(rename.after.name,rename.after)
+    parts[#parts+1]=L("%s is now %s",wm():FormatPersonName(rename.before.name,rename.before),wm():FormatPersonName(rename.after.name,rename.after))
   end
   return table.concat(parts," · ")
 end
@@ -230,10 +229,10 @@ function P:SelectHistory(key)
   local record;for _,entry in ipairs(self:HistoryRecords())do if entry.key==key then record=entry;break end end
   local panel=self.historyPanel;if not panel then return end
   panel.older:Hide();panel.newer:Hide()
-  if not record then panel.heading:SetText("No group selected.");panel.details:SetText("Select a previous group to read its conversation.");panel.transcript:SetLines({});return end
+  if not record then panel.heading:SetText(L("No group selected."));panel.details:SetText(L("Select a previous group to read its conversation."));panel.transcript:SetLines({});return end
   local names={};for _,person in ipairs(otherMembers(record))do names[#names+1]=wm():FormatPersonName(person.name,person) end
-  panel.heading:SetText((record.raid and "Raid" or "Party").." · "..stamp(record.startedAt))
-  panel.details:SetText(tostring(#names).." other names seen · "..#record.lines.." messages · Read-only\n"..(#names>0 and table.concat(names,", ") or (#record.members>0 and "No other members recorded." or "Members unavailable")))
+  panel.heading:SetText((record.raid and L("Raid") or L("Party")).." · "..stamp(record.startedAt))
+  panel.details:SetText(L("%d other names seen · %d messages · Read-only",#names,#record.lines).."\n"..(#names>0 and table.concat(names,", ") or (#record.members>0 and L("No other members recorded.") or L("Members unavailable"))))
   -- Keep native font strings and link handlers bounded while reviewing a long group.
   local timeline=self:HistoryTimeline(record)
   local pageSize=100
@@ -274,7 +273,7 @@ function P:RenderHistoryList()
         row.rule=row:CreateTexture(nil,"BORDER");row.rule:SetPoint("BOTTOMLEFT",4,0);row.rule:SetPoint("BOTTOMRIGHT",-4,0);row.rule:SetHeight(1);row.rule:SetColorTexture(.7,.75,.8,.065)
         row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");row:GetHighlightTexture():SetVertexColor(1,1,1,.035)
         row:SetScript("OnClick",function()self:SelectHistory(row.key)end)
-        row:SetScript("OnEnter",function()GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine("Previous group",1,1,1);for _,person in ipairs(otherMembers(row.record))do GameTooltip:AddLine(wm():FormatPersonName(person.name,person),.7,.75,.8)end;Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
+        row:SetScript("OnEnter",function()GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(L("Previous group"),1,1,1);for _,person in ipairs(otherMembers(row.record))do GameTooltip:AddLine(wm():FormatPersonName(person.name,person),.7,.75,.8)end;Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
         row:SetScript("OnLeave",function()GameTooltip:Hide()end)
       end
       row.key=record.key;row.record=record;row:SetSize(width,height);row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(i-1)*height)
@@ -283,7 +282,7 @@ function P:RenderHistoryList()
       row.name:SetPoint("TOPLEFT",pad,-pad);row.detail:SetPoint("TOPLEFT",pad,-pad-size-4)
       row.name:SetText(stamp(record.startedAt));row.name:SetTextColor(.83,.85,.88)
       local names={};for _,person in ipairs(otherMembers(record))do names[#names+1]=wm():FormatPersonName(person.name,person) end
-      row.detail:SetText(#names>0 and table.concat(names,", ") or tostring(#record.lines).." messages");row.detail:SetTextColor(.55,.6,.67)
+      row.detail:SetText(#names>0 and table.concat(names,", ") or L("%d messages",#record.lines));row.detail:SetTextColor(.55,.6,.67)
       local r,g,b=theme():InterfaceAccent();row.fill:SetColorTexture(r,g,b,self.historySelected==record.key and .09 or 0);row:Show()
     elseif row then row:Hide()end
   end
@@ -292,15 +291,15 @@ end
 function P:EnsureHistory()
   if self.historyPanel then return end
   local panel=CreateFrame("Frame",nil,self.room.hubContent);self.historyPanel=panel;panel:SetFrameLevel(self.room.hubContent:GetFrameLevel()+15);panel:EnableMouse(true)
-  panel.title=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.title:SetText("Previous groups")
-  panel.back=wm():CreateTextAction(panel,"Back to live chat",function()self:ToggleHistory(false)end)
+  panel.title=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.title:SetText(L("Previous groups"))
+  panel.back=wm():CreateTextAction(panel,L("Back to live chat"),function()self:ToggleHistory(false)end)
   panel.list=CreateFrame("ScrollFrame",nil,panel);panel.child=CreateFrame("Frame",nil,panel.list);panel.list:SetScrollChild(panel.child);panel.list:SetClipsChildren(true);panel.rows={}
-  panel.zero=panel.list:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.zero:SetText("No saved groups yet.");panel.zero:SetTextColor(.6,.65,.7)
+  panel.zero=panel.list:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.zero:SetText(L("No saved groups yet."));panel.zero:SetTextColor(.6,.65,.7)
   panel.list:SetScript("OnVerticalScroll",function() self:RenderHistoryList() end)
   panel.list:EnableMouseWheel(true);panel.list:SetScript("OnMouseWheel",function(_,delta)panel.list:SetVerticalScroll(math.max(0,math.min(math.max(0,panel.child:GetHeight()-panel.list:GetHeight()),panel.list:GetVerticalScroll()-delta*48)));wm():UpdateListScrollIndicator(panel.list,panel.child,true)end)
   panel.heading=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.details=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-  panel.older=wm():CreateTextAction(panel,"Older",function()end)
-  panel.newer=wm():CreateTextAction(panel,"Newer",function()end)
+  panel.older=wm():CreateTextAction(panel,L("Older"),function()end)
+  panel.newer=wm():CreateTextAction(panel,L("Newer"),function()end)
   panel.older:Hide();panel.newer:Hide()
   panel.transcript=Core.Components.CreateReadOnlyTranscript(panel,self.frame)
   panel:Hide()

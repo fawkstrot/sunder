@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local Meters = Core:GetModule("StunMeters")
 
 local function inCombat()
@@ -222,14 +223,15 @@ local function buildFilterOptions()
     local class, spellID = spell.class, spell.id
     local section = args[class]
     if not section then
-      local label = classNames[class] or class:sub(1, 1)..class:sub(2):lower()
+      local label = classNames[class] or L(class:sub(1, 1)..class:sub(2):lower())
       section = {type = "group", inline = true, order = order + 1, args = {},
-        name = function() return query ~= "" and label or "" end}
+        nameLocalized = true, name = function() return query ~= "" and label or "" end}
       args[class] = section
       local key = "show"..class
       Core:AddDisclosure(args, key, order, label, label, {class})
       -- Reveal search hits without changing which classes the player expanded.
       local collapsed = section.hidden
+      args[key].nameLocalized = true
       args[key].hidden = function() return query ~= "" end
       section.hidden = function(info)
         if query ~= "" then return not matches[class] end
@@ -238,9 +240,11 @@ local function buildFilterOptions()
       order = order + 2
     end
     local name = _G.C_Spell and _G.C_Spell.GetSpellName and _G.C_Spell.GetSpellName(spellID)
-    names[spell] = lower(name or spell.name)
+    name = name or L(spell.name)
+    names[spell] = lower(name)
     local function disabled() return Meters:GetSettings().categories[spell.category] == false end
-    local option = filterOption(name or spell.name, index, "spells", tostring(spellID), disabled)
+    local option = filterOption(name, index, "spells", tostring(spellID), disabled)
+    option.nameLocalized = true
     option.hidden = function() return query ~= "" and not matches[spell] end
     section.args["spell"..spellID] = option
   end

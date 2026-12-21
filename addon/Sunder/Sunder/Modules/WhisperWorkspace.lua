@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local L = Core.Translate or string.format
 local ICONS = "Interface\\AddOns\\Sunder\\Media\\Icons\\"
 local BUILTIN_WINDOWS = { main = true, general = true, messages = true, whispers = true, favorites = true, guild = true, party = true }
 
@@ -64,12 +65,13 @@ local function workspaceLabel(id, settings)
   if type(name) == "string" and (not _G.canaccessvalue or _G.canaccessvalue(name)) and name:find("%S") then
     -- Only translate the old defaults. A group can itself be named "Messages".
     if id == "messages" and (name == "Messages" or name:match("^Messages %d+$")) then
-      return (name:gsub("^Messages", "Whispers"))
+      local index = name:match("^Messages (%d+)$")
+      return index and L("Whispers %s", index) or L("Whispers")
     end
     if not number or name ~= "Messages "..number then return name end
   end
-  if number then return "Whispers "..number end
-  return id == "messages" and "Whispers" or "Unnamed group"
+  if number then return L("Whispers %s", number) end
+  return id == "messages" and L("Whispers") or L("Unnamed group")
 end
 
 function W:WorkspaceName()
@@ -92,7 +94,7 @@ function W:CreateWorkspace(name)
   W:EnsureWorkspaces()
   local count = 0
   for _ in pairs(Core.db.char.messageWorkspaces) do count = count + 1 end
-  if count >= 8 then Core:GetModule("Config"):Print("You can have up to eight additional whisper groups."); return end
+  if count >= 8 then Core:GetModule("Config"):Print(L("You can have up to eight additional whisper groups.")); return end
   local index = 1
   while Core.db.char.messageWorkspaces["group"..index] do index = index + 1 end
   local id = "group"..index
@@ -130,7 +132,7 @@ end
 function W:PromptRemoveWorkspace(id)
   if not W:IsCustomWorkspace(id) then return end
   StaticPopupDialogs.SUNDER_DELETE_WHISPER_GROUP = StaticPopupDialogs.SUNDER_DELETE_WHISPER_GROUP or {
-    text = "Delete this whisper group? Its conversations and history will stay in Whispers.",
+    text = L("Delete this whisper group? Its conversations and history will stay in Whispers."),
     button1 = DELETE or ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
     OnAccept = function (_, data)
       if Core.db.char.messageWorkspaces[data.id] == data.settings then W:RemoveWorkspace(data.id) end
@@ -143,7 +145,7 @@ function W:RemoveWorkspace(id)
   if not W:IsCustomWorkspace(id) then return end
   -- Keep membership intact during protected operations and the Edit Mode snapshot.
   if InCombatLockdown() or Core.sunderEllesmereEditing then
-    Core:GetModule("Config"):Print("Leave combat and Edit Mode before deleting a whisper group.")
+    Core:GetModule("Config"):Print(L("Leave combat and Edit Mode before deleting a whisper group."))
     return
   end
   local char = Core.db.char
@@ -423,33 +425,33 @@ function W:WorkspaceMenu(owner, frame)
       end
     end
     if selected then
-      menu:CreateButton("Reply to this person",guarded(function() W:SelectConversation(frame,true) end))
-      menu:CreateButton("Detach selected conversation",guarded(function() W:Place(frame,"detached",true) end))
+      menu:CreateButton(L("Reply to this person"),guarded(function() W:SelectConversation(frame,true) end))
+      menu:CreateButton(L("Detach selected conversation"),guarded(function() W:Place(frame,"detached",true) end))
     end
-    menu:CreateButton("Rename this window", function () self:PromptWorkspaceName() end)
-    local groups=menu:CreateButton("Whisper groups")
-    groups:CreateButton("Open Whispers", function () W:OpenMessages() end)
+    menu:CreateButton(L("Rename this window"), function () self:PromptWorkspaceName() end)
+    local groups=menu:CreateButton(L("Whisper groups"))
+    groups:CreateButton(L("Open Whispers"), function () W:OpenMessages() end)
     local function add(label,action) groups:CreateButton(label,guarded(action)) end
-    add("New whisper group", function ()
+    add(L("New whisper group"), function ()
       local host = W:CreateWorkspace()
       if host and frame then W:MoveToWorkspace(frame, host.hostId) end
     end)
     for _, group in ipairs(W:WorkspaceGroups()) do
       local destination,settings = group.id,group.saved
-      add((frame and "Move to " or "Open ")..group.name, function ()
+      add(L(frame and "Move to %s" or "Open %s", group.name), function ()
         if Core.db.char.messageWorkspaces[destination]~=settings then return end
         if frame then W:MoveToWorkspace(frame, destination) else W:GetWorkspace(destination):OpenMessages() end
       end)
     end
-    if frame then add("Move to Whispers", function () W:MoveToWorkspace(frame, "messages") end) end
+    if frame then add(L("Move to Whispers"), function () W:MoveToWorkspace(frame, "messages") end) end
     self:AddConversationSortMenu(menu)
     menu:CreateDivider()
     if W:IsCustomWorkspace(self.hostId) then
-      menu:CreateButton("Delete this group", function () W:PromptRemoveWorkspace(self.hostId) end)
+      menu:CreateButton(L("Delete this group"), function () W:PromptRemoveWorkspace(self.hostId) end)
     end
-    menu:CreateButton("Whispers settings", function () Core:GetModule("Config"):OpenSettings("whispers") end)
+    menu:CreateButton(L("Whispers settings"), function () Core:GetModule("Config"):OpenSettings("whispers") end)
     if wm:CanCloseWindow(self) then
-      menu:CreateButton("Close window", function () if wm:CanCloseWindow(self) then self:CloseMessages() end end)
+      menu:CreateButton(L("Close window"), function () if wm:CanCloseWindow(self) then self:CloseMessages() end end)
     end
   end)
 end
@@ -474,8 +476,8 @@ function W:CreateWindowControls(chrome)
   rename:SetScript("OnDoubleClick", function (_, mouse) if not mouse or mouse == "LeftButton" then if self.roomController then self.roomController:ToggleMaximized()else Core.Components.WindowManager:ToggleMaximized(self)end end end)
   rename:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(rename, "ANCHOR_TOP"); GameTooltip:AddLine(self:WorkspaceName(), 1, 1, 1)
-    if self.previewActive then GameTooltip:AddLine("Local sample conversations. No whispers are sent.", 0.7, 0.75, 0.8) end
-    GameTooltip:AddLine("Drag to move • Double-click to maximize • Right-click for window actions", 0.7, 0.75, 0.8); Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    if self.previewActive then GameTooltip:AddLine(L("Local sample conversations. No whispers are sent."), 0.7, 0.75, 0.8) end
+    GameTooltip:AddLine(L("Drag to move • Double-click to maximize • Right-click for window actions"), 0.7, 0.75, 0.8); Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   rename:SetScript("OnLeave", function () GameTooltip:Hide() end)
   Core.Components.WindowManager:BindDrag(rename,function()self:BeginHubMove(true)end,function()self:UpdateHubMove();self:StopHubMove()end)
@@ -498,7 +500,7 @@ function W:PromptWorkspaceName()
       data.host:RenameWorkspace(edit:GetText())
     end
     StaticPopupDialogs.SUNDER_GROUP_NAME = {
-      text = "Name this message window", button1 = ACCEPT, button2 = CANCEL,
+      text = L("Name this message window"), button1 = ACCEPT, button2 = CANCEL,
       hasEditBox = true, maxLetters = 32, timeout = 0, whileDead = true, hideOnEscape = true,
       OnShow = function (dialog, data)
         if not currentWorkspace(data.host, data.settings) then dialog:Hide(); return end
@@ -691,17 +693,17 @@ function W:AddConversationSortMenu(menu)
   local samples=self.previewActive and self.previewConversations or nil
   local filter = sortFilter(self)
   menu:CreateDivider()
-  local label = "Sort open conversations"
+  local label = L("Sort open conversations")
   if not sortableRows(self) then
     local button = menu:CreateButton(label, function () end)
     if button and button.SetEnabled then button:SetEnabled(false) end
     if button and button.SetTooltip then button:SetTooltip(function (tooltip)
-      tooltip:SetText("Show two open conversations with the same favorite and pin status to sort them.")
+      tooltip:SetText(L("Show two open conversations with the same favorite and pin status to sort them."))
     end) end
     return
   end
   local submenu = menu:CreateButton(label)
-  for _, info in ipairs({{"name", "Sort by name"}, {"unread", "Most unread first"}, {"recent", "Recent activity first"}}) do
+  for _, info in ipairs({{"name", L("Sort by name")}, {"unread", L("Most unread first")}, {"recent", L("Recent activity first")}}) do
     local mode = info[1]
     submenu:CreateButton(info[2], function ()
       if samples == self.previewConversations and filter == sortFilter(self) then self:SortConversationTabs(mode) end
@@ -831,11 +833,11 @@ function W:CreateConversationNavigation(scroll, child, preview)
   end)
   all:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(all, "ANCHOR_TOP")
-    GameTooltip:AddLine((nav.unreadTotal or 0).." unread messages", 1, 1, 1)
-    GameTooltip:AddLine("All conversations ("..(nav.total or 0)..")", 0.7, 0.75, 0.8)
-    if self.minimized then GameTooltip:AddLine("Click to expand this window", 0.7, 0.75, 0.8)
-    elseif (nav.total or 0) > 0 then GameTooltip:AddLine("Click to find a conversation", 0.7, 0.75, 0.8) end
-    if (nav.hiddenUnread or 0) > 0 then GameTooltip:AddLine(nav.hiddenUnread.." unread conversations outside this view", 1, 0.75, 0.25) end
+    GameTooltip:AddLine(L("%d unread messages", nav.unreadTotal or 0), 1, 1, 1)
+    GameTooltip:AddLine(L("All conversations (%d)", nav.total or 0), 0.7, 0.75, 0.8)
+    if self.minimized then GameTooltip:AddLine(L("Click to expand this window"), 0.7, 0.75, 0.8)
+    elseif (nav.total or 0) > 0 then GameTooltip:AddLine(L("Click to find a conversation"), 0.7, 0.75, 0.8) end
+    if (nav.hiddenUnread or 0) > 0 then GameTooltip:AddLine(L("%d unread conversations outside this view", nav.hiddenUnread), 1, 0.75, 0.25) end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   all:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -912,7 +914,7 @@ function W:ShowConversationPicker(preview, owner)
     picker:SetSize(300, 350); picker:SetFrameStrata("DIALOG"); picker:SetClampedToScreen(true); picker:EnableMouse(true)
     local bg = picker:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.025, 0.03, 0.045, 0.98)
     local title = picker:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
-    title:SetPoint("TOPLEFT", 12, -10); title:SetText("Find a conversation")
+    title:SetPoint("TOPLEFT", 12, -10); title:SetText(L("Find a conversation"))
     title:SetWidth(252); title:SetJustifyH("LEFT"); title:SetWordWrap(false)
     picker.title=title
     local close = self:IconButton(picker, "close", "Close conversation picker", function () picker:Hide() end)
@@ -1007,8 +1009,8 @@ function W:RenderConversationPicker()
     end
   end
   Core.Components.WindowManager:UpdateScrollRail(picker,#matches>page,page*28,#matches,page,picker.offset,picker.setRailOffset,62)
-  local status=#matches==0 and "No matching conversations." or #matches==1 and "1 conversation" or #matches.." conversations"
-  if #matches>page then status=("%d–%d of %d"):format(picker.offset+1,picker.offset+page,#matches) end
+  local status=#matches==0 and L("No matching conversations.") or #matches==1 and L("1 conversation") or L("%d conversations", #matches)
+  if #matches>page then status=L("%d–%d of %d", picker.offset+1,picker.offset+page,#matches) end
   picker.status:SetText(status)
 end
 

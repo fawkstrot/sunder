@@ -1,4 +1,5 @@
 local Core=unpack(select(2,...))
+local L=Core.Translate or string.format
 local G=Core:GetModule("GuildChat")
 local function theme()return Core:GetModule("Whispers")end
 local function wm()return Core.Components.WindowManager end
@@ -24,7 +25,7 @@ function G:ToggleMemberPin(member)
   local pins=state().memberPins
   if pins[member.key]then pins[member.key]=nil else
     local count=0;for _ in pairs(pins)do count=count+1 end
-    if count>=200 then self:Report("You can pin up to 200 guild members.");return end
+    if count>=200 then self:Report(L("You can pin up to 200 guild members."));return end
     pins[member.key]=true
   end
   self:FilterRoster(false)
@@ -42,7 +43,7 @@ end
 function G:LayoutRosterFilters(top,width)
   if not self.rosterFilters then
     local bar=CreateFrame("Frame",nil,self.panel);self.rosterFilters=bar;bar.buttons={}
-    for _,entry in ipairs({{"all","Online","Online members; include offline members in settings."},{"zone","Zone","Online members in your current zone."},{"favorites","","Your favorite guild members, including offline members."}})do
+    for _,entry in ipairs({{"all",L("Online"),L("Online members; include offline members in settings.")},{"zone",L("Zone"),L("Online members in your current zone.")},{"favorites","",L("Your favorite guild members, including offline members.")}})do
       local key,label,tip=entry[1],entry[2],entry[3]
       local b=CreateFrame("Button",nil,bar);bar.buttons[#bar.buttons+1]=b;b.key=key
       b:SetNormalFontObject("SunderChatDockFont");b:SetText(label~="" and label or " ")
@@ -52,8 +53,8 @@ function G:LayoutRosterFilters(top,width)
       local function style()wm():StyleFilterButton(b,(self.rosterFilter or "all")==key,b.hovered,theme():InterfaceAccent())end
       b:SetScript("OnEnter",function()
         b.hovered=true;style();GameTooltip:SetOwner(b,"ANCHOR_TOP")
-        GameTooltip:AddLine(key=="favorites" and "Favorite members" or b:GetText(),1,1,1)
-        GameTooltip:AddLine(key=="all" and Core.db.profile.guildChat.offline and "All members, including offline members." or tip,.7,.75,.8,true)
+        GameTooltip:AddLine(key=="favorites" and L("Favorite members") or b:GetText(),1,1,1)
+        GameTooltip:AddLine(key=="all" and Core.db.profile.guildChat.offline and L("All members, including offline members.") or tip,.7,.75,.8,true)
         Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
       end)
       b:SetScript("OnLeave",function()b.hovered=nil;style();GameTooltip:Hide()end)
@@ -66,7 +67,7 @@ function G:LayoutRosterFilters(top,width)
   bar:SetShown(not self.compact)
   if self.compact then return top end
   local first,zone=bar.buttons[1],bar.buttons[2]
-  first:SetText(Core.db.profile.guildChat.offline and "All" or "Online")
+  first:SetText(Core.db.profile.guildChat.offline and L("All") or L("Online"))
   local function measure(button)
     local label=button:GetFontString()
     theme():WorkspaceFont(label,size)
@@ -104,8 +105,8 @@ function G:EnsureGuildInfo()
   panel:EnableMouse(true);wm():StyleInsetPanel(panel,self.room)
   panel.title=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.title:SetJustifyH("LEFT");panel.title:SetWordWrap(false);panel.title:SetTextColor(.84,.87,.91)
   panel.detail=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-  panel.close=theme():IconButton(panel,"close","Close guild information",function()self:CloseGuildInfo()end)
-  panel.back=theme():IconButton(panel,"left","Guild overview",function()self:ShowGuildInfo()end)
+  panel.close=theme():IconButton(panel,"close",L("Close guild information"),function()self:CloseGuildInfo()end)
+  panel.back=theme():IconButton(panel,"left",L("Guild overview"),function()self:ShowGuildInfo()end)
   local viewport=CreateFrame("Frame",nil,panel);panel.viewport=viewport;viewport:SetClipsChildren(true)
   local scroll=CreateFrame("ScrollFrame",nil,viewport);panel.scroll=scroll;scroll:SetAllPoints(viewport);scroll:SetClipsChildren(true)
   local child=CreateFrame("Frame",nil,scroll);panel.child=child;scroll:SetScrollChild(child)
@@ -115,9 +116,9 @@ function G:EnsureGuildInfo()
     scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,child:GetHeight()-scroll:GetHeight()),scroll:GetVerticalScroll()-delta*28)))
     wm():UpdateListScrollIndicator(scroll,child,true)
   end)
-  panel.whisper=wm():CreateTextAction(panel,"Whisper",function()self:OpenWhisper(self:CardMember())end)
-  panel.invite=wm():CreateTextAction(panel,"Invite",function()self:InviteMember(self:CardMember())end)
-  panel.favorite=theme():IconButton(panel,"favorite","Favorite / unfavorite this person",function()self:ToggleMemberFavorite(self:CardMember())end)
+  panel.whisper=wm():CreateTextAction(panel,L("Whisper"),function()self:OpenWhisper(self:CardMember())end)
+  panel.invite=wm():CreateTextAction(panel,L("Invite"),function()self:InviteMember(self:CardMember())end)
+  panel.favorite=theme():IconButton(panel,"favorite",L("Favorite / unfavorite this person"),function()self:ToggleMemberFavorite(self:CardMember())end)
   panel:Hide()
 end
 function G:CardMember()
@@ -163,13 +164,13 @@ function G:RefreshGuildInfo()
   end
   if self.infoMode=="member"then
     self:HideGuildDashboard();p.body:Show()
-    p.title:SetText(person and wm():FormatPersonName(safe(person.name),person) or "Member unavailable")
+    p.title:SetText(person and wm():FormatPersonName(safe(person.name),person) or L("Member unavailable"))
     wm():StylePersonDetail(theme(),p.detail,person)
     if person then
-      section("Status",person.online and "Online" or "Offline")
-      section("Zone",person.zone);section("Guild rank",person.rank)
-      if Core.db.profile.guildChat.publicNotes then section("Public note",person.note)end
-    else section("Roster changed","This member is no longer in the current guild roster.")end
+      section(L("Status"),person.online and L("Online") or L("Offline"))
+      section(L("Zone"),person.zone);section(L("Guild rank"),person.rank)
+      if Core.db.profile.guildChat.publicNotes then section(L("Public note"),person.note)end
+    else section(L("Roster changed"),L("This member is no longer in the current guild roster."))end
   else
     self:RefreshGuildDashboard();return
   end

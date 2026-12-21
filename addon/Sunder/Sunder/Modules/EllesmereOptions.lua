@@ -266,13 +266,59 @@ local function fitActionRow(frame)
   return rowHeight
 end
 
+local function readable(value)
+  return (not _G.canaccessvalue or _G.canaccessvalue(value)) and value
+end
+
+-- Reserve the name and the two row insets before enlarging EUI's 200-wide
+-- selector. Keep a stable column across choices, including later refreshes.
+local function dropdownWidth(frame)
+  if not frame.GetWidth or not frame.GetRegions then return end
+  local width = frame:GetWidth()
+  if not readable(width) then return end
+  for _, region in ipairs({frame:GetRegions()}) do
+    if region.IsObjectType and region:IsObjectType("FontString") and region.GetStringWidth then
+      local nameWidth = region:GetStringWidth()
+      if not readable(nameWidth) then return end
+      return math.min(320, width * .36, width - nameWidth - 56)
+    end
+  end
+end
+
+-- The native popup keeps its own width. Use EUI's menu callbacks to reveal
+-- a clipped item without changing global widget scripts or stored names.
+local function showClippedChoice(_, item)
+  local label = item and item._label
+  local tooltip = _G.GameTooltip
+  if not tooltip or not label or not label.IsTruncated or not label.GetText then return end
+  local clipped = label:IsTruncated()
+  if not readable(clipped) then return end
+  local text = label:GetText()
+  if not readable(text) then return end
+  tooltip:SetOwner(item, "ANCHOR_RIGHT")
+  tooltip:SetText(text, 1, 1, 1, true)
+  tooltip:Show()
+end
+
+local function hideClippedChoice(_, item)
+  local tooltip = _G.GameTooltip
+  if tooltip and item and tooltip:IsOwned(item) then tooltip:Hide() end
+end
+
 local function containDropdownText(frame)
   if not frame or not frame.GetChildren then return end
+  local width = dropdownWidth(frame)
   for _, button in ipairs({frame:GetChildren()}) do
-    if button.IsObjectType and button:IsObjectType("Button") then
+    if button.IsObjectType and button:IsObjectType("Button") and button.GetWidth then
+      local current = button:GetWidth()
+      if not readable(current) then return end
+      if width and width > current and button.SetWidth then
+        button:SetWidth(width)
+        current = width
+      end
       for _, region in ipairs({button:GetRegions()}) do
         if region.IsObjectType and region:IsObjectType("FontString") then
-          region:SetWidth(math.max(20, button:GetWidth() - 40))
+          region:SetWidth(math.max(20, current - 40))
           region:SetWordWrap(false)
           if region.SetMaxLines then region:SetMaxLines(1) end
         end
@@ -662,8 +708,11 @@ local function renderOption(self, ctx, chain, path)
     -- player-created names that happen to match its own catalog entries.
     if path[1] == "profile" then
       labels, order, get, set = profileDropdown(labels, order, get, set)
-    elseif path[1] == "whitelist" or option.dialogControl == "LSM30_Font" or path[#path-1]=="inspector" then
+    elseif type(option.values) == "function" or option.dialogControl == "LSM30_Font" or path[#path-1]=="inspector" then
       labels._noLoc = labels._noLoc or true
+    end
+    if not ctx.prebuild and labels._menuOpts == nil then
+      labels._menuOpts = {maxTextWidthPct = .87, onItemHover = showClippedChoice, onItemLeave = hideClippedChoice}
     end
     frame, height = W:Dropdown(ctx.parent, name, ctx.y, labels, get, set, order, tooltip)
     if not ctx.prebuild then containDropdownText(frame) end

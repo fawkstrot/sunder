@@ -1,6 +1,7 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
-local EMPTY_CONVERSATION = "No conversation selected.\n\nSelect a conversation to view its messages."
+local L = Core.Translate or string.format
+local EMPTY_CONVERSATION = L("No conversation selected.\n\nSelect a conversation to view its messages.")
 
 -- Room structure stays legible even where the shared chat edge fade reaches zero.
 -- These are passive textures: native links, scrolling and editor ownership stay intact.
@@ -410,10 +411,10 @@ function W:AddHubTab(frame)
     GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT")
     GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(W:ConversationLabel(frame)), 1, 1, 1)
     if frame.chatType=="BN_WHISPER" then
-      GameTooltip:AddLine(W:AccountTag(frame) or "Battle.net recipient unavailable")
+      GameTooltip:AddLine(W:AccountTag(frame) or L("Battle.net recipient unavailable"))
     end
-    GameTooltip:AddLine("Click: read  •  Right-click: conversation actions", 0.75, 0.75, 0.75)
-    GameTooltip:AddLine("Shift-click: pin  •  Middle-click: close", 0.75, 0.75, 0.75)
+    GameTooltip:AddLine(L("Click: read  •  Right-click: conversation actions"), 0.75, 0.75, 0.75)
+    GameTooltip:AddLine(L("Shift-click: pin  •  Middle-click: close"), 0.75, 0.75, 0.75)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   tab:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -475,7 +476,7 @@ function W:RefreshConversationEmptyState()
     local sidebar=self.IsConversationList and self:IsConversationList() and self:ConversationBodyLeft() or 0
     self.hubEmpty:SetWidth(math.max(1,self.hub:GetWidth()-sidebar-2*self:BodyPadding()))
     self.hubEmpty:SetWordWrap(true)
-    self.hubEmpty:SetText(frame and "No messages yet.\n\nPress Enter to start a conversation." or EMPTY_CONVERSATION)
+    self.hubEmpty:SetText(frame and L("No messages yet.\n\nPress Enter to start a conversation.") or EMPTY_CONVERSATION)
   end
   self.hubEmpty:SetShown(empty and not self.previewActive)
   self.hubEmptyIcon:SetShown(empty and not self.previewActive)

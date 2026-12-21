@@ -5,6 +5,7 @@ from work.appearance_preview_cases import run as run_appearance_preview
 from work.whisper_options_cases import run as run_whisper_options
 from work.disclosure_cases import run as run_disclosure
 from work.home_options_cases import run as run_home
+from work.interface_locale_cases import LOCALES, check_locale, run as run_interface_locales
 from work.option_action_cases import run as run_actions
 from work.profile_options_cases import run as run_profiles
 
@@ -17,6 +18,7 @@ run_disclosure()
 run_home()
 run_actions()
 run_profiles()
+run_interface_locales()
 
 paired = settings_runtime()
 paired.execute("""
@@ -974,10 +976,11 @@ assert(not db.profiles._noLoc and db.profiles["---Raid"] and db.profiles["profil
 
 # Translating fragments of an unknown sentence or a user name makes the
 # two hosts show a different target from the one a confirmation acts on.
-for locale in ("deDE", "esES", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"):
+for locale in LOCALES:
     localized = settings_runtime(locale)
     register_ellesmere(localized)
     enable_inputs(localized)
+    check_locale(localized)
     localized.execute("""
     local name="Width Chat Lock Frame"
     core.db:SetProfile(name)

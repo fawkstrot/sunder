@@ -1,4 +1,5 @@
 local Core, Constants = unpack(select(2,...))
+local L = Core.Translate or string.format
 -- Shared chrome policy; adapters keep native input, rendering and geometry ownership.
 local Manager={}
 Core.Components.WindowManager=Manager
@@ -845,7 +846,7 @@ function Manager:CreateAction(parent,key,tooltip,action,style)
   icon:SetSize(19,19);icon:SetPoint("CENTER");icon:SetTexture(ICONS..key..".tga");icon:SetVertexColor(.74,.8,.88)
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");b:GetHighlightTexture():SetVertexColor(.84,.66,.38,.08)
   function b:ShowActionTooltip()
-    GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(type(tooltip)=="function" and tooltip() or tooltip,1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(type(tooltip)=="function" and tooltip() or L(tooltip),1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end
   b:SetScript("OnEnter",function()b.hovered=true;self:RefreshAction(b);b:ShowActionTooltip()end)
   b:SetScript("OnLeave",function()b.hovered=nil;self:RefreshAction(b);GameTooltip:Hide()end)
@@ -885,7 +886,7 @@ function Manager:CreateLock(parent,settings,stop,style)
     if b.hovered == true then b:ShowActionTooltip() end
   end
   b=self:CreateAction(parent,"unlock",function()
-    return settings().movementLocked and "Unlock position and size" or "Lock position and size"
+    return settings().movementLocked and L("Unlock position and size") or L("Lock position and size")
   end,toggle,style)
   b.windowCommand=toggle
   self:StyleHeaderAction(b)
@@ -1159,18 +1160,18 @@ end
 
 -- Semantic window commands are capabilities; glyphs never select behavior.
 Manager.windowActions={
-  Close={icon="close",tooltip="Close window"},
-  Minimize={icon="minimize",tooltip="Minimize to General",enabled=function(host)return not host.previewActive end},
-  Settings={icon="settings",tooltip="Settings for this window"},
-  Windows={icon="window-menu",tooltip="Window menu"},
-  Maximize={icon="maximize",tooltip="Maximize window",enabled=function(host)local cfg=host:HubSettings();return cfg and not cfg.movementLocked end},
-  CollapseTop={icon="collapse-up",tooltip="Collapse upward"},
-  CollapseBottom={icon="collapse-down",tooltip="Collapse downward"},
-  Archive={icon="archive",tooltip="Previous groups",enabled=function(host)return not host.minimized or not host.isolatedRoom end},
-  Info={icon="info",tooltip="Guild information",enabled=function(host)return not host.minimized end},
-  Roster={icon="roster",tooltip="Show member roster",enabled=function()return true end},
-  Dock={icon="dock",tooltip="Return to General"},
-  Search={icon="search",tooltip="Search messages",enabled=function(host)return not host.previewActive end},
+  Close={icon="close",tooltip=L("Close window")},
+  Minimize={icon="minimize",tooltip=L("Minimize to General"),enabled=function(host)return not host.previewActive end},
+  Settings={icon="settings",tooltip=L("Settings for this window")},
+  Windows={icon="window-menu",tooltip=L("Window menu")},
+  Maximize={icon="maximize",tooltip=L("Maximize window"),enabled=function(host)local cfg=host:HubSettings();return cfg and not cfg.movementLocked end},
+  CollapseTop={icon="collapse-up",tooltip=L("Collapse upward")},
+  CollapseBottom={icon="collapse-down",tooltip=L("Collapse downward")},
+  Archive={icon="archive",tooltip=L("Previous groups"),enabled=function(host)return not host.minimized or not host.isolatedRoom end},
+  Info={icon="info",tooltip=L("Guild information"),enabled=function(host)return not host.minimized end},
+  Roster={icon="roster",tooltip=L("Show member roster"),enabled=function()return true end},
+  Dock={icon="dock",tooltip=L("Return to General")},
+  Search={icon="search",tooltip=L("Search messages"),enabled=function(host)return not host.previewActive end},
 }
 function Manager:CanCloseWindow(host)
   local settings=host:HubSettings()
@@ -1240,17 +1241,17 @@ function Manager:RefreshRoomActions(host)
     end
     if id then
       local spec=self.windowActions[id]
-      button.actionKey=spec.icon;button.windowTooltip=button.windowTooltipOverride or spec.tooltip
+      button.actionKey=spec.icon;button.windowTooltip=button.windowTooltipOverride and L(button.windowTooltipOverride) or spec.tooltip
       if button.windowEnabled then button:SetEnabled(button.windowEnabled())elseif spec.enabled then button:SetEnabled(spec.enabled(host))end
-      if id=="Maximize" and host.maximized then button.actionKey="restore-size";button.windowTooltip="Restore window size" end
+      if id=="Maximize" and host.maximized then button.actionKey="restore-size";button.windowTooltip=L("Restore window size") end
       if (id=="CollapseTop" or id=="CollapseBottom") and host.minimized then
         button.actionKey=self:CollapseEdge(host)=="BOTTOM" and "collapse-up" or "collapse-down"
-        button.windowTooltip="Restore window"
+        button.windowTooltip=L("Restore window")
       end
       if button.windowSelected then
         button.actionSelected=not not button.windowSelected()
         button.selectedIconKey=spec.icon
-        if id=="Roster" then button.windowTooltip=host.minimized and "Restore window and show members" or button.actionSelected and "Hide member roster" or "Show member roster" end
+        if id=="Roster" then button.windowTooltip=host.minimized and L("Restore window and show members") or button.actionSelected and L("Hide member roster") or L("Show member roster") end
       end
       if button.windowCount and button.countLabel then button.countLabel:SetText(button.windowCount())end
       self:RefreshAction(button)
@@ -1439,30 +1440,30 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
   end
   if window or sample then
     local locked=not self:CanMove(settings)
-    menu:CreateButton(locked and "Unlock position and size" or "Lock position and size",function()
+    menu:CreateButton(locked and L("Unlock position and size") or L("Lock position and size"),function()
       if not current() or self:CanMove(settings)==locked then return end
       if window then self:SetWindowLocked(window.id,not locked)
       else host.movementLockButton.windowCommand() end
     end)
   end
   if actions.CollapseTop then
-    local layout=menu:CreateButton("Arrange window")
+    local layout=menu:CreateButton(L("Arrange window"))
     local collapsed,maximized=not not host.minimized,not not host.maximized
     local bottom=self:CollapseEdge(host)=="BOTTOM"
     local function unchanged()
       return collapsed==(not not host.minimized) and bottom==(self:CollapseEdge(host)=="BOTTOM")
     end
     if actions.Maximize and self:CanMove(host:HubSettings()) then
-      add(maximized and "Restore window size" or "Maximize window","Maximize",
+      add(maximized and L("Restore window size") or L("Maximize window"),"Maximize",
         function()return maximized==(not not host.maximized)end,layout)
     end
     if collapsed then
-      add("Expand window",bottom and "CollapseBottom" or "CollapseTop",unchanged,layout)
+      add(L("Expand window"),bottom and "CollapseBottom" or "CollapseTop",unchanged,layout)
     else
-      add("Collapse upward","CollapseTop",unchanged,layout)
-      add("Collapse downward","CollapseBottom",unchanged,layout)
+      add(L("Collapse upward"),"CollapseTop",unchanged,layout)
+      add(L("Collapse downward"),"CollapseBottom",unchanged,layout)
     end
-    if not sample then add("Minimize to General","Minimize",nil,layout) end
+    if not sample then add(L("Minimize to General"),"Minimize",nil,layout) end
   end
   for _,id in ipairs({"Search","Roster","Dock","Close"}) do
     local button=actions[id]
@@ -1470,7 +1471,7 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
       add(button.windowTooltip,id)
     end
   end
-  if host.previewActive then add("Whispers settings","Settings") end
+  if host.previewActive then add(L("Whispers settings"),"Settings") end
   if not host.nativeHeader and menu.CreateDivider then menu:CreateDivider() end
 end
 
@@ -1483,9 +1484,9 @@ function Manager:AddApplyWindowSizeAction(menu,source,valid)
       Core:GetModule("Config"):InspectWindow(window.id,mode)
     end
   end
-  menu:CreateButton("Window settings",function()open()end)
-  menu:CreateButton("Match size…",function()open("match")end)
-  menu:CreateButton("Copy size to…",function()open("copy")end)
+  menu:CreateButton(L("Window settings"),function()open()end)
+  menu:CreateButton(L("Match size…"),function()open("match")end)
+  menu:CreateButton(L("Copy size to…"),function()open("copy")end)
 end
 
 
@@ -1949,10 +1950,10 @@ function Manager:ResolveInspectUnit(name)
 end
 function Manager:AddInspectAction(menu,name)
   if type(name)~="string" or (_G.canaccessvalue and not canaccessvalue(name)) or name:find("|K",1,true)then return end
-  local button=menu:CreateButton("Inspect",function()
+  local button=menu:CreateButton(L("Inspect"),function()
     local unit=self:ResolveInspectUnit(name)
     if unit and not (InCombatLockdown and InCombatLockdown())then InspectUnit(unit)
-    else Core:GetModule("Config"):Print("Inspect requires an available nearby player outside combat.")end
+    else Core:GetModule("Config"):Print(L("Inspect requires an available nearby player outside combat."))end
   end)
   if button and button.SetEnabled then button:SetEnabled(not (InCombatLockdown and InCombatLockdown()) and self:ResolveInspectUnit(name)~=nil)end
 end
@@ -2073,21 +2074,23 @@ function Manager:RefreshMinimizedTabs()
       button:SetScript("OnClick",function()self:SetTabMinimized(host,false)end)
       button:SetScript("OnEnter",function()
         GameTooltip:SetOwner(button,"ANCHOR_TOP");GameTooltip:AddLine(host:WorkspaceName(),1,1,1)
-        if host.hostId=="guild" and host.roomController then GameTooltip:AddLine(tostring(host.roomController.onlineCount or 0).." members online",.75,.8,.85)end
-        if (button.unreadCount or 0)>0 then GameTooltip:AddLine(button.unreadCount.." unread messages",1,.8,.4)end
-        GameTooltip:AddLine("Restore window",.75,.8,.85);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+        if host.hostId=="guild" and host.roomController then GameTooltip:AddLine(L("%d members online",host.roomController.onlineCount or 0),.75,.8,.85)end
+        if (button.unreadCount or 0)>0 then GameTooltip:AddLine(L("%d unread messages",button.unreadCount),1,.8,.4)end
+        GameTooltip:AddLine(L("Restore window"),.75,.8,.85);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
       end)
       button:SetScript("OnLeave",function()GameTooltip:Hide()end)
       button:SetScript("OnHide",function()GameTooltip:Hide()end)
     end
     local controller=host.roomController;local unread=controller and controller.unread or 0
     if not controller then for _,frame in ipairs(host.hubOrder or {})do unread=unread+(W.records[frame] and W.records[frame].unread or 0)end end
-    local label=host:WorkspaceName()
-    if host.hostId=="guild" and label=="Guild Chat" then label="Guild" end
-    if host.hostId=="party" then
-      if label=="Party Chat" then label="Party" elseif label=="Raid Chat" then label="Raid" end
+    local label
+    if host.hostId=="guild" and controller then
+      label=L("Guild").." · "..tostring(controller.onlineCount or 0)
+    elseif host.hostId=="party" and controller then
+      label=controller.raid and L("Raid") or L("Party")
+    else
+      label=host:WorkspaceName()
     end
-    if host.hostId=="guild" then label=label.." · "..tostring(controller.onlineCount or 0)end
     -- Measure the current font, not a fixed column or the previous constrained width.
     button:SetText(label);button.unreadCount=unread;host:WorkspaceFont(button.badge,size);self:UpdateUnreadBadge(button.badge,unread,size,true)
     local font=button:GetFontString();host:WorkspaceFont(font,size)

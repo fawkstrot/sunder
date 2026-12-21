@@ -1,4 +1,5 @@
 local Core, Constants, Utils = unpack(select(2, ...))
+local L = Core.Translate or string.format
 
 -- Retail must retain native methods used by the secure chat and Combat Log handlers.
 function Utils.hookPresentation(owner, object, method, handler)
@@ -29,7 +30,7 @@ function Utils.chatWindowLabel(frame, preferred)
   if not frame then return Core:Localize("Chat") end
   local key = frame:GetName()
   local slot = key and key:match("^ChatFrame(%d+)$")
-  local fallback = slot and "Chat window "..slot or "Chat window"
+  local fallback = slot and L("Chat window %s", slot) or L("Chat window")
   if not readable(preferred) then return fallback end
   if type(preferred) == "string" and preferred:find("%S") then return preferred end
   local tab = key and _G[key.."Tab"]
@@ -169,20 +170,21 @@ local reviewOffered=false
 function Utils.warnHistorySize(bytes,store,help)
   if bytes<4*1024*1024 or warned[store] or not DEFAULT_CHAT_FRAME then return end
   warned[store]=true
-  DEFAULT_CHAT_FRAME:AddMessage("Sunder: "..store.." history is about 4 MiB or larger. "..help.." Recording continues.")
+  local label = L(store)
+  DEFAULT_CHAT_FRAME:AddMessage(L("Sunder: %s history is about 4 MiB or larger. %s Recording continues.", label, L(help)))
   if reviewOffered or not StaticPopup_Show or not StaticPopupDialogs then return end
   reviewOffered=true
   local function offerReview()
     StaticPopupDialogs.SUNDER_HISTORY_SIZE={
-      text="%s history is about 4 MiB or larger. Review it now or keep recording?",
-      button1="Review history",button2="Keep recording",timeout=0,whileDead=true,hideOnEscape=true,
+      text=L("%s history is about 4 MiB or larger. Review it now or keep recording?", label),
+      button1=L("Review history"),button2=L("Keep recording"),timeout=0,whileDead=true,hideOnEscape=true,
       OnAccept=function()
         if store=="Group" then Core:GetModule("Config"):OpenSettings("party")
         elseif store=="Whispers" then Core:GetModule("Config"):OpenSettings("whispers")
         else Core.Components.ConversationLog:Open() end
       end,
     }
-    StaticPopup_Show("SUNDER_HISTORY_SIZE",store)
+    StaticPopup_Show("SUNDER_HISTORY_SIZE")
   end
   if InCombatLockdown and InCombatLockdown() then
     local wait=CreateFrame("Frame")

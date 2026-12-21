@@ -1,6 +1,7 @@
 local Core, Constants = unpack(select(2, ...))
 local C = Core:GetModule("Config")
 
+local L = Core.Translate or string.format
 local SettingsValues = C.SettingsValues
 local MAX_COMBAT_LOG_BAR_OFFSET = SettingsValues.maxCombatLogBarOffset
 local UpdateConfig = Constants.ACTIONS.UpdateConfig
@@ -39,8 +40,8 @@ local function getMessageOptions()
           messageFontFlags = C.CreateFontOutlineOption("messageFontFlags", 1.05),
           messageFontSize = {
             name = "Font size",
-            desc = "Sets the font size of chat messages.\nDefault: "..Core.defaults.profile.messageFontSize..
-              "\nMin: 1\nMax: 100",
+            desc = L("Size of text in chat messages.\nDefault %s · Range 1–100",
+              Core.defaults.profile.messageFontSize),
             type = "range",
             min = 1,
             max = 100,
@@ -103,8 +104,8 @@ local function getMessageOptions()
           },
           messageLeading = {
             name = "Wrapped line spacing",
-            desc = "Extra vertical space, in pixels, between wrapped lines within the same chat message.\nDefault: "..
-              Core.defaults.profile.messageLeading.." px\nMin: 0\nMax: 10",
+            desc = L("Vertical space between wrapped lines of one message.\nDefault %s px · Range 0–10",
+              Core.defaults.profile.messageLeading),
             type = "range",
             min = 0,
             max = 10,
@@ -122,8 +123,8 @@ local function getMessageOptions()
           },
           messageLinePadding = {
             name = "Message padding",
-            desc = "Adds vertical padding above and below each message as a fraction of the line height. For example, 0.25 adds one-quarter of a line on each side.\nDefault: "..
-              Core.defaults.profile.messageLinePadding.."\nMin: 0\nMax: 5",
+            desc = L("Space above and below each message, measured in lines.\nDefault %s · Range 0–5",
+              Core.defaults.profile.messageLinePadding),
             type = "range",
             min = 0,
             max = 5,
@@ -274,8 +275,8 @@ local function getMessageOptions()
         args = {
           chatHoldTime = {
             name = "Fade out delay",
-            desc = "How many seconds Sunder waits after a message arrives before starting its fade out.\nDefault: "..
-              Core.defaults.profile.chatHoldTime.." seconds\nMin: 1\nMax: 60",
+            desc = L("Time before a new message starts fading.\nDefault %s seconds · Range 1–60",
+              Core.defaults.profile.chatHoldTime),
             type = "range",
             order = 2.2,
             disabled = function ()
@@ -319,8 +320,8 @@ local function getMessageOptions()
         args = {
           fadeInDuration = {
             name = "Fade in duration",
-            desc = "How many seconds new messages and the chat header take to become fully visible. Set to 0 to show them instantly.\nDefault: "..
-              Core.defaults.profile.chatFadeInDuration.." seconds\nMin: 0\nMax: 5",
+            desc = L("Time for new messages and the header to appear. Set to 0 for an instant change.\nDefault %s seconds · Range 0–5",
+              Core.defaults.profile.chatFadeInDuration),
             type = "range",
             order = 3.1,
             min = 0,
@@ -338,8 +339,8 @@ local function getMessageOptions()
           },
           fadeOutDuration = {
             name = "Fade out duration",
-            desc = "How many seconds messages and the chat header take to disappear after the fade-out delay. Set to 0 to hide them instantly.\nDefault: "..
-              Core.defaults.profile.chatFadeOutDuration.." seconds\nMin: 0\nMax: 5",
+            desc = L("Time for messages and the header to fade away. Set to 0 for an instant change.\nDefault %s seconds · Range 0–5",
+              Core.defaults.profile.chatFadeOutDuration),
             type = "range",
             order = 3.2,
             disabled = function ()
@@ -360,8 +361,8 @@ local function getMessageOptions()
           },
           fadeEasing = {
             name = "Fade easing",
-            desc = "Controls how message and chat-header opacity accelerates and decelerates while fading in and out.\nDefault: "..
-              EASING_VALUES[Core.defaults.profile.chatFadeEasing],
+            desc = L("How the opacity of messages and the header changes during a fade.\nDefault %s",
+              EASING_VALUES[Core.defaults.profile.chatFadeEasing]),
             type = "select",
             order = 3.3,
             values = EASING_VALUES,
@@ -384,8 +385,8 @@ local function getMessageOptions()
         args = {
           slideInDuration = {
             name = "Movement duration",
-            desc = "How many seconds existing messages take to move upward when new text arrives. Set to 0 to disable movement.\nDefault: "..
-              Core.defaults.profile.chatSlideInDuration.." seconds\nMin: 0\nMax: 5",
+            desc = L("Time for earlier messages to move up. Set to 0 to stop movement.\nDefault %s seconds · Range 0–5",
+              Core.defaults.profile.chatSlideInDuration),
             type = "range",
             order = 4.1,
             min = 0,
@@ -402,8 +403,8 @@ local function getMessageOptions()
           },
           slideInEasing = {
             name = "Movement easing",
-            desc = "Controls how messages accelerate and decelerate while sliding upward.\nDefault: "..
-              EASING_VALUES[Core.defaults.profile.chatSlideInEasing],
+            desc = L("How messages speed up or slow down as they move up.\nDefault %s",
+              EASING_VALUES[Core.defaults.profile.chatSlideInEasing]),
             type = "select",
             order = 4.2,
             values = EASING_VALUES,
@@ -508,8 +509,8 @@ local function getMessageOptions()
           scrollbackLines = {
             type = "range",
             name = "Scrollback lines",
-            desc = "Number of recent messages retained in each chat tab for copying. Sunder keeps up to 128 rendered messages for on-screen scrolling.\nDefault: "..
-              Core.defaults.profile.scrollbackLines.."\nMin: 50\nMax: 2000",
+            desc = L("Recent lines available to copy per chat tab. On-screen scrolling keeps up to 128 rendered messages.\nDefault %s · Range 50–2000",
+              Core.defaults.profile.scrollbackLines),
             order = 6.1,
             min = 50,
             max = 2000,

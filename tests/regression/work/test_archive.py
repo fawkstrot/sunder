@@ -526,7 +526,7 @@ closeManager.hooks.FCF_Close=function(f)
  nativeClosed=true;f.inUse=false;f.history={}
 end
 """)
-lua.execute('local self=closeManager\n'+close_hook)
+lua.execute('local self,L=closeManager,Core.Translate or string.format\n'+close_hook)
 lua.execute("""
 closeCallback(closeOrderFrame);assert(nativeClosed and released)
 local original=History.BeforeClose;History.BeforeClose=function()error("synthetic capture failure")end

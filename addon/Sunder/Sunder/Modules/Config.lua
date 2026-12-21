@@ -96,7 +96,7 @@ local function toggleMover()
   -- Never open a second editor over an active Ellesmere session.
   if Core.sunderEllesmereEditing then
     local api = _G.EllesmereUI
-    if layoutProblem() or not pcall(api.ToggleUnlockMode, api) then C:Print(FINISH_IN_ELLESMERE) end
+    if layoutProblem() or not pcall(api.ToggleUnlockMode, api) then C:Print(L(FINISH_IN_ELLESMERE)) end
     return
   end
   if Core.sunderMoverUnlocked then
@@ -492,7 +492,7 @@ local function section(name)
     if unavailable then
       action.run = function()
         local problem = unavailable()
-        if problem then C:Print(problem); return false end
+        if problem then C:Print(L(problem)); return false end
         return run()
       end
     end

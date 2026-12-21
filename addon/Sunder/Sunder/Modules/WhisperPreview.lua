@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local L = Core.Translate or string.format
 local WM = Core.Components.WindowManager
 
 -- Local-only conversation scripts: distinct people, realistic turns and replies.
@@ -394,7 +395,7 @@ function W:ConfigurePreviewTab(tab, c, index)
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   tab:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT"); GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(c.name,c), 1, 1, 1)
-    GameTooltip:AddLine("Right-click: conversation actions  •  Drag: move to another group", 0.75, 0.75, 0.75)
+    GameTooltip:AddLine(L("Right-click: conversation actions  •  Drag: move to another group"), 0.75, 0.75, 0.75)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   tab:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -499,7 +500,7 @@ function W:PreviewAction(action, c)
     -- Reusing an empty shell starts a different group within the same session.
     host.previewConversations = {}
     host.sampleGroup = action=="Group"
-    host.transientSettings.name = host.sampleGroup and "Sample group "..id or c.name
+    host.transientSettings.name = host.sampleGroup and L("Sample group %d", id) or c.name
     W.workspaces[host.hostId] = host
     W:MovePreviewConversation(c, host)
   end
@@ -518,31 +519,31 @@ function W:PreviewConversationMenu(owner, c, windowMenu)
         if current() and (not c or c.host==self) then callback() end
       end)
     end
-    menu:CreateTitle(c and c.name or "Sample conversations")
+    menu:CreateTitle(c and c.name or L("Sample conversations"))
     if windowMenu then WM:AddRoomMenuActions(menu,self,nil,current) end
     if c then
-      add(c.favorite and "Unfavorite person" or "Favorite person", function () self:PreviewAction("Favorite", c) end)
-      add(c.pinned and "Unpin conversation" or "Pin conversation", function () self:PreviewAction("Pin", c) end)
-      add("Detach sample conversation", function () self:PreviewAction("Detach", c) end)
-      if self~=W then add("Move to Whispers", function () W:MovePreviewConversation(c, W) end) end
+      add(c.favorite and L("Unfavorite person") or L("Favorite person"), function () self:PreviewAction("Favorite", c) end)
+      add(c.pinned and L("Unpin conversation") or L("Pin conversation"), function () self:PreviewAction("Pin", c) end)
+      add(L("Detach sample conversation"), function () self:PreviewAction("Detach", c) end)
+      if self~=W then add(L("Move to Whispers"), function () W:MovePreviewConversation(c, W) end) end
       for _, group in ipairs(W:WorkspaceGroups()) do
         local destination,settings = group.id,group.saved
-        if self.hostId~=destination then add("Move to "..group.name, function ()
+        if self.hostId~=destination then add(L("Move to %s", group.name), function ()
           if Core.db.char.messageWorkspaces[destination]==settings then W:MovePreviewConversation(c, W:GetWorkspace(destination)) end
         end) end
       end
       for _,host in ipairs(W.previewDetachedHosts or {}) do
         if host~=self and host.sampleGroup and host.previewActive then
           local group,entries=host,host.previewConversations
-          add("Move to "..group:WorkspaceName(),function()
+          add(L("Move to %s", group:WorkspaceName()),function()
             if group.sampleGroup and group.previewActive and group.previewConversations==entries then W:MovePreviewConversation(c,group) end
           end)
         end
       end
-      add("New group with this sample", function () self:PreviewAction("Group", c) end)
+      add(L("New group with this sample"), function () self:PreviewAction("Group", c) end)
     end
     self:AddConversationSortMenu(menu)
-    add("Clear all sample data", function () W:ClearPreviewData() end)
+    add(L("Clear all sample data"), function () W:ClearPreviewData() end)
   end)
 end
 
@@ -654,11 +655,11 @@ function W:EnsureSimulationStatus()
   bar:EnableMouse(true)
   bar:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(bar, "ANCHOR_TOP")
-    GameTooltip:AddLine("Five-minute message test", 1, 1, 1)
-    GameTooltip:AddLine("New people arrive in three waves, with natural two-way conversations.", .7,.75,.8)
-    GameTooltip:AddLine("Quiet periods exercise the temporary 12-second fade timeout.", .7,.75,.8)
-    GameTooltip:AddLine("Try minimizing, pinning, favoriting or detaching. Later messages follow that person.", .7,.75,.8)
-    GameTooltip:AddLine("Automatically clears at 0:00. Nothing from the test is saved.", .7,.75,.8)
+    GameTooltip:AddLine(L("Five-minute message test"), 1, 1, 1)
+    GameTooltip:AddLine(L("New people arrive in three waves, with natural two-way conversations."), .7,.75,.8)
+    GameTooltip:AddLine(L("Quiet periods exercise the temporary 12-second fade timeout."), .7,.75,.8)
+    GameTooltip:AddLine(L("Try minimizing, pinning, favoriting or detaching. Later messages follow that person."), .7,.75,.8)
+    GameTooltip:AddLine(L("Automatically clears at 0:00. Nothing from the test is saved."), .7,.75,.8)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   bar:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -671,8 +672,8 @@ function W:UpdateSimulationStatus(elapsed)
   local remaining = math.max(0, math.ceil(300 - elapsed))
   if sim.lastStatusSecond ~= remaining then
     sim.lastStatusSecond = remaining
-    local phase = elapsed >= 270 and "Final replies" or elapsed % 90 < 42 and "Arrivals & replies" or "Quiet · fade timeout"
-    bar.label:SetText(string.format("Test · %d:%02d · %s", math.floor(remaining / 60), remaining % 60, phase))
+    local phase = elapsed >= 270 and L("Final replies") or elapsed % 90 < 42 and L("Arrivals & replies") or L("Quiet · fade timeout")
+    bar.label:SetText(L("Test · %d:%02d · %s", math.floor(remaining / 60), remaining % 60, phase))
     bar.progress:SetWidth(math.max(1, 300 * remaining / 300))
   end
   bar:Show()

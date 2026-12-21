@@ -1,4 +1,5 @@
 local Core, Constants, Utils = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local UIManager = Core:GetModule("UIManager")
 
 local CreateChatDock = Core.Components.CreateChatDock
@@ -182,7 +183,7 @@ function UIManager:HandleChatInputBinding(command)
   if frame and frame.inUse and frame.chatType=="BN_WHISPER" then
     local whispers=Core:GetModule("Whispers",true)
     if whispers and whispers:IsConversationDisplayed(frame,true) and not whispers:GetInputDestination(frame) then
-      Core:GetModule("Config"):Print("Battle.net recipient unavailable. Reopen the conversation from Friends.")
+      Core:GetModule("Config"):Print(L("Battle.net recipient unavailable. Reopen the conversation from Friends."))
       return
     end
   end
@@ -246,9 +247,9 @@ end
 function UIManager:DockWindow(frame)
   if not frame or frame.isDocked then return end
   if InCombatLockdown() and frame:IsProtected()then
-    Core:GetModule("Config"):Print("Return this window to General after combat.");return
+    Core:GetModule("Config"):Print(L("Return this window to General after combat."));return
   end
-  if not FCF_DockFrame then Core:GetModule("Config"):Print("This client cannot dock this window.");return end
+  if not FCF_DockFrame then Core:GetModule("Config"):Print(L("This client cannot dock this window."));return end
   FCF_DockFrame(frame)
   if frame.isDocked then Core.Components.WindowManager:ForgetWindowSize(frame:GetName()) end
   if FCF_SelectDockFrame then FCF_SelectDockFrame(frame)end
@@ -730,7 +731,7 @@ function UIManager:ConfigureNativeChat()
   -- New version alert
   --@non-debug@
   if Core.db.global.version == nil or Utils.versionGreaterThan(Core.Version, Core.db.global.version) then
-    Utils.notify("Sunder has been updated. "..Core:GetModule("Hyperlinks"):NewsLink())
+    Utils.notify(L("Sunder has been updated. %s",Core:GetModule("Hyperlinks"):NewsLink()))
     Core.db.global.version = Core.Version
   end
   --@end-non-debug@--
@@ -781,7 +782,7 @@ function UIManager:HookChatWindowLifecycle()
       local ok,err=pcall(history.BeforeClose,history,chatFrame)
       if not ok then
         Core.db.char.whisperHistoryError=tostring(err)
-        Core:GetModule("Config"):Print("Unable to save this conversation. It has been kept open; try again after reloading.")
+        Core:GetModule("Config"):Print(L("Unable to save this conversation. It has been kept open; try again after reloading."))
         return
       end
     end
@@ -790,7 +791,7 @@ function UIManager:HookChatWindowLifecycle()
       local ok,err=pcall(room.OnWindowClosed,room,chatFrame)
       if not ok then
         Core.db.char.guildRoomHistoryError=tostring(err)
-        Core:GetModule("Config"):Print("Unable to save this chat room. The window has been kept open; try again after reloading.")
+        Core:GetModule("Config"):Print(L("Unable to save this chat room. The window has been kept open; try again after reloading."))
         return
       end
     end

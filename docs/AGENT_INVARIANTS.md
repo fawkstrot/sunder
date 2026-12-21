@@ -2,6 +2,10 @@
 
 This is the required continuation of [the project instructions](../AGENTS.md). Read it for addon development, review, testing and release work. Keep new module rules next to their owner. Use [the context log](CONTEXT.md) for dated results.
 
+## Localized settings
+
+`Localization.lua` owns exact phrase lookup and argument formatting. Keep all shipped catalogs in sync. A translated page must remain addressable in each settings host. Translate complete messages before substituting names or other user data. Keep saved identifiers, shortcut syntax, user choices and font paths intact. Expose the full label when an unusually long menu choice must be clipped.
+
 ## Shared person-list contract
 
 The main Whispers people list stays flat within each filter. Whispers dims offline and unconfirmed names through WindowManager, including selected rows. Presence is session-only and event-driven. A confirmed outgoing whisper selects and reveals its owning conversation after native placement without opening its editor.

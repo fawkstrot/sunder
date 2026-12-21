@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local F = Core:GetModule("Fishing")
 local fishingIDs = {7620,7731,7732,18248,33095,51294,88868,110410,131474,131490,131476}
 local interactCVars = {SoftTargetInteract="3", SoftTargetInteractArc="2", SoftTargetInteractRange="60"}
@@ -31,13 +32,13 @@ function F:PoleEquipped()
   return class == 2 and subclass == pole
 end
 function F:Unavailable()
-  if loaded("BetterFishing") then return "Disable Better Fishing in AddOns and reload before enabling Sunder Fishing." end
+  if loaded("BetterFishing") then return L("Disable Better Fishing in AddOns and reload before enabling Sunder Fishing.") end
   if not (RegisterStateDriver and SetOverrideBindingClick and SetOverrideBinding and ClearOverrideBindings
     and GetCVar and SetCVar and GetCVar("SoftTargetInteract") ~= nil
     and GetCVar("SoftTargetInteractArc") ~= nil and GetCVar("SoftTargetInteractRange") ~= nil) then
-    return "Fishing requires secure state drivers and soft interaction; this client is not supported."
+    return L("Fishing requires secure state drivers and soft interaction; this client is not supported.")
   end
-  if not self:FishingSpell() then return "Learn Fishing before enabling Fishing Mode." end
+  if not self:FishingSpell() then return L("Learn Fishing before enabling Fishing Mode.") end
 end
 function F:RestoreCVars()
   if InCombatLockdown() then return end
@@ -112,7 +113,7 @@ function F:Refresh()
   self.problem = self.wanted and self:Unavailable() or nil
   -- Saved profiles can supply keys without going through SetKey.
   local key = self.wanted and fishingKey(cfg().key)
-  if self.wanted and not key then self.problem = "Invalid fishing key. "..keyHelp end
+  if self.wanted and not key then self.problem = L("Invalid fishing key.").." "..L(keyHelp) end
   if not key or self.problem or self.disabled then self:StopLure(); return end
   self:EnsureButton()
   self.button:SetAttribute("spell", self:FishingSpell())
@@ -132,17 +133,17 @@ function F:SetMode(value)
   self:Refresh()
 end
 function F:Status()
-  local auto = cfg().autoPole and "Automatic pole detection on. " or "Automatic pole detection off. "
-  if InCombatLockdown() then return auto.."Fishing suspended in combat; requested mode: "..(self.wanted and "on." or "off.") end
+  local auto = L(cfg().autoPole and "Automatic pole detection on." or "Automatic pole detection off.").." "
+  if InCombatLockdown() then return auto..L(self.wanted and "Fishing suspended in combat; requested mode: on." or "Fishing suspended in combat; requested mode: off.") end
   if self.problem then return auto..self.problem end
-  if self.applied then return auto.."Fishing Mode on: "..cfg().key.." - "..self.applied.."."..self:LureStatus() end
+  if self.applied then return auto..L("Fishing Mode on: %s - %s.", cfg().key, L(self.applied))..self:LureStatus() end
   if cfg().autoPole then
     local pole = self:PoleEquipped()
-    if pole == nil then return auto.."Waiting for main-hand item information." end
-    if not pole then return auto.."Fishing Mode off: equip a fishing pole in your main hand." end
-    return auto.."Fishing Mode manually off; use /sunder fish on or re-equip your pole."
+    if pole == nil then return auto..L("Waiting for main-hand item information.") end
+    if not pole then return auto..L("Fishing Mode off: equip a fishing pole in your main hand.") end
+    return auto..L("Fishing Mode manually off; use /sunder fish on or re-equip your pole.")
   end
-  return auto.."Fishing Mode off."
+  return auto..L("Fishing Mode off.")
 end
 function F:SetKey(key)
   key = fishingKey(key)
@@ -170,7 +171,7 @@ function F:LootReady()
 end
 function F:Command(input)
   input = (input or "toggle"):lower():match("^%s*(.-)%s*$")
-  if input == "save pole" or input == "save weapons" then self:Notify("Choose your two equipment sets in /sunder fish options; saving individual gear has been replaced."); return
+  if input == "save pole" or input == "save weapons" then self:Notify(L("Choose your two equipment sets in /sunder fish options; saving individual gear has been replaced.")); return
   elseif input == "equipment" then self:OpenFishingEquipmentManager(); return
   elseif input == "macro" then self:WriteFishingMacro(true); return
   elseif input == "options" then Core:GetModule("Config"):OpenSettings("fishing"); return
@@ -181,10 +182,10 @@ function F:Command(input)
     cfg().autoLure = input == "lure on"
     self:UpdateLure()
     self:RefreshFishingOptions()
-    self:Notify(cfg().autoLure and "Auto-apply lures on." or "Auto-apply lures off.")
+    self:Notify(cfg().autoLure and L("Auto-apply lures on.") or L("Auto-apply lures off."))
     return
   elseif input == "key" or input:match("^key%s+") then
-    if not self:SetKey(input:match("^key%s+(.+)$")) then self:Notify(keyHelp); return end
+    if not self:SetKey(input:match("^key%s+(.+)$")) then self:Notify(L(keyHelp)); return end
   elseif input == "auto on" or input == "auto off" then
     cfg().autoPole = input == "auto on"; self:EquipmentChanged()
   elseif input ~= "status" then
@@ -263,20 +264,20 @@ function F:OnDisable()
 end
 local function keyStatus()
   local key = fishingKey(cfg().key)
-  if not key then return "Invalid fishing key. "..keyHelp end
-  if InCombatLockdown() then return ("Fishing pauses in combat. %s keeps its usual action."):format(key) end
+  if not key then return L("Invalid fishing key.").." "..L(keyHelp) end
+  if InCombatLockdown() then return L("Fishing pauses in combat. %s keeps its usual action.", key) end
   local problem = F.problem or F:Unavailable()
   if problem then return problem end
-  if F.applied == "Interact" then return ("Press %s at the splash to reel in."):format(key) end
-  if F.applied == "Apply lure" then return ("Press %s to apply a lure, then press again to cast."):format(key) end
-  if F.applied == "Cast" then return ("Press %s to cast."):format(key) end
-  if F.wanted then return ("Fishing requested. %s is inactive."):format(key) end
+  if F.applied == "Interact" then return L("Press %s at the splash to reel in.", key) end
+  if F.applied == "Apply lure" then return L("Press %s to apply a lure, then press again to cast.", key) end
+  if F.applied == "Cast" then return L("Press %s to cast.", key) end
+  if F.wanted then return L("Fishing requested. %s is inactive.", key) end
   if cfg().autoPole then
     local pole = F:PoleEquipped()
-    if pole == nil then return "Waiting for main-hand item information." end
-    if not pole then return ("Equip a fishing pole to use %s for fishing."):format(key) end
+    if pole == nil then return L("Waiting for main-hand item information.") end
+    if not pole then return L("Equip a fishing pole to use %s for fishing.", key) end
   end
-  return ("Fishing is off. %s keeps its usual action."):format(key)
+  return L("Fishing is off. %s keeps its usual action.", key)
 end
 local function luresHidden() return not cfg().autoLure end
 local function gearDisabled()
@@ -306,7 +307,7 @@ Core:RegisterFeature("fishing", {name="Fishing", order=40,
   intro={type="description",order=3.5,name="Press once to cast and again at the splash. Your saved key bindings stay the same."},
   key={type="input",name="Fishing key",order=3,desc=keyHelp,get=function() return cfg().key end,
     validate=function(_,v) return fishingKey(v) and true or keyHelp end,
-    set=function(_,v) if not F:SetKey(v) then F:Notify(keyHelp) end end},
+    set=function(_,v) if not F:SetKey(v) then F:Notify(L(keyHelp)) end end},
   autoPole={type="toggle",name="Follow equipped fishing pole",order=4,
     desc="Turn Fishing Mode on when you equip a pole and off when you remove it. Also checks your main hand at login.",
     get=function() return cfg().autoPole end,set=function(_,v) cfg().autoPole=v; F:EquipmentChanged() end},

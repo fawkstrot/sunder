@@ -1,4 +1,5 @@
 local Core, Constants = unpack(select(2,...))
+local L=Core.Translate or string.format
 local G=Core:GetModule("GuildChat")
 local TITLE="Guild Chat"
 local MAX_MEMBERS=10000
@@ -31,7 +32,7 @@ local function savedSubscription(frame)
 end
 Core.defaults.profile.guildChat={enabled=true,rosterShown=true,publicNotes=true,offline=false,sort="rank",remember=true}
 Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",editKey="Sunder_GuildChat",settings="guild",nativeTitle="Guild Chat",nativeGroups={GUILD=true},info=true,infoAction=function(g)g:ToggleGuildInfo()end,infoSelected=function(g)return g.infoMode=="guild"end,
-  title=function()return "Guild Chat"end,caption=function()return guildName()end,inputChannel=function()return "GUILD"end,
+  title=function()return L("Guild Chat")end,caption=function()return guildName()end,inputChannel=function()return "GUILD"end,
   canReuseSavedFrame=function(frame)return savedSubscription(frame)~=nil end,
   subtitle=function()return GetGuildRosterMOTD and text(GetGuildRosterMOTD()) or C_GuildInfo and C_GuildInfo.GetMOTD and text(C_GuildInfo.GetMOTD()) or ""end,
   state=state,profile=profile,scope=guildKey,historyKey="guildRoomHistory",historyTypes={"GUILD"}})
@@ -103,7 +104,7 @@ function G:RefreshRoster()
   local key=guildKey()
   if not key or not GetGuildRosterInfo or not GetNumGuildMembers then
     self.members={};self.filtered={};self.memberByName={};self.onlineCount=0;self.totalCount=0
-    self.rosterStatus=not key and "Join a guild to enter its chat room." or "Guild roster is unavailable on this client."
+    self.rosterStatus=not key and L("Join a guild to enter its chat room.") or L("Guild roster is unavailable on this client.")
     self:RenderRoster();return
   end
   local ok,count=pcall(GetNumGuildMembers,true)
@@ -129,7 +130,7 @@ function G:RefreshRoster()
     if index<=count then C_Timer.After(0,chunk) else
       self.members=members;self.onlineCount=onlineCount;self.totalCount=#members
       Core.Components.WindowManager:RefreshMinimizedTabs()
-      self.rosterStatus=#members==0 and "Waiting for the guild roster…" or nil
+      self.rosterStatus=#members==0 and L("Waiting for the guild roster…") or nil
       self:FilterRoster(false)
     end
   end
@@ -230,7 +231,7 @@ function G:ConfigureFrame(frame,created)
   self.frame=frame;self.currentGuild=guildKey()
   if created then
     if not native(frame,"RemoveAllMessageGroups","ChatFrame_RemoveAllMessageGroups") then
-      self.frame=nil;if FCF_Close then FCF_Close(frame)end;self:Report("This client cannot create a dedicated guild chat window.");return false
+      self.frame=nil;if FCF_Close then FCF_Close(frame)end;self:Report(L("This client cannot create a dedicated guild chat window."));return false
     end
     native(frame,"RemoveAllChannels","ChatFrame_RemoveAllChannels")
     if frame.isDocked then FCF_UnDockFrame(frame)end
@@ -240,7 +241,7 @@ function G:ConfigureFrame(frame,created)
   if not self:EnsureGuildReceiver(frame) then
     self.frame=nil
     if created and FCF_Close then FCF_Close(frame)end
-    self:Report("Guild Chat could not subscribe its native window to Guild messages.")
+    self:Report(L("Guild Chat could not subscribe its native window to Guild messages."))
     return false
   end
   frame.chatType="GUILD"
@@ -264,10 +265,10 @@ function G:ConfigureFrame(frame,created)
   return true
 end
 function G:Open(passive)
-  if not profile().enabled then self:Report("Enable Guild Chat in Sunder's Chat settings first.");return end
-  if not guildKey() then if not passive then self:Report("Join a guild to open its Guild Chat room.")end;return end
+  if not profile().enabled then self:Report(L("Enable Guild Chat in Sunder's Chat settings first."));return end
+  if not guildKey() then if not passive then self:Report(L("Join a guild to open its Guild Chat room."))end;return end
   local frame=self.frame or self:SavedFrame();local created=false
-  if InCombatLockdown() and (not frame or frame:IsProtected()) then self.pendingOpen=true;self:Report("Guild Chat will open after combat.");return end
+  if InCombatLockdown() and (not frame or frame:IsProtected()) then self.pendingOpen=true;self:Report(L("Guild Chat will open after combat."));return end
   if not frame then
     frame=self:OpenNativeRoom()
     if not frame then return end

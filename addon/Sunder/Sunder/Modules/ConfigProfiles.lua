@@ -3,7 +3,7 @@ local C = Core:GetModule("Config")
 
 local AceDBOptions = Core.Libs.AceDBOptions
 local ProfileTransfer = Core:GetModule("ProfileTransfer")
-local L = function(text) return Core:Localize(text) end
+local L = Core.Translate or string.format
 
 local importedProfile
 local importText = ""
@@ -133,8 +133,12 @@ local function getProfileOptions()
   end
   local current = args.current.name
   args.current.arg = "liveDescription"
+  args.current.nameLocalized = true
   args.current.name = function (info)
-    return (current(info):gsub("^Current Profile:", "Current profile:"))
+    local caption = current(info)
+    local name = caption:match("^Current Profile: (.*)$")
+    if name then return L("Current profile: %s", name) end
+    return caption
   end
   local function validateName(info, name)
     if trim(name) == "" then return L("Enter a profile name.") end
@@ -149,10 +153,10 @@ local function getProfileOptions()
     if picker.arg == "nocurrent" then picker.get = function () return "" end end
   end
   confirmProfileChange(args.reset, function (_, current)
-    return string.format(L("Reset profile '%s' to its defaults?"), current)
+    return L("Reset profile '%s' to its defaults?", current)
   end, function () Core.db:ResetProfile() end)
   confirmProfileChange(args.copyfrom, function (_, current, source)
-    return string.format(L("Copy settings from '%s' into '%s'? Its current settings will be lost."), source, current)
+    return L("Copy settings from '%s' into '%s'? Its current settings will be lost.", source, current)
   end, function (_, source) Core.db:CopyProfile(source) end)
   confirmProfileChange(args.delete, function (_, _, source)
     return args.delete.confirmText.."\n\n"..source
@@ -239,7 +243,7 @@ local function getProfileOptions()
           Core.db.profiles[name] = copyTable(importedProfile)
           Core.db:SetProfile(name)
           newProfileName = ""
-          C:Print(string.format(L("Imported profile: %s"), name))
+          C:Print(L("Imported profile: %s", name))
         end,
       },
       replaceProfile = {
@@ -255,11 +259,11 @@ local function getProfileOptions()
   }
   confirmProfileChange(args.transfer.args.replaceProfile, function (info, current)
     info.replacement = importedProfile
-    return string.format(L("Replace profile '%s'? Its current settings will be lost."), current)
+    return L("Replace profile '%s'? Its current settings will be lost.", current)
   end, function (info)
     if not importedProfile or importedProfile ~= info.replacement then return end
     applyImportedProfile(importedProfile)
-    C:Print(string.format(L("Imported profile: %s"), Core.db:GetCurrentProfile()))
+    C:Print(L("Imported profile: %s", Core.db:GetCurrentProfile()))
   end)
 
   Core:AddDisclosure(args, "manage", 48, "Manage profiles", "Hide profile management", {"delete", "reset"})

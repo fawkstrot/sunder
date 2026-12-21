@@ -1,5 +1,6 @@
 local Core = unpack(select(2,...))
 local W = Core:GetModule("Whispers")
+local L = Core.Translate or string.format
 Core.defaults.profile.whispers.singleToasterStack=true
 
 function W:UsesUnifiedPeople()
@@ -55,7 +56,7 @@ function W:EnsurePeopleFilters()
   bar.rule=bar:CreateTexture(nil,"BORDER");bar.rule:SetPoint("BOTTOMLEFT",1,0);bar.rule:SetPoint("BOTTOMRIGHT",-1,0);bar.rule:SetHeight(1);bar.rule:SetColorTexture(.64,.69,.76,.14)
   local track=bar:CreateTexture(nil,"BACKGROUND");track:SetAllPoints();track:SetColorTexture(0,0,0,0)
   bar.buttons={}
-  for index,item in ipairs({{"all","All whispers","inbox"},{"unread","Unread whispers","read"},{"favorites","Favorites","favorite"}}) do
+  for index,item in ipairs({{"all",L("All whispers"),"inbox"},{"unread",L("Unread whispers"),"read"},{"favorites",L("Favorites"),"favorite"}}) do
     local key,label,icon=item[1],item[2],item[3]
     local b=CreateFrame("Button",nil,bar);bar.buttons[index]=b
     b.key=key;b.accessibleLabel=label
@@ -71,8 +72,8 @@ function W:EnsurePeopleFilters()
     b:SetScript("OnEnter",function()
       b.hovered=true;self:StylePeopleFilter(b)
       GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(label,1,1,1)
-      if key=="unread" then GameTooltip:AddLine((b.unreadTotal or 0).." unread messages",1,.8,.35) end
-      GameTooltip:AddLine(key=="all" and "Open conversations and saved messages. Favorites and pins appear first." or key=="unread" and "People with messages you have not read." or "Starred people and saved contacts.",.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+      if key=="unread" then GameTooltip:AddLine(L("%d unread messages", b.unreadTotal or 0),1,.8,.35) end
+      GameTooltip:AddLine(key=="all" and L("Open conversations and saved messages. Favorites and pins appear first.") or key=="unread" and L("People with messages you have not read.") or L("Starred people and saved contacts."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
     end)
     b:SetScript("OnLeave",function() b.hovered=nil;b.pressed=nil;self:StylePeopleFilter(b);GameTooltip:Hide() end)
     b:SetScript("OnMouseDown",function() b.pressed=true;self:StylePeopleFilter(b) end)
@@ -114,7 +115,7 @@ function W:LayoutConversationStrip(preview)
     local size=math.max(10,self:InterfaceTextSize()-1)
     local text=b:GetFontString()
     self:WorkspaceFont(text,size)
-    b:SetText(b.key=="all" and "All" or b.key=="unread" and "Unread" or "Favorites")
+    b:SetText(b.key=="all" and L("All") or b.key=="unread" and L("Unread") or L("Favorites"))
     local labelWidth=text.GetUnboundedStringWidth and text:GetUnboundedStringWidth() or text.GetStringWidth and text:GetStringWidth() or #text:GetText()*size*.55
     local counterWidth=0
     if b.counter then
@@ -197,15 +198,15 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
             return not key or saved and saved.lines==entry.lines
           end
           Core:GetModule("Fonts"):CreateContextMenu(button,function(_,menu)
-            menu:CreateButton("Open conversation",function() if current() then W:OpenSavedFavorite(contact) end end)
+            menu:CreateButton(L("Open conversation"),function() if current() then W:OpenSavedFavorite(contact) end end)
             Core.Components.WindowManager:AddInspectAction(menu,contact.target or contact.key)
             if entry then
-              menu:CreateButton("Browse / search saved history",function()
+              menu:CreateButton(L("Browse / search saved history"),function()
                 if not current() then return end
                 if self.selected then Core:GetModule("UIManager"):ReleaseMessageInput(self.selected) end
                 history:ShowArchive(key)
               end)
-              menu:CreateButton("Delete saved history…",function() if current() then history:RequestDelete(key) end end)
+              menu:CreateButton(L("Delete saved history…"),function() if current() then history:RequestDelete(key) end end)
             end
           end)
         end
@@ -213,8 +214,8 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
     end)
     b:SetScript("OnEnter",function(button)
       GameTooltip:SetOwner(button,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(button.contact.target,button.contact),1,1,1)
-      GameTooltip:AddLine("Click to open this conversation without sending a message.",.7,.75,.8)
-      if button.contact.archiveKey then GameTooltip:AddLine("Right-click for saved history, search or confirmed deletion.",.7,.75,.8) end
+      GameTooltip:AddLine(L("Click to open this conversation without sending a message."),.7,.75,.8)
+      if button.contact.archiveKey then GameTooltip:AddLine(L("Right-click for saved history, search or confirmed deletion."),.7,.75,.8) end
       Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
     end)
     b:SetScript("OnLeave",function()GameTooltip:Hide()end)
@@ -379,7 +380,7 @@ function W:LayoutPeopleRows(preview)
   local empty=self.peopleEmpty;empty:SetParent(child);empty:ClearAllPoints();empty:SetPoint("TOPLEFT",pad,-pad)
   empty:SetWidth(self:TabWidth());empty:SetJustifyH("LEFT");empty:SetTextColor(.48,.53,.61)
   self:WorkspaceFont(empty,math.max(10,self:InterfaceTextSize()-1))
-  empty:SetText(filter=="unread" and "No unread whispers." or filter=="favorites" and "No favorites yet.\nStar a conversation to save it here." or "Your conversations appear here.")
+  empty:SetText(filter=="unread" and L("No unread whispers.") or filter=="favorites" and L("No favorites yet.\nStar a conversation to save it here.") or L("Your conversations appear here."))
   empty:SetShown(#rows==0)
   self:UpdatePeopleScrollIndicator(scroll,child)
 end

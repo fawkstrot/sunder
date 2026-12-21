@@ -264,6 +264,7 @@ local english = {
 }
 
 local translations = {}
+local interface = {}
 local sourceToId = {}
 
 for id, source in pairs(english) do
@@ -300,12 +301,19 @@ function Core:RegisterCompactTranslations(locale, values, describe)
   self:RegisterTranslations(locale, values)
 end
 
+-- New interface copy uses its complete source phrase as its key. Keep the
+-- compact ID-based catalog available for existing translations.
+function Core:RegisterInterfaceTranslations(locale, values)
+  if locale ~= self.Locale then return end
+  for source, value in pairs(values) do interface[source] = value end
+end
+
 local function translation(text)
-  return translations[sourceToId[text]]
+  return interface[text] or translations[sourceToId[text]]
 end
 
 function Core:Localize(text)
-  if type(text) ~= "string" or text == "" or not next(translations) then
+  if type(text) ~= "string" or text == "" or (not next(translations) and not next(interface)) then
     return text
   end
 
@@ -325,6 +333,23 @@ function Core:Localize(text)
     return description..(description:match("%s$") and "" or " ")..suffix
   end
   return text
+end
+
+-- WoW supports numbered placeholders. Stock Lua 5.1 does not, so reorder
+-- the arguments before formatting. A substituted name is never parsed again.
+function Core.Translate(text, ...)
+  local phrase = Core:Localize(text)
+  if select("#", ...) == 0 then return phrase end
+  if not phrase:find("%%%d+%$") then return string.format(phrase, ...) end
+  local args, ordered, n = {...}, {}, 0
+  local format = phrase:gsub("%%([%d$%.%+%-# ]*[%a%%])", function(spec)
+    local index, field = spec:match("^(%d+)%$(.+)$")
+    if not index then return end -- Includes literal percent signs.
+    n = n + 1
+    ordered[n] = args[tonumber(index)]
+    return "%"..field
+  end)
+  return string.format(format, unpack(ordered, 1, n))
 end
 
 function Core:GetLocalizationCoverage()
@@ -354,16 +379,25 @@ function Core:LocalizeOptions(options)
     end
     visited[node] = true
 
-    for _, field in ipairs({"name", "desc"}) do
+    for _, field in ipairs({"name", "desc", "usage", "confirmText", "validate", "confirm"}) do
       local value = node[field]
       if node[field.."Localized"] then
         -- Consume the internal marker before AceConfig validates the option table.
         node[field.."Localized"] = nil
-      elseif type(value) == "string" then
+      elseif type(value) == "string" and field ~= "validate" and field ~= "confirm" then
         node[field] = Core:Localize(value)
       elseif type(value) == "function" then
         node[field] = localizeFunction(value)
       end
+    end
+
+    -- Translate display text only. Keep native names, user-created options,
+    -- profile names and media paths with their dynamic values providers.
+    if (node.type == "select" or node.type == "multiselect") and type(node.values) == "table"
+      and node.dialogControl ~= "LSM30_Font" then
+      local labels = {}
+      for key, label in pairs(node.values) do labels[key] = Core:Localize(label) end
+      node.values = labels
     end
 
     if type(node.args) == "table" then

@@ -1,4 +1,5 @@
 local Core, Constants = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local Meters = Core:GetModule("StunMeters")
 
 local units = {"target", "focus"}
@@ -83,7 +84,7 @@ local function readRow(aura, unit, unitName, settings, now)
   if settings.onlyMine and source ~= "player" then return end
   local duration, expirationTime = number(aura.duration), number(aura.expirationTime)
   if not duration or duration <= 0 or not expirationTime or expirationTime <= now then return end
-  local name = stringValue(aura.name) or (entry and entry.name)
+  local name = stringValue(aura.name) or (entry and L(entry.name))
   if not name then return end
   return {
     unit = unit, unitName = unitName, spellID = spellID, category = category, source = source,
@@ -252,11 +253,11 @@ function Meters:CollectPreviewRows(settings, now)
       elseif expires > now then
         deadline = math.min(deadline, expires)
         local spell = C_Spell and query(C_Spell.GetSpellInfo, sample.spellID)
-        local name = publicTable(spell) and stringValue(spell.name) or sample.name
+        local name = publicTable(spell) and stringValue(spell.name) or L(sample.name)
         local icon = publicTable(spell) and number(spell.iconID) or sample.icon
         rows[#rows + 1] = {
           key = "preview:" .. sample.unit .. ":" .. sample.spellID, spellID = sample.spellID, name = name, icon = icon,
-          unit = sample.unit, unitName = sample.unit == "target" and "Training target" or "Training focus",
+          unit = sample.unit, unitName = L(sample.unit == "target" and "Training target" or "Training focus"),
           source = sample.source, category = sample.category, duration = sample.duration, expirationTime = expires,
         }
       end

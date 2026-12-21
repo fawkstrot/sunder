@@ -1,5 +1,7 @@
 # Unreleased
 
+- The redesigned menus and window controls now use the game language in German, Spanish (Spain), French, Italian, Korean, Brazilian Portuguese, Russian, Simplified Chinese and Traditional Chinese. Long dropdown values have more space in Ellesmere.
+
 - Home displays the active profile and links directly to window and appearance settings. Help & about groups commands by task and includes diagnostics. Profiles separates switching, transfer and maintenance.
 - Item Protection distinguishes saved copies from active locks and has one bag padlock setting. Whitelist shows permissions and removal for the selected character.
 - Fishing shows the active key action and reveals gear, macro and lure settings when needed. Auctions lists the watched items and accepts minimum profit in gold, silver and copper.

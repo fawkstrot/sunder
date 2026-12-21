@@ -1,5 +1,6 @@
 local Core = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local L = Core.Translate or string.format
 local function accessible(value) return not _G.canaccessvalue or _G.canaccessvalue(value) end
 local function clamp(value,low,high) return math.max(low,math.min(high,value)) end
 
@@ -12,11 +13,11 @@ end
 
 -- Queue entries contain session-only references; no message text enters SavedVariables.
 function W:LatestWhisperSnippet(frame)
-  if not frame or not frame.GetNumMessages or not frame.GetMessageInfo then return "New whisper received." end
+  if not frame or not frame.GetNumMessages or not frame.GetMessageInfo then return L("New whisper received.") end
   local ok,count=pcall(frame.GetNumMessages,frame)
-  if not ok or not accessible(count) or type(count)~="number" or count<1 then return "New whisper received." end
+  if not ok or not accessible(count) or type(count)~="number" or count<1 then return L("New whisper received.") end
   local success,text=pcall(frame.GetMessageInfo,frame,count)
-  if not success or not accessible(text) or type(text)~="string" then return "New whisper received." end
+  if not success or not accessible(text) or type(text)~="string" then return L("New whisper received.") end
   return text:gsub("|T.-|t",""):gsub("|A.-|a",""):gsub("[\r\n]"," ")
 end
 -- Preview only: native history and exact-message jump tokens stay unchanged.
@@ -41,7 +42,7 @@ function W:QueueMinimizedWhisper(person,sample,text,seed,nativeArgs)
   if not name then
     local tab=_G[person:GetName().."Tab"]
     local label=W:ConversationLabel(person)
-    name=accessible(label) and type(label)=="string" and label or "Whisper"
+    name=accessible(label) and type(label)=="string" and label or L("Whisper")
   end
   text=accessible(text) and type(text)=="string" and text or self:LatestWhisperSnippet(person)
   self.minimizedWhispers=self.minimizedWhispers or {}
@@ -223,8 +224,8 @@ function W:UpdateMinimizedWhispers()
         row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");row:GetHighlightTexture():SetVertexColor(r,g,b,.06)
         row:SetScript("OnClick",function() self:OpenMinimizedWhisper(row.entry) end)
         row:SetScript("OnEnter",function()
-          GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(row.entry and row.entry.name or "Whisper"),1,1,1)
-          GameTooltip:AddLine("Click to open this message. Mouse-wheel for older whispers.",.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+          GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(row.entry and row.entry.name or L("Whisper")),1,1,1)
+          GameTooltip:AddLine(L("Click to open this message. Mouse-wheel for older whispers."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
         end)
         row:SetScript("OnLeave",function() GameTooltip:Hide() end)
       end

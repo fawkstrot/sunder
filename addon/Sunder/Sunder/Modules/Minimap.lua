@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local Launcher = Core:GetModule("Minimap")
 
 -- Standalone native button: no broker, minimap library, or Ellesmere dependency.
@@ -51,11 +52,11 @@ function Launcher:OpenMenu(owner)
       local action = config:CommandAction(key)
       -- Menu callbacks return MenuResponse values. Keep the command's
       -- success flag private so Blizzard closes the menu normally.
-      local button = parent:CreateButton(label or action.label, function() action.run() end)
+      local button = parent:CreateButton(L(label or action.label), function() action.run() end)
       local problem = action.unavailable and action.unavailable()
       if problem and button then
         if button.SetEnabled then button:SetEnabled(false) end
-        if button.SetTooltip then button:SetTooltip(function(tooltip) tooltip:SetText(problem) end) end
+        if button.SetTooltip then button:SetTooltip(function(tooltip) tooltip:SetText(L(problem)) end) end
       end
     end
     menu:CreateTitle(Core.DisplayName)
@@ -65,12 +66,12 @@ function Launcher:OpenMenu(owner)
     add(menu, "search")
     add(menu, "history")
     menu:CreateDivider()
-    local layout = menu:CreateButton("Chat windows")
-    layout:CreateButton("Show all windows", function() windows:RunChatWindowCommand("ShowAllChatWindows") end)
+    local layout = menu:CreateButton(L("Chat windows"))
+    layout:CreateButton(L("Show all windows"), function() windows:RunChatWindowCommand("ShowAllChatWindows") end)
     windows:AddApplyWindowSizeAction(layout)
     add(layout, "lock", config.IsEditingLayout() and "Finish editing layout" or "Edit chat layout")
     add(menu, "auctions")
-    local meters = menu:CreateButton("Stun Meters")
+    local meters = menu:CreateButton(L("Stun Meters"))
     add(meters, "stuns", "Settings")
     add(meters, "stuns preview")
     add(meters, "stuns move")
@@ -133,16 +134,16 @@ function Launcher:OnEnable()
   button:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     GameTooltip:AddLine(Core.DisplayName, 1, 0.82, 0)
-    GameTooltip:AddLine("Left-click: settings", 1, 1, 1)
-    GameTooltip:AddLine("Shift-left-click: Whispers window", 1, 1, 1)
-    GameTooltip:AddLine("Control-left-click: Guild Chat room", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: Sunder menu", 1, 1, 1)
-    GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L("Left-click: settings"), 1, 1, 1)
+    GameTooltip:AddLine(L("Shift-left-click: Whispers window"), 1, 1, 1)
+    GameTooltip:AddLine(L("Control-left-click: Guild Chat room"), 1, 1, 1)
+    GameTooltip:AddLine(L("Right-click: Sunder menu"), 1, 1, 1)
+    GameTooltip:AddLine(L("Drag: move this button"), 0.7, 0.7, 0.7)
     local whispers = Core:GetModule("Whispers", true)
     if whispers and whispers.ready then
       local unread = 0
       for _, record in pairs(whispers.records or {}) do unread = unread + record.unread end
-      GameTooltip:AddLine("Unread whispers: "..unread, 1, 0.82, 0)
+      GameTooltip:AddLine(L("Unread whispers: %d", unread), 1, 0.82, 0)
     end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)

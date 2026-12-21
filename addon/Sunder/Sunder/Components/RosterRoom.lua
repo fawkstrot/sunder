@@ -1,4 +1,5 @@
 local Core,Constants,Utils=unpack(select(2,...))
+local L=Core.Translate or string.format
 -- Only short, addon-owned guidance uses this path. Keep live guild and group text intact.
 local function layoutGuidance(label,message,width,size)
   local lines,line={},""
@@ -51,10 +52,11 @@ function G:RenderRoster()
   self.scroll:Show();self.search:SetShown(not options.showSearch or options.showSearch(G))
   local wm=Core.Components.WindowManager
   local available=math.max(1,self.panel:GetWidth()-2*pad)
-  local count=(self.onlineCount or 0).." online"
-  self.guildLabel:SetText("Members")
+  local count=L("%d online",self.onlineCount or 0)
+  local members=L("Members")
+  self.guildLabel:SetText(members)
   self.countLabel:SetText(count)
-  local titleWidth=wm:TextWidth(self.guildLabel,"Members",size)
+  local titleWidth=wm:TextWidth(self.guildLabel,members,size)
   local countWidth=wm:TextWidth(self.countLabel,count,size)
   local both=titleWidth+4+countWidth<=available
   if countWidth>available then self.countLabel:SetText((self.onlineCount or 0).."/"..(self.totalCount or 0)) end
@@ -95,9 +97,9 @@ function G:RenderRoster()
               menu:CreateTitle(person.name)
               if not options.isolated then Core.Components.WindowManager:AddInspectAction(menu,person.name) end
               if options.memberAction or person.online then
-                menu:CreateButton(options.memberAction or "Open whisper",function()self:OpenWhisper(person)end)
+                menu:CreateButton(options.memberAction or L("Open whisper"),function()self:OpenWhisper(person)end)
               end
-              menu:CreateButton("Copy player name",function()Core:GetModule("ChatCopy"):ShowText("Player name",person.name)end)
+              menu:CreateButton(L("Copy player name"),function()Core:GetModule("ChatCopy"):ShowText(L("Player name"),person.name)end)
             end)
           else
             self.selectedMember=button.member.key;self.selectedGuild=button.member.guildKey
@@ -114,8 +116,8 @@ function G:RenderRoster()
           if detail~="" then GameTooltip:AddLine(detail,.8,.82,.85) end
           if person.zone~="" then GameTooltip:AddLine(person.zone,.65,.68,.73)end
           local status=person.status
-          GameTooltip:AddLine(not person.online and "Offline" or (status==1 or status=="AFK") and "Away" or (status==2 or status=="DND") and "Do not disturb" or "Online",.7,.75,.8)
-          local hint=options.memberHint or (person.online and "Click for details. Use the right-side star/pin to organize. Double-click to whisper." or "This member is currently offline.")
+          GameTooltip:AddLine(not person.online and L("Offline") or (status==1 or status=="AFK") and L("Away") or (status==2 or status=="DND") and L("Do not disturb") or L("Online"),.7,.75,.8)
+          local hint=options.memberHint or (person.online and L("Click for details. Use the right-side star/pin to organize. Double-click to whisper.") or L("This member is currently offline."))
           GameTooltip:AddLine(hint,.7,.75,.8,true)
           Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
         end)
@@ -141,9 +143,9 @@ function G:RenderRoster()
   end
   if self.rosterFilters then self.rosterFilters:SetShown(not self.compact)end
   if #list==0 then
-    local status=self.rosterStatus or (self.query and self.query~="" and "No matching members.")
-      or (self.rosterFilter=="favorites" and "No favorites yet.")
-      or (self.rosterFilter=="zone" and "No members in your zone.") or "No members are online."
+    local status=self.rosterStatus or (self.query and self.query~="" and L("No matching members."))
+      or (self.rosterFilter=="favorites" and L("No favorites yet."))
+      or (self.rosterFilter=="zone" and L("No members in your zone.")) or L("No members are online.")
     layoutGuidance(self.empty,status,self.empty:GetWidth(),size)
   end
   self.empty:SetShown(#list==0)
@@ -243,20 +245,20 @@ function G:CollapseOption(order)
 end
 
 function G:OpenNativeRoom()
-  if not FCF_OpenNewWindow then self:Report("Native chat window creation is unavailable.");return end
+  if not FCF_OpenNewWindow then self:Report(L("Native chat window creation is unavailable."));return end
   -- Blizzard clears the selected slot and its filters inside FCF_OpenNewWindow.
   -- Check first, even when the client reports no reserved chat slots.
   if FCF_GetNextOpenChatWindowIndex then
     local slot=FCF_GetNextOpenChatWindowIndex()
     if slot and slot<=2 then
-      self:Report("The next chat slot belongs to General or Combat Log. Restore that tab before opening "..options.nativeTitle..".")
+      self:Report(L("The next chat slot belongs to General or Combat Log. Restore that tab before opening %s.",L(options.nativeTitle)))
       return
     end
   end
   local frame=FCF_OpenNewWindow(options.nativeTitle,true)
-  if not frame then self:Report("All native chat slots are in use. Close an unused chat tab and try again.");return end
+  if not frame then self:Report(L("All native chat slots are in use. Close an unused chat tab and try again."));return end
   if frame==_G.ChatFrame1 or frame==_G.ChatFrame2 then
-    self:Report("The client returned a reserved chat window. "..options.nativeTitle.." could not open.")
+    self:Report(L("The client returned a reserved chat window. %s could not open.",L(options.nativeTitle)))
     return
   end
   return frame
@@ -320,8 +322,8 @@ function G:EnsureRoom()
       if button and wm:CanUseAction(button) then
         local minimized=self.minimized
         local selected=not minimized and not not options.infoSelected(G)
-        local label=selected and "Hide guild information" or "Show guild information"
-        if id=="Archive" then label=selected and "Hide previous groups" or "Show previous groups" end
+        local label=selected and L("Hide guild information") or L("Show guild information")
+        if id=="Archive" then label=selected and L("Hide previous groups") or L("Show previous groups") end
         menu:CreateButton(label,function()
           if not current() or not wm:CanUseAction(button) or minimized~=self.minimized
             or selected~=(not self.minimized and not not options.infoSelected(G)) then return end
@@ -329,10 +331,10 @@ function G:EnsureRoom()
         end)
       end
       if options.settings then
-        menu:CreateButton(options.title(G).." settings",function()Core:GetModule("Config"):OpenSettings(options.settings)end)
+        menu:CreateButton(L("%s settings",options.title(G)),function()Core:GetModule("Config"):OpenSettings(options.settings)end)
       end
       if wm:CanCloseWindow(self) then
-        menu:CreateButton("Close window",function()if current() and wm:CanCloseWindow(self) then G:CloseRoom()end end)
+        menu:CreateButton(L("Close window"),function()if current() and wm:CanCloseWindow(self) then G:CloseRoom()end end)
       end
     end)
   end
@@ -382,9 +384,9 @@ function G:EnsureRoom()
   end)
   badge:SetScript("OnEnter",function()
     local count=G.unread or 0
-    local hint=options.unreadHint and options.unreadHint(G) or "Click to restore or mark read. No message toasters."
-    GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(tostring(count)..(count==1 and " unread message" or " unread messages"),1,.8,.4)
-    GameTooltip:AddLine(tostring(G.onlineCount or 0).." members online",.7,.75,.8)
+    local hint=options.unreadHint and options.unreadHint(G) or L("Click to restore or mark read. No message toasters.")
+    GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(count==1 and L("%d unread message",count) or L("%d unread messages",count),1,.8,.4)
+    GameTooltip:AddLine(L("%d members online",G.onlineCount or 0),.7,.75,.8)
     GameTooltip:AddLine(hint,.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
@@ -446,12 +448,12 @@ function G:CreatePanel(window)
   self.captionHelp:SetScript("OnLeave",function()GameTooltip:Hide()end)
   self.captionHelp:SetScript("OnClick",function()self:SelectInput()end)
   self.surface=self.room.hubBackground
-  self.toggle=theme():IconButton(panel,"roster","Show / hide members",function()
+  self.toggle=theme():IconButton(panel,"roster",L("Show / hide members"),function()
     self:ToggleRoster()
   end)
   self.toggle:HookScript("OnEnter",function()
-    GameTooltip:AddLine((self.onlineCount or 0).." online",.7,.75,.8)
-    if self.autoCompact then GameTooltip:AddLine("Enlarge the window to expand the roster.",.7,.75,.8,true)end
+    GameTooltip:AddLine(L("%d online",self.onlineCount or 0),.7,.75,.8)
+    if self.autoCompact then GameTooltip:AddLine(L("Enlarge the window to expand the roster."),.7,.75,.8,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   self.guildLabel=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
@@ -460,14 +462,14 @@ function G:CreatePanel(window)
   self.search:SetFontObject("SunderChatDockFont");self.search:SetTextInsets(6,20,0,0)
   local searchPlate=self.search:CreateTexture(nil,"BACKGROUND");searchPlate:SetAllPoints();searchPlate:SetColorTexture(1,1,1,.04)
   self.searchPlaceholder=self.search:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-  self.searchPlaceholder:SetPoint("LEFT",6,0);self.searchPlaceholder:SetText("Find a member…");self.searchPlaceholder:SetTextColor(.54,.58,.64)
+  self.searchPlaceholder:SetPoint("LEFT",6,0);self.searchPlaceholder:SetText(L("Find a member…"));self.searchPlaceholder:SetTextColor(.54,.58,.64)
   self.search:SetScript("OnTextChanged",function(box)self.query=box:GetText();self.searchPlaceholder:SetShown(self.query=="");self:FilterRoster()end)
   self.search:SetScript("OnEnterPressed",function(box)box:ClearFocus()end)
   self.search:SetScript("OnEscapePressed",function(box)box:SetText("");box:ClearFocus()end)
   self.search:SetScript("OnHide",function(box)box:ClearFocus()end)
   self.search:SetScript("OnEnter",function(box)
-    GameTooltip:SetOwner(box,"ANCHOR_LEFT");GameTooltip:AddLine("Find a member",1,1,1)
-    GameTooltip:AddLine("Search member details. Escape clears the search.",.7,.75,.8,true);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    GameTooltip:SetOwner(box,"ANCHOR_LEFT");GameTooltip:AddLine(L("Find a member"),1,1,1)
+    GameTooltip:AddLine(L("Search member details. Escape clears the search."),.7,.75,.8,true);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   self.search:SetScript("OnLeave",function()GameTooltip:Hide()end)
   self.searchIcon=self.search:CreateTexture(nil,"ARTWORK");self.searchIcon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\search.tga");self.searchIcon:SetSize(11,11);self.searchIcon:SetPoint("RIGHT",-5,0);self.searchIcon:SetVertexColor(.6,.65,.7)
@@ -485,7 +487,7 @@ function G:CreatePanel(window)
   panel:EnableMouse(true)
   panel:SetScript("OnEnter",function()
     GameTooltip:SetOwner(panel,"ANCHOR_LEFT");GameTooltip:AddLine(options.caption(G),1,1,1)
-    GameTooltip:AddLine((self.onlineCount or 0).." online · "..(self.totalCount or 0).." members in roster",.7,.75,.8)
+    GameTooltip:AddLine(L("%d online · %d members in roster",self.onlineCount or 0,self.totalCount or 0),.7,.75,.8)
     local motd=options.subtitle(G)
     if motd~="" then GameTooltip:AddLine(motd:gsub("|","||"),.65,.68,.73,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
@@ -569,8 +571,8 @@ function G:LayoutWindow(window)
     local hint,hintSize,hintWidth=self.searchPlaceholder,math.max(10,size-1),math.max(1,panelWidth-pad*2-26)
     theme():WorkspaceFont(hint,hintSize)
     hint:SetWidth(hintWidth);hint:SetWordWrap(false);hint:SetJustifyH("LEFT")
-    hint:SetText("Find a member…")
-    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),hintSize)>hintWidth then hint:SetText("Find") end
+    hint:SetText(L("Find a member…"))
+    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),hintSize)>hintWidth then hint:SetText(L("Find")) end
     listTop=searchTop+size+10+6
   end
   if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end

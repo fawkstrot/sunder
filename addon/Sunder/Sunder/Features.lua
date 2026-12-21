@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local L = Core.Translate or string.format
 local CHAT_SECTIONS = {windows=true, appearance=true, messages=true, visibility=true, whispers=true, guild=true, party=true}
 
 -- A disclosure affects only this view. Reveal the existing controls in place
@@ -52,7 +53,7 @@ local function addFeatureReset(group, feature)
   local page = group
   if feature.resetPage then page = assert(group.args[feature.resetPage], "Unknown reset page") end
   page.args.resetFeature = {
-    type = "execute", name = string.format(Core:Localize("Reset %s settings"), Core:Localize(feature.name)),
+    type = "execute", name = L("Reset %s settings", Core:Localize(feature.name)),
     order = 1000, nameLocalized = true,
     desc = feature.resetPrompt, confirm = Core.ConfirmCurrentProfile, confirmText = feature.resetPrompt,
     disabled = function() return InCombatLockdown() end,
@@ -86,7 +87,7 @@ function Core:BuildOptions()
           image="Interface\\AddOns\\Sunder\\Media\\Brand\\SunderSettings", imageWidth=42, imageHeight=42,
           nameLocalized=true, name=function()
             local profile=self.db:GetCurrentProfile():gsub("|","||")
-            return string.format(self:Localize("Current profile: %s"), profile)
+            return L("Current profile: %s", profile)
           end},
         rooms = {type="header", name="Chat rooms", order=1},
         whisperHelp = {type="description", order=1.5, name=function()return whisperHelp() or "" end,
