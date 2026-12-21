@@ -351,6 +351,6 @@ end
 
 local toggleRoster=P.ToggleRoster
 function P:ToggleRoster()
-  if self.historyMode then self:ToggleHistory(false);Core.db.profile.partyChat.rosterShown=true;self.room:LayoutHub();return end
+  if self.historyMode then self:ToggleHistory(false);self:SetRosterShown(true);return end
   return toggleRoster(self)
 end

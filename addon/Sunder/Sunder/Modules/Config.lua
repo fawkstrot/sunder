@@ -396,24 +396,62 @@ end
 -- AceConfig range bounds must be numbers, not callbacks. Refresh the registered
 -- table when shared geometry preferences or typography change.
 function C:RefreshWindowSizeOptions()
-  if not self.options then return end
-  local manager=Core.Components.WindowManager
-  local width,height=manager:MinimumWindowSize()
-  local whispers=Core:GetModule("Whispers",true)
-  local whisperWidth,whisperHeight=manager:MinimumWindowSize(whispers)
-  local dimensions={frameWidth=width,frameHeight=height,hubWidth=whisperWidth,hubHeight=whisperHeight}
-  local changed=false
-  local function visit(group)
-    for key,option in pairs(group.args or {})do
-      local value=dimensions[key]
-      if value and option.type=="range" then
-        if option.min~=value then changed=true end
-        option.min=value;option.softMin=value;option.softMax=math.max(value,option.softMax or option.max)
-      elseif option.type=="group" then visit(option) end
+  if self.options then self:WindowGeometryChanged() end
+end
+
+-- AceConfigDialog injects option metadata into pooled widgets. Walk the
+-- current children at delivery time so no recycled controls are retained.
+local function refreshDimensions(widget, state)
+  if not widget or (widget.frame and widget.frame.IsVisible and not widget.frame:IsVisible()) then return end
+  local info = widget.GetUserDataTable and widget:GetUserDataTable()
+  local option = info and info.option
+  if option and option.arg == "windowDimension" then
+    state.visible = true
+    if option.type == "description" then
+      widget:SetText(option.name(info))
+    elseif option.type == "input" then
+      -- AceGUI leaves its Accept button up for unsubmitted edits after blur.
+      local pending = widget.button and widget.button:IsShown()
+      if pending or (widget.editbox and widget.editbox:HasFocus()) then
+        state.editing = true
+      else
+        widget:SetText(option.get(info))
+      end
     end
   end
-  visit(self.options)
-  if changed then Core.Libs.AceConfigRegistry:NotifyChange("Sunder") end
+  if widget.children then
+    for _, child in ipairs(widget.children) do refreshDimensions(child, state) end
+  end
+end
+
+-- A grip or Edit UI update can affect several matched windows in one pass.
+-- NotifyChange would rebuild the entire panel, dropping drafts.
+function C:WindowGeometryChanged(structural)
+  self.windowControlsChanged = self.windowControlsChanged or structural
+  if self.geometryRefreshPending then return end
+  self.geometryRefreshPending = true
+  C_Timer.After(0, function ()
+    self.geometryRefreshPending = nil
+    local state, controlsChanged = {}, self.windowControlsChanged
+    local mode = self.inspector and self.inspector.mode
+    local rebuild = controlsChanged or mode=="match" or mode=="position"
+    self.windowControlsChanged = nil
+    refreshDimensions(AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder, state)
+    local panels = AceConfigDialog.BlizOptions and AceConfigDialog.BlizOptions.Sunder
+    if panels then
+      for _, panel in pairs(panels) do refreshDimensions(panel, state) end
+    end
+    local integration = Core:GetModule("Ellesmere", true)
+    if integration and integration.RefreshWindowDimensions then integration:RefreshWindowDimensions() end
+    if rebuild then
+      if state.visible and (controlsChanged or not state.editing) then
+        Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
+      end
+      if integration and integration.optionLayout and integration.optionLayout.dimensions then
+        integration:ScheduleOptionsRefresh(true)
+      end
+    end
+  end)
 end
 
 -- The help page, launcher and slash dispatcher use the same ordered commands.
@@ -521,7 +559,14 @@ function C:OnEnable()
   Core:LocalizeOptions(options)
   self.options=options;self:RefreshWindowSizeOptions()
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
-    if key=="font" or key=="bodyPadding" or key=="whispers" then self:RefreshWindowSizeOptions()end
+    if key~="font" and key~="bodyPadding" and key~="whispers" then return end
+    if self.windowLimitsPending then return end
+    -- Let room and renderer subscribers finish their new measurements first.
+    self.windowLimitsPending=true
+    C_Timer.After(0,function()
+      self.windowLimitsPending=nil
+      Core.Components.WindowManager:WindowGeometryChanged()
+    end)
   end)
 
   AceConfig:RegisterOptionsTable("Sunder", options)
@@ -541,9 +586,13 @@ function C:OnEnable()
   Core.db.RegisterCallback(self, "OnProfileChanged", "RefreshConfig")
   Core.db.RegisterCallback(self, "OnProfileCopied", "RefreshConfig")
   Core.db.RegisterCallback(self, "OnProfileReset", "RefreshConfig")
+  Core.db.RegisterCallback(self, "OnProfileDeleted", function(event, _, name)
+    Core.Components.WindowManager:ChangeSizeProfile(event, name)
+  end)
 
   Core:Subscribe(SAVE_FRAME_POSITION, function (position)
     Core.db.profile.positionAnchor = position
+    Core.Components.WindowManager:WindowPositionChanged()
   end)
 end
 
@@ -889,8 +938,9 @@ function C:OnDebugCommand()
   showDebugReport(table.concat(report, "\n"))
 end
 
-function C:RefreshConfig()
+function C:RefreshConfig(event)
   Core:DiscardPendingOptionEdits()
+  if event then Core.Components.WindowManager:ChangeSizeProfile(event) end
   migrateSettings()
   normalizeBackgroundColors()
   normalizeBackgroundFades()
@@ -951,4 +1001,7 @@ function C:RefreshConfig()
   -- For things that don't update using the config frame e.g. frame position
   Core:Dispatch(RefreshConfig())
   Core.Components.WindowManager:RefreshChatOpacity()
+  self.inspector = nil
+  -- Let all feature callbacks restore their own visible frames first.
+  C_Timer.After(0, function() Core.Components.WindowManager:WindowGeometryChanged() end)
 end

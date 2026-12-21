@@ -409,6 +409,7 @@ eui:OnEllesmereEditSession(false,"discard")
 assert(G.room.minimized and G.room.hub:GetWidth()==width,"discard lost room bounds or minimized state")
 G.room:SetMinimized(false,true)
 ui.state.windows=oldWindows;W.workspaces=oldHosts
+EllesmereUI=nil -- later scenarios use a minimal native mover with no Edit UI registration
 """)
 print('Guild shell Edit UI passed: one actual-root mover, Guild settings link, width discard and minimized-state restoration.')
 
@@ -1362,6 +1363,7 @@ assert(group.hub:IsShown() and not group.tabMinimized and not group.minimized)
 assert(group8.hub:IsShown() and detached.chatFrame:IsShown() and refreshed and not unused.chatFrame:IsShown())
 assert(ui.selectedMessageInput==selected and enters==0,"bulk show claimed Enter")
 profile.frameWidth,profile.frameHeight=680,390
+ui.container:SetSize(680,390)
 group:SetMinimized(true,true)
 group.minimumWorkspaceWidth=720
 local compactHeight=group.hub:GetHeight()
@@ -1408,9 +1410,16 @@ local function createMenu()
   end}
 end
 wm:AddApplyWindowSizeAction(createMenu(),group)
-assert(actions["Width only (380)"],"size source submenu omitted the group width")
+local inspector,inspectorMode
+local config=Core:GetModule("Config")
+local inspect=config.InspectWindow
+function config:InspectWindow(id,mode) inspector,inspectorMode=id,mode end
+actions["Match size…"]()
+assert(inspector==group.hostId and inspectorMode=="match")
+actions["Copy size to…"]()
+assert(inspector==group.hostId and inspectorMode=="copy" and wm:WindowSize(inspector)==380)
 combat=true
-actions["Width only (380)"]()
+assert(wm:CopyWindowSize(inspector,nil,"width"))
 group.hub:SetWidth(460)
 expectedWidth=380
 combat=false
@@ -1425,5 +1434,261 @@ assert(nativeSource.width==380 and nativeSource.height==390,"detached copy sourc
 nativeSource.width=nil
 wm:ApplyChatSizeToAll(nativeSource)
 assert(group.hub:GetWidth()==460 and group:HubSettings().hubHeight==390,"height-only copy changed collapsed width")
+-- A reused native slot can retain the same frame and UIManager wrapper.
+local slotToken=wm:SizeWindow("ChatFrame8").token
+assert(wm:MatchWindowSize("bulkCold","ChatFrame8","width",true))
+assert(not wm:CanEditSizeAxis("bulkCold","width"))
+wm:ForgetWindowSize("ChatFrame8")
+assert(wm:CanEditSizeAxis("bulkCold","width") and slotToken~=wm:SizeWindow("ChatFrame8").token,
+  "a retired native window still owns the reused slot")
+
+-- Disposable groups exercise the same shells and command queue as player windows.
+do
+  local source=W:CreateWorkspace("Width source")
+  local second=W:CreateWorkspace("Height source")
+  local target=W:CreateWorkspace("Destination")
+  local a,b,c=source.hostId,second.hostId,target.hostId
+  local function size(id,width,height)
+    local w,h=wm:WindowSize(id)
+    assert(w==width and h==height,id.." expected "..width.." × "..height..", got "..tostring(w).." × "..tostring(h))
+  end
+  local function rejected(dest,from,axis)
+    local w,h,reason=wm:PreviewWindowSize(dest,from,axis,true)
+    assert(not w and not h and type(reason)=="string" and reason~="","invalid match needs an explanation")
+    local ok,message=wm:MatchWindowSize(dest,from,axis,true)
+    assert(not ok and type(message)=="string" and message~="")
+  end
+  local choices={}
+  for _,entry in ipairs(wm:SizeWindows())do
+    assert(not choices[entry.id],"duplicate size choice "..entry.id)
+    choices[entry.id]=entry
+  end
+  assert(choices.main and choices.messages and choices.guild and choices[a].host==source)
+  assert(choices.ChatFrame8 and not choices.ChatFrame9 and not choices.ChatFrame10)
+  assert(not choices.favorites and not choices[G.frame:GetName()],"retired or native room duplicate")
+  rejected("group8",a,"width")
+  assert(unavailable.hubWidth==410 and not wm:CanEditSizeAxis("group8","width"))
+  assert(wm:SetWindowDimension(a,"width",610))
+  assert(wm:SetWindowDimension(a,"height",315))
+  combat=true
+  target.minimumWorkspaceWidth=700
+  assert(wm:MatchWindowSize(c,a,"width",false))
+  target.minimumWorkspaceWidth=nil
+  combat=false
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  size(c,610,340)
+  assert(wm:SetWindowDimension(c,"width",540))
+  assert(wm:SetWindowDimension(b,"width",660))
+  assert(wm:SetWindowDimension(b,"height",375))
+  local x,y=target:HubSettings().hubX,target:HubSettings().hubY
+  target.minimumWorkspaceWidth=645
+  local w,h,limited=wm:PreviewWindowSize(c,a,"both",false)
+  assert(w==645 and h==315 and limited,"preview ignored the destination minimum")
+  assert(target.hub:GetWidth()==540 and target.hub:GetHeight()==340,"preview resized destination")
+  assert(wm:MatchWindowSize(c,a,"width",false))
+  size(c,645,340)
+  assert(wm:MatchWindowSize(c,b,"height",false))
+  size(c,645,375)
+  target.minimumWorkspaceWidth=nil
+  assert(wm:SetWindowDimension(a,"width",695))
+  assert(wm:SetWindowDimension(b,"height",390))
+  size(c,645,375)
+  assert(wm:CanEditSizeAxis(c,"width") and wm:CanEditSizeAxis(c,"height"))
+  assert(target:HubSettings().hubX==x and target:HubSettings().hubY==y and target.hub:IsShown())
+  size(a,695,315)
+  size(b,660,390)
+
+  local e=Core:GetModule("Ellesmere")
+  local owner=e.WindowMatchOwner
+  e.WindowMatchOwner=function(_,frame,axis)
+    if frame==target.hub and axis=="width" then return "External bar","bar" end
+  end
+  local label,_,external=wm:SizeOwner(c,"width")
+  assert(external and label=="External bar" and not wm:CanEditSizeAxis(c,"width") and wm:CanEditSizeAxis(c,"height"))
+  rejected(c,a,"both")
+  size(c,645,375)
+  e.WindowMatchOwner=owner
+
+  assert(wm:MatchWindowSize(c,a,"width",true))
+  assert(not wm:CanEditSizeAxis(c,"width") and wm:CanEditSizeAxis(c,"height"))
+  e.WindowMatchOwner=function(_,frame,axis)
+    if frame==target.hub and axis=="width" then return "External bar","bar" end
+  end
+  assert(wm:CanEditSizeAxis(target.hub,"width",true),"external owner could not update a previously linked axis")
+  assert(not wm:CanEditSizeAxis(target.hub,"width"),"grip bypassed external ownership")
+  rejected(a,c,"width") -- removing the external owner must not reveal a dormant cycle
+  local matchKey=e.WindowMatchKey
+  e.WindowMatchKey=function(_,frame)if frame==second.hub then return "bar" end end
+  rejected(b,c,"width") -- the active external edge must be checked as well
+  e.WindowMatchKey=matchKey
+  e.WindowMatchOwner=owner
+  assert(not wm:SetWindowDimension(c,"width",700))
+  assert(wm:MatchWindowSize(c,b,"height",true))
+  assert(select(2,wm:SizeOwner(c,"width"))==a and select(2,wm:SizeOwner(c,"height"))==b)
+  size(c,695,390)
+  -- b follows c on width while c follows b on height. Only a same-axis loop is invalid.
+  assert(wm:MatchWindowSize(b,c,"width",true))
+  rejected(a,b,"width")
+  rejected(a,a,"height")
+  assert(wm:SetWindowDimension(a,"width",725))
+  size(b,725,390)
+  size(c,725,390)
+  wm:SetWindowLocked(c,true)
+  assert(not wm:CanEditSizeAxis(c,"height"))
+  assert(wm:SetWindowDimension(a,"width",765))
+  assert(wm:SetWindowDimension(b,"height",410))
+  size(c,725,390)
+  size(b,725,410)
+  wm:SetWindowLocked(c,false)
+  size(c,765,410)
+  size(b,765,410)
+  wm:UnlinkWindowSize(c,"width")
+  assert(wm:CanEditSizeAxis(c,"width") and not wm:CanEditSizeAxis(c,"height"))
+  assert(wm:SetWindowDimension(a,"width",805))
+  assert(wm:SetWindowDimension(b,"height",435))
+  size(c,765,435)
+  wm:UnlinkWindowSize(c,"height")
+  wm:UnlinkWindowSize(b,"width")
+  wm:CopyWindowSize(a,{[b]=true},"both")
+  size(a,805,315)
+  size(b,805,315)
+  size(c,765,435)
+  assert(detached.chatFrame:IsShown() and detached.chatFrame:GetWidth()==380)
+  assert(not W.workspaces.bulkCold and unopened.hubWidth==380 and enters==0)
+
+  combat=true
+  wm:MatchWindowSize(c,a,"height",false)
+  size(c,765,435)
+  combat=false
+  assert(wm:SetWindowDimension(a,"height",365))
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  size(c,765,315)
+  combat=true
+  wm:MatchWindowSize(c,a,"both",false)
+  size(c,765,315)
+  combat=false
+  assert(W:RemoveWorkspace(c))
+  local replacement=W:CreateWorkspace("Replacement")
+  assert(replacement.hostId==c)
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  size(c,540,340)
+  combat=true
+  wm:MatchWindowSize(a,c,"width",true)
+  combat=false
+  assert(W:RemoveWorkspace(c))
+  assert(W:CreateWorkspace("Replacement source").hostId==c)
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  size(a,805,365)
+  assert(wm:CanEditSizeAxis(a,"width"),"replacement inherited a stale relationship")
+  combat=true
+  assert(wm:MatchWindowSize(c,a,"both",false))
+  assert(wm:MatchWindowSize(c,b,"height",false))
+  combat=false
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  size(c,805,315)
+  combat=true
+  assert(wm:MatchWindowSize(c,b,"height",false))
+  assert(wm:MatchWindowSize(c,a,"both",false))
+  combat=false
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  size(c,805,365)
+  combat=true
+  assert(wm:MatchWindowSize(c,a,"both",true))
+  assert(wm:MatchWindowSize(c,b,"height",true))
+  combat=false
+  event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+  assert(select(2,wm:SizeOwner(c,"width"))==a and select(2,wm:SizeOwner(c,"height"))==b,
+    "a newer axis choice lost to an older deferred link")
+  size(c,805,315)
+  assert(W:RemoveWorkspace(c) and W:RemoveWorkspace(b) and W:RemoveWorkspace(a))
+end
+
+-- General's visible root can differ from its profile while resizing.
+profile.frameWidth,profile.frameHeight=600,250
+ui.container:SetSize(732,304)
+local function checkGeneral(source,width,height,context)
+  local size=wm:ChatSizeSource(source)
+  assert(size.source==ui.mainControls and size.width==width and size.height==height,
+    context.." returned "..size.width.." × "..size.height)
+end
+checkGeneral(nil,732,304,"visible General")
+checkGeneral(ui.mainControls,732,304,"General controls")
+checkGeneral(docked.chatFrame,732,304,"docked tab")
+ui.mainControls.minimized=true
+checkGeneral(nil,600,250,"minimized General")
+ui.mainControls.minimized=false
+ui.container.mainBodyClipped=true
+checkGeneral(nil,600,250,"transitioning General")
+ui.container.mainBodyClipped=false
+ui.container:Hide()
+checkGeneral(nil,600,250,"hidden General")
+ui.container:Show()
+profile.mainChatRestore={width=640,height=285}
+ui.mainControls.maximized=true
+checkGeneral(nil,640,285,"maximized General")
+ui.mainControls.maximized=false
+profile.mainChatRestore=nil
+
+-- Sample at click time, then keep that snapshot until combat ends.
+wm:AddApplyWindowSizeAction(createMenu())
+actions["Window settings"]()
+assert(inspector=="main" and inspectorMode==nil)
+actions["Copy size to…"]()
+assert(inspector=="main" and inspectorMode=="copy")
+checkGeneral(nil,732,304,"General menu")
+local function apply()return wm:CopyWindowSize(inspector,nil,"both")end
+config.InspectWindow=inspect
+detached.chatFrame:Hide()
+ui.container:SetSize(756,326)
+combat=true
+apply()
+assert(detached.chatFrame:GetWidth()==380 and unopened.hubWidth==380)
+ui.container:SetSize(784,350)
+expectedWidth,expectedHeight=756,326
+combat=false
+event:GetScript("OnEvent")(event,"PLAYER_REGEN_ENABLED")
+assert(ui.container:GetWidth()==784 and ui.container:GetHeight()==350)
+assert(profile.frameWidth==600 and profile.frameHeight==250,"copy rewrote General's saved size")
+assert(detached.chatFrame:GetWidth()==756 and detached.chatFrame:GetHeight()+Constants.DOCK_HEIGHT==326)
+assert(not detached.chatFrame:IsShown() and locked.chatFrame:GetWidth()==410)
+assert(unopened.hubWidth==756 and unopened.hubHeight==326 and not W.workspaces.bulkCold)
+assert(group.minimized and group.hub:GetWidth()==756 and group:HubSettings().hubHeight==326)
+
+G.room.maximized=true
+guildState.roomRestore={hubWidth=630,hubHeight=270}
+local guildSource=wm:ChatSizeSource(G.room)
+assert(guildSource.source==G.room and guildSource.width==630 and guildSource.height==270,
+  "maximized Guild supplied its screen size instead of its restore size")
+assert(G.room.maximized and guildState.roomRestore and G.room.hub:GetWidth()==756)
+wm:ClearMaximized(G.room)
+assert(not guildState.roomRestore and wm:WindowSize("guild")==756,"manual resizing retained a stale Guild restore")
+
+-- A real hub hosting a temporary preview cannot become a new size source.
+-- Its own links and ones consuming it must resume with the same identity.
+expectedWidth=wm:WindowSize("main")
+assert(wm:MatchWindowSize("messages","main","width",true))
+assert(wm:MatchWindowSize("ChatFrame8","messages","width",true))
+local realWidth=W:HubSettings().hubWidth
+W:StartPreview()
+assert(W.previewActive and not wm:SizeWindow("messages"))
+assert(not wm:CanEditSizeAxis(W.hub,"width"),"preview allowed resizing a matched real axis")
+assert(select(2,wm:SizeOwner("ChatFrame8","width"))=="messages","absent source lost its link")
+assert(not wm:PreviewWindowSize("main","ChatFrame8","width",true),
+  "preview allowed a cycle through a suspended link")
+ui.container:SetWidth(815)
+wm:WindowGeometryChanged("main")
+assert(W:HubSettings().hubWidth==realWidth and detached.chatFrame:GetWidth()==realWidth)
+expectedWidth=815
+W:StopPreview()
+assert(wm:WindowSize("messages")==815 and wm:WindowSize("ChatFrame8")==815,
+  "links did not catch up after clearing preview")
+wm:UnlinkWindowSize("messages","width")
+wm:UnlinkWindowSize("ChatFrame8","width")
 """)
 print("Bulk window commands passed: combat deferral, tab and shell restore, no Enter selection, common minima, collapsed geometry, locks, persistence and native header conversion.")
+
+from work import window_position_cases
+window_position_cases.run(lua)
+
+from work import window_constraint_cases
+window_constraint_cases.run(lua)

@@ -216,18 +216,28 @@ function W:CreateHubOverlay()
   overlay:SetScript("OnMouseUp", function () self:UpdateHubMove(); self:StopHubMove() end)
   overlay:SetScript("OnDragStop", function () self:UpdateHubMove(); self:StopHubMove() end)
   overlay:SetScript("OnHide", function () self:StopHubMove() end)
+  local function beginResize()
+    self:StopHubMove()
+    return self.hub, self.hub:GetWidth(), self.hub:GetHeight()
+  end
+  local function applyResize(width, height)
+    local wm = Core.Components.WindowManager
+    if self.maximized then wm:ClearMaximized(self) end
+    self.hub:SetSize(wm:ClampWindowSize(width, height, self))
+    self:LayoutHub()
+  end
   self.hubResize = Core.Components.CreateResizeHandle(overlay, {
     settings=function()return self:HubSettings()end,
     allowed = function () return Core.sunderMoverUnlocked and self.hub:IsShown() and not self.minimized and not self.collapseAnimation end,
-    begin = function () self:StopHubMove(); Core.Components.WindowManager:ClearMaximized(self); return self.hub, self.hub:GetWidth(), self.hub:GetHeight() end,
-    apply = function (width, height) self.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(width,height,self)); self:LayoutHub() end,
+    begin = beginResize,
+    apply = applyResize,
     finish = function () self:SaveHubGeometry() end,
   })
   self.roomResize=Core.Components.WindowManager:CreateWindowResizer(self.hub,{
     settings=function()return self:HubSettings()end,
     allowed=function()return self.hub:IsShown() and not self.minimized and not self.collapseAnimation end,
-    begin=function()self:StopHubMove();Core.Components.WindowManager:ClearMaximized(self);return self.hub,self.hub:GetWidth(),self.hub:GetHeight()end,
-    apply=function(width,height)self.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(width,height,self));self:LayoutHub()end,
+    begin = beginResize,
+    apply = applyResize,
     finish=function()self:SaveHubGeometry();self:SaveMessageWindowState()end,
   })
   overlay:SetShown(not not Core.sunderMoverUnlocked)
@@ -284,6 +294,7 @@ function W:StopHubMove()
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
   self:SaveHubGeometry()
   self:SyncWorkspacePresentation()
+  Core.Components.WindowManager:WindowPositionChanged()
 end
 
 function W:RefreshWorkspaceClipRects()

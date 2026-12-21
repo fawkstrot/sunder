@@ -137,22 +137,47 @@ function G:CloseRoom()
   self.room.hub:Hide();self:SaveRoomState()
   if self.frame then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)end
 end
-function G:ToggleRoster()
-  if options.hasRoster and not options.hasRoster(G)then return end
-  local h=self.room;if not h then return end
-  local restoring=h.minimized
-  if restoring then
-    local cfg=h:HubSettings();local minimum=Core.Components.WindowManager:RosterExpandedHeight(h)
-    cfg.hubHeight=math.max(cfg.hubHeight or 400,minimum)
-    profile().rosterShown=true;h:SetMinimized(false);if self.CloseGuildInfo then self:CloseGuildInfo()end;return
+-- The cold descriptor uses exactly the same people-list minimum as its
+-- eventual room. A settings change must never allocate a native slot.
+function G:HasExpandedPeopleList()
+  return profile().rosterShown and (not options.hasRoster or options.hasRoster(G))
+end
+function G:InterfaceTextSize()return theme():InterfaceTextSize()end
+
+-- Resolve content-driven geometry once at the end of the user action.
+-- Layout callbacks can run repeatedly while resizing or animating.
+function G:RoomContentChanged()
+  local h=self.room
+  local wm=Core.Components.WindowManager
+  if h then
+    h:LayoutHub()
+    wm:RefreshRoomActions(h)
   end
-  local show=self.compact or not profile().rosterShown
-  profile().rosterShown=show
+  if not options.isolated then wm:WindowGeometryChanged(options.id) end
+end
+function G:SetRosterShown(show,restore)
+  local h=self.room
+  profile().rosterShown=not not show
+  local cfg=self:RoomGeometry()
+  local wm=Core.Components.WindowManager
   if show then
-    local minimum=Core.Components.WindowManager:RosterExpandedHeight(h)
-    if h.hub:GetHeight()<minimum then h.hub:SetHeight(minimum);h:SaveHubGeometry()end
+    local _,minimum=wm:MinimumWindowSize(h or self)
+    cfg.hubHeight=math.max(cfg.hubHeight or 400,minimum)
+    if h and not h.minimized and not h.collapseAnimation and h.hub:GetHeight()<minimum then
+      h.hub:SetHeight(minimum)
+      h:SaveHubGeometry()
+    end
   end
-  h:LayoutHub();Core.Components.WindowManager:RefreshRoomActions(h)
+  if restore and h then
+    h:SetMinimized(false)
+    if self.infoMode and self.CloseGuildInfo then self:CloseGuildInfo();return end
+  end
+  self:RoomContentChanged()
+end
+function G:ToggleRoster()
+  if not self.room or options.hasRoster and not options.hasRoster(G)then return end
+  local restore=self.room.minimized
+  self:SetRosterShown(restore or self.compact or not profile().rosterShown,restore)
 end
 function G:ToggleMaximized()
   if self.room then Core.Components.WindowManager:ToggleMaximized(self.room,state())end
@@ -180,10 +205,7 @@ function G:CollapseOption(order)
       return geometry and geometry.minimizeEdge or "TOP"
     end,
     set=function(_,edge)
-      local h=G.room
-      if h and h.finishCollapse then h.finishCollapse() end
-      if h and h.minimized then h:SetMinimized(false,true) end
-      G:RoomGeometry().minimizeEdge=edge
+      Core.Components.WindowManager:SetWindowCollapseEdge(options.id,edge,G:RoomGeometry())
     end,
   }
 end
@@ -215,7 +237,7 @@ function G:EnsureRoom()
   local h=setmetatable({roomController=self,hostId=options.id,hubTabs={},hubOrder={},hubBorders={},minimized=false},{__index=function(_,key)local value=W[key];if type(value)=="function"then return value end end})
   self.room=h;h.isolatedRoom=options.isolated
   function h:WorkspaceName()return options.title(G)end
-  function h:HasExpandedPeopleList()return profile().rosterShown and (not options.hasRoster or options.hasRoster(G))end
+  function h:HasExpandedPeopleList()return G:HasExpandedPeopleList()end
   function h:HubSettings()return state().roomGeometry end
   function h:SingleRowHeader()return true end
   function h:IsConversationList()return false end

@@ -2,16 +2,6 @@ local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
 
 local function settings() return Core.db.profile.whispers end
-local function setWindowDimension(key, value)
-  local cfg = settings()
-  local width, height = cfg.hubWidth, cfg.hubHeight
-  if key == "hubWidth" then width=value else height=value end
-  cfg.hubWidth,cfg.hubHeight=Core.Components.WindowManager:ClampWindowSize(width,height,W)
-  if not W.hub then return end
-  if W.finishCollapse then W.finishCollapse() end
-  W.hub:SetSize(cfg.hubWidth,W.minimized and W:HeaderHeight() or cfg.hubHeight)
-  W:ApplyWorkspaceMetrics()
-end
 local function field(key, kind, name, order, extra)
   local option = {type = kind, name = name, order = order,
     get = function () return settings()[key] end,
@@ -41,10 +31,7 @@ local function workspaceCollapse(id, order, currentSettings)
     set = function (_, value)
       local cfg = currentSettings()
       if not cfg then return end
-      local host = W.workspaces and W.workspaces[id]
-      if host and host.collapseAnimation and host.finishCollapse then host.finishCollapse() end
-      if host and host.minimized then host:SetMinimized(false, true) end
-      cfg.minimizeEdge = value
+      Core.Components.WindowManager:SetWindowCollapseEdge(id,value,cfg)
     end}
 end
 
@@ -165,15 +152,9 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       keepMessagesOpen = field("keepMessagesOpen", "toggle", "Keep Whispers window open", 0.5,
         {desc = "Open Whispers at startup in separate-window mode and prevent automatic hiding when idle dimming is off."}),
       collapse = workspaceCollapse("messages", 0.6, settings),
-      hubWidth = field("hubWidth", "range", "Whispers window width", 6, {min = Core.Components.WindowManager.MINIMUM_WIDTH_FLOOR, max = 1600, step = 1,
-        set = function (_, value) setWindowDimension("hubWidth",value) end}),
-      hubHeight = field("hubHeight", "range", "Whispers window height", 7, {min = Core.Components.WindowManager.MINIMUM_HEIGHT_FLOOR, max = 1000, step = 1,
-        set = function (_, value) setWindowDimension("hubHeight",value) end}),
-      reset = {type = "execute", name = "Reset Whispers window position", order = 8, func = function ()
-        settings().hubPoint, settings().hubX, settings().hubY = "CENTER", 0, 100
-        if W.hub then W.hub:ClearAllPoints(); W.hub:SetPoint("CENTER", UIParent, "CENTER", 0, 100); W:SaveHubGeometry() end
-        W:OpenMessages()
-      end},
+      windowSettings = {type="execute", name="Window settings", order=6, arg="navigation",
+        disabled=function() return not Core.Components.WindowManager:SizeWindow("messages") end,
+        func=function() Core:GetModule("Config"):InspectWindow("messages") end},
       appearance = {type = "group", name = "Message window appearance", inline = true, order = 8.5, args = {
         color = {type = "color", name = "Background color", order = 1,
           get = function () local c = settings().hubBackgroundColor; return c.r, c.g, c.b end,

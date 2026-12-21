@@ -1,0 +1,254 @@
+local Core, Constants, Utils = unpack(select(2, ...))
+local Manager = Core.Components.WindowManager
+local function label(text) return Core.Localize and Core:Localize(text) or text end
+
+-- A descriptor is a short-lived view of the existing owner. Never open a
+-- workspace to enumerate it, or retain its shell as a saved identifier.
+function Manager:SizeWindows()
+  local ui = Core:GetModule("UIManager", true)
+  local controls = ui and ui.mainControls
+  local main = self:Settings("main")
+  local windows = {{id="main", name=label("General"), kind="main", host=controls,
+    frame=ui and ui.moverFrame, settings=main, state=main, token=Core.db.profile, opacityID="main"}}
+  local function room(id, name, settings, host, state, opacityID, limits)
+    if not settings or (host and (host.previewActive or host.transientSettings)) then return end
+    windows[#windows+1] = {id=id, name=name, kind="room", host=host, frame=host and host.hub,
+      settings=settings, state=state or settings, token=settings, opacityID=opacityID or id, limits=limits}
+  end
+  local whispers = Core:GetModule("Whispers", true)
+  if whispers and whispers.Settings and whispers:Settings().enabled then
+    room("messages", label("Whispers"), whispers:Settings(), whispers)
+    for _, group in ipairs(whispers:WorkspaceGroups()) do
+      room(group.id, group.name, group.saved, whispers.workspaces and whispers.workspaces[group.id],
+        nil, "workspace:"..group.id, whispers)
+    end
+  end
+  for _, id in ipairs({"guild", "party"}) do
+    local controller = self.chatRooms and self.chatRooms[id]
+    if controller and controller:IsRoomEnabled() then
+      local settings, state = controller:RoomGeometry()
+      room(id, label(id == "guild" and "Guild" or "Party & Raid"), settings, controller.room, state, nil, controller)
+    end
+  end
+  local native = {}
+  for _, window in pairs(ui and ui.state and ui.state.windows or {}) do
+    if self:IsOpenDetachedWindow(window) then
+      local frame = window.chatFrame
+      local id = frame:GetName()
+      local settings = self:Settings(id)
+      local record = whispers and whispers.records and whispers.records[frame]
+      local name = record and record.name
+      local slot = tonumber(id:match("^ChatFrame(%d+)$"))
+      if not record and slot and FCF_GetChatWindowInfo then
+        local ok, title = pcall(FCF_GetChatWindowInfo, slot)
+        if ok then name = title end
+      end
+      name = Utils.chatWindowLabel(frame, name)
+      -- Recycled native slots must not acquire their predecessor's links.
+      self.nativeSizeOwners = self.nativeSizeOwners or {}
+      local owner = self.nativeSizeOwners[id]
+      if not owner or owner.window ~= window or owner.record ~= record then
+        owner = {window=window, record=record}
+        self.nativeSizeOwners[id] = owner
+      end
+      native[#native+1] = {id=id, name=name, kind="native", window=window, frame=frame,
+        settings=settings, state=settings, token=owner, opacityID=self:NativeChatOpacityID(frame)}
+    end
+  end
+  table.sort(native, function(a,b) return a.id < b.id end)
+  for _, descriptor in ipairs(native) do windows[#windows+1] = descriptor end
+  return windows
+end
+
+function Manager:SizeWindow(id, windows)
+  if not id then return end
+  for _, window in ipairs(windows or self:SizeWindows()) do
+    if id == window.id or id == window.frame or id == window.host or id == window.settings then return window end
+  end
+end
+
+local function readable(value)
+  return (not canaccessvalue or canaccessvalue(value)) and type(value) == "number" and value > 0
+end
+local function shown(frame)
+  return frame and frame.IsShown and frame:IsShown() and (not frame.IsVisible or frame:IsVisible())
+end
+local function dimension(frame, getter, fallback)
+  local result = frame[getter](frame)
+  if readable(result) then return result end
+  return fallback
+end
+
+-- Every size is the outer, expanded, unmaximized rectangle. In particular,
+-- collapse animation clips the visible root and must not be sampled as height.
+function Manager:ReadWindowSize(window)
+  local host, frame = window.host, window.frame
+  if window.kind == "main" then
+    local profile = Core.db.profile
+    local restore = profile.mainChatRestore
+    local root = Core:GetModule("UIManager").container
+    local width, height = profile.frameWidth, profile.frameHeight
+    if restore then
+      width, height = restore.width, restore.height
+    elseif host and not host.minimized and not host.collapseAnimation and shown(root) and not root.mainBodyClipped then
+      width = dimension(root, "GetWidth", width)
+      height = dimension(root, "GetHeight", height)
+    end
+    return self:ClampWindowSize(width, height)
+  end
+  if window.kind == "native" then
+    local width, height = dimension(frame, "GetWidth"), dimension(frame, "GetHeight")
+    if not width or not height then return end
+    width, height = self:ClampNativeWindowSize(width, height)
+    return width, height + self:HeaderHeight()
+  end
+  local restore = window.state.roomRestore
+  local settings = restore or window.settings
+  local width, height = settings.hubWidth, settings.hubHeight
+  if not restore and shown(frame) and not host.tabMinimized then
+    width = dimension(frame, "GetWidth", width)
+    if not host.minimized and not host.collapseAnimation then height = dimension(frame, "GetHeight", height) end
+  end
+  return self:ClampWindowSize(width, height, host or window.limits)
+end
+
+function Manager:WindowSize(id)
+  local window = self:SizeWindow(id)
+  if window then return self:ReadWindowSize(window) end
+end
+
+function Manager:ChatSizeSource(source)
+  local window = self:SizeWindow((not source or source.isDocked) and "main" or source)
+  if not window then return end
+  local width, height = self:ReadWindowSize(window)
+  if not width then return end
+  return {id=window.id, token=window.token, source=window.host or window.frame, width=width, height=height}
+end
+
+local function finish(handle)
+  if handle and handle.FinishResize then handle:FinishResize() end
+end
+local function stop(window)
+  local host = window.host
+  if window.kind == "main" then
+    local ui = Core:GetModule("UIManager")
+    if ui.moverFrame then
+      ui.moverFrame:StopDragging()
+      finish(ui.moverFrame.resizeHandle)
+    end
+    finish(ui.mainResize)
+  elseif window.kind == "native" then
+    local dock = window.window.detachedLayout.dock
+    if dock then
+      dock:StopWindowDrag()
+      finish(dock.resizeHandle)
+      finish(dock.roomResize)
+    end
+  elseif host and host.hub then
+    host:StopHubMove()
+    finish(host.hubResize)
+    finish(host.roomResize)
+  end
+end
+
+-- A direct command restores maximized destinations. A background link only
+-- updates their restore rectangle, leaving the current presentation intact.
+function Manager:WriteWindowSize(window, width, height, following)
+  local host, settings, state = window.host, window.settings, window.state
+  if not self:CanMove(settings) then return end
+  stop(window)
+  local ui = Core:GetModule("UIManager")
+  if window.kind == "main" then
+    local profile = Core.db.profile
+    local restore = profile.mainChatRestore
+    if restore and following then
+      restore.width, restore.height = width, height
+      return
+    end
+    profile.frameWidth, profile.frameHeight = width, height
+    profile.mainChatRestore = nil
+    if restore and restore.anchor then
+      profile.positionAnchor = restore.anchor
+      Core:Dispatch(Constants.ACTIONS.UpdateConfig("framePosition"))
+    end
+    Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameWidth"))
+    Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameHeight"))
+    if ui.moverFrame then ui.moverFrame:UpdateLayoutBounds() end
+  elseif window.kind == "native" then
+    local frame = window.frame
+    self:ApplyNativeWindowMinimums(frame)
+    frame:SetSize(width, height - self:HeaderHeight())
+    ui:RefreshDetachedLayoutSize(window.window, width, height)
+    if not window.window.temporary and not frame.isTemporary and FCF_SavePositionAndDimensions then
+      FCF_SavePositionAndDimensions(frame)
+    end
+    local whispers = Core:GetModule("Whispers")
+    if whispers.records and whispers.records[frame] then whispers:Save() end
+  else
+    local hub = window.frame
+    local restore = state.roomRestore
+    if restore and following then
+      restore.hubWidth, restore.hubHeight = width, height
+      return
+    end
+    if hub then
+      if host.finishCollapse then host.finishCollapse() end
+      self:ClearMaximized(host)
+    end
+    if restore and restore.hubPoint then
+      settings.hubPoint, settings.hubX, settings.hubY = restore.hubPoint, restore.hubX, restore.hubY
+      if hub then
+        hub:ClearAllPoints()
+        hub:SetPoint(settings.hubPoint, UIParent, settings.hubPoint, settings.hubX, settings.hubY)
+      end
+    end
+    settings.hubWidth, settings.hubHeight = width, height
+    state.maximized, state.roomRestore = false, nil
+    if hub then
+      if host.minimized or host.tabMinimized then hub:SetWidth(width) else hub:SetSize(width, height) end
+      host:LayoutHub()
+      host:SaveMessageWindowState()
+    end
+  end
+end
+
+function Manager:SetWindowLocked(id, locked)
+  local window = self:SizeWindow(id)
+  if not window then return false end
+  window.settings.movementLocked = not not locked
+  stop(window)
+  local host = window.host
+  local dock = window.window and window.window.detachedLayout.dock
+  local button = host and host.movementLockButton or dock and dock.windowControls and dock.windowControls.lock
+  if button then button:Refresh() end
+  if host and host.hubActionButtons then self:RefreshRoomActions(host) end
+  if window.kind == "main" then
+    local ui = Core:GetModule("UIManager")
+    if ui.mainControls and ui.mainResize and ui.mainResize.SetShown then ui:RefreshMainResizeGrips() end
+  end
+  self:WindowGeometryChanged(window.id)
+  self:WindowControlsChanged()
+  return true
+end
+
+-- A preference affects the next collapse. Never expand a window to edit
+-- this value, which could steal a tab, move a hidden room or clear unread.
+function Manager:SetWindowCollapseEdge(id, edge, expected)
+  if edge ~= "TOP" and edge ~= "BOTTOM" then return end
+  local window = self:SizeWindow(id)
+  local settings = window and window.settings
+  if window and window.kind == "native" then return end
+  -- A disabled feature can still edit its saved preference. Resolve the
+  -- current table first, since a group ID or profile could have been reused.
+  if not window and expected then
+    local controller = self.chatRooms and self.chatRooms[id]
+    if controller then settings = controller:RoomGeometry()
+    elseif id == "messages" then settings = Core.db.profile.whispers
+    else settings = Core.db.char.messageWorkspaces and Core.db.char.messageWorkspaces[id] end
+  end
+  if not settings or expected and settings ~= expected then return end
+  settings.minimizeEdge = edge
+  local host = window and window.host
+  if host and host.hubActionButtons then self:RefreshRoomActions(host) end
+  self:WindowControlsChanged()
+end

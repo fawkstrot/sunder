@@ -370,9 +370,10 @@ Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=functi
         if not v then G:CloseRoom();G.frame:Hide();if G.panel then G.panel:Hide();G.column:Hide();G.surface:Hide()end end
         Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame)
       end
+      Core.Components.WindowManager:WindowAvailabilityChanged()
     end},
     collapse=G:CollapseOption(2.5),
-    roster={type="toggle",name="Show member roster",order=3,get=function()return profile().rosterShown end,set=function(_,v)profile().rosterShown=v;refresh()end},
+    roster={type="toggle",name="Show member roster",order=3,get=function()return profile().rosterShown end,set=function(_,v)G:SetRosterShown(v)end},
     notes={type="toggle",name="Show public notes on member cards",order=4,get=function()return profile().publicNotes end,set=function(_,v)profile().publicNotes=v;refresh()end},
     offline={type="toggle",name="Include offline members",order=5,get=function()return profile().offline end,set=function(_,v)profile().offline=v;refresh()end},
     sort={type="select",name="Member order",order=7,values={rank="Guild rank, then name",name="Player name"},get=function()return profile().sort end,set=function(_,v)profile().sort=v;refresh()end},

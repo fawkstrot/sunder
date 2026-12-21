@@ -250,6 +250,7 @@ function UIManager:DockWindow(frame)
   end
   if not FCF_DockFrame then Core:GetModule("Config"):Print("This client cannot dock this window.");return end
   FCF_DockFrame(frame)
+  if frame.isDocked then Core.Components.WindowManager:ForgetWindowSize(frame:GetName()) end
   if FCF_SelectDockFrame then FCF_SelectDockFrame(frame)end
   self:ScheduleChatFrameLayout(frame)
 end
@@ -311,6 +312,7 @@ function UIManager:ReleaseChatWindow(chatFrame)
     Core.Components.WindowManager:RegisterChatOpacity(window.detachedLayout.container)
   end
   window.active = false
+  Core.Components.WindowManager:ForgetWindowSize(chatFrame:GetName())
   window.slidingMessageFrame = nil
   window.tab = nil
   window.editBox = nil
@@ -379,6 +381,7 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   local slidingMessageFrame = window.slidingMessageFrame
   local editBox = self:GetLayoutEditBox(window)
   if chatFrame.isDocked then
+    if layout and wm.ForgetWindowSize then wm:ForgetWindowSize(chatFrame:GetName()) end
     if layout then wm:RegisterChatOpacity(layout.container) end
     if editBox then
       editBox:SetSunderParent(self.container, false)
@@ -486,7 +489,8 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
   self.moverFrame:StopDragging()
   local settings=host:HubSettings()
   if minimized and edge then settings.minimizeEdge=edge end
-  root.mainBottomAnchored=(minimized or root.mainBodyClipped) and settings.minimizeEdge=="BOTTOM"
+  if minimized then host.collapsedEdge=settings.minimizeEdge or "TOP" end
+  root.mainBottomAnchored=(minimized or root.mainBodyClipped) and host.collapsedEdge=="BOTTOM"
   wm:AnchorMainContainer(root,self.moverFrame)
   if host.minimized~=minimized then dock:ScheduleTabOrder() end
   host.minimized = minimized
@@ -508,6 +512,7 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
     root.mainBodyClipped = minimized
     root.mainBodyHidden = minimized
     root:SetHeight(minimized and dock:GetHeight() or Core.db.profile.frameHeight)
+    if not minimized then host.collapsedEdge=nil end
     if not minimized and root.mainBottomAnchored then
       root.mainBottomAnchored=false
       wm:AnchorMainContainer(root,self.moverFrame)
@@ -517,6 +522,7 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
     if self.combatLogBar then self.combatLogBar:UpdateVisibility() end
     wm:ApplyNativeSurface(root, dock)
     if not minimized then dock:UpdateAutomaticVisibility() end
+    wm:WindowControlsChanged()
   end
   if instant or from == target then finish(); return end
   wm:AnimateHeight(root, from, target, function(height) root:SetHeight(height) end, finish)
@@ -548,6 +554,7 @@ function UIManager:ToggleMainMaximized()
   self.dock:UpdateTabOrder()
   host.maximized = profile.mainChatRestore ~= nil
   wm:RefreshRoomActions(host)
+  wm:WindowControlsChanged()
 end
 
 function UIManager:CreateRootFrames()
@@ -590,7 +597,7 @@ function UIManager:InstallMainControls()
       wm:RefreshRoomActions(host)
     end,
     settings=function()return wm:Settings("main")end,
-    settingsAction=function()Core:GetModule("Config"):OpenSettings("windows")end,
+    settingsAction=function()Core:GetModule("Config"):InspectWindow("main")end,
     searchAction=function()
       local search=Core:GetModule("ChatCopy")
       local dock=_G.GENERAL_CHAT_DOCK
@@ -607,7 +614,10 @@ function UIManager:InstallMainControls()
   host.hubActionButtons.CollapseBottom.windowEnabled=host.hubActionButtons.CollapseTop.windowEnabled
   self.container:RegisterEvent("PLAYER_REGEN_DISABLED")
   self.container:RegisterEvent("PLAYER_REGEN_ENABLED")
-  self.container:SetScript("OnEvent",function()wm:RefreshRoomActions(host)end)
+  self.container:SetScript("OnEvent",function()
+    wm:RefreshRoomActions(host)
+    wm:WindowControlsChanged()
+  end)
   wm:RefreshRoomActions(host)
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
     if key ~= "frameWidth" and key ~= "frameHeight" then return end
@@ -786,12 +796,16 @@ function UIManager:HookChatWindowLifecycle()
     end
     self:ReleaseMessageInput(chatFrame)
     self.hooks["FCF_Close"](chatFrame)
+    Core.Components.WindowManager:ForgetWindowSize(chatFrame:GetName())
     self:ReleaseChatWindow(chatFrame)
+    Core.Components.WindowManager:WindowControlsChanged()
   end, true)
 
   local function hookLayoutChange(functionName)
     if type(_G[functionName]) == "function" and not self:IsHooked(functionName) then
       self:SecureHook(functionName, function (chatFrame)
+        if functionName=="FCF_DockFrame" and chatFrame then Core.Components.WindowManager:ForgetWindowSize(chatFrame:GetName()) end
+        Core.Components.WindowManager:WindowControlsChanged()
         self:ScheduleChatFrameLayout(chatFrame)
       end)
     end
@@ -825,6 +839,7 @@ function UIManager:OnEnable()
   end)
   self:InstallMainControls()
   if self.mainControls:HubSettings().minimized then self:SetMainMinimized(true,true) end
+  C_Timer.After(0, function() Core.Components.WindowManager:WindowGeometryChanged() end)
 end
 
 function UIManager:GetLayoutEditBox(window)

@@ -1,5 +1,42 @@
 from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
 
+paired = settings_runtime()
+paired.execute("""
+local function field(name,order,disabled)
+  return {type="input",name=name,order=order,arg="windowDimension",disabled=disabled,
+    get=function() return "450" end,set=function() error("Disabled dimension was written") end}
+end
+options.args.chat.args.windows={type="group",name="Paired dimensions",args={
+  width=field("Width",1,true),height=field("Height",2),
+  x=field("Horizontal offset",3),y=field("Vertical offset",4)}}
+""")
+register_ellesmere(paired)
+enable_inputs(paired)
+paired.execute("""
+local function checkPair(left,right,paired)
+  local a,b=inputs[left].parent,inputs[right].parent
+  assert(a.label:GetText()==left and b.label:GetText()==right)
+  if paired then
+    assert(a.point[5]==b.point[5] and a.point[4]+a.width<=b.point[4],"Inputs should share a row")
+    assert(a.label.width>=a.label:GetStringWidth() and b.label.width>=b.label:GetStringWidth())
+    assert(a.label.width+inputs[left].width+a.accept.width+40<a.width)
+  else
+    assert(a.point[5]-a.height>=b.point[5],"Stacked inputs overlapped")
+  end
+end
+renderNative("chat","Paired dimensions",850)
+checkPair("Width","Height",true)
+checkPair("Horizontal offset","Vertical offset",true)
+assert(inputs.Width.parent.alpha<1 and not inputs.Height.parent.alpha)
+inputs.Width:SetText("700");inputs.Width:fire("OnEnterPressed")
+renderNative("chat","Paired dimensions",470)
+checkPair("Width","Height",false)
+local long=string.rep("Long translated name ",4)
+options.args.chat.args.windows.args.height.name=long
+renderNative("chat","Paired dimensions",850)
+checkPair("Width",long,false)
+""")
+
 lua = settings_runtime()
 register_ellesmere(lua)
 lua.execute("""
@@ -74,15 +111,36 @@ defaults.fishing.key=originalKey;db.profile.fishing.key=originalKey
 P.Refresh,P.Schedule,F.Refresh,A.RefreshPreferences=refresh,schedule,fishRefresh,auctionRefresh
 db.char.protectedItems,db.char.fishingGear,db.char.auctionPilot=nil,nil,nil
 """)
+inspector = settings_runtime()
+register_ellesmere(inspector)
+enable_inputs(inspector)
+inspector.execute("""
+local profile=core.db.profile
+profile.frameWidth=1250
+local width=options.args.chat.args.windows.args.general.args.inspector.args.width
+assert(width.arg=="windowDimension" and width.get()=="1250")
+renderNative("chat_windows","General")
+local box=assert(inputs.Width)
+assert(box:GetText()=="1250" and box.parent.point[5]==inputs.Height.parent.point[5])
+box:SetText("1310");box:fire("OnEnterPressed")
+assert(profile.frameWidth==1310 and width.get()=="1310")
+local function edit(value)
+  box:fire("OnEditFocusGained")
+  box:SetText(value)
+  box:fire("OnTextChanged",true)
+end
+edit("-4");box:fire("OnEnterPressed")
+assert(notice==width.validate(nil,"-4") and box:GetText()=="1310","Invalid numeric draft stayed visible")
+edit("1390")
+core.Components.WindowManager:SetWindowLocked("main",true)
+box:fire("OnEditFocusLost")
+assert(width.disabled() and width.get()=="1310" and box:GetText()=="1310","Disabled numeric draft stayed visible")
+core.Components.WindowManager:SetWindowLocked("main",false)
+edit("1");box:fire("OnEditFocusLost")
+assert(box:GetText()==width.get() and box:GetText()~="1","Clamped size did not replace the draft")
+""")
 lua.execute("""
 local profile=core.db.profile
-local previousWidth=profile.frameWidth
-profile.frameWidth=1250
-local width=assert(renderNative("chat_windows","General").Width)
-assert(width.maximum>=1250 and width.value==1250,"Saved width exceeds the Ellesmere slider")
-width.set(1310)
-assert(profile.frameWidth==1310 and width.get()==1310)
-profile.frameWidth=previousWidth
 local whispers=profile.whispers
 whispers.hubMatchChat=false; whispers.hubBackgroundOpacity=.36
 local appearance=renderNative("chat_appearance","Whisper windows")
@@ -401,7 +459,9 @@ host.finishCollapse=function() host.collapseAnimation=nil;host.minimized=true;ho
 host.hubOpenedAt=0
 keep.set(false);collapse.set("BOTTOM")
 assert(not saved.keepMessagesOpen and saved.minimizeEdge=="BOTTOM" and host.hubOpenedAt==42)
-assert(not host.collapseAnimation and not host.minimized,"Changing edge left the group collapsed")
+assert(host.collapseAnimation and host.finishCollapse,"A preference interrupted the current transition")
+host.finishCollapse()
+assert(host.minimized,"Changing a future preference restored the group")
 assert(not args.keep.get() and args.collapse.get()=="BOTTOM")
 args.keep.set(nil,true);args.collapse.set(nil,"TOP")
 assert(keep.get() and collapse.get()=="TOP")
@@ -435,7 +495,7 @@ assert(not W.workspaces.group1,"Browsing settings reactivated a retired group sh
 restored.keep.set(nil,false);cached[restored.collapse.name].set("TOP")
 assert(not restored.keep.get() and restored.collapse.get()=="TOP" and not W.workspaces.group1)
 whispers.visibility.args.collapse.set(nil,"TOP")
-assert(cfg.minimizeEdge=="TOP" and not W.minimized)
+assert(cfg.minimizeEdge=="TOP" and W.minimized and W.windowManuallyClosed,"A collapse preference reopened Whispers")
 whispers.routing.args.open.func(ace)
 assert(W.hub:IsShown() and not aceShown,"Rebuilding Groups broke the original Whispers action")
 
@@ -647,14 +707,19 @@ core.db:DeleteProfile("Profile created elsewhere")
 tick()
 active="chat_windows"
 local pageName="General"
+local windowPage=options.args.chat.args.windows.args.general.args
+assert(windowPage.section3.hidden())
+windowPage.inspector.args.advanced.func()
+assert(not windowPage.section3.hidden())
 renderNative(active,pageName)
-local width=options.args.chat.args.windows.args.general.args.section3.args.frameWidth
+local width=options.args.chat.args.windows.args.general.args.section3.args.minimumWidth
 local minimum=width.min
 width.min=minimum+1
 local previousBuilds=rebuilt
 restore(active,pageName)
 assert(rebuilt==previousBuilds+1,"Window bounds stayed stale on a cached slider")
 width.min=minimum
+windowPage.inspector.args.advanced.func()
 C_Timer.After=previous
 api.GetPluginModuleKey=nil
 """)
@@ -870,6 +935,7 @@ assert(not db.profiles._noLoc and db.profiles["---Raid"] and db.profiles["profil
 for locale in ("deDE", "esES", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"):
     localized = settings_runtime(locale)
     register_ellesmere(localized)
+    enable_inputs(localized)
     localized.execute("""
     local name="Width Chat Lock Frame"
     core.db:SetProfile(name)
@@ -882,12 +948,15 @@ for locale in ("deDE", "esES", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "
     assert(current:find(name,1,true),locale.." changed the profile label to "..current)
     assert(core:Localize("FrameRate and Widths")=="FrameRate and Widths",locale.." translated part of an unknown label")
     assert(core:Localize("Width")~="Width")
-    local width=options.args.chat.args.windows.args.general.args.section3.args.frameWidth
-    assert(width.name==core:Localize("Width") and width.desc:find("600") and not width.desc:find("Sets the width",1,true))
+    local width=options.args.chat.args.windows.args.general.args.inspector.args.width
+    assert(width.name==core:Localize("Width"))
+    local description=core:Localize("Sets the width of the chat frame in pixels.\\nDefault: 600")
+    assert(description:find("600") and not description:find("Sets the width",1,true))
     assert(core:Localize("|cffffd100Width|r")=="|cffffd100"..width.name.."|r")
     local module,page=modules.Ellesmere:GetOptionsDestination(core:GetSettingsPath("windows"))
     assert(module=="chat_windows" and page==options.args.chat.args.windows.args.general.name)
-    assert(renderNative(module,page)[width.name],"Localized link does not open width settings")
+    renderNative(module,page)
+    assert(inputs[width.name]:GetText()==width.get(),"Localized link does not open width settings")
     local picker=renderNative("profile")[profile.args.choose.name]
     assert(picker.values[picker.value]==name and picker.values._noLoc,"Ellesmere can translate a profile name")
     """)
@@ -962,4 +1031,118 @@ for _,invalid in ipairs({
 end
 local clean=assert(roundtrip({bodyPadding=7,private=true,partyChat={unknown=true},itemProtection={protectedItems={}}}))
 assert(clean.bodyPadding==7 and not clean.private and not clean.partyChat.unknown and not clean.itemProtection.protectedItems)
+""")
+
+# Mirror the same marked controls in AceConfigDialog's widget tree and an actual EUI page.
+dimensions = settings_runtime()
+dimensions.execute("""
+size="610"
+local function read() return size end
+local function write(_,value) size=value end
+fields={
+  width={type="input",name="Dimension",arg="windowDimension",get=read,set=write},
+  preview={type="description",name=read,arg="windowDimension"},
+  draft={type="input",name="Draft",get=read,set=write},
+}
+options.args.chat.args.windows={type="group",name="Fixture dimensions",args=fields}
+""")
+register_ellesmere(dimensions)
+enable_inputs(dimensions)
+dimensions.execute("""
+local api,dialog=EllesmereUI,core.Libs.AceConfigDialog
+function api.GetPluginModuleKey(_,key) return key end
+function api:GetActiveModule() return "chat" end
+function api:IsShown() return true end
+function api:RefreshPage() error("Geometry rebuilt the page") end
+local original=makeFrame
+local preview
+function makeFrame(...)
+  local f=original(...)
+  if ...=="Label" then
+    function f:SetText(value) self.text=value;if value=="610" then preview=self end end
+  end
+  return f
+end
+renderNative("chat","Fixture dimensions")
+local width,draft=inputs.Dimension,inputs.Draft
+assert(width:GetText()=="610" and preview:GetText()=="610")
+draft:SetText("unfinished")
+local visible=true
+local function widget(option)
+  return {frame={IsVisible=function() return visible end},
+    GetUserDataTable=function() return {option=option} end,
+    SetText=function(self,value) self.text=value end}
+end
+local field,label,other=widget(fields.width),widget(fields.preview),widget(fields.draft)
+local panelField=widget(fields.width)
+dialog.BlizOptions={Sunder={Sunder={children={panelField}}}}
+dialog.OpenFrames={Sunder={children={{children={field,label,other}}}}}
+local pending
+function C_Timer.After(_,callback) assert(not pending,"Duplicate timer");pending=callback end
+size="620";modules.Config:WindowGeometryChanged()
+size="630";modules.Config:WindowGeometryChanged()
+local run=pending;pending=nil;run()
+assert(field.text=="630" and panelField.text=="630" and label.text=="630" and not other.text)
+assert(width:GetText()=="630" and preview:GetText()=="630" and draft:GetText()=="unfinished")
+C_Timer.After=function(_,callback) callback() end
+width:SetText("640");width:fire("OnEnterPressed")
+assert(size=="640","Next edit discarded after a geometry refresh")
+-- AceGUI retains pending edits after focus moves to another control.
+field.button={IsShown=function() return true end};field.text="765"
+modules.Config:WindowGeometryChanged()
+assert(field.text=="765","An unrelated geometry notification discarded an AceGUI draft")
+local registry=core.Libs.AceConfigRegistry
+local notify=registry.NotifyChange
+function registry:NotifyChange() error("Match resize rebuilt a pending AceGUI draft") end
+modules.Config.inspector={mode="match"}
+local refresh=api.RefreshPage
+function api:RefreshPage() end
+modules.Config:WindowGeometryChanged()
+api.RefreshPage=refresh
+modules.Config.inspector=nil
+registry.NotifyChange=notify
+field.button=nil;field.text="640"
+visible=false;size="650";modules.Config:WindowGeometryChanged()
+assert(field.text=="640","Hidden Ace widgets updated")
+visible=true
+field.editbox={HasFocus=function() return true end}
+function width:HasFocus() return true end
+width:SetText("unfinished")
+size="660";modules.Config:WindowGeometryChanged()
+assert(width:GetText()=="unfinished" and field.text=="640" and panelField.text=="660")
+assert(preview:GetText()=="660" and label.text=="660")
+function api:IsShown() return false end
+size="670";modules.Config:WindowGeometryChanged()
+assert(preview:GetText()=="660" and label.text=="670")
+function api:IsShown() return true end
+local builds=0
+function api:RefreshPage(rebuild) if rebuild then builds=builds+1 end end
+width:fire("OnEditFocusGained")
+modules.Ellesmere:ScheduleOptionsRefresh(true)
+assert(builds==0,"A layout update dropped an active numeric draft")
+function width:HasFocus() return false end
+width:fire("OnEditFocusLost")
+assert(builds==1 and width:GetText()=="670" and size=="670","Deferred refresh lost or stale text committed")
+""")
+
+from work import window_inspector_cases
+window_inspector_cases.run()
+
+constraints = settings_runtime()
+constraints.execute("""
+local changes = 0
+function core.Components.WindowManager:WindowGeometryChanged() changes=changes+1 end
+for _,key in ipairs({"bodyPadding","font","whispers"}) do
+  local before = changes
+  core:Dispatch(vars[2].ACTIONS.UpdateConfig(key))
+  assert(changes>before,"no match refresh when content limits changed through "..key)
+end
+local before = changes
+core:Dispatch(vars[2].ACTIONS.UpdateConfig("frameWidth"))
+assert(changes==before,"own width notification re-entered match resolution")
+modules.Config.inspector={id="main",mode="position"}
+local refresh=0
+function modules.Config:WindowGeometryChanged() refresh=refresh+1 end
+core:Dispatch(vars[2].ACTIONS.SaveFramePosition({point="TOPLEFT",xOfs=45,yOfs=-60}))
+assert(refresh==1 and core.db.profile.positionAnchor.xOfs==45,"General drag left position fields stale")
 """)

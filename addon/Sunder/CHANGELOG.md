@@ -37,7 +37,7 @@
 - Stun Meters defaults to a framed cast-bar style with textured source colors, a drain spark and a fixed countdown readout with tenths below five seconds. The original Compact style remains available.
 - Stun Meters can show compact crowd-control bars under visible enemy nameplates, with optional target and focus deduplication. Preview the layout without a target from the Enemy nameplates settings.
 - Added Auctions for WoW Forever faction houses, enabled by default. The scan results rank relist candidates and below-vendor deals, show current price tiers and baseline progress, and refresh while open. The trade log matches player-confirmed buys, postings, and collected auction mail to trial lots.
-- Copy width, height, or both from any chat room or detached chat to unlocked windows. Each destination applies its own minimum. The minimap and Chat Windows settings keep shortcuts for General.
+- Open **Window settings** to see and edit the current dimensions. Choose **Match size…** to copy another window once or keep following its width, height or both. **Copy size to…** lets you select several destinations. Locking a window pauses its matches.
 - Chat windows use a fixed 28-unit title bar and a shaded lower seam. Bronze mode uses Blizzard's native header art when available. Removed the header gap and all dedicated title-bar appearance controls and presets.
 - Continued the background behind the translucent header seam, centered chat titles and controls, and gave Aged bronze window actions shared Blizzard button plates and warm glyphs.
 - Drag the title bar to move a chat window. Header unread counts fit between the title icon and name, with a dim zero and a slow gold pulse on new unread messages.

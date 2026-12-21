@@ -86,6 +86,7 @@ function DetachedChatDockMixin:StopWindowDrag()
   if not frame.isDocked and not frame.isTemporary and FCF_SavePositionAndDimensions then
     FCF_SavePositionAndDimensions(frame)
   end
+  Core.Components.WindowManager:WindowPositionChanged()
   self:UpdateAutomaticVisibility()
 end
 

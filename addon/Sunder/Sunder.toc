@@ -59,6 +59,9 @@ Sunder\utils.lua
 Sunder\Components\ResizeHandle.lua
 Sunder\Components\GradientBackground.lua
 Sunder\Components\WindowManager.lua
+Sunder\Components\WindowSizing.lua
+Sunder\Components\WindowMatching.lua
+Sunder\Components\WindowPosition.lua
 Sunder\Components\ChatDock.lua
 Sunder\Components\ChatDockTabs.lua
 Sunder\Components\DetachedChatDock.lua
@@ -89,6 +92,7 @@ Sunder\Modules\ProfileTransfer.lua
 Sunder\Modules\Config.lua
 Sunder\Modules\ConfigProfiles.lua
 Sunder\Modules\ConfigChatPages.lua
+Sunder\Modules\WindowInspector.lua
 Sunder\Modules\ConfigMessagePages.lua
 Sunder\Modules\ConfigSupportPages.lua
 Sunder\Modules\Fonts.lua

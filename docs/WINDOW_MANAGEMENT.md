@@ -35,15 +35,27 @@ Semantic IDs choose a stable icon and default tooltip through `windowActions` an
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
 
-## Bulk window commands
+## Matching window sizes
 
-Right-click the Sunder minimap button or open **Sunder Chat → Chat windows → General → Frame**. In Ellesmere, start at **Chat windows**.
+Open **Window settings** from a room menu or by right-clicking a native tab. You can also select the window in **Sunder Chat → Chat windows → General**. In Ellesmere, start at **Chat windows**. The width and height fields update when you finish resizing. Position fields refresh after a drag. Changing **Collapse toward** affects the next collapse. A collapsed window restores from its original edge and keeps unread messages until you view it. **Reset position** centers the window. **Advanced layout…** includes precise placement and shared limits.
+
+To make Whispers the same size as General, choose **Match size…** on Whispers. Pick General and check **New size**. Choose **Copy once**, or enable **Keep matched** and choose **Apply match**. You can follow width and height separately. The other dimension stays editable. **Unlink width** or **Unlink height** keeps the current value. Each destination applies its own minimum, including the title and any expanded roster. A change to the roster, text size or content padding rechecks the limits, even if the room has never opened.
+
+Locking a window pauses its incoming matches. Unlock to catch up. If Ellesmere owns a dimension, change that link in Edit UI. Sunder rejects cycles. Matches between Sunder rooms are saved per character and profile. A link involving a detached native slot lasts for this session and ends when the slot is docked or released. Removing a whisper group also removes its links. Replacing, resetting or deleting a profile clears that layout's links.
+
+Disabling a room or displaying a sample conversation temporarily removes it from the list. A feature's saved collapse preference remains editable while disabled. Re-enable the room or clear the preview to catch up without opening any windows. During preview, the real room's grips cannot change saved dimensions.
+
+Returning a detached whisper to a group ends matches with that detached slot. If you detach that conversation again, it starts at its previous detached size.
+
+## Commands for multiple windows
+
+Right-click the minimap button for the General shortcuts. Under **Advanced layout…** you can also show all windows.
 
 - **Show all windows** expands General, restores minimized rooms and named Whispers groups, opens enabled Whispers and Party Chat, and opens enabled Guild Chat when you belong to a guild. It also reveals open native detached windows. Docked tabs stay in General, and unused native slots stay closed. The command opens windows without claiming Enter.
-- **Apply this size to all windows** copies width, height, or both from the room whose window menu you open. Right-click a General or detached native chat tab for the same action. The minimap menu uses General as the source. In **General → Frame**, **Apply General's size to all windows** copies both dimensions to unlocked windows.
-- The source stays as it is. Each unlocked destination applies its own minimum, so one room that needs more space cannot widen the others. Sunder reports if any windows needed their minimum or were skipped because they are locked. Native detached heights include their headers. Collapsed and closed rooms save the new expanded size without opening. Maximized destinations return to their usual anchor and take the copied size.
+- **Copy size to…** starts at the source window. Choose width, height or both and select the destinations. Locked windows and dimensions already controlled by a match are excluded. The source stays as it is.
+- Detached heights include their headers. Collapsed and closed rooms save their expanded size without opening. A maximized source supplies its normal size. An explicit change to a maximized destination restores its usual anchor. Entering or copying the existing size leaves its state alone. Later changes to a source update the destination's restore size while it remains maximized.
 
-Both commands wait until combat ends. A size copy uses the source dimensions shown in the menu when you choose the command. The minimap menu also carries the layout lock toggle. The `/sunder lock` command still toggles layout editing directly.
+Size matches and copies wait until combat ends. The latest choice wins separately for each dimension. A one-time copy captures the size when you apply it. Sunder checks that the same windows still exist before making a change. The minimap menu also carries the layout toggle. The `/sunder lock` command toggles layout editing directly.
 
 ## Window opacity
 
@@ -208,7 +220,7 @@ WindowManager owns the Archive header capability and original archive-box icon. 
 
 WindowManager supplies the fixed title geometry and the shared surface owns its lower seam. CombatLogBar keeps its native above- or below-header filter placement and explicit offset. The transcript and scroll rail begin at their existing content inset under the title or any separately visible toolbar.
 
-Shared minimum width and height live under Chat windows → General → Frame, defaulting to 360 × 220 px. MinimumWindowSize/ClampWindowSize combine these preferences with readable typography, header action width and view content requirements. ResizeHandle applies them during held drags for both grips and edit overlays. Native restore/layout, room restore/maximize, Config dimensions and Ellesmere callbacks use the same policy. Config:RefreshWindowSizeOptions keeps AceConfig’s numeric range bounds current. Global changes defer during combat and collapsed animation geometry is exempt.
+Shared minimum width and height default to 360 × 220. WindowManager's MinimumWindowSize and ClampWindowSize combine them with typography, header action width and content requirements. WindowSizing reads normal geometry, WindowMatching handles per-axis ownership and combat replay, and WindowPosition handles anchored recovery. The resize grip, native restore, room restore, fields and Edit UI use the same policy. The inspector refreshes live dimensions after completed changes. Global changes defer in combat and collapse animations are exempt.
 
 PeopleSidebarWidth now targets 130 px, with PEOPLE_TRANSCRIPT_RESERVE naming the separate 220 px transcript-width reserve. RosterExpandedHeight owns the minimum space needed to show expanded roster controls. Equal pixel values with other purposes are unrelated.
 

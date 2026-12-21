@@ -1,5 +1,9 @@
 # Testing Sunder
 
+The nested window constraint, native drag and settings checks cover position fields after all three kinds of drag and direction changes during combat, transitions or while hidden. They exercise showing and hiding a roster with linked dimensions, collapsed and unopened rooms, guarded position recovery and unchanged maximized dimensions. The nested Whispers checks retire a detached match on regrouping and reuse a previously maximized shell. The window inspector checks both room enable toggles with a downstream match, all three disabled room preferences and the unavailable Whispers shortcut. The Guild fixture tests a dormant Sunder link beneath an active Ellesmere match.
+
+Run `test --focus guild_chat global_appearance editors_bounds settings094 edit_registration0910` for window matching. The nested window inspector and position cases exercise both settings adapters, stale edits, locks and recovery. Guild scenarios cover visible and restore sizes, native title conversion, independently linked axes, loops, lock catch-up, selection, slot reuse and ordered combat replay. The resize and Edit UI fixtures check protected manual resizing and external ownership. Verify the displayed numbers with settings open in each simulated host, then repeat with a real drag in Forever.
+
 Run the repository CLI from its root. The runner supplies the addon path, interpreter, working directory and globals required by the regression fixtures. Use `.venv/bin/python` on Unix.
 
 ```powershell

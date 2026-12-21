@@ -20,7 +20,7 @@ Type `/sunder` or click the minimap emblem to open Home. Right-click the emblem 
 | Join a chat room | `/sunder guild` opens [Guild Chat](docs/GUILD_CHAT.md). `/sunder party` and `/sunder raid` open the same [group room](docs/PARTY_CHAT.md). |
 | Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
-| Arrange chat | `/sunder lock` toggles layout editing. Use a room menu or a native tab's context menu to [apply a window size](docs/WINDOW_MANAGEMENT.md) to other windows. The minimap menu uses General as the source. |
+| Arrange chat | Open a window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |
 | Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` controls dimming in combat and at rest. Combat Log is exempt. |
 | Protect a copy of an item | `/sunder items` opens [Item Protection](docs/ITEM_PROTECTION.md). Unprotect the copy before using or moving it. Verify before selling, trading or destroying it. |
 | Choose who can request a reset | Open [Whitelist](docs/WHITELIST.md), type a few letters and press Tab to complete the full character name. Invite and reset permissions start off and are granted separately. |

@@ -73,8 +73,30 @@ local function inspect(group)
  end
 end
 inspect(options)
-assert(found.frameWidth.min==520 and found.frameHeight.min==300)
-assert(found.frameWidth.softMin==520 and found.frameWidth.softMax>=520)
+assert(not found.frameWidth and not found.frameHeight,"old ranges duplicated the live fields")
+local inspector=options.args.chat.args.windows.args.general.args.inspector.args
+assert(inspector.width.type=="input" and inspector.height.type=="input")
+assert(inspector.summary.name():find("520 × 300",1,true),"live minimum is missing")
+local pw,ph=core.db.profile.frameWidth,core.db.profile.frameHeight
+inspector.width.set(nil,"110"); inspector.height.set(nil,"150")
+assert(inspector.width.get()=="520" and inspector.height.get()=="300","typed values escaped the window minimum")
+inspector.lock.set(nil,true)
+assert(inspector.width.disabled() and inspector.height.disabled())
+inspector.width.set(nil,"820"); inspector.height.set(nil,"900")
+assert(inspector.width.get()=="520" and inspector.height.get()=="300","typed values bypassed the lock")
+inspector.lock.set(nil,false)
+local manager=core.Components.WindowManager
+local db=core.db
+local key=db:GetCurrentProfile()
+db.char.windowSizeLinks={[key]={messages={width="main"}},Retired={main={height="messages"}}}
+manager.sessionSizeLinks={ChatFrame8={}}
+manager:ChangeSizeProfile("OnProfileDeleted","Retired")
+assert(not db.char.windowSizeLinks.Retired and db.char.windowSizeLinks[key].messages)
+manager:ChangeSizeProfile("OnProfileChanged",key)
+assert(db.char.windowSizeLinks[key].messages and not manager.sessionSizeLinks)
+manager:ChangeSizeProfile("OnProfileReset")
+assert(not db.char.windowSizeLinks[key],"a profile reset retained matching rules")
+core.db.profile.frameWidth,core.db.profile.frameHeight=pw,ph
 local frame=options.args.chat.args.windows.args.general.args.section3.args
 assert(frame.minimumWidth and frame.minimumHeight)
 core.db.profile.windowMinWidth,core.db.profile.windowMinHeight=oldWidth,oldHeight
@@ -234,6 +256,12 @@ ui.dock:GetScript("OnDragStart")(ui.dock,"LeftButton");assert(ui.moverFrame.drag
 ui.dock:GetScript("OnDragStop")(ui.dock,"LeftButton");assert(not ui.moverFrame.dragging)
 local actions=host.hubActionButtons
 assert(actions.Search:IsShown() and actions.Search.actionKey=="search")
+local config=Core:GetModule("Config")
+local target="guild"
+function config:InspectWindow(id)target=id end
+function config:OpenSettings()end
+click(actions.Settings)
+assert(target=="main","General settings retained another window as target")
 local getModule,selected=Core.GetModule,GENERAL_CHAT_DOCK.selected
 local opened
 local search={ShowSearch=function(_,frame)opened=frame end,ShowAllSearch=function()opened="all" end}

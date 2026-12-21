@@ -109,11 +109,11 @@ end
 function G:ShowGuildInfo()
   if not self.room then return end
   Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)
-  self.infoMode="guild";self.infoMember=nil;self:EnsureGuildInfo();self.infoDrawer.scroll:SetVerticalScroll(0);self.room:LayoutHub();wm():RefreshRoomActions(self.room)
+  self.infoMode="guild";self.infoMember=nil;self:EnsureGuildInfo();self.infoDrawer.scroll:SetVerticalScroll(0);self:RoomContentChanged()
 end
 function G:ShowMemberCard(member)
   if not member or member.guildKey~=self.currentGuild then return end
-  self.infoMode="member";self.infoMember=member.key;self.infoGuild=self.currentGuild;self:EnsureGuildInfo();self.infoDrawer.scroll:SetVerticalScroll(0);self.room:LayoutHub();wm():RefreshRoomActions(self.room)
+  self.infoMode="member";self.infoMember=member.key;self.infoGuild=self.currentGuild;self:EnsureGuildInfo();self.infoDrawer.scroll:SetVerticalScroll(0);self:RoomContentChanged()
 end
 function G:ToggleGuildInfo()
   if self.infoMode=="guild"then self:CloseGuildInfo()else self:ShowGuildInfo()end
@@ -121,7 +121,7 @@ end
 function G:CloseGuildInfo()
   self.infoMode=nil;self.infoMember=nil
   if self.infoDrawer then self.infoDrawer:Hide()end
-  if self.room then self.room:LayoutHub();wm():RefreshRoomActions(self.room)end
+  if self.room then self:RoomContentChanged()end
 end
 function G:RefreshGuildInfo()
   if not self.infoMode or not self.infoDrawer then return end

@@ -509,6 +509,20 @@ function W:Place(frame, destination, selectIt)
   local scrollIndex = window.slidingMessageFrame.state.scrollIndex or 1
   local messageOffset = window.slidingMessageFrame.state.messageOffset or 0
   if r.placement == "hub" and destination ~= "hub" then self:RemoveHubTab(frame) end
+  if r.placement == "detached" and destination ~= "detached" then
+    -- The native shell may stay allocated when the conversation rejoins a
+    -- group. Retire its ownership before the same frame can be detached again.
+    if not frame.isDocked then
+      local width, height = frame:GetWidth(), frame:GetHeight()
+      if (not canaccessvalue or canaccessvalue(width) and canaccessvalue(height))
+        and type(width)=="number" and type(height)=="number" and width>0 and height>0 then
+        r.saved = r.saved or {}
+        r.saved.width, r.saved.height = width, height
+      end
+    end
+    WM:ForgetWindowSize(frame:GetName())
+    WM:WindowControlsChanged()
+  end
   r.placement = destination
   window.slidingMessageFrame.whisperDock = nil
   window.slidingMessageFrame.whisperFullSurface = nil
@@ -744,13 +758,18 @@ function W:ApplySettings(relocate, changedKey)
     if not cfg.enabled then self.hub:Hide() end
     if cfg.enabled and not self.windowManuallyClosed and cfg.visibility == "always" and #self.hubOrder > 0 then self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1) end
     if relocate then
+      self.maximized = not not cfg.maximized
       self.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,self))
       self.hub:ClearAllPoints(); self.hub:SetPoint(cfg.hubPoint, UIParent, cfg.hubPoint, cfg.hubX, cfg.hubY)
       self:LayoutHub()
+      WM:RefreshRoomActions(self)
     end
   end
   self:RefreshHubStyle()
   Core:Dispatch(Constants.ACTIONS.UpdateConfig("whispers"))
+  if relocate or changedKey == "enabled" then
+    WM:WindowAvailabilityChanged()
+  end
   if self.previewActive and (not changedKey or changedKey == "timestamps" or changedKey == "timestampFormat" or changedKey == "distinguishReplies" or changedKey == "replyColor" or changedKey == "replyMarker") then
     self:RenderPreview()
   end

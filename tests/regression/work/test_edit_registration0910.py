@@ -25,6 +25,97 @@ assert(link.module=="plugin:Sunder:chat_windows" and link.page=="Allgemein")
 assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"private settings map was changed")
 open=false;eui:RefreshEditElements()
 assert(not registry.Sunder_ChatFrame3 and not EllesmereUI._ELEMENT_SETTINGS_MAP.Sunder_ChatFrame3,"closed slot left a mover")
+-- General and rooms must preserve the restore rectangle while maximized.
+local profile,main,room=Core.db.profile,registry.Sunder_Chat,registry.Sunder_Whispers_messages
+local cfg=W:HubSettings()
+local function blocked(element)
+ element.setWidth(element.key,880);element.setHeight(element.key,520)
+ element.savePosition(element.key,"BOTTOMLEFT","BOTTOMLEFT",5,6);element.clearPosition()
+end
+local width,height,anchor=profile.frameWidth,profile.frameHeight,profile.positionAnchor
+local rw,rh,rx=cfg.hubWidth,cfg.hubHeight,cfg.hubX
+profile.mainChatRestore={width=620,height=385,anchor=anchor}
+W.maximized=true;cfg.roomRestore={hubWidth=615,hubHeight=315}
+eui:OnEllesmereEditSession(true)
+assert(main.sizeNote and room.sizeNote,"maximized movers did not explain disabled sizing")
+blocked(main);blocked(room)
+assert(profile.frameWidth==width and profile.frameHeight==height and profile.positionAnchor==anchor)
+assert(cfg.hubWidth==rw and cfg.hubHeight==rh and cfg.hubX==rx)
+eui:OnEllesmereEditSession(false,"discard")
+assert(profile.mainChatRestore.width==620 and cfg.roomRestore.hubHeight==315)
+profile.mainChatRestore=nil;W.maximized=false;cfg.roomRestore=nil
+eui:RefreshEditElements()
+assert(not main.sizeNote and not room.sizeNote)
+assert(W.minimized)
+local compact=W.hub:GetHeight()
+room.setWidth(room.key,870);room.setHeight(room.key,530)
+local normalW,normalH=room.getSize()
+assert(normalW==870 and normalH==530 and cfg.hubHeight==530 and cfg.hubWidth==870,"missing expanded room size")
+assert(W.minimized and W.hub:GetHeight()==compact,"external edit stretched collapsed presentation")
+room.setHeight(room.key,nil)
+assert(cfg.hubHeight==530,"empty match callback persisted compact height")
+W:SetMinimized(false,true)
+W.hub:Hide()
+W.hub:SetHeight(310)
+room.setWidth(room.key,875)
+assert(not W.hub:IsShown() and cfg.hubWidth==875 and cfg.hubHeight==530,"hidden frame overrode saved height")
+room.setWidth(room.key,870)
+W.hub:Show()
+W:SetMinimized(true,true)
+rx=cfg.hubX
+W.previewActive=true;eui:RefreshEditElements()
+assert(room.isHidden() and not eui:WindowMatchKey(W.hub))
+blocked(room)
+assert(cfg.hubWidth==870 and cfg.hubHeight==530 and cfg.hubX==rx,"preview edited real geometry")
+W.previewActive=nil;eui:RefreshEditElements()
+assert(registry.Sunder_Whispers_messages==room and not room.isHidden())
+room.setWidth(room.key,rw);room.setHeight(room.key,rh)
+local wm=Core.Components.WindowManager
+-- Expanding for Edit UI temporarily takes a minimized room off General.
+local oldStrip,oldRoot=wm.RefreshMinimizedTabs,ui.container
+wm.RefreshMinimizedTabs=function()end
+ui.container=ui.container or CreateFrame("Frame",nil,UIParent)
+wm:SetTabMinimized(W,true)
+for _,action in ipairs({"discard","save"})do
+ eui:OnEllesmereEditSession(true)
+ assert(not W.minimized and W.hub:IsShown())
+ room.setHeight(room.key,471)
+ eui:OnEllesmereEditSession(false,action)
+ assert(W.tabMinimized and wm.minimizedHosts[W] and W.minimized and not W.hub:IsShown(),"Edit UI lost the General tab on "..action)
+ assert(cfg.hubHeight==(action=="save" and 471 or rh),"Edit UI lost expanded geometry on "..action)
+end
+wm:RemoveMinimizedTab(W)
+ui.container=oldRoot;wm.RefreshMinimizedTabs=oldStrip
+W:SetMinimized(false,true);W.hub:Show()
+local oversize=UIParent:GetWidth()+500
+W.hub:SetWidth(oversize);W:SaveHubGeometry()
+eui:OnEllesmereEditSession(true)
+room.setWidth(room.key,850)
+main.setWidth(main.key,830)
+wm:Settings("main").movementLocked=true
+eui:OnEllesmereEditSession(false,"discard")
+assert(cfg.hubWidth==oversize,"discard applied screen bounds to an existing window")
+assert(profile.frameWidth==width and wm:Settings("main").movementLocked,"discard lost geometry after locking")
+wm:Settings("main").movementLocked=nil
+room.setWidth(room.key,rw);room.setHeight(room.key,rh)
+W:SetMinimized(true,true)
+-- Roster rooms persist restore geometry beside the settings table.
+local previous=wm.chatRooms
+local roster={frame={},editKey="Sunder_GuildChat",roomSettings="guild"}
+local host={roomController=roster,hub=CreateFrame("Frame",nil,UIParent)}
+local settings,state={hubWidth=1000,hubHeight=660},{roomRestore={hubWidth=650,hubHeight=390}}
+host.hub:SetSize(1000,660);host.hub.sunderWindowHost=host
+function host:WorkspaceName()return "Guild"end
+function host:HubSettings()return settings end
+function roster:RoomGeometry()return settings,state end
+function roster:IsRoom(f)return f==self.frame end
+roster.room=host;wm.chatRooms={guild=roster}
+eui:RefreshEditElements()
+local guild=assert(registry.Sunder_GuildChat)
+assert(guild.sizeNote)
+blocked(guild)
+assert(host.hub:GetWidth()==1000 and state.roomRestore.hubWidth==650)
+wm.chatRooms=previous;eui:RefreshEditElements()
 local frame=unused.chatFrame;unused.temporary=true;frame.inUse=false
 assert(not eui:IsDetachedEditWindow(unused),"retired temporary slot exposed")
 frame.inUse=true;assert(eui:IsDetachedEditWindow(unused),"live temporary conversation lost")
@@ -39,6 +130,40 @@ local refresh,layouts=ui.RefreshChatFrameLayout,0
 function ui:RefreshChatFrameLayout(target)assert(target==frame);layouts=layouts+1 end
 eui:RefreshEditElements()
 local mover=assert(registry.Sunder_ChatFrame9)
+local wm=Core.Components.WindowManager
+assert(not eui:WindowMatchOwner(frame,"width"),"absent optional API claimed width")
+assert(eui:WindowMatchKey(frame)==mover.key and eui:WindowMatchKey(ui.moverFrame)=="Sunder_Chat")
+assert(eui:WindowMatchKey(W.hub)=="Sunder_Whispers_messages")
+EllesmereUI.GetWidthMatchTarget=function(key)return key=="Sunder_Chat" and "Map" or key==mover.key and "Meter" end
+EllesmereUI.GetHeightMatchTarget=function(key)return key=="Sunder_Whispers_messages" and "Bars" end
+EllesmereUI.GetBarLabel=function(key)if key=="Meter" then return "Damage meter" end end
+local label,target=eui:WindowMatchOwner(frame,"width")
+assert(label=="Damage meter" and target=="Meter" and not eui:WindowMatchOwner(frame,"height"))
+assert(eui:WindowMatchOwner(ui.moverFrame,"width")=="Map" and eui:WindowMatchOwner(W.hub,"height")=="Bars")
+local original=W.workspaces.messages
+W.workspaces.messages={}
+assert(not eui:WindowMatchOwner(W.hub,"height"),"retired workspace kept external ownership")
+W.workspaces.messages=original
+EllesmereUI.GetHeightMatchTarget=function()error("missing capability")end
+assert(not eui:WindowMatchOwner(frame,"height"))
+local pw,ph=mover.getMatchPad(mover.key)
+local fw,fh=mover.getSize(mover.key)
+assert(pw==0 and ph==28 and fw==550 and fh==310,"match padding changed native owner dimensions")
+local oldCanEdit,oldChanged=wm.CanEditSizeAxis,wm.WindowGeometryChanged
+local changes,blocked=0,"height"
+function wm:CanEditSizeAxis(owner,axis,external)
+ if owner==frame then assert(external==true);return axis~=blocked end
+ return true
+end
+function wm:WindowGeometryChanged(owner)
+ if owner==frame then
+  changes=changes+1
+  if changes==1 then mover.setWidth(mover.key,950)end
+ end
+end
+mover.setHeight(mover.key,380)
+assert(frame:GetHeight()==310 and changes==0,"Ellesmere overrode a Sunder match")
+blocked=nil
 local replacement={placement="detached",key="replacement",saved={x=25}}
 W.records[frame]=replacement
 eui:RefreshEditElements()
@@ -46,6 +171,7 @@ assert(registry.Sunder_ChatFrame9==mover,"reused slot duplicated its mover")
 mover.savePosition(mover.key,"BOTTOMLEFT","BOTTOMLEFT",35,45)
 assert(first.saved.x==11 and replacement.saved.x==35 and replacement.saved.y==45,"mover saved the retired conversation")
 mover.setWidth(mover.key,640);mover.setHeight(mover.key,390)
+assert(changes==3,"external position or size did not notify the current owner")
 assert(not first.saved.width and not first.saved.height and replacement.saved.width==640 and replacement.saved.height==390)
 assert(Core.db.char.whisperLayouts.replacement.x==35 and Core.db.char.whisperLayouts.replacement.width==640)
 -- Discard belongs to the current occupant, even when a slot changes hands
@@ -58,7 +184,10 @@ eui:RefreshEditElements()
 mover.savePosition(mover.key,"BOTTOMLEFT","BOTTOMLEFT",155,170)
 mover.setWidth(mover.key,780);mover.setHeight(mover.key,490)
 eui:RefreshEditElements()
+changes=0
 eui:OnEllesmereEditSession(false,"discard")
+assert(changes==1,"intermediate discard geometry escaped to linked windows")
+wm.CanEditSizeAxis,wm.WindowGeometryChanged=oldCanEdit,oldChanged
 assert(nextRecord.saved.x==120 and nextRecord.saved.y==130 and nextRecord.saved.width==690 and nextRecord.saved.height==410,
   "discard restored the wrong occupant or lost the original snapshot during refresh")
 eui:OnEllesmereEditSession(true)
@@ -67,8 +196,16 @@ frame:SetSize(640,390);frame:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",35,45)
 eui:OnEllesmereEditSession(false,"discard")
 assert(replacement.saved.x==35 and frame:GetWidth()==640 and frame:GetHeight()==390 and select(4,frame:GetPoint())==35,
   "discard applied a stale snapshot before the next refresh")
+-- A dock and re-detach can reuse both the record and the frame.
+eui:OnEllesmereEditSession(true)
+wm:ForgetWindowSize(frame:GetName())
+frame:SetWidth(705)
+eui:OnEllesmereEditSession(false,"discard")
+assert(frame:GetWidth()==705,"discard applied a snapshot from before a dock")
+frame:SetWidth(640)
 local initialLayouts=layouts
 local function checkStale(reason)
+ assert(not eui:WindowMatchKey(frame) and not eui:WindowMatchOwner(frame,"width"))
  local before=Core.db.char.whisperLayouts
  mover.setWidth(mover.key,780);mover.setHeight(mover.key,460)
  mover.savePosition(mover.key,"BOTTOMLEFT","BOTTOMLEFT",65,90);mover.clearPosition();mover.applyPosition()
@@ -83,6 +220,7 @@ frame.inUse=false;assert(not eui:IsDetachedEditWindow(unused))
 checkStale("retirement")
 frame.isDocked=true;frame.inUse=true;assert(not eui:IsDetachedEditWindow(unused))
 checkStale("docking")
+EllesmereUI.GetWidthMatchTarget=nil;EllesmereUI.GetHeightMatchTarget=nil
 ui.RefreshChatFrameLayout=refresh
 ''')
 print('Edit registration filtering passed: unused built-in slots, native open/closed metadata, dynamic mover removal, retired temporary frames, live detached conversations and grouped/docked exclusions.')

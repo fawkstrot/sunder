@@ -64,6 +64,73 @@ resizeSettings.movementLocked=true;cursorX=300;handle:UpdateResize()
 assert(not handle.resizeState and finishes==4 and target.width==680,"locking mid-resize did not cancel driver")
 resizeSettings.movementLocked=false
 
+local wm=Core.Components.WindowManager
+local oldAxis,oldChanged=wm.CanEditSizeAxis,wm.WindowGeometryChanged
+local axes,notifications={width=false,height=false},0
+function wm:CanEditSizeAxis(frame,axis)
+  assert(frame==target)
+  return axes[axis]
+end
+function wm:WindowGeometryChanged(frame)
+  assert(frame==target and not frame.sunderResizeState and finishes==5+notifications,"resize reported before save")
+  notifications=notifications+1
+end
+target.point="CENTER"
+handle.scripts.OnMouseDown(handle,"LeftButton")
+assert(target.point=="CENTER" and not handle.resizeState,"fully matched grip moved the anchor")
+axes.height=true
+cursorX,cursorY=100,100
+handle.scripts.OnMouseDown(handle,"LeftButton")
+cursorX,cursorY=150,75
+handle:UpdateResize()
+assert(target.width==680 and target.height==340 and notifications==0,"matched width changed or saved early")
+axes.width,axes.height=true,false
+cursorX,cursorY=160,25
+handle.scripts.OnMouseUp(handle,"LeftButton")
+assert(target.width==800 and target.height==340,"release ignored new height ownership")
+handle.scripts.OnHide(handle)
+assert(not handle.scripts.OnUpdate and notifications==1,"changed resize must report once")
+handle.scripts.OnMouseDown(handle,"LeftButton")
+axes.width=false
+cursorX=170
+handle:UpdateResize()
+assert(not handle.resizeState and target.width==800 and notifications==1,"new full match did not stop unchanged resize")
+wm.CanEditSizeAxis,wm.WindowGeometryChanged=oldAxis,oldChanged
+
+''')
+
+# A blocked click must leave the room's maximize/restore geometry intact.
+hub_src = base.joinpath('Modules/WhisperHub.lua').read_text()
+lua.execute('local W={}\n' + hub_src[hub_src.index('function W:CreateHubOverlay()'):hub_src.index('function W:BeginHubMove(')] + '''
+local wm=Core.Components.WindowManager
+local oldAxis,oldChanged=wm.CanEditSizeAxis,wm.WindowGeometryChanged
+local cfg,canResize={},false
+function wm:CanEditSizeAxis(frame,axis) return canResize and axis=="height" end
+wm.WindowGeometryChanged=nil
+W.hub=MakeFrame()
+W.hub.GetEffectiveScale,W.hub.GetLeft,W.hub.GetTop=target.GetEffectiveScale,target.GetLeft,target.GetTop
+W.hub.scale=1
+function W.hub:GetHeight() return self.height end
+function W:HubSettings() return cfg end
+function W:StopHubMove() end
+function W:LayoutHub() end
+function W:SaveHubGeometry() end
+function W:SaveMessageWindowState() end
+Core.sunderMoverUnlocked=true
+W:CreateHubOverlay()
+for _,grip in ipairs({W.hubResize,W.roomResize}) do
+  W.hub:SetSize(650,400)
+  W.maximized,cfg.maximized,cfg.roomRestore=true,true,{}
+  canResize=false
+  grip.scripts.OnMouseDown(grip,"LeftButton")
+  assert(W.maximized and cfg.maximized and cfg.roomRestore,"blocked click lost room restore geometry")
+  canResize=true
+  grip.scripts.OnMouseDown(grip,"LeftButton")
+  cursorX,cursorY=cursorX+20,cursorY-30
+  grip.scripts.OnMouseUp(grip,"LeftButton")
+  assert(not W.maximized and not cfg.roomRestore and W.hub.width==650 and W.hub.height==430)
+end
+wm.CanEditSizeAxis,wm.WindowGeometryChanged=oldAxis,oldChanged
 ''')
 
 # Exercise the main window's actual callbacks, including settings broadcasts and position save.

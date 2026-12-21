@@ -30,6 +30,7 @@ function W:GetWorkspace(id)
     W.retiredWorkspaces[id] = nil
     host.retiredWorkspaceSettings = nil
     host.selected, host.lastTitle = nil, nil
+    host.maximized = not not saved.maximized
     W.workspaces[id] = host
     -- An empty group opens without a selection or badge refresh.
     if host.hubTitle then host.hubTitle:SetText(host:WorkspaceName()) end
@@ -38,6 +39,7 @@ function W:GetWorkspace(id)
       host.hub:ClearAllPoints(); host.hub:SetPoint(saved.hubPoint, UIParent, saved.hubPoint, saved.hubX, saved.hubY)
     end
     host:LayoutHub()
+    if host.hubActionButtons then Core.Components.WindowManager:RefreshRoomActions(host) end
     return host
   end
   host = setmetatable({hostId = id, records = W.records}, {__index = function (_, key)
@@ -198,6 +200,7 @@ function W:RemoveWorkspace(id)
     W.retiredWorkspaces = W.retiredWorkspaces or {}
     W.retiredWorkspaces[id], W.workspaces[id] = host, nil
   end
+  Core.Components.WindowManager:ForgetWindowSize(id)
   char.messageWorkspaces[id] = nil
   if char.messageWindowStates then char.messageWindowStates[id] = nil end
   local manager = Core.Components.WindowManager

@@ -28,55 +28,152 @@ local function elementOptions(api,section)
   if ok and type(module)=="string" then return {module=module,page=page} end
 end
 
-function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize,getOwner)
+function E:WindowMatchKey(frame)
+  if self.editDisabled or not self.editAPI or self.editAPI~=_G.EllesmereUI then return end
+  for key,entry in pairs(self.editElements or {})do
+    if entry.frame==frame and not entry.element.isHidden() then return key end
+  end
+end
+
+-- MatchGuard's public queries take a registration key, not an API receiver.
+function E:WindowMatchOwner(frame,axis)
+  local key=self:WindowMatchKey(frame)
+  if not key then return end
+  local api=self.editAPI
+  local query=axis=="width" and api.GetWidthMatchTarget or axis=="height" and api.GetHeightMatchTarget
+  if type(query)~="function" then return end
+  local ok,target=pcall(query,key)
+  if not ok or type(target)~="string" or target=="" or target==key then return end
+  if type(api.GetBarLabel)=="function" then
+    local found,label=pcall(api.GetBarLabel,target)
+    if found and type(label)=="string" and label~="" then return label,target end
+  end
+  return target,target
+end
+
+-- A linked frame can synchronously trigger Ellesmere's OnSizeChanged hooks.
+local notifying={}
+local function geometryChanged(frame)
+  local manager=Core.Components.WindowManager
+  if notifying[frame] or not manager.WindowGeometryChanged or (E.editSession and E.editSession.discarding) then return end
+  notifying[frame]=true
+  manager:WindowGeometryChanged(frame)
+  notifying[frame]=nil
+end
+
+local function unavailableRoom(host)
+  return host.previewActive or host.previewWindowState or host.transientSettings
+end
+
+local function maximized(frame)
+  local host=frame.sunderWindowHost
+  if host then
+    local room=host.roomController
+    local settings,state=host:HubSettings()
+    if room and room.RoomGeometry then settings,state=room:RoomGeometry()end
+    state=state or settings
+    return host.maximized or state.maximized or state.roomRestore
+  end
+  return frame==Core:GetModule("UIManager").moverFrame and Core.db.profile.mainChatRestore
+end
+
+local function useNormalSize(host)
+  return host.minimized or host.tabMinimized or host.collapseAnimation or not host.hub:IsShown()
+end
+
+local function editSize(frame)
+  local host=frame.sunderWindowHost
+  if host and not unavailableRoom(host) and useNormalSize(host) then
+    local w,h=Core.Components.WindowManager:WindowSize(frame)
+    if w then return w,h end
+  end
+  return frame:GetWidth(),frame:GetHeight()
+end
+
+local function setRoomSize(host,width,height)
+  local manager=Core.Components.WindowManager
+  local frame=host.hub
+  if useNormalSize(host) then
+    local window=manager:SizeWindow(frame)
+    if not window then return end
+    local w,h=manager:ReadWindowSize(window)
+    width,height=manager:ClampWindowSize(width or w,height or h,host)
+    manager:WriteWindowSize(window,width,height,true)
+    return
+  end
+  if width then frame:SetWidth(width)else frame:SetHeight(height)end
+  host:SaveHubGeometry()
+  host:LayoutHub()
+end
+
+function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize,getOwner,getMatchPad)
   local api=_G.EllesmereUI
   local destination=elementOptions(api,section)
   local existing=self.editElements[key]
   -- Preserve the original geometry through refreshes, but never across owners.
   local snapshots=self.editSession and self.editSession.snapshots
-  if snapshots then
+  local sizeNote=maximized(frame) and "Restore this window before editing its layout."
+    or (locked and locked()) and "Unlock this window before editing its layout."
+  if snapshots and not sizeNote then
     local owner=getOwner and getOwner() or frame
-    if not snapshots[key] or snapshots[key].owner~=owner then
-      snapshots[key]={owner=owner,position=copy(load()),width=frame:GetWidth(),height=frame:GetHeight()}
+    if not snapshots[key] or snapshots[key].owner~=owner or snapshots[key].profile~=Core.db.profile then
+      local width,height=editSize(frame)
+      snapshots[key]={owner=owner,profile=Core.db.profile,position=copy(load()),width=width,height=height}
     end
   end
   if existing and existing.frame==frame then
+    existing.element.sizeNote=sizeNote
     existing.element.label=label
     existing.element.elementOptions=destination
     return
   end
   local manager=Core.Components.WindowManager
   clampSize=clampSize or function(w,h)return manager:ClampWindowSize(w,h,frame.sunderWindowHost)end
-  local function canEdit()
-    return not InCombatLockdown() and not (hidden and hidden()) and not (locked and locked())
+  local function canEdit(axis)
+    if notifying[frame] or InCombatLockdown() or (hidden and hidden()) or maximized(frame) or (locked and locked()) then return false end
+    return not axis or not manager.CanEditSizeAxis or manager:CanEditSizeAxis(frame,axis,true)~=false
   end
   local element={key=key,label=label,group="Sunder",order=700,ownsPosition=true,noSpecLayout=true,
-    elementOptions=destination,
-    getFrame=function()return frame end,getSize=function()return frame:GetWidth(),frame:GetHeight()end,
+    elementOptions=destination,getMatchPad=getMatchPad,sizeNote=sizeNote,
+    getFrame=function()return frame end,getSize=function()return editSize(frame)end,
     isHidden=hidden or function()return false end,
     setWidth=function(_,value)
-      if not canEdit() then return end
-      setWidth((clampSize(math.min(UIParent:GetWidth(),tonumber(value) or frame:GetWidth()),frame:GetHeight())))
+      value=tonumber(value)
+      if not value or value~=value or not canEdit("width") then return end
+      setWidth((clampSize(math.min(UIParent:GetWidth(),value),frame:GetHeight())))
+      geometryChanged(frame)
     end,
     setHeight=function(_,value)
-      if not canEdit() then return end
-      local _,height=clampSize(frame:GetWidth(),math.min(UIParent:GetHeight(),tonumber(value) or frame:GetHeight()))
+      value=tonumber(value)
+      if not value or value~=value or not canEdit("height") then return end
+      local _,height=clampSize(frame:GetWidth(),math.min(UIParent:GetHeight(),value))
       setHeight(height)
+      geometryChanged(frame)
     end,
     savePosition=function(_,point,relPoint,x,y)
       if not canEdit() then return end
-      place(frame,{point=point,relPoint=relPoint,x=x,y=y});save(canonical(frame))
+      place(frame,{point=point,relPoint=relPoint,x=x,y=y});save(canonical(frame));geometryChanged(frame)
     end,
     -- Ellesmere's normal-mode OnSizeChanged hook re-applies saved CENTER
     -- positions even for ownsPosition elements. During a grip drag the live
     -- TOPLEFT anchor is authoritative; saved geometry is committed on release.
     loadPosition=function()return frame.sunderResizeState and position(frame) or copy(load())end,
-    clearPosition=function()if not canEdit()then return end;place(frame,{point="CENTER",x=0,y=0});save(canonical(frame))end,
-    applyPosition=function()if not InCombatLockdown() and not frame.sunderResizeState and not (hidden and hidden()) then apply()end end,
+    clearPosition=function()if not canEdit()then return end;place(frame,{point="CENTER",x=0,y=0});save(canonical(frame));geometryChanged(frame)end,
+    applyPosition=function()if not frame.sunderResizeState and canEdit() then apply();geometryChanged(frame)end end,
     onLiveMove=function()if live then live()end end,
   }
   frame:SetClampedToScreen(true)
-  self.editElements[key]={element=element,frame=frame,getOwner=getOwner}
+  -- A discard restores the original geometry even if a lock was toggled or
+  -- the existing dimensions exceeded the screen bounds used for new edits.
+  local function restore(snapshot)
+    if snapshot.profile~=Core.db.profile or element.isHidden() or maximized(frame) then return end
+    local w,h=clampSize(snapshot.width,snapshot.height)
+    local width,height=editSize(frame)
+    if width~=w then setWidth(w)end
+    if height~=h then setHeight(h)end
+    if snapshot.position then save(snapshot.position);apply()end
+  end
+  self.editElements[key]={element=element,frame=frame,getOwner=getOwner,restore=restore}
   api:RegisterUnlockElements({element},"Sunder")
 end
 
@@ -100,7 +197,7 @@ function E:RefreshEditElements()
       function(value)local extra=main:GetHeight()-Core.db.profile.frameHeight;local _,minimum=Core.Components.WindowManager:MinimumWindowSize();Core.db.profile.frameHeight=math.max(minimum,value-extra);refresh("frameHeight");main:UpdateLayoutBounds()end,
       function(p)Core.db.profile.positionAnchor={point=p.point,xOfs=p.x,yOfs=p.y};refresh("framePosition")end,
       function()local p=Core.db.profile.positionAnchor;return {point=p.point,relPoint=p.point,x=p.xOfs,y=p.yOfs}end,
-      function()refresh("framePosition")end,nil,nil,function()return Core.Components.WindowManager:Settings("main").movementLocked end)
+      function()refresh("framePosition")end,function()return ui.moverFrame~=main end,nil,function()return Core.Components.WindowManager:Settings("main").movementLocked end)
     if self.editSession then main:Show();main.boundsFrame:Hide() end
   end
   for _,window in pairs(ui.state and ui.state.windows or {})do
@@ -130,7 +227,12 @@ function E:RefreshEditElements()
         save,function()return position(frame)end,function()ui:RefreshChatFrameLayout(frame)end,
         hidden,nil,function()return Core.Components.WindowManager:Settings(frame:GetName()).movementLocked end,
         function(w,h)Core.Components.WindowManager:ApplyNativeWindowMinimums(frame);return Core.Components.WindowManager:ClampNativeWindowSize(w,h)end,
-        function()return W.records and W.records[frame] or ui:GetChatWindow(frame)end)
+        function()
+          -- A dock and re-detach can reuse both the frame and its record.
+          local owner=Core.Components.WindowManager:SizeWindow(frame)
+          return owner and owner.token
+        end,
+        function()return 0,Core.Components.WindowManager:HeaderHeight()end)
       self.editElements[key].element.getInsets=function()
         local dock=window.detachedLayout and window.detachedLayout.dock
         local overlay=dock and dock.moverOverlay
@@ -149,20 +251,29 @@ function E:RefreshEditElements()
   end
   for id,host in pairs(hosts)do
     local room=host.roomController
-    if host.hub and not host.transientSettings and (room or W:Settings().enabled)then
-      local frame=host.hub;local key=room and room.editKey or "Sunder_Whispers_"..id;seen[key]=true
+    local key=room and room.editKey or "Sunder_Whispers_"..id
+    if host.hub and unavailableRoom(host) then
+      -- Unregistering a real mover during preview would prune its external links.
+      seen[key]=true
+    elseif host.hub and (room or W:Settings().enabled)then
+      local frame=host.hub;seen[key]=true
       if self.editSession and not self.editSession.views[host] then
-        self.editSession.views[host]={shown=frame:IsShown(),alpha=frame:GetAlpha(),minimized=host.minimized,closed=host.windowManuallyClosed}
+        self.editSession.views[host]={key=key,shown=frame:IsShown(),alpha=frame:GetAlpha(),
+          minimized=host.minimized,tabMinimized=host.tabMinimized,closed=host.windowManuallyClosed}
         if host.finishCollapse then host.finishCollapse()end
         if host.minimized then host:SetMinimized(false,true)end
       end
       self:AddEditElement(key,host:WorkspaceName(),frame,room and room.roomSettings or "whispers",
-        function(value)frame:SetWidth((Core.Components.WindowManager:ClampWindowSize(value,frame:GetHeight(),host)));host:SaveHubGeometry();host:LayoutHub()end,
-        function(value)local _,height=Core.Components.WindowManager:ClampWindowSize(frame:GetWidth(),value,host);frame:SetHeight(height);host:SaveHubGeometry();host:LayoutHub()end,
+        function(value)setRoomSize(host,value,nil)end,
+        function(value)setRoomSize(host,nil,value)end,
         function(p)place(frame,p);host:SaveHubGeometry()end,
         function()local c=host:HubSettings();return {point=c.hubPoint,relPoint=c.hubPoint,x=c.hubX,y=c.hubY}end,
         function()local c=host:HubSettings();place(frame,{point=c.hubPoint,x=c.hubX,y=c.hubY});host:LayoutHub()end,
-        function()if room then return not room.frame or not room:IsRoom(room.frame)end;return not W.workspaces[id] or not W:Settings().enabled end,
+        function()
+          if host.hub~=frame or unavailableRoom(host) then return true end
+          if room then return room.room~=host or not room.frame or not room:IsRoom(room.frame)end
+          return W.workspaces[id]~=host or not W:Settings().enabled
+        end,
         function()host:RefreshWorkspaceClipRects()end,function()return host:HubSettings().movementLocked end)
       if self.editSession then host.windowManuallyClosed=false;host.lastUserInteraction=GetTime();host.hubOpenedAt=GetTime();frame:SetAlpha(1);frame:Show();host.hubOverlay:Hide()end
     end
@@ -195,23 +306,30 @@ function E:OnEllesmereEditSession(active,action)
     local session=self.editSession;if not session then return end
     if self.editTicker then self.editTicker:Cancel();self.editTicker=nil end
     if action=="discard" and not InCombatLockdown() then
+      session.discarding=true
       for key,snapshot in pairs(session.snapshots)do
         local entry=self.editElements[key]
         if entry and (entry.getOwner and entry.getOwner() or entry.frame)==snapshot.owner then
-          local element=entry.element;element.setWidth(key,snapshot.width);element.setHeight(key,snapshot.height)
-          local p=snapshot.position;if p then element.savePosition(key,p.point,p.relPoint,p.x,p.y);element.applyPosition(key)end
+          entry.restore(snapshot)
         end
       end
     end
     self.editSession=nil;Core.sunderEllesmereEditing=nil
     local W=Core:GetModule("Whispers");W.restoringWindowState=session.restoring
     for host,view in pairs(session.views)do
-      if view.minimized then host:SetMinimized(true,true)end
-      host.windowManuallyClosed=view.closed;host.hub:SetAlpha(view.alpha);host.hub:SetShown(view.shown)
+      local entry=view.key and self.editElements[view.key]
+      if not view.key or (entry and entry.frame==host.hub and not entry.element.isHidden()) then
+        if view.tabMinimized then Core.Components.WindowManager:SetTabMinimized(host,true)
+        elseif view.minimized then host:SetMinimized(true,true)end
+        host.windowManuallyClosed=view.closed;host.hub:SetAlpha(view.alpha);host.hub:SetShown(view.shown)
+      end
     end
     local ui=Core:GetModule("UIManager")
     if ui.moverFrame then ui.moverFrame.boundsFrame:Show();ui.moverFrame:Hide()end
     if session.wasUnlocked and not InCombatLockdown() then Core:Dispatch(Constants.ACTIONS.UnlockMover())end
+    for _,entry in pairs(self.editElements)do
+      if not entry.element.isHidden() then geometryChanged(entry.frame)end
+    end
   end
 end
 function E:SetupEditModeIntegration()

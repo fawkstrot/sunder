@@ -115,112 +115,17 @@ local function getGeneralOptions()
           },
         },
       },
+      inspector = C:BuildWindowInspector(),
       section3 = {
-        name = "Frame",
+        name = "All windows",
         type = "group",
         inline = true,
         order = 4,
+        hidden = function() return not C.inspector or C.inspector.mode ~= "position" end,
         args = {
           showAllWindows = {
             name = "Show all windows", type = "execute", order = 4.2,
             func = function () Core.Components.WindowManager:RunChatWindowCommand("ShowAllChatWindows") end,
-          },
-          applySizeToAll = {
-            name = "Apply General's size to all windows", type = "execute", order = 4.3,
-            desc = "Copy General's width and height to unlocked chat windows. To use another window as the source, open its window menu.",
-            func = function () Core.Components.WindowManager:RunChatWindowCommand("ApplyChatSizeToAll") end,
-          },
-          frameWidth = {
-            name = "Width",
-            desc = "Sets the width of the chat frame in pixels.\nDefault: "..Core.defaults.profile.frameWidth..
-              "\nUses the shared minimum window width.",
-            type = "range",
-            order = 4.4,
-            min = (Core.Components.WindowManager:MinimumWindowSize()),
-            max = 9999,
-            softMin = (Core.Components.WindowManager:MinimumWindowSize()),
-            softMax = 800,
-            step = 1,
-            get = function ()
-              return Core.db.profile.frameWidth
-            end,
-            set = function (info, input)
-              Core.db.profile.frameWidth = (Core.Components.WindowManager:ClampWindowSize(input,Core.db.profile.frameHeight))
-              Core:Dispatch(UpdateConfig("frameWidth"))
-            end
-          },
-          frameHeight = {
-            name = "Height",
-            desc = "Sets the height of the chat frame in pixels.\nDefault: "..Core.defaults.profile.frameHeight..
-              "\nUses the shared minimum window height.",
-            type = "range",
-            order = 4.5,
-            min = select(2,Core.Components.WindowManager:MinimumWindowSize()),
-            max = 9999,
-            softMin = select(2,Core.Components.WindowManager:MinimumWindowSize()),
-            softMax = 800,
-            step = 1,
-            get = function ()
-              return Core.db.profile.frameHeight
-            end,
-            set = function (info, input)
-              local _,height=Core.Components.WindowManager:ClampWindowSize(Core.db.profile.frameWidth,input)
-              Core.db.profile.frameHeight = height
-              Core:Dispatch(UpdateConfig("frameHeight"))
-            end
-          },
-          frameXOfs = {
-            name = "Horizontal offset",
-            desc = "Moves the chat frame horizontally from its selected screen anchor. Positive values move it right; negative values move it left.\nDefault: "..
-              Core.defaults.profile.positionAnchor.xOfs.."\nMin: -9999\nMax: 9999",
-            type = "range",
-            order = 4.2,
-            min = -9999,
-            max = 9999,
-            softMin = -2000,
-            softMax = 2000,
-            step = 1,
-            get = function ()
-              return Core.db.profile.positionAnchor.xOfs
-            end,
-            set = function (_, input)
-              Core.db.profile.positionAnchor.xOfs = input
-              Core:Dispatch(UpdateConfig("framePosition"))
-            end
-          },
-          frameYOfs = {
-            name = "Vertical offset",
-            desc = "Moves the chat frame vertically from its selected screen anchor. Positive values move it up; negative values move it down.\nDefault: "..
-              Core.defaults.profile.positionAnchor.yOfs.."\nMin: -9999\nMax: 9999",
-            type = "range",
-            order = 4.3,
-            min = -9999,
-            max = 9999,
-            softMin = -2000,
-            softMax = 2000,
-            step = 1,
-            get = function ()
-              return Core.db.profile.positionAnchor.yOfs
-            end,
-            set = function (_, input)
-              Core.db.profile.positionAnchor.yOfs = input
-              Core:Dispatch(UpdateConfig("framePosition"))
-            end
-          },
-          frameAnchor = {
-            name = "Anchor",
-            desc = "Choose the screen corner used as the reference point for the horizontal and vertical offsets.\nDefault: "..
-              ANCHORS[Core.defaults.profile.positionAnchor.point],
-            type = "select",
-            order = 4.1,
-            values = ANCHORS,
-            get = function ()
-              return Core.db.profile.positionAnchor.point
-            end,
-            set = function (_, input)
-              Core.db.profile.positionAnchor.point = input
-              Core:Dispatch(UpdateConfig("framePosition"))
-            end
           },
         }
       },

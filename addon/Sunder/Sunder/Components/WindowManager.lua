@@ -116,6 +116,7 @@ function Manager:RefreshWindowMinimums()
       ui:RefreshChatFrameLayout(frame)
     end
   end
+  if self.WindowGeometryChanged then self:WindowGeometryChanged() end
 end
 local ICONS="Interface\\AddOns\\Sunder\\Media\\Icons\\"
 -- A shallow bevel with lit top/left edges and subdued bottom/right edges.
@@ -694,6 +695,16 @@ function Manager:OnLiveChatMessage(frame, typeID, lineID)
 end
 
 function Manager:CanMove(settings)return not settings.movementLocked end
+-- Notify after the individual adapter has saved its final anchor. Dragging
+-- never changes matches and should not rebuild unrelated settings.
+function Manager:WindowPositionChanged()
+  local config=Core:GetModule("Config",true)
+  if config and config.inspector and config.inspector.mode=="position" then config:WindowGeometryChanged() end
+end
+function Manager:WindowControlsChanged()
+  local config=Core:GetModule("Config",true)
+  if config and config.WindowGeometryChanged then config:WindowGeometryChanged(true) end
+end
 function Manager:IsOpenDetachedWindow(window)
   local frame=window and window.chatFrame
   if not window or not window.active or not frame or frame==_G.ChatFrame1 or frame.isDocked or not window.detachedLayout then return false end
@@ -864,7 +875,11 @@ end
 function Manager:CreateLock(parent,settings,stop,style)
   local b
   b=self:CreateAction(parent,"unlock",function()return settings().movementLocked and "Unlock window size and position" or "Lock window size and position"end,function()
-    local cfg=settings();cfg.movementLocked=not cfg.movementLocked;stop();b:Refresh()
+    local cfg=settings()
+    if not self.SetWindowLocked or not self:SetWindowLocked(cfg, not cfg.movementLocked) then
+      cfg.movementLocked=not cfg.movementLocked
+    end
+    stop();b:Refresh()
     if b.hovered == true then b:ShowActionTooltip() end
   end,style)
   b.sunderHeaderAction=true
@@ -961,6 +976,11 @@ function Manager:AnimateHeight(frame, from, target, update, finish)
   end)
 end
 
+function Manager:CollapseEdge(host)
+  if host.minimized and host.collapsedEdge then return host.collapsedEdge end
+  return host:HubSettings().minimizeEdge or "TOP"
+end
+
 -- Shared, cancelable room transition; adapters supply layout and persistence only.
 function Manager:SetRoomMinimized(host, minimized, instant)
   local self=host
@@ -978,6 +998,8 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   self.hubContent:SetClipsChildren(true)
   if self.previewBody then self.previewBody:SetClipsChildren(true)end
   self:PresentWindowBody(true,1)
+  local edge = self.collapsedEdge or self:HubSettings().minimizeEdge or "TOP"
+  self.collapsedEdge = edge
   self.minimized = minimized
   if self.LayoutHeaderStrip then self:LayoutHeaderStrip() end
   -- The header must never enter a transient root clipping rectangle.
@@ -985,7 +1007,6 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   self:PresentCollapsedHeader()
   local scale = UIParent:GetEffectiveScale() / self.hub:GetEffectiveScale()
   local left = self.hub:GetLeft()
-  local edge = self:HubSettings().minimizeEdge or "TOP"
   local anchor = "TOPLEFT"
   local y = self.hub:GetTop() - UIParent:GetTop() * scale
   self.hub:ClearAllPoints()
@@ -1011,6 +1032,7 @@ function Manager:SetRoomMinimized(host, minimized, instant)
     self.hubContent:SetClipsChildren(false)
     if self.previewBody then self.previewBody:SetClipsChildren(false)end
     self.collapseAnimation, self.finishCollapse = nil, nil
+    if not minimized then self.collapsedEdge = nil end
     self:UpdateTransitionBounds()
     self:PresentWindowBody(not minimized, 1)
     self:PresentCollapsedHeader()
@@ -1020,6 +1042,7 @@ function Manager:SetRoomMinimized(host, minimized, instant)
       if self.previewActive then self:EnsurePreviewTabVisible(self.previewSelected) else self:EnsureHubTabVisible(self.selected) end
     end
     self:SaveMessageWindowState()
+    Manager:WindowControlsChanged()
   end
   self.collapseAnimation = true
   self.finishCollapse = finish
@@ -1142,10 +1165,10 @@ function Manager:RefreshRoomActions(host)
       if id=="Close" then button:SetShown(self:CanCloseWindow(host)) end
       if id=="Maximize" and host.maximized then button.actionKey="restore-size";button.windowTooltip="Restore window size" end
       if id=="CollapseTop" or id=="CollapseBottom" then
-        local bottom=host.minimized and host:HubSettings().minimizeEdge=="BOTTOM"
+        local bottom=host.minimized and self:CollapseEdge(host)=="BOTTOM"
         button:SetShown(not host.minimized or (id=="CollapseBottom")==bottom)
         if host.minimized then
-          button.actionKey=host:HubSettings().minimizeEdge=="BOTTOM" and "collapse-up" or "collapse-down"
+          button.actionKey=bottom and "collapse-up" or "collapse-down"
           button.windowTooltip="Restore window"
         end
       end
@@ -1238,10 +1261,15 @@ function Manager:ToggleMaximized(host,storage)
   end
   cfg.maximized=host.maximized
   host:SaveHubGeometry();host:SaveMessageWindowState();host:LayoutHub();self:RefreshRoomActions(host)
+  self:WindowControlsChanged()
 end
 function Manager:ClearMaximized(host)
   host.maximized=false
   local cfg=host:HubSettings();cfg.maximized=false;cfg.roomRestore=nil
+  if host.roomController and host.roomController.RoomGeometry then
+    local _, state=host.roomController:RoomGeometry()
+    state.maximized,state.roomRestore=false,nil
+  end
   self:RefreshRoomActions(host)
 end
 
@@ -1279,26 +1307,6 @@ function Manager:ShowAllChatWindows()
   if party and party:IsRoomEnabled() then party:Open(false,true)end
 end
 
-function Manager:ChatSizeSource(source)
-  local ui=Core:GetModule("UIManager")
-  local profile=Core.db.profile
-  if source==nil or source==ui.mainControls then
-    local width,height=self:ClampWindowSize(profile.frameWidth,profile.frameHeight)
-    return {source=ui.mainControls,width=width,height=height}
-  end
-  if source.HubSettings then
-    if not source.hub or source.transientSettings or source.previewActive then return end
-    local settings=source:HubSettings()
-    local compact=source.minimized or source.collapseAnimation or source.tabMinimized
-    local width,height=self:ClampWindowSize(source.hub:GetWidth(),compact and settings.hubHeight or source.hub:GetHeight(),source)
-    return {source=source,width=width,height=height}
-  end
-  if source.isDocked then return self:ChatSizeSource() end
-  local window=ui:GetChatWindow(source)
-  if not self:IsOpenDetachedWindow(window) then return end
-  local width,height=self:ClampNativeWindowSize(source:GetWidth(),source:GetHeight())
-  return {source=source,width=width,height=height+Constants.DOCK_HEIGHT}
-end
 
 function Manager:AddRoomMenuActions(menu,host)
   local collapsed = host.minimized
@@ -1321,148 +1329,19 @@ function Manager:AddRoomMenuActions(menu,host)
 end
 
 function Manager:AddApplyWindowSizeAction(menu,source)
-  local size=self:ChatSizeSource(source)
-  if not size then return end
-  local submenu=menu:CreateButton(source and "Apply this size to all windows" or "Apply General's size to all windows")
-  submenu:CreateButton(("Width and height (%d × %d)"):format(math.floor(size.width+.5),math.floor(size.height+.5)),
-    function()self:RunChatWindowCommand("ApplyChatSizeToAll",size)end)
-  submenu:CreateButton(("Width only (%d)"):format(math.floor(size.width+.5)),function()
-    self:RunChatWindowCommand("ApplyChatSizeToAll",{source=size.source,width=size.width})
-  end)
-  submenu:CreateButton(("Height only (%d)"):format(math.floor(size.height+.5)),function()
-    self:RunChatWindowCommand("ApplyChatSizeToAll",{source=size.source,height=size.height})
-  end)
+  local window = self:SizeWindow((not source or source.isDocked) and "main" or source)
+  if not window then return end
+  local function open(mode)
+    local current = self:SizeWindow(window.id)
+    if current and current.token == window.token then
+      Core:GetModule("Config"):InspectWindow(window.id,mode)
+    end
+  end
+  menu:CreateButton("Window settings",function()open()end)
+  menu:CreateButton("Match size…",function()open("match")end)
+  menu:CreateButton("Copy size to…",function()open("copy")end)
 end
 
-function Manager:ApplyChatSizeToAll(size)
-  local ui=Core:GetModule("UIManager")
-  if not ui.mainControls then return end
-  local profile=Core.db.profile
-  size=size or self:ChatSizeSource()
-  local resized,limited,locked=0,0,0
-  local function targetSize(width,height,host)
-    local requestedWidth,requestedHeight=size.width or width,size.height or height
-    local resultWidth,resultHeight=self:ClampWindowSize(requestedWidth,requestedHeight,host)
-    resized=resized+1
-    if (size.width and resultWidth>size.width) or (size.height and resultHeight>size.height) then limited=limited+1 end
-    return resultWidth,resultHeight
-  end
-  local rooms,detached={},{}
-  local whispers=Core:GetModule("Whispers")
-  local function include(settings,host,state)
-    if (host and (host==size.source or host.transientSettings or host.previewActive)) then return end
-    if self:CanMove(settings) then
-      rooms[#rooms+1]={settings=settings,host=host,state=state or settings}
-    else locked=locked+1 end
-  end
-  if whispers:Settings().enabled then
-    include(whispers:Settings(),whispers)
-    for id,saved in pairs(Core.db.char.messageWorkspaces or {})do
-      if id~="favorites" then include(saved,whispers.workspaces and whispers.workspaces[id])end
-    end
-  end
-  for _,room in pairs(self.chatRooms or {})do
-    if room:IsRoomEnabled() then
-      local settings,state=room:RoomGeometry()
-      include(settings,room.room,state)
-    end
-  end
-  for _,window in pairs(ui.state.windows)do
-    if window.chatFrame~=size.source and self:IsOpenDetachedWindow(window) then
-      if self:CanMove(self:Settings(window.chatFrame:GetName())) then detached[#detached+1]=window
-      else locked=locked+1 end
-    end
-  end
-
-  if ui.mainControls~=size.source and self:CanMove(ui.mainControls:HubSettings()) then
-    ui.moverFrame:StopDragging()
-    ui.moverFrame.resizeHandle:FinishResize()
-    ui.mainResize:FinishResize()
-    local restore=profile.mainChatRestore
-    profile.frameWidth,profile.frameHeight=targetSize(restore and restore.width or profile.frameWidth,restore and restore.height or profile.frameHeight)
-    profile.mainChatRestore=nil
-    if restore and restore.anchor then
-      profile.positionAnchor=restore.anchor
-      Core:Dispatch(Constants.ACTIONS.UpdateConfig("framePosition"))
-    end
-    Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameWidth"))
-    Core:Dispatch(Constants.ACTIONS.UpdateConfig("frameHeight"))
-    ui.moverFrame:UpdateLayoutBounds()
-  elseif ui.mainControls~=size.source then
-    locked=locked+1
-  end
-  for _,target in ipairs(rooms)do
-    local host,settings,state=target.host,target.settings,target.state
-    local restore=state.roomRestore
-    if host and host.hub then
-      host:StopHubMove()
-      host.hubResize:FinishResize()
-      if host.finishCollapse then host.finishCollapse()end
-      self:ClearMaximized(host)
-    end
-    if restore and restore.hubPoint then
-      settings.hubPoint,settings.hubX,settings.hubY=restore.hubPoint,restore.hubX,restore.hubY
-      if host and host.hub then
-        host.hub:ClearAllPoints()
-        host.hub:SetPoint(settings.hubPoint,UIParent,settings.hubPoint,settings.hubX,settings.hubY)
-      end
-    end
-    local hub=host and host.hub
-    local expanded=hub and not host.minimized and not host.tabMinimized
-    local width,height=targetSize(restore and restore.hubWidth or hub and hub:GetWidth() or settings.hubWidth,
-      restore and restore.hubHeight or expanded and hub:GetHeight() or settings.hubHeight,host)
-    settings.hubWidth,settings.hubHeight=width,height
-    state.maximized,state.roomRestore=false,nil
-    if host and host.hub then
-      if host.minimized or host.tabMinimized then host.hub:SetWidth(width)
-      else host.hub:SetSize(width,height)end
-      host:LayoutHub()
-      host:SaveMessageWindowState()
-    end
-  end
-  local resizedWhisper
-  for _,window in ipairs(detached)do
-    local frame,dock=window.chatFrame,window.detachedLayout.dock
-    dock:StopWindowDrag()
-    dock.resizeHandle:FinishResize()
-    dock.roomResize:FinishResize()
-    self:ApplyNativeWindowMinimums(frame)
-    local width,height=targetSize(frame:GetWidth(),frame:GetHeight()+Constants.DOCK_HEIGHT)
-    frame:SetSize(width,height-Constants.DOCK_HEIGHT)
-    ui:RefreshDetachedLayoutSize(window,width,height)
-    if not window.temporary and not frame.isTemporary and FCF_SavePositionAndDimensions then
-      FCF_SavePositionAndDimensions(frame)
-    end
-    if whispers.records and whispers.records[frame] then resizedWhisper=true end
-  end
-  if resizedWhisper then whispers:Save()end
-  local message=("Windows resized: %d."):format(resized)
-  if limited>0 then message=message..(" %d used their minimum size."):format(limited)end
-  if locked>0 then message=message..(" %d locked windows skipped."):format(locked)end
-  Core:GetModule("Config"):Print(message)
-end
-
-function Manager:RunChatWindowCommand(command,argument)
-  if command=="ApplyChatSizeToAll" and not argument then argument=self:ChatSizeSource() end
-  if not InCombatLockdown() then self[command](self,argument);return end
-  self.pendingChatWindowCommands=self.pendingChatWindowCommands or {}
-  local alreadyQueued=self.pendingChatWindowCommands[command]
-  self.pendingChatWindowCommands[command]=argument or true
-  if alreadyQueued then return end
-  if not self.chatWindowCommandEvents then
-    local events=CreateFrame("Frame")
-    self.chatWindowCommandEvents=events
-    events:SetScript("OnEvent",function(frame)
-      frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-      local commands=self.pendingChatWindowCommands
-      self.pendingChatWindowCommands=nil
-      if commands.ShowAllChatWindows then self:ShowAllChatWindows()end
-      if commands.ApplyChatSizeToAll then self:ApplyChatSizeToAll(commands.ApplyChatSizeToAll)end
-    end)
-  end
-  self.chatWindowCommandEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-  Core:GetModule("Config"):Print("The window command will run after combat.")
-end
 
 -- Surface animation is independent of conversation-list presentation.
 function Manager:UpdateRoomSurfaceGeometry(host)

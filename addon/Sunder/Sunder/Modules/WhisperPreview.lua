@@ -102,6 +102,7 @@ local function enterPreview(host)
   -- Claim the window before expansion can checkpoint it as a live room.
   host.previewActive=true
   host:SetMinimized(false,true)
+  if not host.transientSettings then WM:WindowControlsChanged() end
 end
 
 function W:StartPreview()
@@ -520,13 +521,19 @@ end
 
 function W:StopPreview()
   local simulation = self == W and W.previewSimulation
+  local resume = self.previewActive or simulation
   if self == W then
     W.previewSimulation = nil
     if W.simulationStatus then W.simulationStatus:Hide() end
   end
   if self == W and not W.clearingPreviews then
     W.clearingPreviews = true
-    for _, host in pairs(W.workspaces or {}) do if host ~= W and host.previewActive then stopOnePreview(host) end end
+    for _, host in pairs(W.workspaces or {}) do
+      if host ~= W and host.previewActive then
+        if not host.transientSettings then resume = true end
+        stopOnePreview(host)
+      end
+    end
     for _, host in ipairs(W.previewDetachedHosts or {}) do
       if host.hub then host.hub:Hide() end
       host.sampleGroup, host.transientSettings.name, host.lastTitle = nil, nil, nil
@@ -550,6 +557,9 @@ function W:StopPreview()
       end
     end
     W.startingSimulation=nil
+  end
+  if resume and not W.clearingPreviews then
+    WM:WindowAvailabilityChanged()
   end
 end
 

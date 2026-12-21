@@ -169,6 +169,10 @@ function Ellesmere:ScheduleOptionsRefresh(force)
     if not EllesmereUI or type(EllesmereUI.RefreshPage) ~= "function" then return end
     local layout = self.optionLayout
     if not layout or not activeModule(EllesmereUI, layout.key) then return end
+    if forced and layout.editingDimension then
+      layout.refreshAfterEdit = true
+      return
+    end
     local rebuild = forced and layoutChanged(layout)
     -- Even RefreshPage(false) rebuilds static pages with no widget callbacks.
     if rebuild or layout.refresh then EllesmereUI:RefreshPage(rebuild) end
@@ -178,6 +182,10 @@ end
 local function commitChange(self, value, info, ...)
   resolve(value, info, ...)
   if info.type == "execute" and (info.arg == "navigation" or info.arg == "openWindow") then return end
+  if info.type == "input" and info.arg == "windowDimension" then
+    Core:GetModule("Config"):WindowGeometryChanged()
+    return
+  end
   local discrete = DISCRETE_TYPES[info.type]
   if discrete then
     -- Keep the standalone panel in sync and check the visible page's layout.
@@ -275,7 +283,20 @@ end
 
 local DESCRIPTION_SIZES = {small = 12, medium = 14, large = 16}
 
-local function descriptionRow(ctx, text, fontSize, liveText)
+local function watchDimension(ctx, update)
+  local layout = ctx.layout
+  layout.dimensions = layout.dimensions or {}
+  table.insert(layout.dimensions, update)
+end
+
+function Ellesmere:RefreshWindowDimensions()
+  local api, layout = _G.EllesmereUI, self.optionLayout
+  if not api or not layout or not layout.dimensions or not activeModule(api, layout.key) then return end
+  if api.IsShown and not api:IsShown() then return end
+  for _, update in ipairs(layout.dimensions) do update() end
+end
+
+local function descriptionRow(ctx, text, fontSize, liveText, dimension)
   if text == "" or text == " " then return ctx.y - (text == " " and 12 or 0) end
   if ctx.prebuild then return ctx.y - 30 end
   local width = ctx.parent:GetWidth() - ctx.pad * 2
@@ -288,13 +309,32 @@ local function descriptionRow(ctx, text, fontSize, liveText)
   label:SetText(text)
   local height = label:GetStringHeight() + 16
   local EllesmereUI = _G.EllesmereUI
-  if liveText and EllesmereUI and EllesmereUI.RegisterWidgetRefresh then
+  if dimension then
+    watchDimension(ctx, function () label:SetText(liveText()) end)
+  elseif liveText and EllesmereUI and EllesmereUI.RegisterWidgetRefresh then
     ctx.layout.refresh = true
     height = math.max(height, (DESCRIPTION_SIZES[fontSize] or 13) * 3 + 16)
     EllesmereUI.RegisterWidgetRefresh(function () label:SetText(liveText()) end)
   end
   frame:SetHeight(height)
   return ctx.y - height - ROW_GAP, frame
+end
+
+-- Measure the two real labels before constraining either one. Keep the
+-- original full-width layout when either translation needs more room.
+local function dimensionPair(ctx, left, right)
+  local width = math.floor((ctx.parent:GetWidth() - 2 * ctx.pad - 12) / 2)
+  local labelWidth = width - 220 -- 40 padding, 90 Accept, 64 input and two gaps
+  if labelWidth < 60 or left.labelWidth > labelWidth or right.labelWidth > labelWidth then return end
+  local height = math.max(50, left.labelHeight + 16, right.labelHeight + 16)
+  for index, cell in ipairs({left, right}) do
+    cell.frame:ClearAllPoints()
+    cell.frame:SetPoint("TOPLEFT", ctx.parent, "TOPLEFT", ctx.pad + (index - 1) * (width + 12), left.y)
+    cell.frame:SetSize(width, height)
+    cell.label:SetWidth(labelWidth)
+    cell.box:SetWidth(64)
+  end
+  return left.y - height - ROW_GAP
 end
 
 -- A write-only input such as AceDB's New profile is an action. Enter or
@@ -310,6 +350,8 @@ local function inputRow(ctx, text, option, getText, commit)
   frame:SetSize(width, height)
   local label = makeLabel(frame, 14)
   label:SetText(text)
+  local dimension = option.arg == "windowDimension" and not multiline
+  local naturalWidth = dimension and label:GetStringWidth()
 
   local api = _G.EllesmereUI
   local styled = type(api.MakeStyledButton) == "function" and api.WB_COLOURS
@@ -373,6 +415,14 @@ local function inputRow(ctx, text, option, getText, commit)
   end
   -- Accept also clears focus, so remember the text it just submitted instead of reporting a rejection twice.
   local submitted
+  if option.arg == "windowDimension" then
+    watchDimension(ctx, function ()
+      if retired() or (editBox.HasFocus and editBox:HasFocus()) then return end
+      initial = getText() or ""
+      expected, submitted = initial, nil
+      editBox:SetText(initial)
+    end)
+  end
   local function submit()
     local value = editBox:GetText()
     if characterInput then
@@ -397,6 +447,9 @@ local function inputRow(ctx, text, option, getText, commit)
     submitted = value
     commit(value)
     expected = getText() or ""
+    -- Rejected, newly locked and clamped edits all need the actual value
+    -- on blur, even when the setter did not emit a geometry notification.
+    if dimension and value ~= expected then editBox:SetText(expected) end
   end
   editBox:HookScript("OnTextChanged", function (_, userInput)
     if userInput then submitted = nil end
@@ -412,6 +465,18 @@ local function inputRow(ctx, text, option, getText, commit)
   -- Choosing a suggestion or leaving a partially typed name must never add it.
   if characterInput then Core:BindCharacterInput(editBox)
   elseif option.get ~= false then editBox:HookScript("OnEditFocusLost", submit) end
+  if dimension then
+    local layout = ctx.layout
+    editBox:HookScript("OnEditFocusGained", function () layout.editingDimension = editBox end)
+    editBox:HookScript("OnEditFocusLost", function ()
+      if layout.editingDimension ~= editBox then return end
+      layout.editingDimension = nil
+      if layout.refreshAfterEdit then
+        layout.refreshAfterEdit = nil
+        if Ellesmere.optionLayout == layout then Ellesmere:ScheduleOptionsRefresh(true) end
+      end
+    end)
+  end
   local function onAccept()
     submit()
     editBox:ClearFocus()
@@ -422,6 +487,18 @@ local function inputRow(ctx, text, option, getText, commit)
     accept:SetText(_G.ACCEPT or "Accept")
     accept:SetScript("OnClick", onAccept)
     if Ellesmere.skin then pcall(Ellesmere.skin.Button, accept) end
+  end
+  if dimension then
+    local cell = {frame=frame, label=label, box=editBox, y=ctx.y,
+      labelWidth=naturalWidth, labelHeight=labelHeight}
+    local left = ctx.leftDimension
+    if left then
+      ctx.leftDimension = nil
+      local nextY = dimensionPair(ctx, left, cell)
+      if nextY then return nextY, frame end
+    else
+      ctx.leftDimension = cell
+    end
   end
   return ctx.y - height - ROW_GAP, frame
 end
@@ -480,6 +557,7 @@ local function renderOption(self, ctx, chain, path)
   tooltip = tooltip ~= "" and tooltip or nil
   local disabled = rowFlag(ctx, chain, path, "disabled")
   local kind = option.type
+  if kind ~= "input" or option.arg ~= "windowDimension" then ctx.leftDimension = nil end
   local frame, height
 
   if kind == "group" then
@@ -519,8 +597,9 @@ local function renderOption(self, ctx, chain, path)
       ctx.y=ctx.y-imageHeight-16
     end
     local y
-    local liveText = option.arg == "liveDescription" and function () return textOf(chain, path, "name") end
-    y, frame = descriptionRow(ctx, name, option.fontSize, liveText)
+    local dimension = option.arg == "windowDimension"
+    local liveText = (dimension or option.arg == "liveDescription") and function () return textOf(chain, path, "name") end
+    y, frame = descriptionRow(ctx, name, option.fontSize, liveText, dimension)
     ctx.y = y
     dim(ctx, frame, disabled)
     return
@@ -554,7 +633,7 @@ local function renderOption(self, ctx, chain, path)
     -- player-created names that happen to match its own catalog entries.
     if path[1] == "profile" then
       labels, order, get, set = profileDropdown(labels, order, get, set)
-    elseif path[1] == "whitelist" or option.dialogControl == "LSM30_Font" then
+    elseif path[1] == "whitelist" or option.dialogControl == "LSM30_Font" or path[#path-1]=="inspector" then
       labels._noLoc = labels._noLoc or true
     end
     frame, height = W:Dropdown(ctx.parent, name, ctx.y, labels, get, set, order, tooltip)
@@ -609,9 +688,9 @@ local function renderOption(self, ctx, chain, path)
   dim(ctx, frame, disabled)
 end
 
--- Pair Home links when EUI can index both buttons independently. Leave
+-- Pair related actions when EUI can index both buttons independently. Leave
 -- room for the native 20px inset on each side.
-local function homeButton(self, chain, path, width)
+local function pairedButton(self, chain, path, width)
   return {
     type = "button", text = textOf(chain, path, "name"), width = width,
     disabled = function () return isFlagged(chain, path, "disabled") end,
@@ -624,7 +703,7 @@ renderGroup = function (self, ctx, chain, path)
   local args = group.args
   watch(ctx, function () return args ~= group.args end)
   local buttonWidth, leftChain, leftPath
-  if path[1] == "home" and type(ctx.widgets.DualRow) == "function" then
+  if (path[1] == "home" or path[#path] == "inspector") and type(ctx.widgets.DualRow) == "function" then
     local available = ctx.prebuild and 320 or math.floor(ctx.parent:GetWidth() / 2) - ctx.pad - 40
     if available >= 280 then buttonWidth = math.min(320, available) end
   end
@@ -637,10 +716,12 @@ renderGroup = function (self, ctx, chain, path)
     if not option.dialogHidden then
       local childChain, childPath = childOf(chain, path, entry)
       if not rowFlag(ctx, childChain, childPath, "hidden") then
-        if buttonWidth and option.type == "execute" and option.arg == "openWindow" then
+        if buttonWidth and option.type == "execute" and (option.arg == "openWindow" or option.relWidth == .49) then
           if leftChain then
+            rowFlag(ctx, leftChain, leftPath, "disabled")
+            rowFlag(ctx, childChain, childPath, "disabled")
             local frame, height = ctx.widgets:DualRow(ctx.parent, ctx.y,
-              homeButton(self, leftChain, leftPath, buttonWidth), homeButton(self, childChain, childPath, buttonWidth))
+              pairedButton(self, leftChain, leftPath, buttonWidth), pairedButton(self, childChain, childPath, buttonWidth))
             if not ctx.prebuild then Core:GetModule("Fonts"):StyleTree(frame) end
             ctx.y = ctx.y - height
             leftChain, leftPath = nil, nil
@@ -655,6 +736,7 @@ renderGroup = function (self, ctx, chain, path)
     end
   end
   flush()
+  ctx.leftDimension = nil
 end
 
 local function getPages(group)

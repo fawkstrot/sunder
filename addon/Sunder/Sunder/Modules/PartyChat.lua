@@ -334,7 +334,14 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
     intro={type="description",order=0,name="One room follows your party, raid or instance group. Browse previous groups to read saved messages and see who was there."},
     open=P:RoomOpenOption(2),
     history=P:RoomOpenOption(2.5,"Previous groups",function()return P:Open(false,true,true)end),
-    enabled={type="toggle",name="Enable Party Chat",order=1,get=function()return cfg().enabled end,set=function(_,v)cfg().enabled=v;if not v and P.room then P:CloseRoom();if P.frame then P.frame:Hide()end end end},
+    enabled={type="toggle",name="Enable Party Chat",order=1,get=function()return cfg().enabled end,set=function(_,v)
+      cfg().enabled=v
+      if not v and P.room then
+        P:CloseRoom()
+        if P.frame then P.frame:Hide() end
+      end
+      Core.Components.WindowManager:WindowAvailabilityChanged()
+    end},
     clearHistory={type="execute",name="Clear group room histories",order=7.1,
       confirm=true,confirmText="Clear all saved group rooms and their current transcript for this character? The separate conversation log is managed through /sunder history.",
       func=function()
@@ -348,7 +355,7 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
       end},
     automatic={type="toggle",name="Open manually only",desc="Turn off automatic opening when joining a party. Window geometry and minimized state are still remembered.",order=3,get=function()return not cfg().autoOpen end,set=function(_,v)cfg().autoOpen=not v;cfg().autoOpenConfigured=true;if not v and P.grouped then P:Open(true)end end},
     raids={type="toggle",name="Follow the group into raids",order=4,get=function()return cfg().followRaid end,set=function(_,v)cfg().followRaid=v;P:ScheduleRoster()end},
-    roster={type="toggle",name="Show members",order=5,get=function()return cfg().rosterShown end,set=function(_,v)cfg().rosterShown=v;if P.room then P.room:LayoutHub()end end},
+    roster={type="toggle",name="Show members",order=5,get=function()return cfg().rosterShown end,set=function(_,v)P:SetRosterShown(v)end},
     collapse=P:CollapseOption(6),
     remember={type="toggle",name="Save group conversations",order=7,get=function()return cfg().remember end,set=function(_,v)P.rosterRecordingReset=true;cfg().remember=v;if not v then P.historyGeneration=(P.historyGeneration or 0)+1;P.restoringHistory=nil end end},
   }}

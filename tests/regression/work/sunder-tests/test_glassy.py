@@ -52,12 +52,19 @@ assert(not dock:StartWindowDrag(), 'Alt bypassed edit lock')
 Core.Components.WindowManager:Settings("ChatFrame2").movementLocked=false
 dock:SetEditMode(true)
 assert(dock.shown, 'edit overlay missing')
+local positionChanges=0
+local function changed() positionChanges=positionChanges+1 end
+local inspector={inspector={mode="position"},WindowGeometryChanged=changed}
+local previousModule=Core.GetModule
+function Core:GetModule(name) if name=="Config" then return inspector end end
 assert(dock:StartWindowDrag() and frame.moving)
 down = false
 dock.windowMoveDriver.scripts.OnUpdate()
 assert(not frame.moving and not frame.movable and saves == 1)
 dock:StopWindowDrag()
 assert(saves == 1, 'double save')
+assert(positionChanges==1,"native drag did not refresh the position inspector once")
+Core.GetModule=previousModule
 dock:SetEditMode(false)
 assert(not dock.shown and dock:StartWindowDrag(),"header drag required edit mode")
 dock:StopWindowDrag();saves=saves-1

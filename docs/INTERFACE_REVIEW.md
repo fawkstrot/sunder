@@ -8,7 +8,8 @@ This guide records the December 20, 2026 review and the checks to repeat when a 
 | --- | --- | --- |
 | Open a room, find a message, manage the launcher | Home | Home |
 | Edit layout, rehearse chat, set dimming, configure Guild or Party | Sunder Chat | Sunder Chat |
-| Size or position General, or change timestamps | Sunder Chat → Chat windows | Chat windows |
+| Size, match or position a window | Sunder Chat → Chat windows → General | Chat windows → General |
+| Change timestamps | Sunder Chat → Chat windows → Messages | Chat windows → Messages |
 | Manage conversations, groups, sounds, history or samples | Sunder Chat → Whispers | Whispers |
 | Change fonts, colors, frames or the people list layout | Sunder Chat → Appearance | Chat appearance |
 | Protect a copy, configure an activity or grant a character permission | Item Protection, Fishing, Nameplates, Auctions, Stun Meters or Whitelist | The same feature names |

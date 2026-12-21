@@ -73,7 +73,7 @@ Known character names use shared WindowManager person-class formatting in transc
 
 WindowManager owns the shared 28-unit title bar, MinimumWindowSize/ClampWindowSize (shared windowMinWidth/windowMinHeight), and the expanded-roster height metric. Native surfaces, renderers, Combat Log filters, and room adapters use the same title geometry and no separate header gap. Normal grips, edit overlays, Ellesmere size callbacks and restore/layout paths use shared minimums; title/content requirements can increase them, while collapsed/animating title bars remain exempt. Archive/dashboard overlays must not repaint a solid body over ApplySurface. RoomSurfaceLayout supplies alternate-view sidebar/toolbar geometry so later style refreshes cannot restore the wrong fade bounds.
 
-Bulk window commands go through WindowManager. Show all uses normal room presenters without claiming Enter or exposing unused native slots. Apply size derives a common expanded size from General and participating minimums. Respect position locks, native header offsets, current collapsed state, room persistence and combat deferral.
+WindowManager owns normal expanded size, placement and matching through WindowSizing, WindowPosition and WindowMatching. Read the visible size or the stored restore rectangle, include native header offsets, apply each destination's minimum independently and keep axes separate. Sunder and Ellesmere must never compete to write an axis. Locks pause following, unlinking preserves dimensions, and deferred operations revalidate profile and window identities. Show all uses normal presenters without claiming Enter or exposing unused slots.
 
 Minimize-to-General is a shared WindowManager presentation state, separate from directional collapse and native docking. Tabbed rooms remain open receivers and preserve per-character state; automatic Show paths must not resurrect their shells. General tab strips live outside its collapse clip. Whispers toasters follow the destination window while tabbed; simulations restore real tab state.
 
@@ -124,6 +124,8 @@ Auctions shows ranked scan results directly. Show current price tiers and saved 
 ## Window sizing and surfaces
 
 Bulk geometry copies one or both dimensions from the actual source window. Preserve the requested dimensions during combat deferral, the source window, and each destination's visibility and position. Enforce shared baselines and genuine, compact content minimums per destination. Native detached height includes its header. Only user-created Whispers groups can be deleted. Rehome their archives, drafts, routes and live conversations to Whispers and retire the group shell and settings.
+
+Changing room content constraints must refresh dependent links and the inspector at the end of the action. Keep settings, menu and title actions on the same room controller. Recycled slots and groups reject stale controls. A no-op field commit preserves maximize and drag state. Changing a future collapse preference must never trigger a transition, clear unread messages or interrupt the current direction. Refresh open position fields after saving a drag.
 
 Shared frame styles belong to WindowManager:ApplySurface. The optional Ellesmere adapter reads its rendered-look capability and checks the visible damage meter and minimap style getters in mixed setups. Built-in and custom chat windows share the same passive trim, with the existing color, opacity, gap, clipping, and input ownership preserved.
 

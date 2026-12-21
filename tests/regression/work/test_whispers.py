@@ -51,6 +51,19 @@ assert(W.records[cara].unread==0 and lastInput==cw.editBox)
 W:SelectConversation(cara,true);assert(repliedTo==cara)
 W:Place(cara,"detached",true);drain()
 assert(W.records[cara].placement=="detached" and cw.slidingMessageFrame:GetParent()==cw.detachedLayout.container)
+local wm=Core.Components.WindowManager
+local slot=cara:GetName()
+local identity=wm:SizeWindow(slot).token
+local originalWidth=wm:WindowSize("messages")
+assert(wm:MatchWindowSize("messages",slot,"width",true))
+assert(not wm:CanEditSizeAxis("messages","width"))
+cara:SetSize(642,357)
+W:Place(cara,"hub",true);drain()
+assert(wm:CanEditSizeAxis("messages","width"),"regrouping kept a detached owner")
+W:Place(cara,"detached",true);drain()
+assert(wm:SizeWindow(slot).token~=identity,"regrouping retained a stale native target")
+assert(cara:GetWidth()==642 and cara:GetHeight()==357,"detaching again lost the last live dimensions")
+assert(wm:SetWindowDimension("messages","width",originalWidth))
 W:Place(cara,"hub",true);drain()
 assert(cw.editBox:GetParent()==W.hubContent and not cw.detachedLayout.container:IsShown())
 Core.sunderMoverUnlocked=true;W:SetHubEditMode(true)
@@ -129,3 +142,41 @@ drain()
 assert(placements==1 and W.records[pooled].key=="new-realm","stale deferred callback acted on a reused frame")
 ''')
 print('Whisper checks passed: native filters/GM exceptions, sounds/throttling/mutes, no focus stealing, main/hub/detached transitions, individual inputs, hub resizing/lock, inactivity/unread/readback, frame pooling, restricted identities, persistence and feature disable.')
+
+create_whispers().execute("""
+local wm=Core.Components.WindowManager
+function W:PreviewSettingsChanged() end
+local group=W:CreateWorkspace("First")
+local id=group.hostId
+wm:ToggleMaximized(group)
+assert(group.maximized and W:RemoveWorkspace(id))
+local replacement=W:CreateWorkspace("Replacement")
+assert(replacement==group and not replacement.maximized,"replacement inherited maximize state")
+wm:ToggleMaximized(replacement)
+assert(replacement.maximized and replacement:HubSettings().roomRestore.hubWidth==540)
+wm:ToggleMaximized(replacement)
+
+W:EnsureHub()
+W.hub:Show()
+local first=Core.db.profile
+local second=clone(first)
+function Core.db:GetCurrentProfile() return self.profile==first and "First" or "Second" end
+local function switch(profile)
+  Core.db.profile=profile
+  wm:ChangeSizeProfile("OnProfileChanged")
+  W:ApplySettings(true)
+end
+wm:ToggleMaximized(W)
+local normal=first.whispers.roomRestore.hubWidth
+switch(second)
+assert(not W.maximized,"new profile inherited maximize state")
+switch(first)
+assert(W.maximized,"returning profile forgot maximize state")
+wm:ToggleMaximized(W)
+assert(W.hub:GetWidth()==normal,"returning profile lost restore size")
+assert(wm:MatchWindowSize(id,"messages","width",true))
+switch(second)
+assert(wm:SetWindowDimension(id,"width",654))
+switch(first)
+assert(wm:WindowSize(id)==normal,"relocation did not resume saved match")
+""")
