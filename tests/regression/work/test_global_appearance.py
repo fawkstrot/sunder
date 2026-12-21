@@ -4,17 +4,17 @@ lua = settings_runtime()
 lua.execute('''
 local chatCategory=options.args.chat
 local appearance=chatCategory.args.appearance
-assert(appearance.name=="Appearance" and appearance.childGroups=="tab")
-assert(appearance.args.typography.args.text.args.messageFontSize)
-assert(not chatCategory.args.windows.args.messages.args.section1.args.messageFontSize)
+assert(appearance.name=="Appearance" and not appearance.childGroups and appearance.args.preview.arg=="chatPreview")
+assert(appearance.args.typography.args.messageFontSize)
+assert(not chatCategory.args.messages.args.section1.args.messageFontSize)
 assert(not chatCategory.args.whispers.args.appearance)
 assert(appearance.args.windows.args.surfaces.args.opacity and appearance.args.windows.args.surfaces.args.blend)
-assert(chatCategory.args.whispers.args.visibility.args.appearance.type=="execute")
+assert(not chatCategory.args.whispers.args.visibility.args.appearance)
 assert(not appearance.args.headers and not appearance.args.typography.args.labels and not appearance.args.typography.args.inset)
 assert(not appearance.args.surfaces.args.header and not appearance.args.windows.args.surfaces.args.headerOpacity)
 assert(not appearance.args.design and not appearance.args.surfaces.args.windows)
-assert(appearance.args.windows.args.layout and appearance.args.surfaces.args.viewport.args.bodyPadding)
-local tabBehavior=chatCategory.args.windows.args.tabs.args.appearance.args
+assert(chatCategory.args.whispers.args.routing.args.layout and appearance.args.surfaces.args.bodyPadding)
+local tabBehavior=chatCategory.args.windows.args.tabs.args
 assert(tabBehavior.chatTabTooltips and tabBehavior.tabUnreadCount and not tabBehavior.keepWhisperTabs and not tabBehavior.tabFontSize)
 assert(chatCategory.args.whispers.args.display.args.keepHistory.type=="toggle")
 assert(core.db.profile.messageFontSize==before.messageFontSize and core.db.profile.whispers.headerFont==before.whispers.headerFont)
@@ -31,10 +31,12 @@ local modulesList=modules.Ellesmere:BuildOptionModules(options)
 local native={}
 for _,m in ipairs(modulesList) do native[m.key]=m end
 assert(native.chat and native.chat.onReset==nil)
-assert(table.concat(native.chat.pages, ",")=="Overview,Window opacity,Guild Chat,Party Chat")
-assert(native.chat_windows and native.chat_whispers and native.chat_appearance)
-assert(table.concat(native.chat_appearance.pages, ",")=="Typography,Frames & colors,Whisper windows")
-assert(native.chat_windows.onReset==nil and native.chat_whispers.onReset==nil and native.chat_appearance.onReset==nil)
+assert(table.concat(native.chat.pages, ",")=="Windows,Appearance,Messages,Visibility,Whispers,Guild,Party & Raid")
+assert(not native.chat_windows and not native.chat_whispers and not native.chat_appearance)
+for key, page in pairs(chatCategory.args) do
+ local module, name=modules.Ellesmere:GetOptionsDestination({"chat",key})
+ assert(module=="chat" and name==page.name and native[module].onReset==nil)
+end
 core.db.profile.whispers.headerFontSize=19;core.db.profile.whispers.mode="hub"
 function modules.Whispers:ApplySettings() end
 core.features.whispers.resetOptions()
@@ -44,7 +46,7 @@ core.db.profile.frameWidth=677;core.db.profile.messageFontSize=17;core.db.profil
 function modules.Whispers:RefreshHubStyle() end
 function core:Dispatch() end
 local wm=core.Components.WindowManager
-local frameStyle=appearance.args.surfaces.args.frame.args.windowFrameStyle
+local frameStyle=appearance.args.surfaces.args.windowFrameStyle
 assert(frameStyle.get()=="inherit" and wm:FrameStyle()=="current")
 modules.Ellesmere.renderedWindowLook="forever"
 assert(wm:FrameStyle()=="bronze")
@@ -74,7 +76,7 @@ local function inspect(group)
 end
 inspect(options)
 assert(not found.frameWidth and not found.frameHeight,"old ranges duplicated the live fields")
-local inspector=options.args.chat.args.windows.args.general.args.inspector.args
+local inspector=options.args.chat.args.windows.args.inspector.args
 assert(inspector.width.type=="input" and inspector.height.type=="input")
 assert(inspector.summary.name():find("520 × 300",1,true),"live minimum is missing")
 local pw,ph=core.db.profile.frameWidth,core.db.profile.frameHeight
@@ -97,7 +99,7 @@ assert(db.char.windowSizeLinks[key].messages and not manager.sessionSizeLinks)
 manager:ChangeSizeProfile("OnProfileReset")
 assert(not db.char.windowSizeLinks[key],"a profile reset retained matching rules")
 core.db.profile.frameWidth,core.db.profile.frameHeight=pw,ph
-local frame=options.args.chat.args.windows.args.general.args.section3.args
+local frame=options.args.chat.args.windows.args.section3.args
 assert(frame.minimumWidth and frame.minimumHeight)
 core.db.profile.windowMinWidth,core.db.profile.windowMinHeight=oldWidth,oldHeight
 config:RefreshWindowSizeOptions()

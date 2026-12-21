@@ -96,6 +96,8 @@ Sunder\Modules\WindowInspector.lua
 Sunder\Modules\ConfigMessagePages.lua
 Sunder\Modules\ConfigSupportPages.lua
 Sunder\Modules\Fonts.lua
+Sunder\Components\ChatAppearancePreview.lua
+Sunder\Components\OptionDisclosure.lua
 Sunder\Modules\Hyperlinks.lua
 Sunder\Modules\NewsData.lua
 Sunder\Modules\News.lua

@@ -586,6 +586,27 @@ local function renderOption(self, ctx, chain, path)
   elseif kind == "header" then
     frame, height = W:SectionHeader(ctx.parent, name, ctx.y)
   elseif kind == "description" then
+    if option.arg=="chatPreview" then
+      -- Only one real Appearance page is active. Reparent the sample when
+      -- Ellesmere retires a page wrapper, never into search's stand-in tree.
+      if not ctx.prebuild and ctx.parent.CreateFontString then
+        local preview=self.chatPreview or Core.Components.CreateChatAppearancePreview(ctx.parent)
+        if preview then
+          self.chatPreview=preview
+          if preview:GetParent()~=ctx.parent then
+            preview:Hide()
+            preview:SetParent(ctx.parent)
+          end
+          preview:ClearAllPoints()
+          preview:SetPoint("TOPLEFT",ctx.parent,"TOPLEFT",ctx.pad,ctx.y-8)
+          preview:SetPoint("TOPRIGHT",ctx.parent,"TOPRIGHT",-ctx.pad,ctx.y-8)
+          preview:Show()
+          preview:Refresh()
+          ctx.y=ctx.y-preview:GetHeight()-16
+        end
+      end
+      return
+    end
     if option.image then
       local imageHeight=tonumber(option.imageHeight) or 96
       if not ctx.prebuild then
@@ -660,9 +681,24 @@ local function renderOption(self, ctx, chain, path)
       function (r, g, b, a) applyChange(self, chain, path, "set", r, g, b, a) end,
       option.hasAlpha)
   elseif kind == "execute" then
-    frame, height = W:Button(ctx.parent, name, ctx.y, function ()
-      applyChange(self, chain, path, "func")
-    end)
+    local function activate() applyChange(self, chain, path, "func") end
+    if option.arg=="disclosure" and not ctx.prebuild and ctx.parent.CreateFontString then
+      local index=ctx.disclosureCount+1
+      local row=ctx.disclosures[index] or Core.Components.CreateOptionDisclosure(ctx.parent)
+      if row then
+        ctx.disclosures[index],ctx.disclosureCount=row,index
+        row:ClearAllPoints()
+        if row:GetParent()~=ctx.parent then row:SetParent(ctx.parent) end
+        row:SetPoint("TOPLEFT",ctx.parent,"TOPLEFT",ctx.pad,ctx.y)
+        row:SetPoint("TOPRIGHT",ctx.parent,"TOPRIGHT",-ctx.pad,ctx.y)
+        row.activate=activate
+        row:SetDisclosure(name,option,disabled,ctx.parent:GetWidth()-2*ctx.pad)
+        row:Show()
+        ctx.y=ctx.y-row:GetHeight()
+        return
+      end
+    end
+    frame, height = W:Button(ctx.parent, name, ctx.y, activate)
     if not ctx.prebuild then height = fitActionRow(frame) or height end
   elseif kind == "input" then
     local y
@@ -703,7 +739,7 @@ renderGroup = function (self, ctx, chain, path)
   local args = group.args
   watch(ctx, function () return args ~= group.args end)
   local buttonWidth, leftChain, leftPath
-  if (path[1] == "home" or path[#path] == "inspector") and type(ctx.widgets.DualRow) == "function" then
+  if (path[1] == "home" or path[1] == "chat") and type(ctx.widgets.DualRow) == "function" then
     local available = ctx.prebuild and 320 or math.floor(ctx.parent:GetWidth() / 2) - ctx.pad - 40
     if available >= 280 then buttonWidth = math.min(320, available) end
   end
@@ -801,6 +837,16 @@ function Ellesmere:BuildOptionModules(root)
         local api = _G.EllesmereUI
         local ctx = {parent = parent, y = yOffset, widgets = api.Widgets, layout = {key = key},
           pad = api.CONTENT_PAD or 45, prebuild = api.IsSearchPrebuild and api.IsSearchPrebuild()}
+        -- Cached pages can coexist. Rebind only rows from this page's last build.
+        if not ctx.prebuild then
+          ctx.disclosures=(layouts[pageName] and layouts[pageName].disclosures) or {}
+          ctx.layout.disclosures=ctx.disclosures
+          ctx.disclosureCount=0
+          for _,row in ipairs(ctx.disclosures) do
+            row.activate=nil
+            row:Hide()
+          end
+        end
         renderGroup(self, ctx, chain, path)
         if not ctx.prebuild then
           layouts[pageName], self.optionLayout = ctx.layout, ctx.layout
@@ -819,7 +865,8 @@ function Ellesmere:BuildOptionModules(root)
     local key, group = entry.key, entry.option
     if group.type == "group" and not group.dialogHidden then
       if key == "chat" and group.childGroups == "tree" then
-        -- The native tab strip is one line. Give the three multi-page chat sections a sidebar entry each.
+        -- All current Chat sections are pages in one module. Retain the
+        -- nested-module adapter for legacy third-party section providers.
         local chatPages, sections = {}, {}
         for _, page in ipairs(getPages(group)) do
           if #getPages(page.option) > 0 then sections[#sections + 1] = page

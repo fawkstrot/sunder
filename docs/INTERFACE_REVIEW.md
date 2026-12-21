@@ -1,6 +1,6 @@
 # Sunder interface review
 
-This guide records the December 20, 2026 review and the checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
+This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
 ## Window controls reviewed December 21, 2026
 
@@ -15,16 +15,20 @@ General and room headers use a single reversible collapse control. [The window m
 | Task | Standalone | Ellesmere |
 | --- | --- | --- |
 | Open a room, find a message, manage the launcher | Home | Home |
-| Edit layout, rehearse chat, set dimming, configure Guild or Party | Sunder Chat | Sunder Chat |
-| Size, match or position a window | Sunder Chat → Chat windows → General | Chat windows → General |
-| Change timestamps | Sunder Chat → Chat windows → Messages | Chat windows → Messages |
-| Manage conversations, groups, sounds, history or samples | Sunder Chat → Whispers | Whispers |
-| Change fonts, colors, frames or the people list layout | Sunder Chat → Appearance | Chat appearance |
+| Edit layout or configure Guild and Party | Chat → Windows, Guild or Party & Raid | Same |
+| Size, match or position a window | Chat → Windows | Same |
+| Change timestamps or phrase filtering | Chat → Messages | Same |
+| Manage conversations, people list, groups, sounds or history | Chat → Whispers | Same |
+| Change fonts, colors or frames | Chat → Appearance | Same |
+| Adjust dimming, fading or motion | Chat → Visibility | Same |
+| Rehearse or simulate chat | Help & about → Practice | Same |
 | Protect a copy, configure an activity or grant a character permission | Item Protection, Fishing, Nameplates, Auctions, Stun Meters or Whitelist | The same feature names |
 | Change or transfer settings | Sunder profiles | Sunder profiles |
 | Find commands, shortcuts and support | Help & about | Help & about |
 
 Keep the same options, saved keys, labels and consequences in both hosts. Native sidebar and tab arrangements can differ. The [AceConfig options table](https://www.wowace.com/projects/ace3/pages/ace-config-3-0-options-tables) defines the controls. [BigWigs](https://github.com/BigWigsMods/BigWigs/blob/master/Options/Options.lua) also embeds AceConfig pages inside its own AceGUI container. Sunder uses that separation to keep its standalone dialog, embedded Blizzard category and optional Ellesmere pages on the same registry.
+
+The December 21 pass verified the [Forever Settings canvas](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L152-L157) and [BigWigs v431.2](https://github.com/BigWigsMods/BigWigs/blob/v431.2/Options/Options.lua#L1960-L1986). Keep both adapters on one table. EllesmereUIOptions 10.2.3 builds a single measured row in `EllesmereUI_Panel.lua` around lines 3403–3572. Check that every tab fits, including translations. Chevrons use shared button artwork and click behavior with AceConfig and Ellesmere callbacks. Exercise real clicks and cached pages. The [Forever message frame API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SimpleMessageFrameAPIDocumentation.lua) separates fade duration and time visible. The Chat motion setting preserves how long messages stay and changes only the transition. The mirror and simulator do not establish real controller or protected behavior.
 
 Item Protection, Fishing and Auctions each have a reset at the bottom of their settings page. Stun Meters has one under Tracking. The standalone dialog selects the requested page before opening so the first controls match the destination. [AceConfigDialog](https://raw.githubusercontent.com/WoWUIDev/Ace3/master/AceConfig-3.0/AceConfigDialog-3.0.lua) records the selection and queues a refresh. Both hosts use the same confirmation, bound to the active profile. The four actions keep protected items, equipment sets, auction records and unrelated settings intact. The generic Ellesmere reset footer could only offer a full reset and reload. Sunder now places the action in each feature’s native controls.
 

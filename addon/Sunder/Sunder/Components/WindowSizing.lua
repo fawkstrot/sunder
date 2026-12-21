@@ -244,6 +244,10 @@ function Manager:SetWindowLocked(id, locked)
   return true
 end
 
+function Manager:CollapseEdgeValues()
+  return {TOP=label("Top edge"), BOTTOM=label("Bottom edge")}
+end
+
 -- A preference affects the next collapse. Never expand a window to edit
 -- this value, which could steal a tab, move a hidden room or clear unread.
 function Manager:SetWindowCollapseEdge(id, edge, expected)

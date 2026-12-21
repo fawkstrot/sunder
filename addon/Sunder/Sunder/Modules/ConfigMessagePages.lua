@@ -139,25 +139,6 @@ local function getMessageOptions()
             end,
             order = 1.4,
           },
-          iconTextureYOffset = {
-            type = "range",
-            name = "Inline icon offset",
-            desc = "Adjusts the vertical alignment of icons embedded in chat text.\nDefault: "..
-              Core.defaults.profile.iconTextureYOffset.." px\nMin: 0\nMax: 12",
-            order = 1.5,
-            min = 0,
-            max = 12,
-            softMin = 0,
-            softMax = 12,
-            step = 1,
-            get = function ()
-              return Core.db.profile.iconTextureYOffset
-            end,
-            set = function (_, input)
-              Core.db.profile.iconTextureYOffset = input
-              Core:Dispatch(UpdateConfig("iconTextureYOffset"))
-            end,
-          },
           emojisEnabled = {
             name = "Emotes",
             desc = "Show smileys such as :) and codes such as :smile: as small faces. Only Sunder users see them; chat still sends the original text.\nDefault: enabled",
@@ -648,6 +629,93 @@ local function getCombatLogOptions()
 end
 
 
+
+-- The sample tools are a separate Help destination. Only the interactive
+-- practice room dismisses settings, so samples can still be adjusted in place.
+function C:PracticeOptions(chat,whispers)
+  local preview=whispers.args.preview
+  whispers.args.preview=nil
+  preview.name,preview.inline,preview.order="Sample conversations",true,3
+  local movement=chat.args.messages.args.section4.args
+  local args={
+    practice={type="execute",name="Open chat practice",order=1,arg="openWindow",
+      desc="Try chat settings with sample conversations.",
+      func=function()return Core.Components.ChatPractice:Open()end},
+    preview=preview,
+    demoMode=movement.demoMode,previewAnimations=movement.previewAnimations,
+  }
+  Core:AddDisclosure(args,"more",4,"Animation tests…","Hide animation tests",{"demoMode","previewAnimations"})
+  return {type="group",name="Practice",order=2.5,args=args}
+end
+
+function C:OrganizeMessages(chat,whispers)
+  local page=chat.args.messages
+  local args=page.args
+  args.section4=nil
+  local time=args.section1.args
+  local behavior=args.section5.args
+  local display=whispers.args.display.args
+  local function off()return not Core.db.profile.timestampsEnabled end
+  local function shared()return Core.db.profile.timestampAllWindows end
+  local function filtered()return Core.db.profile.messageBlacklistEnabled end
+  local function emotesOff()return not Core.db.profile.emojisEnabled end
+
+  args.section1.name="Timestamps"
+  args.section5.name="Reading and links"
+  args.section5.order=2
+  args.section6.name="Recent messages"
+  time.timestampsEnabled.name=function()
+    return shared() and "Show timestamps" or "Show timestamps outside Whispers"
+  end
+  time.timestampFormat.name="Time format"
+  time.timestampAllWindows.name="Use the same timestamps in every window"
+  time.timestampColorEnabled.name="Use a custom timestamp color"
+  time.timestampColor.name="Timestamp color"
+  for _,key in ipairs({"timestampAllWindows","timestampFormat","timestampColorEnabled"}) do
+    time[key].hidden=off
+  end
+  time.timestampColor.hidden=time.timestampColor.disabled
+  time.timestampFrames.hidden=time.timestampFrames.disabled
+  time.timestampFrames.name="Show the time in these windows"
+  time.timestamps,time.whisperFormat=display.timestamps,display.timestampFormat
+  display.timestamps,display.timestampFormat=nil,nil
+  time.timestamps.order,time.whisperFormat.order=3,4
+  time.timestamps.name="Show timestamps in Whispers"
+  time.whisperFormat.name="Whisper time format"
+  time.timestamps.hidden=shared
+  time.whisperFormat.hidden=function()return shared() or not time.timestamps.get()end
+
+  behavior.replyMarker,display.replyMarker=display.replyMarker,nil
+  behavior.replyMarker.name="Mark my replies in Whispers"
+  behavior.emojisEnabled,behavior.emoteStyle=time.emojisEnabled,time.emoteStyle
+  time.emojisEnabled,time.emoteStyle=nil,nil
+  behavior.emojisEnabled.name="Show emotes in messages"
+  behavior.emoteStyle.hidden=emotesOff
+  behavior.indentWordWrap.name="Indent wrapped lines"
+  behavior.mouseOverTooltips.name="Show tooltips for links"
+  behavior.messageBlacklistEnabled.name="Hide messages that contain a phrase"
+  behavior.messageBlacklist.name="Phrases to hide"
+  behavior.messageBlacklist.hidden=function()return not filtered()end
+  behavior.filterStatus={type="description",order=5.32,name=function()
+    if not (Core.db.profile.messageBlacklist or ""):find("%S") then return "Add a phrase to start filtering." end
+    return "Phrase filtering is active. Enter one phrase per line."
+  end,hidden=behavior.messageBlacklist.hidden}
+  args.section6.args.scrollbackLines.name="Lines available for copying"
+  local extras=args.section6.args
+  extras.resetIcons={type="execute",name="Restore default icon alignment",order=7,
+    hidden=function()return Core.db.profile.iconTextureYOffset==Core.defaults.profile.iconTextureYOffset end,
+    func=function()
+      Core.db.profile.iconTextureYOffset=Core.defaults.profile.iconTextureYOffset
+      Core:Dispatch(UpdateConfig("iconTextureYOffset"))
+    end}
+  Core:AddDisclosure(args,"extra",4,"More message options…","Hide message options",{"section6"})
+  -- Show the original switch while exploring more options or when filtering
+  -- is active. Expanding this section must never turn saved phrases back on.
+  behavior.messageBlacklistEnabled.hidden=function(info)
+    return not filtered() and args.section6.hidden(info)
+  end
+  return page
+end
 
 C.Pages.messages = getMessageOptions
 C.Pages.combatLog = getCombatLogOptions

@@ -1,0 +1,102 @@
+local Core, Constants = unpack(select(2,...))
+local active = {}
+local height = 118
+
+-- Both settings hosts use the same inert, synthetic sample. No chat slots,
+-- editor, transcript or contact identity are needed to render it.
+local function refresh(self)
+  local manager = Core.Components.WindowManager
+  local profile = Core.db.profile
+  local top = manager:HeaderHeight()
+  manager:ApplySurface(self)
+
+  local accent = Core:GetThemeColor("tabHighlightTextColor")
+  -- A FontString can keep the size copied from its original FontObject.
+  -- Use the font owner's size-specific families even when the widget is pooled.
+  local fonts = Core:GetModule("Fonts")
+  fonts:ApplyLabel(self.incoming, profile.messageFontSize, "messageFont")
+  fonts:ApplyLabel(self.outgoing, profile.messageFontSize, "messageFont")
+  self.incoming:SetTextColor(1,1,1)
+  self.title:SetTextColor(accent.r, accent.g, accent.b, accent.a or 1)
+  self.title:ClearAllPoints()
+  self.title:SetPoint("LEFT", self, "TOPLEFT", manager:HeaderTitleInset(), -top/2)
+  self.title:SetWidth(math.max(1, self:GetWidth() - 2*manager:HeaderTitleInset()))
+  manager:CenterHeaderLabel(self.title)
+
+  local r,g,b = Core:GetModule("TextProcessing"):WhisperReplyStyle(self, nil, true)
+  self.outgoing:SetTextColor(r or 1, g or 1, b or 1)
+  local inset = manager:BodyPadding()
+  local available = height - top
+  local line = math.min(available/2, math.ceil(profile.messageFontSize*1.2))
+  local gap = math.min(available - 2*line, profile.messageLeading + 2*line*profile.messageLinePadding)
+  local start = top + math.min(inset + gap/2, (available - 2*line - gap)/2)
+  for i, label in ipairs({self.incoming, self.outgoing}) do
+    label:ClearAllPoints()
+    label:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -start - (i-1)*(line+gap))
+    label:SetSize(math.max(1, self:GetWidth()-2*inset), line)
+  end
+end
+
+local function deactivate(self)
+  active[self] = nil
+end
+
+local keys = {
+  font=true, messageFontSize=true, messageLeading=true, messageLinePadding=true,
+  tabFontSize=true, bodyPadding=true, backgroundFade=true, windowFrameStyle=true,
+  tabHighlightTextColor=true, headerBackgroundColor=true, chatBackgroundColor=true, whispers=true,
+}
+local listening
+local function activate(self)
+  if not listening then
+    Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function(key)
+      if keys[key] then
+        for view in pairs(active) do view:Refresh() end
+      end
+    end)
+    listening = true
+  end
+  active[self] = true
+  self:Refresh()
+end
+
+function Core.Components.CreateChatAppearancePreview(parent)
+  local frame = CreateFrame("Frame", nil, parent)
+  if not frame.CreateFontString or not frame.GetHeight then return end
+  frame.sunderChatAppearancePreview = true
+  frame.Refresh = refresh
+  frame:SetHeight(height)
+  if frame.SetClipsChildren then frame:SetClipsChildren(true) end
+  local function sample(text, font)
+    local label = frame:CreateFontString(nil, "OVERLAY")
+    label:SetFontObject(font or "SunderMessageFont")
+    label:SetJustifyH("LEFT")
+    label:SetJustifyV("MIDDLE")
+    label:SetWordWrap(false)
+    label:SetText(text)
+    return label
+  end
+  frame.title = sample(Core:Localize("Chat preview"), "SunderWindowTitleFont")
+  frame.incoming = sample(Core:Localize("Mira: Ready to go?"))
+  frame.outgoing = sample(Core:Localize("You: Meet you at the gate."))
+  frame:SetScript("OnShow", activate)
+  frame:SetScript("OnHide", deactivate)
+  frame:SetScript("OnSizeChanged", refresh)
+  if frame:IsVisible() then activate(frame) end
+  return frame
+end
+
+local gui = Core.Libs.AceGUI
+if gui and gui.RegisterWidgetType then
+  gui:RegisterWidgetType("SunderChatPreview", function()
+    local frame = Core.Components.CreateChatAppearancePreview(UIParent)
+    local widget = {type="SunderChatPreview", frame=frame}
+    function widget:OnAcquire() frame:Refresh() end
+    function widget:OnRelease() frame:Hide() end
+    function widget:SetText(name) frame.title:SetText(name) end
+    -- AceConfigDialog sets the description font after SetText. Retain chat typography.
+    function widget:SetFontObject() end
+    function widget:OnWidthSet() frame:Refresh() end
+    return gui:RegisterAsWidget(widget)
+  end, 1)
+end

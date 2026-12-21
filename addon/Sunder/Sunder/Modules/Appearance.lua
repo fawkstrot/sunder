@@ -4,7 +4,7 @@ Core.AppearanceWhisperKeys = {"headerFont", "headerFontFlags", "headerFontSize",
   "hubBackgroundColor", "hubBackgroundOpacity", "hubHeaderOpacity", "hubBorderOpacity", "hubUseChatFade", "hubMatchChat", "singleRowHeader", "conversationLayout", "conversationListRatio",
   "distinguishReplies", "replyColor", "replyMarker", "timestamps", "timestampFormat"}
 local function group(name, order, args)
-  return {type = "group", name = name, order = order, args = args or {}}
+  return {type = "group", inline = true, name = name, order = order, args = args or {}}
 end
 local function take(source, keys)
   local result = {}
@@ -33,46 +33,57 @@ function Core:BuildAppearanceOptions(chat, whispers)
   local general = chat.args.general.args.section2.args
   local editor = chat.args.editBox.args.section1.args
   local windows = whispers.args.appearance
-  windows.name, windows.order = "Whisper windows", 4
-  windows.args.follow = {type = "toggle", name = "Match shared chat styling", order = 0.2, width = "full",
-    desc = "Use the shared chat appearance for Whispers and custom groups.",
-    get = function () return Core:GetModule("Whispers"):UsesChatAppearance() end,
-    set = function (_, value) Core.db.profile.whispers.hubMatchChat = value; Core:GetModule("Whispers"):ApplySettings(false, "hubMatchChat") end}
-  for key, option in pairs(windows.args) do
-    if key ~= "follow" and option.type ~= "description" and option.type ~= "header" then
-      option.disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end
-    end
+  local function sharedWindows() return Core:GetModule("Whispers"):UsesChatAppearance() end
+  local function hideTabSettings()
+    return sharedWindows() or Core.db.profile.whispers.conversationLayout ~= "tabs"
   end
-  windows.args.layout = {type = "select", name = "Conversation layout", order = 0.15, width = "full",
-    values = {list = "People list and transcript", tabs = "Conversation tabs"},
-    desc = "Choose how to select a conversation in Whispers and custom groups.",
-    get = function () return Core.db.profile.whispers.conversationLayout or "list" end,
-    set = function (_, value) Core.db.profile.whispers.conversationLayout = value; Core:GetModule("Whispers"):ApplySettings(false, "conversationLayout") end}
-  local text = group("Chat & conversation text", 1, take(message,
-    {"messageFont", "messageFontFlags", "messageFontSize", "messageLeading", "messageLinePadding"}))
-  text.inline = true
-  local input = group("Typing / editor", 3, take(editor, {"editBoxFont", "editBoxFontFlags", "editBoxFontSize", "editBoxVerticalPadding"})); input.inline = true
-  local typography = group("Typography", 1, {
-    text = text, editor = input,
-  })
+  windows.name, windows.order, windows.inline = "Whispers and custom groups", 4, true
+  for _, option in pairs(windows.args) do option.hidden = hideTabSettings end
+  windows.args.follow = {type = "toggle", name = "Match shared chat styling", order = 0.2, width = "full",
+    desc = "Turn off to choose separate colors, opacity and conversation tab sizes.",
+    get = sharedWindows,
+    set = function (_, value) Core.db.profile.whispers.hubMatchChat = value; Core:GetModule("Whispers"):ApplySettings(false, "hubMatchChat") end}
+  local fonts = Core:GetModule("Fonts")
+  local function inherited()
+    local _, source = fonts:ResolvePath()
+    return source == "Ellesmere"
+  end
+  local function hasFace(key)
+    local face = Core.db.profile[key]
+    return face and face ~= "" and face ~= "INHERIT"
+  end
+  local function customFaces()
+    return hasFace("messageFont") or hasFace("editBoxFont") or hasFace("interfaceFont")
+      or hasFace("menuFont") or hasFace("bubbleFont")
+  end
+  local size = message.messageFontSize
+  message.messageFontSize = nil
+  size.name, size.order = "Message text size", 1.2
+  local messageStyle = group("Message font and spacing", 3, take(message,
+    {"messageFont", "messageFontFlags", "messageLeading", "messageLinePadding"}))
+  local input = group("Typing", 4, take(editor, {"editBoxFont", "editBoxFontFlags", "editBoxFontSize", "editBoxVerticalPadding"}))
+  input.args.editBoxFontSize.name = "Typing text size"
   local config = Core:GetModule("Config")
-  typography.args.cascade = group("Font inheritance", 0.1, {
-    follow = field("followEllesmereFont", "toggle", "Inherit Ellesmere font", 1, {width="full",
-      desc="Use Ellesmere's global font even when its Sunder skin is off. Turn off to use Sunder's saved fonts. Sizes and outlines remain controlled here."}),
-    fallback = config.CreateFontOption("font", 2),
-    source = {type="description", order=3, name=function()
-      local fonts=Core:GetModule("Fonts")
-      local _, source=fonts:ResolvePath()
-      local name=source=="Sunder" and Core.db.profile.font or "Global font"
-      if source=="Ellesmere" and _G.EllesmereUI and _G.EllesmereUI.GetFontName then
-        local ok,value=pcall(_G.EllesmereUI.GetFontName)
-        if ok and type(value)=="string" then name=value end
-      elseif source=="Game" then name="Native font" end
-      return "Current shared font: "..source.." — "..name..". Role-specific fonts below are fallbacks while inheritance is active."
+  local typography = group("Typography", 1, {
+    messageFontSize = size, message = messageStyle, editor = input,
+    follow = field("followEllesmereFont", "toggle", "Use the Ellesmere font", 1, {width="full",
+      hidden=function() return not Core:GetModule("Ellesmere"):GetFontPath() end,
+      desc="Keep your saved fonts for when Ellesmere is unavailable. Sizes and outlines stay the same."}),
+    fallback = config.CreateFontOption("font", 1.1),
+    source = {type="description", order=1.3, arg="liveDescription", name=function()
+      local _, source = fonts:ResolvePath()
+      if source == "Ellesmere" then
+        if customFaces() then return "Ellesmere supplies the font. Your custom fonts are saved." end
+        return "Ellesmere supplies the font for all chat text."
+      end
+      if customFaces() then return "Review saved custom fonts in Text options." end
+      if source == "Game" then return "The selected font is unavailable. Chat uses the game font." end
+      return "Messages, typing and Sunder menus share this font."
     end},
   })
-  typography.args.cascade.args.fallback.name="Sunder fallback font"
-  typography.args.interface = group("Menus & supporting text", 5, {
+  typography.args.fallback.name = "Chat font"
+  typography.args.fallback.hidden = inherited
+  typography.args.interface = group("Menus and supporting text", 5, {
     interfaceFont=config.CreateFontOption("interfaceFont",1),
     interfaceFontFlags=config.CreateFontOutlineOption("interfaceFontFlags",2),
     menuFont=config.CreateFontOption("menuFont",3),
@@ -80,24 +91,26 @@ function Core:BuildAppearanceOptions(chat, whispers)
   })
   typography.args.interface.args.interfaceFont.name="Supporting text font"
   typography.args.interface.args.menuFont.name="Context menu font"
+  typography.args.interface.args.interfaceFontFlags.name="Supporting text outline"
+  typography.args.interface.args.menuFontFlags.name="Context menu outline"
   typography.args.bubbles = group("Chat bubbles", 6, {
     enabled=field("styleBubbleFonts","toggle","Style native bubble text",1,{width="full"}),
     font=config.CreateFontOption("bubbleFont",2),
     outline=config.CreateFontOutlineOption("bubbleFontFlags",3),
     size=field("bubbleFontSize","range","Font size",4,{min=8,max=32,step=1}),
-    scope=explain("Styles accessible native overhead bubbles without changing which channels show bubbles. Restricted instance bubbles remain native. When Ellesmere's custom bubbles are enabled, their own font, size and outline settings take priority.",0),
+    scope=explain("The game still controls where bubbles appear. Restricted bubbles keep their original text style.",0),
   })
-  local function inheritButton(key, order)
-    return {type="execute",name="Use Sunder fallback",order=order,
-      desc="Clear this role's saved font choice. It will follow the shared fallback whenever Ellesmere inheritance is unavailable or off.",
-      func=function()Core.db.profile[key]="";refresh()end}
+  local function addFontReset(args, name, key, order, option)
+    option = option or args[key]
+    option.hidden = option.hidden or inherited
+    args[name] = {type="execute", name="Use shared font", order=order,
+      hidden=function() return option.hidden() or not hasFace(key) end,
+      func=function() Core.db.profile[key]=""; refresh() end}
   end
-  text.args.inherit=inheritButton("messageFont",1.01)
-  input.args.inherit=inheritButton("editBoxFont",1.01)
-  typography.args.interface.args.interfaceInherit=inheritButton("interfaceFont",1.01)
-  typography.args.interface.args.menuInherit=inheritButton("menuFont",3.01)
-  typography.args.bubbles.args.inherit=inheritButton("bubbleFont",2.01)
-  local fonts = Core:GetModule("Fonts")
+  addFontReset(messageStyle.args,"inherit","messageFont",1.01)
+  addFontReset(input.args,"inherit","editBoxFont",1.01)
+  addFontReset(typography.args.interface.args,"interfaceInherit","interfaceFont",1.01)
+  addFontReset(typography.args.interface.args,"menuInherit","menuFont",3.01)
   local function customBubbleOption(key,kind,name,order,extra)
     local option={type=kind,name=name,order=order,
       hidden=function()return not fonts:BubbleOwner()end,
@@ -107,26 +120,27 @@ function Core:BuildAppearanceOptions(chat, whispers)
     return option
   end
   local bubbleOptions=typography.args.bubbles.args
-  bubbleOptions.external=explain("Ellesmere custom bubbles are active. The controls below edit that renderer's existing settings; Sunder's native-bubble preferences are retained for fallback.",5)
+  bubbleOptions.external=explain("Changes here apply to Ellesmere bubbles. Your settings for game bubbles are saved.",5)
   bubbleOptions.external.hidden=function()return not fonts:BubbleOwner()end
   bubbleOptions.externalFont=customBubbleOption("font","select","Ellesmere bubble font",6,{values=function()return fonts:ExternalBubbleFonts()end})
   bubbleOptions.externalSize=customBubbleOption("fontSize","range","Ellesmere bubble size",7,{min=8,max=32,step=1})
   bubbleOptions.externalOutline=customBubbleOption("outline","select","Ellesmere bubble outline",8,
     {values={__global="Inherit Ellesmere outline",none="None",outline="Outline",thick="Thick outline"}})
-  for _,key in ipairs({"enabled","font","outline","size","inherit"})do
-    bubbleOptions[key].disabled=function()return fonts:BubbleOwner() and true or false end
+  bubbleOptions.enabled.hidden = function() return not not fonts:BubbleOwner() end
+  bubbleOptions.scope.hidden = bubbleOptions.enabled.hidden
+  local function hideNativeBubbleStyle()
+    return fonts:BubbleOwner() ~= nil or not Core.db.profile.styleBubbleFonts
   end
-  local surfaces = group("Frames & colors", 3, {
-    chat = group("Message colors and backgrounds", 2, take(message, {"chatBackgroundColor", "unreadMessageBackgroundColor", "unreadMessageSeparatorColor"})),
-    editor = group("Editor surfaces", 4, take(editor, {"editBoxBackgroundColor", "editBoxMessageSeparatorColor"})),
-  })
-  local messageColors = take(whispers.args.display.args, {"distinguishReplies", "replyColor"})
-  for key, option in pairs(messageColors) do surfaces.args.chat.args[key] = option end
-  surfaces.args.chat.args.distinguishReplies.name = "Tint my messages"
-  windows.args.text = group("Conversation text", 6, take(whispers.args.display.args,
-    {"replyMarker", "timestamps", "timestampFormat"}))
-  windows.args.text.inline = true
-  surfaces.args.frame = group("Window frame", 0.5, {
+  bubbleOptions.outline.hidden, bubbleOptions.size.hidden = hideNativeBubbleStyle, hideNativeBubbleStyle
+  bubbleOptions.font.hidden = function() return hideNativeBubbleStyle() or inherited() end
+  addFontReset(bubbleOptions, "inherit", "bubbleFont", 2.01, bubbleOptions.font)
+  self:AddDisclosure(typography.args, "details", 2, "Text options…", "Hide text options",
+    {"message", "editor", "interface", "bubbles"}, customFaces)
+  local surfaces = group("Frames and colors", 3, {
+    chatBackgroundColor = message.chatBackgroundColor,
+    accents = group("Unread messages and edge fades", 3.5, take(message, { "unreadMessageBackgroundColor", "unreadMessageSeparatorColor"})),
+    editor = group("Typing area", 4, take(editor, {"editBoxBackgroundColor", "editBoxMessageSeparatorColor"})),
+
     windowFrameStyle=field("windowFrameStyle","select","Frame style",1,{
       values={inherit="Follow Ellesmere",current="Sunder neutral",bronze="Aged bronze"},
       desc="Follow Ellesmere uses Aged bronze for the Forever look, including mixed setups where the damage meter or minimap uses Forever. Sunder neutral is the fallback.",
@@ -134,35 +148,37 @@ function Core:BuildAppearanceOptions(chat, whispers)
         Core.db.profile.windowFrameStyle=value
         Core:Dispatch(Constants.ACTIONS.UpdateConfig("windowFrameStyle"))
       end}),
-    active={type="description",order=2,arg="liveDescription",name=function()
+    active={type="description",order=1.2,arg="liveDescription",name=function()
       local style=Core.Components.WindowManager:FrameStyle()
       if style~="bronze" then return "Active frame: Sunder neutral" end
       if Core.db.profile.windowFrameStyle=="bronze" then return "Active frame: Aged bronze" end
       return "Active frame: Aged bronze, following Ellesmere Forever"
     end},
-  })
-  surfaces.args.viewport=group("Shared content spacing",2.5,{
-    intro=explain("One inset for message bodies, Whispers people lists, samples and notification text. Headers and small toolbar controls retain their compact spacing.",0),
-    bodyPadding={type="range",name="Content padding",order=1,min=0,max=32,step=1,
-      desc="Distance from content edges in pixels. Default: 8 px. Applies across every chat window.",
+    bodyPadding={type="range",name="Content padding",order=1.1,min=0,max=32,step=1,
+      desc="Space around messages, people lists and notifications. The default is 8 pixels.",
       get=function()return Core.db.profile.bodyPadding end,
       set=function(_,value)Core.db.profile.bodyPadding=value;Core:Dispatch(Constants.ACTIONS.UpdateConfig("bodyPadding"))end},
   })
+  message.chatBackgroundColor = nil
+  local surface = surfaces.args
+  local colors = take(whispers.args.display.args, {"distinguishReplies", "replyColor"})
+  surface.distinguishReplies, surface.replyColor = colors.distinguishReplies, colors.replyColor
+  surface.chatBackgroundColor.name, surface.chatBackgroundColor.order = "Chat background", 2
+  surface.distinguishReplies.name, surface.distinguishReplies.order = "Tint my messages", 2.1
+  surface.replyColor.order = 2.2
+  surface.replyColor.hidden = function() return not Core.db.profile.whispers.distinguishReplies end
   local whisperSurfaces = whispers.args.visibility.args.appearance
-  for _, option in pairs(whisperSurfaces.args) do
-    option.disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end
-  end
+  whisperSurfaces.hidden = sharedWindows
   whisperSurfaces.args.blend = {type = "toggle", name = "Use shared edge fades", order = 0,
     desc = "Apply the shared left/right fade distances to Whispers and custom-group message backgrounds. Text, icons and controls keep their opacity.",
     get = function () return Core:GetModule("Whispers"):UsesChatAppearance() or Core.db.profile.whispers.hubUseChatFade end,
-    disabled = function () return Core:GetModule("Whispers"):UsesChatAppearance() end,
     set = function (_, value) Core.db.profile.whispers.hubUseChatFade = value; Core:GetModule("Whispers"):RefreshHubStyle() end}
-  whisperSurfaces.name, whisperSurfaces.order = "Custom surfaces", 5
+  whisperSurfaces.name, whisperSurfaces.order = "Whisper background and border", 1
   windows.args.surfaces = whisperSurfaces
   local fading = take(general, {"backgroundFadeLeftPercent", "backgroundFadeRightPercent"})
-  for key, option in pairs(fading) do surfaces.args.chat.args[key] = option end
+  for key, option in pairs(fading) do surfaces.args.accents.args[key] = option end
   if not next(general) then chat.args.general.args.section2 = nil end
-  for _, section in pairs(surfaces.args) do if section.type == "group" then section.inline = true end end
+  self:AddDisclosure(surfaces.args, "details", 3, "More colors and fades…", "Hide colors and fades", {"accents", "editor"})
   local minimums = chat.args.general.args.section3.args
   minimums.minimumWidth = field("windowMinWidth","range","Minimum window width",4.6,{min=Core.Components.WindowManager.MINIMUM_WIDTH_FLOOR,max=1200,step=10,desc="Shared lower width limit for every chat window. Content may require more space."})
   minimums.minimumHeight = field("windowMinHeight","range","Minimum window height",4.7,{min=Core.Components.WindowManager.MINIMUM_HEIGHT_FLOOR,max=800,step=10,desc="Shared lower height limit for expanded chat windows."})
@@ -170,8 +186,9 @@ function Core:BuildAppearanceOptions(chat, whispers)
   chat.args.tabs.args.appearance.name = "Tab behavior"
   chat.args.editBox.args.section1.name = "Editor behavior"
   whispers.args.appearance = nil
-  whispers.args.visibility.args.appearance = {type = "execute", name = "Whispers appearance settings", order = 0.1,
-    func = function () Core:GetModule("Config"):OpenSettings("appearance", "windows") end}
-  return {type = "group", name = "Appearance", order = 5, childGroups = "tab",
-    args = {typography = typography, surfaces = surfaces, windows = windows}}
+  whispers.args.visibility.args.appearance = nil
+  return {type = "group", name = "Appearance", order = 5, args = {
+    preview = {type="description", name="Chat preview", order=0, arg="chatPreview", dialogControl="SunderChatPreview", width="full"},
+    typography = typography, surfaces = surfaces, windows = windows,
+  }}
 end

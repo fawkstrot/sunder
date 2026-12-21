@@ -447,6 +447,8 @@ function Core:GetModule(name,...)
 end
 ''')
 lua.execute(root.parent.joinpath('libs/LibEasing/LibEasing.lua').read_text(encoding='utf-8'))
+from work.motion_cases import bind_motion, exercise_motion
+bind_motion(lua)
 for name in ('FadingFrame', 'MessageLine', 'SlidingMessageFrame', 'SlidingMessageFrameLayout', 'SlidingMessageFrameNative'):
     lua.execute(root.joinpath(f'Components/{name}.lua').read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
 lua.execute('''
@@ -568,10 +570,23 @@ verifyChain()
 renderer:GetScript("OnMouseWheel")(renderer,-#state.messages)
 assert(state.scrollAtBottom and state.slideOffset==0 and not state.unreadMessages,"wheel-down could not reach the latest live row")
 verifyChain()
+tick(1)
+add("Transition in progress");tick(.017)
+assert(state.prevEasingHandle and state.slideOffset<0)
+Core:SetChatMotion("off")
+assert(not state.prevEasingHandle and state.slideOffset==0)
+tick(.017)
+renderer:SetScrollPosition(6,0);renderer:SnapToBottom()
+add("Immediate arrival");tick(.017)
+assert(not state.prevEasingHandle and state.slideOffset==0 and state.scrollAtBottom)
+assert(not Core.Libs.LibEasing.frame:GetScript("OnUpdate"))
+assert(state.messages[#state.messages]:GetAlpha()==1)
+verifyChain()
 ''')
 print('Live General regression passed native arrival bursts, wrapping and reuse, bounded easing, protected rows, readback and wheel recovery.')
 
 from work.room_fixture import lua, root
+bind_motion(lua)
 lua.execute('''
 W:ClearPreviewData();cfg.enabled=true;cfg.mode="hub";cfg.conversationLayout="list"
 W:OpenMessages();W:SetMinimized(false,true);W:SetPeopleFilter("all");W:StartPreview()
@@ -588,11 +603,32 @@ for _,padding in ipairs({0,8,12,24}) do
  assert(W.previewTabs[1]:GetWidth()==W:ConversationListWidth()-padding-Core.Components.WindowManager:ScrollRightInset(padding))
  W.minimizedWhispers={};local person=W.previewConversations[2]
  W:SetMinimized(true,true);W:QueueMinimizedWhisper(person,true,"Spacing test")
- local toast=W.minimizedWhisperTray.rows[1]
+ local tray=W.minimizedWhisperTray
+ local toast=tray.rows[1]
+ local entry=W.minimizedWhispers[1]
+ if padding==0 then
+   assert(tray:GetScript("OnUpdate"))
+   W:FlashWhisperMessage(toast)
+   Core:SetChatMotion("off")
+   assert(not toast.whisperJumpFlash:IsShown() and not toast.whisperJumpFlash:GetScript("OnUpdate"))
+ end
+ assert(not tray:GetScript("OnUpdate") and toast:GetAlpha()==1 and toast.currentY==toast.targetY)
+ W:UpdateMinimizedWhispers()
+ assert(W.minimizedWhispers[1]==entry and not tray:GetScript("OnUpdate"))
+ W:FlashWhisperMessage(toast)
+ assert(not toast.whisperJumpFlash:IsShown())
  assert(toast:IsVisible() and toast.snippet:GetText()=="Spacing test","queued spacing notification is missing")
  assert(toast.name.points.TOPLEFT.x==padding and toast.snippet.points.TOPLEFT.x==padding)
- W:SetMinimized(false,true)
+ W:SetMinimized(false)
+ assert(not W.hub:GetScript("OnUpdate") and not W.collapseAnimation and W.previewBody:IsShown())
 end
+local prior=now;now=500
+local sample={hub=W.hub,hubOpenedAt=GetTime()-11}
+assert(W.SimulationWindowAlpha(sample)==1)
+sample.hubOpenedAt=GetTime()-12.01
+assert(W.SimulationWindowAlpha(sample)==0)
+now=prior
+Core:SetChatMotion("normal")
 W:ClearPreviewData()
 ''')
 print('Shared Whispers spacing passed at 0/8/12/24 px: sample body insets, people-list widths/alignment, resize-safe bounds and unchanged header metrics.')
@@ -1074,10 +1110,15 @@ end
 lua.execute(root.joinpath('Components/SlidingMessageFrame.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Components/SlidingMessageFrameNative.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Components/SlidingMessageFrameLayout.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+bind_motion(lua)
 lua.execute(root.joinpath('Components/NativeCombatLog.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/UIManager.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute('''
 local native=nativeCombatFixture()
+function native:SetTimeVisible(t) self.hold=t end
+function native:SetFadeDuration(t) self.fade=t end
+Core.db.profile.chatHoldTime=38
+Core.db.profile.chatFadeOutDuration=1.3
 ui.state.windows={};ui.slidingMessageFramePool={Acquire=function()error("Combat Log acquired a replacement row pool")end}
 Core.db.profile.frameWidth=460;Core.db.profile.frameHeight=270;Core.db.profile.combatLogHidden=false
 Core.db.profile.scrollbackLines=500
@@ -1088,6 +1129,11 @@ assert(adapter.nativeCombatLog and not adapter.messageFramePool and not adapter.
 assert(native.FontStringContainer:GetParent()==adapter.viewport and adapter.viewport.clipsChildren)
 ui.GetLayoutEditBox=function()return false end
 ui:RefreshChatFrameLayout(native)
+function Core:Dispatch(event,value)sendNativeConfig(event,value)end
+for _,pair in ipairs({{"off",0},{"reduced",.1},{"normal",1.3}})do
+ Core:SetChatMotion(pair[1])
+ assert(native.hold==38 and native.fade==pair[2])
+end
 local root=window.detachedLayout.container
 root:SetSize(460,270);native:Display()
 assert(native.visibleLines[1].points.BOTTOMLEFT.relative==adapter.viewport,"native glyphs anchored outside viewport")
@@ -1229,3 +1275,4 @@ for _,handle in ipairs({self.roomResize,self.resizeHandle})do
  settings.movementLocked=false
 end
 ''','Sunder',lua.globals().vars)
+exercise_motion()

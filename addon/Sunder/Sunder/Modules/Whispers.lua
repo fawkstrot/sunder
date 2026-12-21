@@ -624,6 +624,13 @@ function W:Reveal(frame, incoming)
   end
 end
 
+function W:TimedAlpha(elapsed, seconds)
+  local duration = math.max(.05, seconds)
+  if Core.ChatDuration then duration = Core:ChatDuration(duration, true) end
+  if duration == 0 then return elapsed < 0 and 1 or 0 end
+  return math.max(0, math.min(1, 1 - elapsed / duration))
+end
+
 function W:AlphaFor(records, hovered, typing)
   local cfg = self:Settings()
   if Core.sunderMoverUnlocked or hovered or typing or cfg.visibility == "always" then return 1 end
@@ -632,7 +639,7 @@ function W:AlphaFor(records, hovered, typing)
     if r.pinned or cfg.keepUnread and r.unread > 0 then return 1 end
     latest = math.max(latest, r.lastActivity)
   end
-  return math.max(0, math.min(1, 1 - (GetTime() - latest - cfg.holdTime) / math.max(0.05, cfg.fadeTime)))
+  return W:TimedAlpha(GetTime() - latest - cfg.holdTime, cfg.fadeTime)
 end
 
 function W:Tick()

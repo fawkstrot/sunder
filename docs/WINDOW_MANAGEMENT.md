@@ -37,7 +37,7 @@ The legacy `minimizeButton` field aliases the upward capability; no extra hidden
 
 ## Matching window sizes
 
-Open **Window settings** from a room menu or by right-clicking a native tab. You can also select the window in **Sunder Chat → Chat windows → General**. In Ellesmere, start at **Chat windows**. The width and height fields update when you finish resizing. Position fields refresh after a drag. Changing **Collapse toward** affects the next collapse. A collapsed window restores from its original edge and keeps unread messages until you view it. **Reset position** centers the window. **Advanced layout…** includes precise placement and shared limits.
+Open **Window settings** from a room menu or by right-clicking a native tab. You can also select the window in **Chat → Windows** in either host. The width and height fields update when you finish resizing. Position fields refresh after a drag. Changing **Collapse toward** affects the next collapse. A collapsed window restores from its original edge and keeps unread messages until you view it. **Reset position** centers the window. **Advanced layout…** includes precise placement and shared limits.
 
 To make Whispers the same size as General, choose **Match size…** on Whispers. Pick General and check **New size**. Choose **Copy once**, or enable **Keep matched** and choose **Apply match**. You can follow width and height separately. The other dimension stays editable. **Unlink width** or **Unlink height** keeps the current value. Each destination applies its own minimum, including the title and any expanded roster. A change to the roster, text size or content padding rechecks the limits, even if the room has never opened.
 
@@ -57,9 +57,11 @@ Right-click the minimap button for the General shortcuts. Under **Advanced layou
 
 Size matches and copies wait until combat ends. The latest choice wins separately for each dimension. A one-time copy captures the size when you apply it. Sunder checks that the same windows still exist before making a change. The minimap menu also carries the layout toggle. The `/sunder lock` command toggles layout editing directly.
 
-## Window opacity
+## Visibility and motion
 
-Open **Sunder Chat > Window opacity** or type `/sunder opacity`. Combat dimming starts enabled at **5%**. Out of combat, windows idle at **35%** as soon as the pointer leaves. Normal opacity defaults to **100%**. The three sliders affect the entire window, including its title, text and controls. Background color and transparency still apply to the backing separately.
+**Motion** applies to Sunder chat. **Normal** uses your saved timings. **Reduced** skips movement and pulsing and limits fades to 0.1 seconds. **Off** makes transitions instant. Choosing either preserves the saved timings. **Choose windows…** controls idle dimming per window. If you disable idle dimming, check **Message fading** for native windows or **Whispers → Idle timer…** for conversation windows.
+
+Open **Chat → Visibility** or type `/sunder opacity`. Combat dimming starts enabled at **5%**. Out of combat, windows idle at **35%** as soon as the pointer leaves. Normal opacity defaults to **100%**. The three sliders affect the entire window, including its title, text and controls. Background color and transparency still apply to the backing separately.
 
 - Hovering or typing restores normal opacity, including during combat. You can disable the hover option.
 - A new incoming message outside combat restores its window until you click, scroll or type there. Passing the pointer over it keeps the message waiting for interaction. You can disable message wake.

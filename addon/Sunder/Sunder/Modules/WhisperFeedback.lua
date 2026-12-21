@@ -121,7 +121,14 @@ function W:JumpToWhisperToast(entry)
     end
   end
 end
+local function stopFlash(flash)
+  flash:Hide()
+  flash:SetScript("OnUpdate",nil)
+  if Core.chatTransitions then Core.chatTransitions[flash]=nil end
+end
+
 function W:FlashWhisperMessage(parent)
+  if Core.GetChatMotion and Core:GetChatMotion()~="normal" then return end
   -- A brief wash confirms navigation without changing the message renderer.
   local flash=parent.whisperJumpFlash
   if not flash then
@@ -129,7 +136,8 @@ function W:FlashWhisperMessage(parent)
     local texture=flash:CreateTexture(nil,"OVERLAY");texture:SetAllPoints();texture:SetColorTexture(1,.78,.22,.08)
   end
   local elapsed=0;flash:SetAlpha(1);flash:Show()
-  flash:SetScript("OnUpdate",function(_,dt) elapsed=elapsed+dt;flash:SetAlpha(math.max(0,1-elapsed/.8));if elapsed>=.8 then flash:Hide();flash:SetScript("OnUpdate",nil) end end)
+  if Core.chatTransitions then Core.chatTransitions[flash]=stopFlash end
+  flash:SetScript("OnUpdate",function(_,dt) elapsed=elapsed+dt;flash:SetAlpha(math.max(0,1-elapsed/.8));if elapsed>=.8 then stopFlash(flash) end end)
 end
 function W:PageWhisperToasts(delta)
   self.whisperToastOffset=(self.whisperToastOffset or 0)+delta
@@ -143,6 +151,7 @@ function W:EnsureMinimizedWhisperTray()
   tray:SetPoint("BOTTOMLEFT",self.hub,"TOPLEFT",0,6);tray:SetPoint("BOTTOMRIGHT",self.hub,"TOPRIGHT",0,6)
   tray:SetHeight(1);tray:SetClipsChildren(true);tray:SetClampedToScreen(true)
   tray:SetScript("OnHide",function()
+    if Core.chatTransitions then Core.chatTransitions[tray]=nil end
     if tray:GetScript("OnUpdate") then tray:SetScript("OnUpdate",nil);tray.stamp=nil end
   end)
 end
@@ -244,7 +253,7 @@ function W:UpdateMinimizedWhispers()
   local fromAlpha=tray:GetAlpha();local elapsed=0
   Core.Components.WindowManager:UpdateScrollRail(tray,navHeight>0,math.min(from,target)-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset)
   tray:Show()
-  tray:SetScript("OnUpdate",function(_,delta)
+  local function advance(_,delta)
     elapsed=elapsed+delta;local t=math.min(1,elapsed/.18);local eased=t*t*(3-2*t)
     tray:SetHeight(from+(target-from)*eased)
     if navHeight>0 then Core.Components.WindowManager:UpdateScrollRail(tray,true,tray:GetHeight()-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset) end
@@ -256,11 +265,15 @@ function W:UpdateMinimizedWhispers()
     end
     for i=count+1,10 do local row=tray.rows[i];if row and row.retiring then row:SetAlpha(row.fromAlpha*(1-eased)) end end
     if t==1 then
+      if Core.chatTransitions then Core.chatTransitions[tray]=nil end
       tray:SetScript("OnUpdate",nil)
       for i=count+1,10 do local row=tray.rows[i];if row then row:Hide();row.retiring=nil;row.name:SetText("");row.snippet:SetText("") end end
       if count==0 then tray:Hide() end
     end
-  end)
+  end
+  if Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
+  tray:SetScript("OnUpdate",advance)
+  if Core.chatTransitions then Core.chatTransitions[tray]=function(owner) advance(owner,.18) end end
 end
 local tick=W.Tick
 function W:Tick()

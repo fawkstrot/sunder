@@ -1,4 +1,16 @@
+import runpy
+
 from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
+from work.appearance_preview_cases import run as run_appearance_preview
+from work.whisper_options_cases import run as run_whisper_options
+from work.disclosure_cases import run as run_disclosure
+
+runpy.run_path("work/chat_settings_cases.py")
+runpy.run_path("work/appearance_options_cases.py")
+runpy.run_path("work/room_options_cases.py")
+run_appearance_preview()
+run_whisper_options()
+run_disclosure()
 
 paired = settings_runtime()
 paired.execute("""
@@ -117,9 +129,9 @@ enable_inputs(inspector)
 inspector.execute("""
 local profile=core.db.profile
 profile.frameWidth=1250
-local width=options.args.chat.args.windows.args.general.args.inspector.args.width
+local width=options.args.chat.args.windows.args.inspector.args.width
 assert(width.arg=="windowDimension" and width.get()=="1250")
-renderNative("chat_windows","General")
+renderNative("chat","Windows")
 local box=assert(inputs.Width)
 assert(box:GetText()=="1250" and box.parent.point[5]==inputs.Height.parent.point[5])
 box:SetText("1310");box:fire("OnEnterPressed")
@@ -143,15 +155,16 @@ lua.execute("""
 local profile=core.db.profile
 local whispers=profile.whispers
 whispers.hubMatchChat=false; whispers.hubBackgroundOpacity=.36
-local appearance=renderNative("chat_appearance","Whisper windows")
+local appearance=renderNative("chat","Appearance")
 local opacity=assert(appearance["Background opacity (%)"])
 assert(opacity.minimum==0 and opacity.maximum==100 and opacity.step==1 and opacity.value==36)
 function SetCVar() end
 opacity.set(71)
 assert(whispers.hubBackgroundOpacity==.71 and opacity.get()==71)
-local window=renderNative("chat","Window opacity")
+options.args.chat.args.visibility.args.choose.func(nil,true)
+local window=renderNative("chat","Visibility")
 local reset=assert(window["Reset window opacity settings"])
-local option=options.args.chat.args.opacity.args.reset
+local option=options.args.chat.args.visibility.args.reset
 assert(type(option.confirm)=="function" and type(option.confirmText)=="string","Ace reset needs a profile-bound confirmation")
 profile.chatOpacity.activeOpacity=.82
 popup=nil;reset.set()
@@ -217,7 +230,7 @@ popup.accept()
 assert(not meters:GetSettings().enabled and meters:GetSettings().mineColor.r == defaults.stunMeters.mineColor.r)
 ''')
 lua.execute('''
-local opacity=options.args.chat.args.opacity.args
+local opacity=options.args.chat.args.visibility.args
 local combat, idle, windows=opacity.combat.args, opacity.idle.args, opacity.windows
 local standard=opacity.standardWindows.args
 local profile, char=core.db.profile, core.db.char
@@ -263,14 +276,14 @@ assert(options.args.chat.childGroups=="tree")
 assert(options.args.chat.args.windows and options.args.chat.args.whispers and options.args.chat.args.appearance and options.args.chat.args.guild)
 assert(not options.args.guildChat, "guild settings leaked outside Chat")
 local function layoutCount(group)
- local count=group.args and group.args.globalLayout and 1 or 0
+ local count=group.args and group.args.layout and group.args.layout.name=="Edit layout" and 1 or 0
  for _,v in pairs(group.args or {}) do if v.type=="group" then count=count+layoutCount(v) end end
  return count
 end
-assert(layoutCount(options)==1 and options.args.chat.args.overview.args.globalLayout)
+assert(layoutCount(options)==1 and options.args.chat.args.windows.args.inspector.args.layout)
 local p=core:GetSettingsPath("whispers");assert(p[1]=="chat" and p[2]=="whispers")
 p=core:GetSettingsPath("appearance");assert(p[1]=="chat" and p[2]=="appearance")
-p=core:GetSettingsPath("opacity");assert(p[1]=="chat" and p[2]=="opacity")
+p=core:GetSettingsPath("opacity");assert(p[1]=="chat" and p[2]=="visibility")
 modules.Ellesmere.skin=nil;modules.Ellesmere.optionsRegistered=false;EllesmereUI=nil
 local dialog=core.Libs.AceConfigDialog
 function dialog:Open(app)assert(app=="Sunder")end
@@ -278,23 +291,23 @@ function dialog:SelectGroup(app,...) selectedPath={...} end
 modules.Config:OpenSettings("whispers")
 assert(selectedPath[1]=="chat" and selectedPath[2]=="whispers","standalone deep link failed")
 modules.Config:OpenSettings("guild");assert(selectedPath[1]=="chat" and selectedPath[2]=="guild")
-modules.Config:OpenSettings("appearance", "windows");assert(selectedPath[2]=="appearance" and selectedPath[3]=="windows")
-modules.Config:OnSlashCommand("opacity");assert(selectedPath[1]=="chat" and selectedPath[2]=="opacity")
+modules.Config:OpenSettings("appearance", "windows");assert(selectedPath[2]=="appearance" and #selectedPath==2)
+modules.Config:OnSlashCommand("opacity");assert(selectedPath[1]=="chat" and selectedPath[2]=="visibility")
 modules.Config:OnSlashCommand("stuns")
 assert(selectedPath[1]=="stunMeters","Stun Meters command did not open standalone settings")
 modules.Ellesmere.optionsRegistered=true
 EllesmereUI={OpenPlugin=function(id,section,page) nativeSection,nativePage=section,page;return true end}
 modules.Config:OpenSettings("appearance")
-assert(nativeSection=="chat_appearance" and nativePage=="Typography","EUI deep link failed")
+assert(nativeSection=="chat" and nativePage=="Appearance","EUI deep link failed")
 modules.Config:OpenSettings("appearance", "windows")
-assert(nativeSection=="chat_appearance" and nativePage=="Whisper windows")
+assert(nativeSection=="chat" and nativePage=="Appearance")
 modules.Config:OpenSettings("windows")
-assert(nativeSection=="chat_windows" and nativePage==options.args.chat.args.windows.args.general.name)
+assert(nativeSection=="chat" and nativePage==options.args.chat.args.windows.name)
 modules.Config:OpenSettings("whispers")
-assert(nativeSection=="chat_whispers" and nativePage==options.args.chat.args.whispers.args.routing.name)
-modules.Config:OpenSettings("guild");assert(nativeSection=="chat" and nativePage=="Guild Chat")
-modules.Config:OpenSettings("party");assert(nativeSection=="chat" and nativePage=="Party Chat")
-modules.Config:OnSlashCommand("opacity");assert(nativeSection=="chat" and nativePage=="Window opacity")
+assert(nativeSection=="chat" and nativePage==options.args.chat.args.whispers.name)
+modules.Config:OpenSettings("guild");assert(nativeSection=="chat" and nativePage=="Guild")
+modules.Config:OpenSettings("party");assert(nativeSection=="chat" and nativePage=="Party & Raid")
+modules.Config:OnSlashCommand("opacity");assert(nativeSection=="chat" and nativePage=="Visibility")
 modules.Config:OnSlashCommand("stuns")
 assert(nativeSection=="stunMeters","Stun Meters command did not open Ellesmere settings")
 EllesmereUI.OpenPlugin=function()error("optional integration failure")end
@@ -402,13 +415,14 @@ groups.execute("""
 local W,api,dialog=modules.Whispers,EllesmereUI,core.Libs.AceConfigDialog
 local whispers=options.args.chat.args.whispers.args
 local page=whispers.workspaces
+whispers.groupsButton.func(nil,true)
 local ace={appName="Sunder",uiName="AceConfigDialog-3.0"}
 local aceShown,nativeShown=true,true
 dialog.OpenFrames={Sunder={frame={IsShown=function() return aceShown end}}}
 function dialog:Close(app) assert(app=="Sunder");aceShown=false end
 function api.GetPluginModuleKey(_,key) return key end
-function api:GetActiveModule() return "chat_whispers" end
-function api:GetActivePage() return page.name end
+function api:GetActiveModule() return "chat" end
+function api:GetActivePage() return "Whispers" end
 function api:IsShown() return nativeShown end
 function api:Hide() nativeShown=false end
 -- Keep real group creation, opening and retirement. Stand in for the WoW room frames.
@@ -431,7 +445,7 @@ local function checkOpen(window,name)
   local entry=page.args.workspace_group1
   assert(entry.name==name)
   local args=entry.args
-  local rows=renderNative("chat_whispers",page.name)
+  local rows=renderNative("chat","Whispers")
   window:CloseMessages()
   cfg.enabled=false
   assert(args.open.disabled())
@@ -452,7 +466,7 @@ host:RenameWorkspace("Friends")
 checkOpen(host,"Friends")
 local saved=host:HubSettings()
 local args=page.args.workspace_group1.args
-local rows=renderNative("chat_whispers",page.name)
+local rows=renderNative("chat","Whispers")
 local keep,collapse,open=rows[args.keep.name],rows[args.collapse.name],rows[args.open.name]
 host.collapseAnimation=true
 host.finishCollapse=function() host.collapseAnimation=nil;host.minimized=true;host.finishCollapse=nil end
@@ -488,7 +502,7 @@ assert(W:RemoveWorkspace("group1"))
 core.db.char.messageWorkspaces.group1={name="Saved",keepMessagesOpen=true,minimizeEdge="BOTTOM"}
 W:WorkspaceSettingsChanged()
 local restored=page.args.workspace_group1.args
-local cached=renderNative("chat_whispers",page.name)
+local cached=renderNative("chat","Whispers")
 assert(restored.keep.get() and restored.collapse.get()=="BOTTOM")
 assert(cached[restored.keep.name].get() and cached[restored.collapse.name].get()=="BOTTOM")
 assert(not W.workspaces.group1,"Browsing settings reactivated a retired group shell")
@@ -504,7 +518,7 @@ local savedGroups={group1={name="Messages 1"},group2={},group3={name="  "},group
   favorites={name="Retired"},guild={name="Reserved"},party={name="Reserved"},bad=false}
 core.db.char.messageWorkspaces=savedGroups
 W:WorkspaceSettingsChanged()
-local choices=options.args.chat.args.opacity.args.windows.values()
+local choices=options.args.chat.args.visibility.args.windows.values()
 local previous=0
 for _,pair in ipairs({{"group6","after hours"},{"group7","After hours"},{"group5","Messages2026"},
     {"group1","Whispers 1"},{"group2","Whispers 2"},{"group3","Whispers 3"},{"group4","Whispers 4"}}) do
@@ -581,20 +595,20 @@ local function open(module,page,option)
 end
 function modules.GuildChat:Open() return true end
 function modules.PartyChat:Open(_,_,history) lastHistory=history;return true end
-open("chat","Guild Chat",groups.guild.args.open)
-open("chat","Party Chat",groups.party.args.open)
-open("chat","Party Chat",groups.party.args.history)
+open("chat","Guild",groups.guild.args.open)
+open("chat","Party & Raid",groups.party.args.open)
+open("chat","Party & Raid",groups.party.args.history)
 assert(lastHistory)
 -- Opening an already active practice session should reveal it, not end it.
 local practice=core.Components.ChatPractice
 practice.active=true
-open("chat","Overview",groups.overview.args.practice)
+open("about","Practice",options.args.about.args.practice.args.practice)
 assert(practice.active,"opening practice in settings ended the current session")
 local dialog=core.Libs.AceConfigDialog
 local closed
 dialog.OpenFrames={Sunder={frame={IsShown=function()return true end}}}
 function dialog:Close(app)closed=app end
-groups.overview.args.practice.func({appName="Sunder",uiName="AceConfigDialog-3.0"})
+options.args.about.args.practice.args.practice.func({appName="Sunder",uiName="AceConfigDialog-3.0"})
 assert(closed=="Sunder" and practice.active,"standalone settings still cover practice")
 local ace={appName="Sunder",uiName="AceConfigDialog-3.0"}
 local available=false
@@ -625,7 +639,7 @@ InCombatLockdown=combat
 C_EquipmentSet=nil
 dialog.OpenFrames,dialog.Close=nil,nil
 practice:Stop()
-open("chat_whispers","Conversations",groups.whispers.args.routing.args.open)
+open("chat","Whispers",groups.whispers.args.routing.args.open)
 api.GetPluginModuleKey=nil;api.GetActiveModule=nil;api.Hide=nil;api.IsShown=nil
 """)
 profiles.execute("""
@@ -660,11 +674,12 @@ local function restore(key,page)
 end
 restore("home")
 active="chat"
-local page="Window opacity"
+local page="Visibility"
+options.args.chat.args.visibility.args.choose.func(nil,true)
 local panel=renderNative(active,page)
 restore(active,page)
 assert(rebuilt==0 and refreshed==0 and dropped==0,"Unchanged page rebuilt on cache restore")
-local opacity=options.args.chat.args.opacity.args
+local opacity=options.args.chat.args.visibility.args
 local combat=opacity.combat.args
 local standard=opacity.standardWindows.args
 panel[standard.guild.name].set(false);tick()
@@ -705,14 +720,14 @@ restore("profile")
 assert(rebuilt==6,"Profile list or disabled controls stayed stale after switching pages")
 core.db:DeleteProfile("Profile created elsewhere")
 tick()
-active="chat_windows"
-local pageName="General"
-local windowPage=options.args.chat.args.windows.args.general.args
+active="chat"
+local pageName="Windows"
+local windowPage=options.args.chat.args.windows.args
 assert(windowPage.section3.hidden())
 windowPage.inspector.args.advanced.func()
 assert(not windowPage.section3.hidden())
 renderNative(active,pageName)
-local width=options.args.chat.args.windows.args.general.args.section3.args.minimumWidth
+local width=options.args.chat.args.windows.args.section3.args.minimumWidth
 local minimum=width.min
 width.min=minimum+1
 local previousBuilds=rebuilt
@@ -865,7 +880,7 @@ assert(type(transfer.importText.validate(nil,"invalid"))=="string")
 assert(transfer.replaceProfile.disabled() and transfer.importNew.disabled(),"Invalid import left the previous payload active")
 """)
 profiles.execute("""
-local reset=options.args.chat.args.opacity.args.reset
+local reset=options.args.chat.args.visibility.args.reset
 local clear=options.args.chat.args.whispers.args.display.args.clear
 local db=core.db
 local opacityInfo,historyInfo={},{}
@@ -878,7 +893,8 @@ db.profile.chatOpacity.activeOpacity=.6
 reset.func(opacityInfo);clear.func(historyInfo)
 assert(db.profile.chatOpacity.activeOpacity==.6,"Standalone reset followed a profile switch")
 assert(db.char.whisperArchive==archive and db.profile.keepWhisperTabs,"Standalone history removal followed a profile switch")
-local history=renderNative("chat_whispers","History")
+options.args.chat.args.whispers.args.display.args.more.func(nil,true)
+local history=renderNative("chat","Whispers")
 popup=nil; history[clear.name].set()
 assert(popup and popup.text==clear.confirmText)
 db:SetProfile("Default");popup.accept()
@@ -948,13 +964,13 @@ for locale in ("deDE", "esES", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "
     assert(current:find(name,1,true),locale.." changed the profile label to "..current)
     assert(core:Localize("FrameRate and Widths")=="FrameRate and Widths",locale.." translated part of an unknown label")
     assert(core:Localize("Width")~="Width")
-    local width=options.args.chat.args.windows.args.general.args.inspector.args.width
+    local width=options.args.chat.args.windows.args.inspector.args.width
     assert(width.name==core:Localize("Width"))
     local description=core:Localize("Sets the width of the chat frame in pixels.\\nDefault: 600")
     assert(description:find("600") and not description:find("Sets the width",1,true))
     assert(core:Localize("|cffffd100Width|r")=="|cffffd100"..width.name.."|r")
     local module,page=modules.Ellesmere:GetOptionsDestination(core:GetSettingsPath("windows"))
-    assert(module=="chat_windows" and page==options.args.chat.args.windows.args.general.name)
+    assert(module=="chat" and page==options.args.chat.args.windows.name)
     renderNative(module,page)
     assert(inputs[width.name]:GetText()==width.get(),"Localized link does not open width settings")
     local picker=renderNative("profile")[profile.args.choose.name]

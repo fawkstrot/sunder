@@ -486,7 +486,7 @@ local function favoritesProblem()
   local problem = whisperProblem()
   if problem then return problem end
   if not Core:GetModule("Whispers"):IsConversationList() then
-    return "For favorites, open /sunder appearance and choose “People list and transcript” under Whisper windows."
+    return "Open /sunder whispers and choose People list under Conversation layout to see favorites."
   end
 end
 
@@ -538,7 +538,7 @@ local setup = section("Settings and support")
 setup("", "Open settings", settings())
 setup("chat", "Open chat settings", settings("chat"))
 setup("whispers", "Open Whispers settings", settings("whispers"))
-setup("opacity", "Adjust chat window opacity", settings("opacity"))
+setup("opacity", "Adjust chat window opacity", settings("visibility"))
 setup("appearance", "Change fonts, frames and colors", settings("appearance"))
 setup("lock", "Start or finish editing the chat layout", toggleMover, layoutProblem)
 setup("minimap", "Show or hide the minimap button", function()
@@ -667,8 +667,25 @@ end
 
 -- AceConfigDialog's own window returns to AceGUI's shared pool when closed, so EllesmereUI's permanent skin would
 -- reach other addons' windows. While EllesmereUI skins Sunder, settings open in a window Sunder keeps instead.
+-- A link to a former subpage may now land behind a disclosure. Open
+-- that section only on navigation, never when registering an Edit UI link.
 function C:OpenSettings(section, subsection)
   local path = Core:GetSettingsPath(section, subsection)
+  if subsection and path[1]=="chat" and self.options then
+    local page=self.options.args.chat.args[path[2]].args
+    local action
+    if section=="windows" and (subsection=="editBox" or subsection=="tabs" or subsection=="combatLog") then
+      action=page.native
+    elseif section=="whispers" then
+      if subsection=="workspaces" then action=page.groupsButton
+      elseif subsection=="display" then action=page.display.args.more
+      elseif subsection=="notifications" then action=page.notifications.args.more end
+    end
+    if action then
+      action.func(nil,true)
+      Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
+    end
+  end
   local eui = _G.EllesmereUI
   local integration = Core:GetModule("Ellesmere")
   if eui and type(eui.OpenPlugin) == "function" and integration.optionsRegistered then
@@ -941,6 +958,7 @@ end
 function C:RefreshConfig(event)
   Core:DiscardPendingOptionEdits()
   if event then Core.Components.WindowManager:ChangeSizeProfile(event) end
+  Core:RefreshChatMotion(event)
   migrateSettings()
   normalizeBackgroundColors()
   normalizeBackgroundFades()

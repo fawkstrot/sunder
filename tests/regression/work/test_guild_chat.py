@@ -1007,6 +1007,40 @@ end
 local a,b,c=member("Alpha",true,"City","Mage"),member("Beta",true,"Forest","Mage"),member("Gamma",false,"City","Mage")
 G.members={a,b,c};G.onlineCount=2;G.totalCount=3;G.query="";gp.offline=false
 G:SetRosterFilter("all");assert(#G.filtered==2)
+local filters=G.rosterFilters
+local function checkFilters(width,expected)
+ local bottom=G:LayoutRosterFilters(30,width)
+ local used=0
+ for index,button in ipairs(filters.buttons)do
+  assert(button.points.TOPLEFT.x==used and button:GetHeight()==filters:GetHeight())
+  used=used+button:GetWidth()
+  if index<3 then
+   local label=button:GetFontString()
+   assert(label:GetText()==(index==1 and expected or "Zone"))
+   assert(label.points.CENTER and label:GetHeight()>=label.font[2] and label:GetWidth()<=button:GetWidth(),"filter text lacks a bounded line box")
+   assert(label:GetWidth()>=label:GetStringWidth(),"filter label clipped")
+   assert(label.font[2]>=math.min(12,W:InterfaceTextSize()),"filter labels too small")
+  else assert(button.icon:IsShown())end
+ end
+ assert(used==width-2*W:BodyPadding() and bottom>=30+filters:GetHeight())
+end
+checkFilters(130,"Online")
+G:LayoutRosterFilters(30,80)
+assert(filters.buttons[1].icon:IsShown() and not filters.buttons[1]:GetFontString():IsShown())
+local zoneLabel=filters.buttons[2]:GetFontString()
+assert(zoneLabel:GetWidth()>=zoneLabel:GetStringWidth(),"compact filters cut off Zone")
+checkFilters(130,"Online")
+assert(not filters.buttons[1].icon:IsShown() and filters.buttons[1]:GetFontString():IsShown())
+local savedSize=Core.db.profile.tabFontSize
+Core.db.profile.tabFontSize=24;gp.offline=true
+checkFilters(160,"All")
+Core.db.profile.tabFontSize=savedSize;gp.offline=false
+G.query="no match";G:SetRosterFilter("zone")
+assert(G.empty:IsShown() and G.empty:GetText():gsub("%s+"," ")=="No matching members." and G.empty:GetWidth()<=G.panel:GetWidth()-W:BodyPadding()*2)
+for line in G.empty:GetText():gmatch("[^\\n]+")do
+ assert(#line*7<=G.empty:GetWidth(),"roster status crosses the rail")
+end
+G.query="";G:SetRosterFilter("all")
 assert(G.rowHeight==W:InterfaceTextSize()+Core.Components.WindowManager:PersonDetailSize(W)+9 and G.rows[1].separator:IsShown())
 G.rosterFilters.buttons[2]:GetScript("OnClick")();assert(#G.filtered==1 and G.filtered[1]==a)
 G:ToggleMemberFavorite(c);G:SetRosterFilter("favorites");assert(#G.filtered==1 and G.filtered[1]==c,"offline favorites disappeared")
@@ -1055,6 +1089,16 @@ assert(available>=40 and row.personDetails:GetWidth()>=60,"single digit obscured
 options.unreadCount=1000
 wm:LayoutPersonRow(W,row,options)
 assert(row.unread:GetText()=="99+" and row:GetFontString():GetWidth()<available)
+local oldSize=W.InterfaceTextSize
+function W:InterfaceTextSize()return 20 end
+row:SetWidth(108);options.unreadCount=4
+wm:LayoutPersonRow(W,row,options)
+assert(row:GetFontString():GetWidth()>=70 and row.unread.points.TOPRIGHT,"large names collide with counts")
+assert(row.pinControl.points.BOTTOMRIGHT and row.favoriteButton.points.BOTTOMRIGHT,"narrow actions consume the name line")
+assert(row.pinControl:GetHeight()<=row:GetHeight()-22 and row.personDetails:GetWidth()>=60)
+row:SetWidth(180);wm:LayoutPersonRow(W,row,options)
+assert(row.pinControl.points.RIGHT and not row.pinControl.points.BOTTOMRIGHT,"wide row kept narrow placement")
+W.InterfaceTextSize=oldSize
 local first=wm:PersonPriority(true,true);assert(first<wm:PersonPriority(true,false) and wm:PersonPriority(true,false)<wm:PersonPriority(false,true) and wm:PersonPriority(false,true)<wm:PersonPriority(false,false))
 local original=G.members
 local function person(name,index)return {name=name,key=name:lower(),guildKey=G.currentGuild,online=true,class="Mage",classFile="MAGE",level=34,rank="Member",rankIndex=index,note="",zone="City"}end

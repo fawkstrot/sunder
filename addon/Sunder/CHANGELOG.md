@@ -1,5 +1,8 @@
 # Unreleased
 
+- Both settings hosts start Chat with Windows. Appearance previews font, color, padding and frame changes. Messages collects timestamps and keeps active phrase filters visible. More options open in place without changing saved values.
+- Visibility combines combat and idle dimming, native fading and the Normal, Reduced and Off motion choices. Whispers now owns its conversation layout. Find Guild and Party & Raid next to it, and open Help & about → Practice for sample chat.
+
 - Open rooms, search and saved conversations from Home or the minimap menu. Home also opens favorite contacts. Settings step aside when a window opens. Key bindings, commands and shortcuts now use readable names. Updates between numbered builds show the new version notice.
 - Standalone and Ellesmere settings share navigation and actions. Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
 - Sort open conversations by displayed name, unread count or recent activity. Long Whispers lists keep their place. A recycled row cannot redirect a pending action. You can read and close an existing Battle.net conversation while presence is unavailable. Search and practice stay readable in compact windows. Samples stay separate from real contacts and groups.

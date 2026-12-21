@@ -50,20 +50,52 @@ function G:LayoutRosterFilters(top,width)
       b.indicator=b:CreateTexture(nil,"OVERLAY");b.indicator:SetPoint("BOTTOMLEFT",3,0);b.indicator:SetPoint("BOTTOMRIGHT",-3,0);b.indicator:SetHeight(1)
       b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\favorite.tga");b.icon:SetSize(12,12);b.icon:SetPoint("CENTER");b.icon:SetShown(key=="favorites")
       local function style()wm():StyleFilterButton(b,(self.rosterFilter or "all")==key,b.hovered,theme():InterfaceAccent())end
-      b:SetScript("OnEnter",function()b.hovered=true;style();GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(key=="favorites" and "Favorite members" or label,1,1,1);GameTooltip:AddLine(tip,.7,.75,.8,true);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
+      b:SetScript("OnEnter",function()
+        b.hovered=true;style();GameTooltip:SetOwner(b,"ANCHOR_TOP")
+        GameTooltip:AddLine(key=="favorites" and "Favorite members" or b:GetText(),1,1,1)
+        GameTooltip:AddLine(key=="all" and Core.db.profile.guildChat.offline and "All members, including offline members." or tip,.7,.75,.8,true)
+        Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+      end)
       b:SetScript("OnLeave",function()b.hovered=nil;style();GameTooltip:Hide()end)
       b:SetScript("OnClick",function()self:SetRosterFilter(key)end)
     end
   end
-  local bar=self.rosterFilters;local pad=theme():BodyPadding();local cell=math.max(1,(width-pad*2)/3)
-  bar:ClearAllPoints();bar:SetPoint("TOPLEFT",self.panel,"TOPLEFT",pad,-top);bar:SetSize(math.max(1,width-pad*2),22);bar:SetShown(not self.compact)
-  for index,b in ipairs(bar.buttons)do
-    b:ClearAllPoints();b:SetPoint("TOPLEFT",(index-1)*cell,0);b:SetSize(cell,22)
-    if b.key=="all"then b:SetText(Core.db.profile.guildChat.offline and "All" or "Online")end
-    local label=b:GetFontString();wm():ApplyPersonDetailFont(theme(),label);label:ClearAllPoints();label:SetPoint("LEFT",2,0);label:SetPoint("RIGHT",-2,0);label:SetWordWrap(false);label:SetJustifyH("CENTER")
-    wm():StyleFilterButton(b,(self.rosterFilter or "all")==b.key,b.hovered,theme():InterfaceAccent())
+  local bar=self.rosterFilters;local pad=theme():BodyPadding()
+  local size=math.max(math.min(12,theme():InterfaceTextSize()),wm():PersonDetailSize(theme()))
+  local height=math.max(22,size+6)
+  bar:SetShown(not self.compact)
+  if self.compact then return top end
+  local first,zone=bar.buttons[1],bar.buttons[2]
+  first:SetText(Core.db.profile.guildChat.offline and "All" or "Online")
+  local function measure(button)
+    local label=button:GetFontString()
+    theme():WorkspaceFont(label,size)
+    local path,_,flags=label:GetFont()
+    if path then label:SetFont(path,size,flags or "")end
+    return wm():TextWidth(label,button:GetText(),size)+6
   end
-  return top+26
+  local firstWidth,zoneWidth=measure(first),measure(zone)
+  -- Preserve a readable Zone label between two icon targets at the narrowest widths.
+  pad=math.min(pad,math.max(0,math.floor((width-zoneWidth-32)/2)))
+  local available=math.max(3,width-pad*2)
+  bar:ClearAllPoints();bar:SetPoint("TOPLEFT",self.panel,"TOPLEFT",pad,-top);bar:SetSize(available,height)
+  local starWidth=math.max(1,math.min(24,math.floor((available-zoneWidth)/2)))
+  local room=available-starWidth
+  local compact=firstWidth+zoneWidth>room
+  first.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\roster.tga");first.icon:SetShown(compact)
+  first:GetFontString():SetShown(not compact)
+  firstWidth=compact and starWidth or firstWidth+math.floor((room-firstWidth-zoneWidth)/2)
+  local offset=0
+  for _,b in ipairs(bar.buttons)do
+    local cell=b==first and firstWidth or b==zone and room-firstWidth or starWidth
+    b:ClearAllPoints();b:SetPoint("TOPLEFT",offset,0);b:SetSize(cell,height)
+    local label=b:GetFontString()
+    label:ClearAllPoints();label:SetPoint("CENTER",b,"CENTER",0,0);label:SetSize(math.max(1,cell-4),height-2)
+    label:SetWordWrap(false);label:SetJustifyH("CENTER");label:SetJustifyV("MIDDLE")
+    wm():StyleFilterButton(b,(self.rosterFilter or "all")==b.key,b.hovered,theme():InterfaceAccent())
+    offset=offset+cell
+  end
+  return top+height+4
 end
 function G:EnsureGuildInfo()
   if self.infoDrawer then return end

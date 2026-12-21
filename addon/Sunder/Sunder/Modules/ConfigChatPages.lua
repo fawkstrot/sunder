@@ -488,6 +488,85 @@ local function getOpacityOptions()
 end
 
 
+-- Start on the selected window. The remaining controls apply to all native tabs.
+function C:OrganizeWindows(chat)
+  local source=chat.args
+  local windows=source.general
+  local args=windows.args
+  args.ellesmereEdit={type="execute",name="Open Ellesmere Edit UI",order=2,arg="navigation",
+    hidden=function()
+      local api=_G.EllesmereUI
+      return not (api and api.OpenUnlockMode and api.RegisterUnlockElements and api.RegisterUnlockModeListener)
+    end,
+    func=function()local api=_G.EllesmereUI;if api and api.OpenUnlockMode then api:OpenUnlockMode()end end}
+  args.tabs=source.tabs.args.appearance
+  args.tabs.name,args.tabs.order="Chat tabs",6
+  args.tabs.args.chatTabTooltips.name="Show tab hints"
+  args.tabs.args.tabUnreadCount.name="Show unread counts"
+  args.input=source.editBox.args.section2
+  args.input.name,args.input.order="Chat input",7
+  args.input.args.editBoxAnchorPosition.name="Place the input box"
+  local log=source.combatLog.args
+  args.combatLog=log.visibility
+  args.combatLog.name,args.combatLog.order="Combat Log",8
+  args.combatLog.args.layout=log.layout
+  log.layout.hidden=log.layout.disabled
+  Core:AddDisclosure(args,"native",5,"Tabs, input and Combat Log…","Hide tab and input options",{"tabs","input","combatLog"})
+  return windows
+end
+
+function C:OrganizeVisibility(chat)
+  local visibility=getOpacityOptions()
+  local args=visibility.args
+  local parts=chat.args
+  local native=parts.fading.args
+  args.idle.order,args.combat.order=1,2
+  args.idle.name="Window opacity"
+  args.combat.args.combatOpacity.hidden=args.combat.args.combatOpacity.disabled
+  args.summary={type="description",arg="liveDescription",order=0,name=function()
+    local active=chatOpacityValue("activeOpacity")
+    local idle=math.min(active,chatOpacityValue("idleOpacity"))
+    local combat=chatOpacityValue("combatEnabled") and math.min(active,chatOpacityValue("combatOpacity"))
+    local function percent(value)return math.floor(value*100+.5) end
+    if combat then
+      return string.format(L("Reading %d%%   ·   Idle %d%%   ·   In combat %d%%"),percent(active),percent(idle),percent(combat))
+    end
+    return string.format(L("Reading %d%%   ·   Idle %d%%   ·   No combat dimming"),percent(active),percent(idle))
+  end}
+  args.fallback.order=2.4
+  args.reset.order=5
+  Core:AddDisclosure(args,"choose",2.5,"Choose windows…","Hide window choices",{"standardWindows","windows","reset"})
+
+  args.fading=native.visibility
+  args.fading.name,args.fading.order="Message fading",7
+  args.fading.args.intro=native.intro
+  args.fading.args.chatHoldTime.name="Start fading after (seconds)"
+  for _,key in ipairs({"chatHoldTime","chatShowWhileTyping"}) do
+    args.fading.args[key].hidden=function()return Core.db.profile.chatAlwaysVisible end
+  end
+  local function mode()return Core:GetChatMotion()end
+  args.motion={type="select",name="Motion",order=6,width="full",
+    values={normal=L("Normal"),reduced=L("Reduced"),off=L("Off")},sorting={"normal","reduced","off"},
+    get=mode,set=function(_,value)Core:SetChatMotion(value)end,
+    desc="Reduced skips movement and shortens fades. Off makes transitions instant. Your saved timings stay available in Normal."}
+  args.animation=native.animation
+  args.animation.name,args.animation.order="Message transitions",9
+  local movement=parts.messages.args.section4.args
+  args.animation.args.slideInDuration=movement.slideInDuration
+  args.animation.args.slideInEasing=movement.slideInEasing
+  args.editor=parts.editBox.args.section1
+  args.editor.name,args.editor.order="Input transitions",10
+  local placement=parts.editBox.args.section2.args
+  args.editor.args.editBoxEasing=placement.editBoxEasing
+  placement.editBoxEasing=nil
+  Core:AddDisclosure(args,"timing",8,"Animation timing…","Hide animation timing",{"animation","editor"})
+  for _,key in ipairs({"timing","animation","editor"}) do
+    local hidden=args[key].hidden
+    args[key].hidden=function(info)return mode()~="normal" or hidden and hidden(info) or false end
+  end
+  return visibility
+end
+
 C.Pages.general = getGeneralOptions
 C.Pages.tabs = getTabOptions
 C.Pages.editBox = getEditBoxOptions

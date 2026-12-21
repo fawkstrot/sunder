@@ -1,12 +1,12 @@
 # Typography
 
-Use `/sunder appearance` and select **Typography**. In standalone settings, open **Sunder Chat → Appearance**. In Ellesmere, open **Chat appearance**. This behavior is implemented for the current WoW Forever client; native visual results still require an in-game check.
+Open **Chat → Appearance** or use `/sunder appearance` in either host. The two-line sample uses your message font, size, spacing, colors and frame. **Text options…** reveals role overrides including typing, menus and bubbles. **More colors and fades…** covers unread accents, edge fades and the input area. Check final rendering in the Forever client.
 
 ## The cascade
 
-With **Inherit Ellesmere font** enabled (default), every Sunder font role first uses Ellesmere's global font. This works with Ellesmere's core alone: the Blizzard Skin child addon and the Sunder skin do not have to be enabled. The font path does not have to be registered in LibSharedMedia.
+With **Use the Ellesmere font** enabled (default), every Sunder font role first uses Ellesmere's global font. This works with Ellesmere's core alone: the Blizzard Skin child addon and the Sunder skin do not have to be enabled. The font path does not have to be registered in LibSharedMedia.
 
-Without an available Ellesmere font, or with inheritance switched off, the role's saved Sunder font wins. An empty role uses **Sunder fallback font**, followed by the native game font if the selected media is missing. A rejected font file falls back safely rather than leaving the font unset. Font choices are resolved at display time; inheritance never rewrites the saved fallback choices. **Use Sunder fallback** clears a role's explicit face. Existing settings remain intact.
+Without an available Ellesmere font, or with inheritance switched off, the role's saved Sunder font wins. An empty role uses **Chat font**, followed by the native game font if the selected media is missing. A rejected font file falls back safely rather than leaving the font unset. Font choices are resolved at display time; inheritance never rewrites the saved fallback choices. **Use shared font** clears a role's explicit face. Existing settings remain intact.
 
 Inheritance covers the typeface. Sunder retains role-specific sizes, outlines, spacing and shadows; it does not indiscriminately apply one text size across differently sized controls. Native alphabet members remain available for Korean, Chinese and Cyrillic. Font-family faces and their Roman members are both synchronized so copied labels and measurements agree.
 
@@ -20,7 +20,7 @@ Inheritance covers the typeface. Sunder retains role-specific sizes, outlines, s
 
 ## Ellesmere custom bubbles
 
-When Ellesmere's custom bubble renderer is enabled, it owns its bubbles. Sunder shows **Ellesmere bubble font**, **Ellesmere bubble size**, and **Ellesmere bubble outline** controls on the same Typography page. These are deliberate edits to that renderer's existing active-profile settings through its capability-checked API; there is no duplicate saved copy. Select **Inherit Ellesmere global font** to follow the global face. The label can vary with the installed Ellesmere version. Choose a specific font to override it for bubbles. Native Sunder bubble preferences remain saved and resume when that renderer is disabled or absent. Native controls are disabled while custom bubbles are active, avoiding two misleading active sets.
+When Ellesmere's custom bubble renderer is enabled, it owns its bubbles. Sunder shows **Ellesmere bubble font**, **Ellesmere bubble size**, and **Ellesmere bubble outline** controls on the same Typography page. These are deliberate edits to that renderer's existing active-profile settings through its capability-checked API; there is no duplicate saved copy. Select **Inherit Ellesmere global font** to follow the global face. The label can vary with the installed Ellesmere version. Choose a specific font to override it for bubbles. Native Sunder bubble preferences remain saved and resume when that renderer is disabled or absent. Sunder hides native bubble controls while custom bubbles are active.
 
 Restricted instance bubbles cannot safely be styled by this feature. Sunder skips instance/forbidden frames; it does not read message contents, replace protected bubbles or change which channels display them. Other addons' independent replacement bubble renderers are not claimed as supported.
 

@@ -1,6 +1,6 @@
 # Guild Chat room
 
-Open **Sunder Chat → Guild Chat** to enable the room, open it or adjust the roster and collapse direction. Both hosts use the same settings. Looking at the page does not open a room. `/sunder guild` and Ctrl-clicking the minimap button use the same action. If the proposed chat slot belongs to General or Combat Log, Sunder stops before the client changes its filters.
+Open **Chat → Guild** to enable the room, open it or adjust the roster and collapse direction. Both hosts use the same settings. Looking at the page does not open a room. `/sunder guild` and Ctrl-clicking the minimap button use the same action. If the proposed chat slot belongs to General or Combat Log, Sunder stops before the client changes its filters.
 
 Pressing Enter with Guild Chat selected starts in Guild every time, including after using another channel. The editor keeps its draft. Use the slash shortcut to open General for commands.
 

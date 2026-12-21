@@ -1,7 +1,7 @@
 local Core, _, Utils = unpack(select(2, ...))
 
 local super = Utils.super
-local LibEasing = Core.Libs.LibEasing
+local LibEasing = Core.ChatEasing or Core.Libs.LibEasing
 
 -- WoW provides these globals at runtime, so suppress Luacheck's undefined-global warning while localizing them.
 -- luacheck: push ignore 113
@@ -73,7 +73,7 @@ function FadingFrameMixin:Show()
       1,
       duration,
       self.fadeInEasing,
-      function () self.fadeHandle = nil end
+      function () self.fadeHandle = nil end, true
     )
   else
     self:SetAlpha(1)
@@ -98,7 +98,7 @@ function FadingFrameMixin:Hide()
         function ()
           self.fadeHandle = nil
           self:QuickHide()
-        end
+        end, true
       )
     else
       self:QuickHide()

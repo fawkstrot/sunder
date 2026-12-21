@@ -360,9 +360,11 @@ function G:OnEnable()
   C_Timer.After(1,function()self:RestoreWindow()end)
 end
 Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=function()
+  local function disabled()return not profile().enabled end
+  local function listHidden()return disabled() or not profile().rosterShown end
   local function refresh()if G.frame then Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame);G:FilterRoster()end end
   return {type="group",args={
-    intro={type="description",order=0,name="Select a member to see their rank and public note. Double-click to start a whisper. Officer notes and officer chat stay private."},
+    intro={type="description",order=2.2,hidden=disabled,name="Open your guild room with /sunder guild or Ctrl-click the minimap button. Officer chat and officer notes stay private."},
     open=G:RoomOpenOption(2),
     enabled={type="toggle",name="Enable Guild Chat",order=1,get=function()return profile().enabled end,set=function(_,v)
       profile().enabled=v
@@ -373,11 +375,11 @@ Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=functi
       Core.Components.WindowManager:WindowAvailabilityChanged()
     end},
     collapse=G:CollapseOption(2.5),
-    roster={type="toggle",name="Show member roster",order=3,get=function()return profile().rosterShown end,set=function(_,v)G:SetRosterShown(v)end},
-    notes={type="toggle",name="Show public notes on member cards",order=4,get=function()return profile().publicNotes end,set=function(_,v)profile().publicNotes=v;refresh()end},
-    offline={type="toggle",name="Include offline members",order=5,get=function()return profile().offline end,set=function(_,v)profile().offline=v;refresh()end},
-    sort={type="select",name="Member order",order=7,values={rank="Guild rank, then name",name="Player name"},get=function()return profile().sort end,set=function(_,v)profile().sort=v;refresh()end},
-    remember={type="toggle",name="Remember recent guild messages",order=8,get=function()return profile().remember end,set=function(_,v)profile().remember=v;if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil end end},
-    help={type="description",order=9,name="Ctrl-click the minimap button or use /sunder guild to open the room. Drag the title to move it and the lower-right corner to resize. Use /sunder history to find earlier messages received on this character."},
+    roster={type="toggle",name="Show the member list",order=3,hidden=disabled,desc="Select a member for details. Double-click an online member to whisper.",get=function()return profile().rosterShown end,set=function(_,v)G:SetRosterShown(v)end},
+    notes={type="toggle",name="Show public guild notes",order=6,hidden=disabled,desc="Include public notes in member details, tooltips and member list searches.",get=function()return profile().publicNotes end,set=function(_,v)profile().publicNotes=v;refresh()end},
+    offline={type="toggle",name="Include offline members",desc="The Favorites list always includes offline members. The current zone filter only shows online members.",order=4,hidden=listHidden,get=function()return profile().offline end,set=function(_,v)profile().offline=v;refresh()end},
+    sort={type="select",name="Sort members by",desc="Favorites, pins and online status take priority over this order.",order=5,hidden=listHidden,values={rank="Guild rank, then name",name="Player name"},get=function()return profile().sort end,set=function(_,v)profile().sort=v;refresh()end},
+    remember={type="toggle",name="Remember recent guild messages",order=8,hidden=disabled,get=function()return profile().remember end,set=function(_,v)profile().remember=v;if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil end end},
+    help={type="description",order=9,hidden=disabled,name="This only affects recent messages in this guild room. Use /sunder history to browse the separate conversation log for this character."},
   }}
 end})

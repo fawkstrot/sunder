@@ -34,7 +34,10 @@ function W:ReleaseReplyEditor(box,immediate)
     if route.source and route.source.active~=false then ui:RefreshChatFrameLayout(route.source.chatFrame) end
     if route.target.active~=false and route.target.slidingMessageFrame then ui:RefreshChatFrameLayout(route.target.chatFrame) end
   end
-  if immediate then release() else C_Timer.After((tonumber(Core.db.profile.editBoxFadeOutDuration) or .2)+.05,release) end
+  local delay=tonumber(Core.db.profile.editBoxFadeOutDuration) or .2
+  if Core.ChatDuration then delay=Core:ChatDuration(delay,true) end
+  -- Even instant fades must let native focus cleanup finish before restoring the layout.
+  if immediate then release() else C_Timer.After(delay+.05,release) end
 end
 function W:RouteReplyEditor(box)
   if not box or not box:HasFocus() then return end

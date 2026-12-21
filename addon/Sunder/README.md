@@ -4,7 +4,7 @@ Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, se
 
 ## Find a setting
 
-- **Sunder Chat** covers chat windows, opacity, Whispers, Guild Chat, Party Chat and appearance. Ellesmere gives Chat windows, Whispers and Chat appearance their own sidebar entries. Both interfaces save to the same profile.
+- **Chat** has seven pages in both hosts. Use **Windows** for size matching, **Appearance** for the live sample and styling, **Messages** for timestamps, and **Visibility** for dimming and motion. **Whispers**, **Guild** and **Party & Raid** cover room behavior. Try samples in **Help & about → Practice**.
 - Open the three-line window menu for **Window settings**, **Arrange window** and the position lock. **Window settings** shows normal width and height. Choose **Match size…** on the window you want to change. Select a source, then copy once or enable **Keep matched**. A lock pauses matching. Matches with detached native slots last until docking, closing or ending the session.
 - **Item Protection** locks individual physical copies. Remove protection before moving, equipping or using a copy. Check before selling, trading or destroying it. Those routes still require live verification.
 - **Fishing**, **Nameplates**, **Auctions**, **Stun Meters** and **Whitelist** have their own pages. Whitelist permissions start off and apply to individual characters.

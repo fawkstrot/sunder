@@ -54,6 +54,8 @@ Use the virtual environment's interpreter for the `python` examples below. On ma
 
 Each feature supplies one options table through `Features.lua`. Use `Core:GetSettingsPath` and `Ellesmere:GetOptionsDestination` for navigation, and `Config:CommandAction` for the launcher and command list. Readable titles for unnamed chat windows come from `Utils.chatWindowLabel`. Keep native frame names as identifiers. See [the interface review](INTERFACE_REVIEW.md) for the host map.
 
+Build the same seven Chat pages in both hosts. `Core:AddDisclosure` wraps existing visibility conditions without touching saved settings. The reusable AceGUI and Ellesmere row uses `OptionDisclosure.lua`. Keep search and limited-host fallbacks intact. `ChatAppearancePreview.lua` renders two local lines, subscribes once and refreshes only visible samples. `Core:ChatDuration` and `Core.ChatEasing` apply the current motion setting, including a mid-animation change. Route changes through `Core:SetChatMotion`. Use the normal timing fields only when the mode permits those transitions.
+
 A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an optional `resetPage` for tabbed options. Both hosts render the same action. The confirmation is valid for one use on the same profile outside combat. A reset invalidates unsubmitted edits, including a pooled input that loses focus during teardown. Run new dynamic groups through `Core:PrepareOptions` once before localization. Check that a delayed callback still points to its original group. Ellesmere's generic Reset & Reload prompt cannot describe the partial scope or capture the chosen Sunder profile. Do not infer a reset from a section name or a list of option keys.
 
 ## Recovery
@@ -468,7 +470,7 @@ For main dock startup changes, exercise header installation with the bundled Ace
 
 ## Chat practice
 
-Use `/sunder practice` to enter or leave the isolated practice room. **Sunder Chat → Overview → Open chat practice** reveals the active rehearsal without discarding a paused draft. **Whispers → Samples** controls the separate message preview. Choose **All**, **Whispers**, **Groups** or **Windows**. **Pause** keeps the remaining delay. **Next event** advances once and stays paused. **Replay** restarts the chapter. **Check live UI** toggles a read-only snapshot of dock readiness, grip visibility and live room visibility in place of the next step.
+Use `/sunder practice` to enter or leave the isolated practice room. **Help & about → Practice → Open chat practice** reveals the active rehearsal without discarding a paused draft. **Sample conversations** on that page controls the separate message preview. Choose **All**, **Whispers**, **Groups** or **Windows**. **Pause** keeps the remaining delay. **Next event** advances once and stays paused. **Replay** restarts the chapter. **Check live UI** toggles a read-only snapshot of dock readiness, grip visibility and live room visibility in place of the next step.
 
 The room sits beside Whispers where space permits. Its opaque surface keeps the sample readable without changing live backgrounds. Compact controls read **Next**, **Exit** and **Live UI**. Escape releases draft focus first. **Exit practice** closes the room and its detached pane and cancels queued playback.
 
@@ -630,7 +632,7 @@ The incoming Battle.net rendering path caches the character observed at receipt 
 
 ## Bulk window commands — 2026-11-23
 
-WindowManager owns the shared combat queue, open-detached eligibility and bulk sizing. Minimap and Chat Windows settings call the same operations. The two commands exercise real room adapters in the Guild/Party regression fixtures, including tab restore, deferred Party opening, Enter ownership, active and saved geometry, native header conversion, position locks, minimums and exclusion of unused slots. Native anchor behavior and menu presentation still require a Forever reload and observation.
+WindowManager owns the shared combat queue, open-detached eligibility and bulk sizing. Minimap and Chat → Windows settings call the same operations. The two commands exercise real room adapters in the Guild/Party regression fixtures, including tab restore, deferred Party opening, Enter ownership, active and saved geometry, native header conversion, position locks, minimums and exclusion of unused slots. Native anchor behavior and menu presentation still require a Forever reload and observation.
 
 ## Settings schema validation — 2026-11-23
 

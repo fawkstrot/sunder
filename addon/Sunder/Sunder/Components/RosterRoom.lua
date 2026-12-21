@@ -1,4 +1,19 @@
 local Core,Constants,Utils=unpack(select(2,...))
+-- Only short, addon-owned guidance uses this path. Keep live guild and group text intact.
+local function layoutGuidance(label,message,width,size)
+  local lines,line={},""
+  for word in message:gmatch("%S+")do
+    local candidate=line=="" and word or line.." "..word
+    label:SetText(candidate)
+    if line~="" and Core.Components.WindowManager:TextWidth(label,candidate,size)>width then
+      lines[#lines+1]=line;line=word
+    else line=candidate end
+  end
+  lines[#lines+1]=line
+  label:SetText(table.concat(lines,"\n"))
+  return #lines
+end
+
 -- One implementation for persistent native chat rooms. Feature controllers supply
 -- lifecycle, channel, roster data and caption adapters, never parallel chrome.
 function Core.Components.InstallRosterRoom(G,options)
@@ -125,7 +140,12 @@ function G:RenderRoster()
     elseif row then row:Hide();row.member=nil end
   end
   if self.rosterFilters then self.rosterFilters:SetShown(not self.compact)end
-  self.empty:SetText((self.rosterFilter=="favorites" and #list==0 and "No favorite members yet. Open a member card to add one.") or (self.rosterFilter=="zone" and #list==0 and "No members in your zone.") or self.rosterStatus or (self.query~="" and self.query and "No matching members." or "No members are online."))
+  if #list==0 then
+    local status=self.rosterStatus or (self.query and self.query~="" and "No matching members.")
+      or (self.rosterFilter=="favorites" and "No favorites yet.")
+      or (self.rosterFilter=="zone" and "No members in your zone.") or "No members are online."
+    layoutGuidance(self.empty,status,self.empty:GetWidth(),size)
+  end
   self.empty:SetShown(#list==0)
   Core.Components.WindowManager:UpdateListScrollIndicator(self.scroll,self.child,true)
   self.renderingRoster=nil
@@ -211,7 +231,7 @@ end
 function G:CollapseOption(order)
   return {
     type="select", name="Collapse toward", order=order,
-    values={TOP="Top (restore downward)", BOTTOM="Bottom (restore upward)"},
+    values=Core.Components.WindowManager:CollapseEdgeValues(),
     get=function()
       local geometry=state().roomGeometry
       return geometry and geometry.minimizeEdge or "TOP"
@@ -461,7 +481,7 @@ function G:CreatePanel(window)
   end)
   scroll:SetScript("OnVerticalScroll",function()self:RenderRoster()end)
   self.empty=scroll:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-  self.empty:SetPoint("TOPLEFT",0,0);self.empty:SetPoint("TOPRIGHT",0,0);self.empty:SetJustifyH("LEFT");self.empty:SetTextColor(.55,.6,.66)
+  self.empty:SetPoint("TOPLEFT",0,0);self.empty:SetJustifyH("LEFT");self.empty:SetJustifyV("TOP");self.empty:SetWordWrap(true);self.empty:SetTextColor(.55,.6,.66)
   panel:EnableMouse(true)
   panel:SetScript("OnEnter",function()
     GameTooltip:SetOwner(panel,"ANCHOR_LEFT");GameTooltip:AddLine(options.caption(G),1,1,1)
@@ -511,7 +531,15 @@ function G:LayoutWindow(window)
   local extent=input and math.max(0,input:GetHeight()+(anchor.position=="ABOVE" and anchor.yOfs or -anchor.yOfs))or 0
   local motd=options.subtitle(G)
   local titleSize=size+2
-  local captionHeight=showCaption and (titleSize+pad*2+(motd~="" and size+5 or 0)) or 0
+  local subtitle=self.motdLabel
+  theme():WorkspaceFont(subtitle,size)
+  local lines=1
+  if options.id=="party" and not self.grouped then
+    lines=layoutGuidance(subtitle,motd,width-panelWidth-pad*2,size)
+  else subtitle:SetText(motd:gsub("|","||")) end
+  local subtitleHeight=(size+3)*lines
+  subtitle:SetHeight(subtitleHeight)
+  local captionHeight=showCaption and (titleSize+pad*2+(motd~="" and subtitleHeight+2 or 0)) or 0
   self.conversationLabel:ClearAllPoints();self.conversationLabel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth+pad,-header-pad)
   self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad);self.conversationLabel:SetHeight(titleSize+3)
   theme():WorkspaceFont(self.conversationLabel,titleSize)
@@ -519,7 +547,6 @@ function G:LayoutWindow(window)
   self.conversationLabel:SetTextColor(.78,.82,.88)
   self.conversationLabel:SetText(options.caption(G)~="" and options.caption(G) or options.title(G))
   self.motdLabel:ClearAllPoints();self.motdLabel:SetPoint("TOPLEFT",self.conversationLabel,"BOTTOMLEFT",0,-3);self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad-titleSize-6)
-  theme():WorkspaceFont(self.motdLabel,size);self.motdLabel:SetHeight(size+3);self.motdLabel:SetText(motd:gsub("|","||"));self.motdLabel:SetShown(motd~="")
   self.captionHelp:ClearAllPoints();self.captionHelp:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-header);self.captionHelp:SetSize(math.max(1,width-panelWidth),captionHeight)
   local top=math.max(0,h:HeaderHeight()-Constants.DOCK_HEIGHT)+captionHeight+(anchor.position=="ABOVE" and extent or 0)
   self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
@@ -549,6 +576,7 @@ function G:LayoutWindow(window)
   if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end
   self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,0)
   theme():WorkspaceFont(self.empty,size)
+  self.empty:SetSize(math.max(1,panelWidth-pad-Core.Components.WindowManager:ScrollRightInset(pad)),math.max(1,height-header-listTop))
   window.tab:SetParent(h.parking)
   if input then input:SetSunderParent(self.column,true)end
   local smf=window.slidingMessageFrame

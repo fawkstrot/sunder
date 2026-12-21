@@ -1,7 +1,7 @@
 local Core, Constants = unpack(select(2, ...))
 
 local AceHook = Core.Libs.AceHook
-local LibEasing = Core.Libs.LibEasing
+local LibEasing = Core.ChatEasing or Core.Libs.LibEasing
 
 local EditBoxLayoutChanged = Constants.ACTIONS.EditBoxLayoutChanged
 local EditBoxVisibilityChanged = Constants.ACTIONS.EditBoxVisibilityChanged
@@ -162,7 +162,7 @@ function EditBoxMixin:AnimateBackgroundAlpha(targetAlpha, onFinished)
       if onFinished then
         onFinished()
       end
-    end
+    end, true
   )
 end
 

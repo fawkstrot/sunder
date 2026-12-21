@@ -728,5 +728,5 @@ function W:SimulationWindowAlpha()
   end
   latest=math.max(latest,self.lastUserInteraction or 0)
   if self.minimized or pinned or self.hubMoving or self.hub:IsMouseOver() then return 1 end
-  return math.max(0, math.min(1, 1 - (GetTime() - latest - 12) / math.max(.05, W:Settings().fadeTime)))
+  return W:TimedAlpha(GetTime() - latest - 12, W:Settings().fadeTime)
 end

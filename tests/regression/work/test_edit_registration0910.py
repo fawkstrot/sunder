@@ -21,7 +21,7 @@ assert(not registry.Sunder_ChatFrame3.elementOptions,"unavailable options link w
 EllesmereUI.GetPluginModuleKey=function(id,key)return "plugin:"..id..":"..key end
 eui:RefreshEditElements()
 local link=assert(registry.Sunder_ChatFrame3.elementOptions,"late plugin registration lost options link")
-assert(link.module=="plugin:Sunder:chat_windows" and link.page=="Allgemein")
+assert(link.module=="plugin:Sunder:chat" and link.page=="Fenster")
 assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"private settings map was changed")
 open=false;eui:RefreshEditElements()
 assert(not registry.Sunder_ChatFrame3 and not EllesmereUI._ELEMENT_SETTINGS_MAP.Sunder_ChatFrame3,"closed slot left a mover")
@@ -310,7 +310,7 @@ end}
 local function check(expected, opacityName)
   modules.Ellesmere:RefreshEditElements()
   local mover = assert(movers.Sunder_ChatFrame9, "Edit UI lost the native slot key")
-  local labels = options.args.chat.args.opacity.args.windows.values()
+  local labels = options.args.chat.args.visibility.args.windows.values()
   assert(modules.ChatCopy.GetFrameLabel(frame)==expected, "Unexpected copy/search label for "..expected)
   assert(mover.label==expected, "Unexpected Edit UI label for "..expected)
   assert(labels["native:ChatFrame9"]=="Detached: "..(opacityName or expected),

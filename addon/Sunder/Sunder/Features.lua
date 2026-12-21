@@ -1,5 +1,32 @@
-local Core, Constants = unpack(select(2, ...))
-local CHAT_SECTIONS = {windows = true, opacity = true, whispers = true, appearance = true, guild = true, party = true}
+local Core = unpack(select(2, ...))
+local CHAT_SECTIONS = {windows=true, appearance=true, messages=true, visibility=true, whispers=true, guild=true, party=true}
+
+-- A disclosure affects only this view. Reveal the existing controls in place
+-- so both renderers keep the same callbacks, validation and ownership.
+function Core:AddDisclosure(args,key,order,showLabel,hideLabel,keys,initiallyOpen)
+  assert(not args[key],"Duplicate disclosure "..key)
+  -- Both presenters read the same state without parsing translated names.
+  self.disclosureExpanded=self.disclosureExpanded or setmetatable({},{__mode="k"})
+  local expanded=self.disclosureExpanded
+  local option={type="execute",order=order,width="full",arg="disclosure",dialogControl="SunderDisclosure"}
+  local function reveal(value) expanded[option]=not not value end
+  if type(initiallyOpen)=="function" then initiallyOpen=initiallyOpen() end
+  reveal(initiallyOpen)
+  option.name=function()return expanded[option] and hideLabel or showLabel end
+  option.func=function(_,open)reveal(open==true or not expanded[option])end
+  args[key]=option
+  for _,name in ipairs(keys) do
+    local item=assert(args[name],"Missing disclosure target "..name)
+    local hidden=item.hidden
+    item.hidden=function(info)
+      if not expanded[option] then return true end
+      if type(hidden)=="function" then return hidden(info) end
+      if type(hidden)=="string" then return info.handler[hidden](info.handler,info) end
+      return not not hidden
+    end
+  end
+  return reveal
+end
 
 -- One config provider per feature. New features add a module and register here;
 -- the standalone tree and optional Ellesmere pages share the resulting schema.
@@ -97,44 +124,30 @@ function Core:BuildOptions()
     addFeatureReset(group, feature)
     args[id] = group
   end
-  if self.BuildAppearanceOptions and args.chat and args.whispers then
-    args.appearance = self:BuildAppearanceOptions(args.chat, args.whispers)
-  end
-  self.globalLayoutOptions = {type = "group", name = "Window layout", inline = true, order = 0,
-    args = {unlock = {type = "toggle", name = "Unlock windows to move / resize", width = "full", order = 1,
-      disabled = function()return not not Core.sunderEllesmereEditing end,
-      desc = "Move and resize Main chat, detached chat, Whispers, Guild Chat and Party Chat.",
-      get = function () return not not Core.sunderMoverUnlocked end,
-      set = function (_, value)
-        Core:Dispatch(value and Constants.ACTIONS.UnlockMover() or Constants.ACTIONS.LockMover())
-        Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
-      end}}}
   if args.chat and args.whispers then
-    local windows, whispers, appearance = args.chat, args.whispers, args.appearance
-    windows.name, windows.order = "Chat windows", 2
-    whispers.name, whispers.order = "Whispers", 3
-    if appearance then appearance.name, appearance.order = "Appearance", 6 end
-    local overview = {type = "group", name = "Overview", order = 1, args = {
-      globalLayout = self.globalLayoutOptions,
-      practice = {type = "execute", name = "Open chat practice", order = 3, arg = "openWindow",
-        desc = "Try chat settings with sample conversations.",
-        func = function () return Core.Components.ChatPractice:Open() end},
-      ellesmereEdit = {type="execute",name="Open Ellesmere Edit UI",order=2,arg="navigation",
-        hidden=function()return not (_G.EllesmereUI and _G.EllesmereUI.OpenUnlockMode and _G.EllesmereUI.RegisterUnlockElements and _G.EllesmereUI.RegisterUnlockModeListener)end,
-        func=function()local api=_G.EllesmereUI;if api and api.OpenUnlockMode then api:OpenUnlockMode()end end},
-    }}
-    args.chat = {type = "group", name = "Sunder Chat", order = 10, childGroups = "tree",
-      args = {overview = overview, windows = windows, whispers = whispers, appearance = appearance,
-        opacity = config.Pages.opacity and config.Pages.opacity()}}
-    args.whispers, args.appearance = nil, nil
-  end
-  if args.guildChat and args.chat then
-    args.guildChat.name="Guild Chat";args.guildChat.order=3.5
-    args.chat.args.guild=args.guildChat;args.guildChat=nil
-  end
-  if args.partyChat and args.chat then
-    args.partyChat.name="Party Chat";args.partyChat.order=3.6
-    args.chat.args.party=args.partyChat;args.partyChat=nil
+    local chat,whispers=args.chat,args.whispers
+    local appearance=self:BuildAppearanceOptions(chat,whispers)
+    local practice=config:PracticeOptions(chat,whispers)
+    config:OrganizeWhispers(whispers)
+    local visibility=config:OrganizeVisibility(chat)
+    local messages=config:OrganizeMessages(chat,whispers)
+    local windows=config:OrganizeWindows(chat)
+    local pages={}
+    local function page(key,name,order,group)
+      if not group then return end
+      group.name,group.order,group.childGroups=name,order,nil
+      pages[key]=group
+    end
+    page("windows","Windows",1,windows)
+    page("appearance","Appearance",2,appearance)
+    page("messages","Messages",3,messages)
+    page("visibility","Visibility",4,visibility)
+    page("whispers","Whispers",5,whispers)
+    page("guild","Guild",6,args.guildChat)
+    page("party","Party & Raid",7,args.partyChat)
+    args.chat={type="group",name="Chat",order=10,childGroups="tree",args=pages}
+    args.whispers,args.guildChat,args.partyChat=nil,nil,nil
+    help.practice=practice
   end
   local options = {name = self.DisplayName, handler = config, type = "group", childGroups = "tree", args = args}
   self:PrepareOptions(options)
@@ -166,8 +179,15 @@ function Core:PrepareOptions(options)
 end
 
 -- Stable entry points for slash commands, launcher buttons and older integrations.
+local aliases={overview="windows",opacity="visibility",guildChat="guild",partyChat="party"}
+local formerWindowPages={messages="messages",fading="visibility"}
 function Core:GetSettingsPath(section, subsection)
-  local path = CHAT_SECTIONS[section] and {"chat", section} or {section or "home"}
-  if subsection then path[#path + 1] = subsection end
+  if section=="chat" then section,subsection=subsection or "windows",nil end
+  section=aliases[section] or section
+  if section=="windows" then section=formerWindowPages[subsection] or section end
+  if section=="whispers" and subsection=="preview" then return {"about","practice"} end
+  if CHAT_SECTIONS[section] then return {"chat",section} end
+  local path={section or "home"}
+  if subsection then path[2]=subsection end
   return path
 end

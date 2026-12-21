@@ -114,7 +114,10 @@ function Adapter:RefreshLayoutGeometry()
   if font then native:SetFontObject(font) end
   native:SetFading(not Core.db.profile.chatAlwaysVisible)
   if native.SetTimeVisible and Core.db.profile.chatHoldTime then native:SetTimeVisible(Core.db.profile.chatHoldTime) end
-  if native.SetFadeDuration and Core.db.profile.chatFadeOutDuration then native:SetFadeDuration(Core.db.profile.chatFadeOutDuration) end
+  local fade = Core.db.profile.chatFadeOutDuration
+  if native.SetFadeDuration and fade then
+    native:SetFadeDuration(Core.ChatDuration and Core:ChatDuration(fade, true) or fade)
+  end
   WM:UpdateContentExtent(root, bodyHeight, top+editorTop)
   -- Native RefreshLayout clears pooled text before our geometry hook runs.
   -- Do not resize/re-anchor live restricted FontStrings here during a drag.
@@ -222,7 +225,7 @@ function Core.Components.CreateNativeCombatLog(parent, native)
       elseif key == "frameWidth" or key == "frameHeight" or key == "bodyPadding"
         or key == "combatLogBarLayout" or key == "font"
         or key == "messageFontSize" or key == "messageLeading" or key == "chatAlwaysVisible"
-        or key == "chatHoldTime" or key == "chatFadeOutDuration" then
+        or key == "chatMotion" or key == "chatHoldTime" or key == "chatFadeOutDuration" then
         self:RefreshLayoutGeometry()
       end
     end),

@@ -1,20 +1,20 @@
 # Whispers
 
-Use `/sunder messages` or Shift-left-click the minimap emblem to open Whispers. Use `/sunder whispers` for settings. The same controls are available under **Sunder Chat → Whispers** in standalone settings and in the **Whispers** section of Ellesmere.
+Use `/sunder messages` or Shift-left-click the minimap emblem to open Whispers. Open **Chat → Whispers** or type `/sunder whispers` for settings in either host.
 
 ## Choose where to read
 
-Under **Conversations**, leave **Enable whisper manager** on and choose a **Conversation destination**.
+Under **Conversations**, leave **Enable whisper manager** on. Choose a destination under **Read new whispers in**.
 
 | Destination | What to expect |
 | --- | --- |
 | Whispers window | The default. Pick a person on the left and read their conversation on the right. |
 | Tabs in main chat | Each conversation has its own native tab in the main dock. |
-| Native inline chat | New whispers use normal chat delivery and WoW's native ping. Sunder stops creating new conversation tabs automatically. |
+| Regular WoW chat | New whispers use normal chat delivery and WoW's native ping. Sunder stops creating new conversation tabs automatically. |
 
-Changing the destination also moves managed conversations. Individually detached windows stay in place. In the first two modes, **Suppress whispers in other chat windows** is on by default. Ordinary chat still receives GM messages and whispers without a dedicated pane.
+Changing the destination also moves managed conversations. Individually detached windows stay in place. In the first two modes, **Conversation options… → Hide duplicate whispers in other windows** is on by default. Ordinary chat still receives GM messages and whispers without a dedicated pane.
 
-To switch between the people list and horizontal tabs *inside* Whispers, use `/sunder appearance` → **Whisper windows → Conversation layout**. Choose **People list and transcript** for the filters and saved contacts described below. **Conversation tabs** keeps the separate window and uses a strip of names instead.
+In **Chat → Whispers**, choose a **Conversation layout**. **People list** shows the filters and saved contacts described below. **Conversation tabs** keeps the separate window and uses a strip of names instead.
 
 ## Find a person and reply
 
@@ -36,17 +36,17 @@ Use the star and pin beside a name. Filled icons show active choices. Pinned fav
 
 Drag an open name toward the insertion marker to reorder it. For a one-time sort, choose **Sort open conversations** in the window menu, then **Sort by name**, **Most unread first** or **Recent activity first**. Sorting uses the displayed names and keeps favorites and pins in their usual order. It applies to open conversations in the current filter, or to all open tabs in that window. Closed conversations and saved contacts keep their places. Sorting is available when two open conversations in the view have the same favorite and pin status.
 
-Under **Groups**, create or open a named window. Each character can have up to eight additional groups. Names can be up to 32 characters long. The list and move menus use the same names and order. Move a conversation through its right-click menu or drag it onto another group's title. Each window keeps its own selection and position. To remove a group, open its window menu and confirm **Delete this group**. Its conversations return to Whispers with their drafts and history.
+Under **Whisper groups…**, create or open a named window. Each character can have up to eight additional groups. Names can be up to 32 characters long. The list and move menus use the same names and order. Move a conversation through its right-click menu or drag it onto another group's title. Each window keeps its own selection and position. To remove a group, open its window menu and confirm **Delete this group**. Its conversations return to Whispers with their drafts and history.
 
 ## Manage windows and alerts
 
 Drag the title or empty header space to move a window. Drag the lower-right corner to resize. Double-click the title to maximize or restore. The lock protects both position and size. Use `/sunder lock` to start or finish editing the chat layout. If the main Whispers window is hard to find, use **Window settings → Reset position**. Unlock the window first.
 
-The arrow collapses the body to the title. **Collapse toward** chooses the fixed edge for the next collapse under **Window behavior** for Whispers or **Groups** for each custom group. Open the window menu and choose **Arrange window → Minimize to General** to put a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
+The arrow collapses the body to the title. Choose the fixed edge for the next collapse under **Window behavior** for Whispers or **Whisper groups…** for each custom group. Open the window menu and choose **Arrange window → Minimize to General** to put a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
 
-Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with five visible by default. Scroll for older entries. Click a notification to open its conversation and clear that person's waiting alerts. Dismissing a notification leaves the message unread. Turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. New messages can still count as unread until you return to the bottom.
+Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with five visible by default. Scroll for older entries. Click a notification to open its conversation and clear that person's waiting alerts. Dismissing a notification leaves the message unread. Open **Notification options…** and turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. New messages can still count as unread until you return to the bottom.
 
-Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
+Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior → Idle timer…**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
 
 ### Sounds
 
@@ -71,19 +71,19 @@ Older saved messages stay searchable until you delete them. At an estimated 4 Mi
 
 - **Close conversation** keeps its saved messages.
 - **Delete saved history…** in a person's menu asks for confirmation, closes that conversation and removes its saved transcript and matching private log entries. The next exchange starts fresh.
-- **Forget saved conversation history** under **History** asks for confirmation, clears this character's saved whispers, layouts and tab order, and turns off saving for the current profile. Open messages remain visible until closed. Deletion cannot be undone.
+- **Forget saved conversation history** under **History → Manage history…** asks for confirmation, clears this character's saved whispers, layouts and tab order, and turns off saving for the current profile. Open messages remain visible until closed. Deletion cannot be undone.
 
 ### Text and timestamps
 
-Open **Chat windows → Messages → Content & timestamps**. With **All chat windows (including Whispers)** on by default, **Show timestamps** controls every window. Turn off that scope to select individual chat windows and use **Conversation timestamps** under **Appearance → Whisper windows → Conversation text**. In Ellesmere, start from **Chat appearance**. Day dividers and breaks after an hour help locate earlier messages. Incoming lines show the sender and outgoing lines use a softer tint.
+Open **Chat → Messages**. With **Use the same timestamps in every window** on by default, **Show timestamps** controls every window. Turn off the shared choice to select individual windows and set **Show timestamps in Whispers** and **Whisper time format**. Day dividers and breaks after an hour help locate earlier messages. Incoming lines show the sender and outgoing lines use a softer tint.
 
-Use `/sunder appearance` for **Typography** and **Frames & colors**, including content padding and **Tint my messages**. Under **Whisper windows**, turn off **Match shared chat styling** to customize the conversation strip and window surfaces separately.
+Use `/sunder appearance` for **Typography** and **Frames and colors**, including content padding and **Tint my messages**. Under **Whispers and custom groups**, turn off **Match shared chat styling** to customize the conversation strip and window surfaces separately.
 
 ## Try it without sending messages
 
 Use `/sunder practice`, choose **Whispers** and type in **Practice reply (local only)** for a short exchange. Choose **Exit practice** to finish.
 
-Use `/sunder preview` or **Whispers → Samples** for a larger inbox. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Open the window menu to try locking, collapsing or maximizing. These changes last for the preview. Reply, search and size matching are unavailable while sampling.
+Use `/sunder preview` or **Help & about → Practice** for a larger inbox. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Open the window menu to try locking, collapsing or maximizing. These changes last for the preview. Reply, search and size matching are unavailable while sampling.
 
 **Generate incoming message batch** adds 50 messages by default and plays one sound if enabled. Set automatic notifications every 2–30 seconds or choose **Run five-minute message test** to try bursts and quiet periods with a temporary 12-second idle delay. The countdown includes a stop control. **Clear all sample data** also turns off automatic sample notifications. Real whisper activity ends the preview. Samples never reach live recipients or saved history.
 

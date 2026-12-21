@@ -15,7 +15,7 @@ function C:InspectWindow(id, mode)
   if not window then return end
   selectTarget(window, mode)
   Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
-  return self:OpenSettings("windows", "general")
+  return self:OpenSettings("windows")
 end
 
 local function target(windows)
@@ -233,7 +233,7 @@ end
 
 local function hideMatch() return mode()~="match" end
 local function hideApply() return hideMatch() and mode()~="copy" end
-local function layout() return Core.globalLayoutOptions.args.unlock end
+
 
 function C:BuildWindowInspector()
   return {type="group",name="",inline=true,order=1,args={
@@ -251,9 +251,11 @@ function C:BuildWindowInspector()
       get=function() local window=target(); return window and window.settings.movementLocked or false end,
       set=function(_,value) local window=target(); if window then wm:SetWindowLocked(window.id,value) end end},
     layout={type="toggle",name="Edit layout",order=8,width="relative",relWidth=.49,
-      disabled=function() return layout().disabled() end,
-      get=function() return layout().get() end,
-      set=function(_,value) layout().set(nil,value) end},
+      disabled=function()return not not Core.sunderEllesmereEditing end,
+      get=C.IsEditingLayout,
+      set=function(_,value)
+        if not Core.sunderEllesmereEditing and value~=C.IsEditingLayout() then C:CommandAction("lock").run() end
+      end},
     match=disclosure("match","Match size…",9),
     copy=disclosure("copy","Copy size to…",10),
     source={type="select",name="Match from",order=11,hidden=hideMatch,width="full",
@@ -290,7 +292,7 @@ function C:BuildWindowInspector()
       name=function() return C.inspector and C.inspector.keep and L("Apply match") or L("Copy once") end},
     edge={type="select",name="Collapse toward",order=17,
       hidden=function() local window=target(); return not window or window.kind=="native" end,
-      values={TOP=L("Top"),BOTTOM=L("Bottom")},
+      values=wm:CollapseEdgeValues(),
       get=function() local window=target(); return window and window.settings.minimizeEdge or "TOP" end,
       set=function(_,edge) local window=target(); if window then wm:SetWindowCollapseEdge(window.id,edge) end end},
     idle={type="toggle",name="Dim when idle",order=18,width="relative",relWidth=.49,

@@ -211,6 +211,7 @@ Core.defaults = {
       ["*"] = true,
     },
 
+    chatMotion = "normal",
     chatHoldTime = 10,
     chatAlwaysVisible = false,
     chatShowWhileTyping = true,
@@ -226,6 +227,72 @@ Core.defaults = {
   }
 }
 
+-- Chat motion changes presentation only. Keep saved timings intact for Normal.
+function Core:GetChatMotion()
+  local value = self.db.profile.chatMotion
+  return (value == "reduced" or value == "off") and value or "normal"
+end
+
+function Core:ChatDuration(seconds, fade)
+  local mode = self:GetChatMotion()
+  if mode == "off" then return 0 end
+  if mode == "reduced" then return fade and math.min(seconds, .1) or 0 end
+  return seconds
+end
+
+-- Only live animations need settling on a profile or mode change.
+local active = {}
+local easing = Core.Libs.LibEasing
+Core.ChatEasing = setmetatable({}, {__index = easing})
+function Core.ChatEasing:StopEasing(handle)
+  active[handle] = nil
+  easing:StopEasing(handle)
+end
+
+function Core.ChatEasing:Ease(update, start, target, duration, curve, finish, fade)
+  duration = Core:ChatDuration(duration, fade)
+  if duration <= 0 then
+    update(target)
+    finish()
+    return
+  end
+  local handle
+  handle = easing:Ease(update, start, target, duration, curve, function()
+    active[handle] = nil
+    finish()
+  end)
+  active[handle] = function()
+    self:StopEasing(handle)
+    update(target)
+    finish()
+  end
+  return handle
+end
+
+Core.chatTransitions = setmetatable({}, {__mode = "k"})
+local lastMotion = "normal"
+function Core:RefreshChatMotion(profileEvent)
+  local mode = self:GetChatMotion()
+  if not profileEvent and lastMotion == mode then return end
+  lastMotion = mode
+  local pending = {}
+  for key, finish in pairs(active) do pending[key] = finish end
+  for key, finish in pairs(pending) do
+    if active[key] == finish then finish() end
+  end
+  for frame, finish in pairs(self.chatTransitions) do
+    self.chatTransitions[frame] = nil
+    finish(frame)
+  end
+  self:Dispatch(Constants.ACTIONS.UpdateConfig("chatMotion"))
+end
+
+function Core:SetChatMotion(value)
+  if value ~= "normal" and value ~= "reduced" and value ~= "off" then return end
+  self.db.profile.chatMotion = value
+  self:RefreshChatMotion()
+end
+
 function Core:OnInitialize()
   self.listeners = {}
 
@@ -233,6 +300,7 @@ function Core:OnInitialize()
   local hadDatabase=type(_G.SunderDB)=="table"
   self:MigrateSavedVariables()
   self.db = self.Libs.AceDB:New("SunderDB", self.defaults, true)
+  lastMotion = self:GetChatMotion()
   self.db.global.minimap = self.db.global.minimap or {hide = false, angle = 225}
   self.printBuffer = {}
   if not self:CheckLegacyImplementation() and not hadDatabase then self.db.global.sunderMigrationPending=true end

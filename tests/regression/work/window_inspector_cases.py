@@ -98,8 +98,8 @@ def run():
       assert(id=="main" and point=="CENTER" and x==-41 and y==-12)
       called=true
     end
-    function C:OpenSettings(page, sub) assert(page=="windows" and sub=="general") end
-    local a = options.args.chat.args.windows.args.general.args.inspector.args
+    function C:OpenSettings(page, sub) assert(page=="windows" and sub==nil) end
+    local a = options.args.chat.args.windows.args.inspector.args
     assert(a.target.get()=="main" and a.source.hidden() and a.destinations.hidden() and a.x.hidden())
     assert(a.width.get()=="601" and a.height.get()=="300" and a.summary.name():find("601"))
     function InCombatLockdown() return true end
@@ -193,13 +193,13 @@ def run():
     register_ellesmere(lua)
     enable_inputs(lua)
     lua.execute("""
-    local function render() return renderNative("chat_windows","General") end
+    local function render() return renderNative("chat","Windows") end
     local fields=render()
     assert(fields.Window.value=="main" and inputs.Width:GetText()=="713" and inputs.Height:GetText()=="300")
     assert(#dualRows>=2,"related inspector actions need to share a row in a wide panel")
     assert(not fields["Match from"] and not fields.Dimensions)
     -- Stale native callbacks remain callable after another panel has refreshed.
-    local inspector=options.args.chat.args.windows.args.general.args.inspector.args
+    local inspector=options.args.chat.args.windows.args.inspector.args
     local group=core.Components.WindowManager:SizeWindow("group1")
     local function recycle(dropdown)
       local key

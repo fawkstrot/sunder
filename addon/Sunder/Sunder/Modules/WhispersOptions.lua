@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local Config = Core:GetModule("Config")
 
 local function settings() return Core.db.profile.whispers end
 local function field(key, kind, name, order, extra)
@@ -22,8 +23,8 @@ local function sounds()
 end
 
 local function workspaceCollapse(id, order, currentSettings)
-  return {type = "select", name = "Collapse toward", order = order,
-    values = {TOP = "Top edge", BOTTOM = "Bottom edge"},
+  return {type = "select", name = id=="messages" and "Collapse Whispers toward" or "Collapse group toward", order = order,
+    values = Core.Components.WindowManager:CollapseEdgeValues(),
     get = function ()
       local cfg = currentSettings()
       return cfg and cfg.minimizeEdge or "TOP"
@@ -87,6 +88,84 @@ function W:WorkspaceSettingsChanged()
   W:PreviewSettingsChanged()
 end
 
+local function disabled() return not settings().enabled end
+local function unmanaged() return disabled() or settings().mode == "inline" end
+
+-- Groups and detached conversations can use the timer independently of the main window.
+local function timerStatus()
+  if W.previewActive then return "Sample windows use their own visibility rules." end
+  if Core.Components.WindowManager:GetChatIdleDim("messages") then
+    return "Whispers uses idle dimming. The timer only affects windows with dimming off that aren't kept open."
+  end
+  if settings().keepMessagesOpen then
+    return "Whispers is kept open. The timer can still apply to other windows with dimming off."
+  end
+  if settings().visibility == "always" then return "Whispers stays visible when idle." end
+  return "Whispers uses this timer. Detached conversations fade away when their timer runs out."
+end
+
+local function disclose(args, key, order, show, hide, keys, hidden)
+  for _, name in ipairs(keys) do
+    if not args[name].hidden then args[name].hidden = hidden end
+  end
+  Core:AddDisclosure(args, key, order, show, hide, keys)
+  args[key].hidden = hidden
+end
+
+function Config:OrganizeWhispers(whispers)
+  local page = whispers.args
+  for _, group in pairs(page) do
+    if group.type == "group" and group ~= page.preview then group.inline = true end
+  end
+  local route = page.routing.args
+  route.mode.hidden = disabled
+  route.layout = field("conversationLayout", "select", "Conversation layout", 2.1, {
+    values = {list = "People list", tabs = "Conversation tabs"}, hidden = unmanaged,
+    desc = "Choose how to switch conversations in Whispers and custom groups."})
+  route.open.order = 2.2
+  route.inlineHint = {type = "description", order = 2.3,
+    hidden = function () return disabled() or settings().mode ~= "inline" end,
+    name = "WoW handles new whispers here. Choose tabs or the Whispers window for Sunder notifications and automatic reopening."}
+  disclose(route, "more", 2.4, "Conversation options…", "Hide conversation options",
+    {"suppress", "autoSelect", "showOnIncoming", "unreadBadges", "read", "closeRead", "tips"}, unmanaged)
+  disclose(page, "groupsButton", 1.4, "Whisper groups…", "Hide whisper groups", {"workspaces"}, unmanaged)
+
+  local window = page.visibility.args
+  window.keepMessagesOpen.hidden = unmanaged
+  window.minimizedPreviews.hidden = unmanaged
+  local function noAlerts() return unmanaged() or not settings().minimizedPreviews end
+  window.minimizedPreviewTime.hidden = function () return noAlerts() or settings().minimizedPreviewUntilRead end
+  disclose(window, "alerts", 0.12, "Notification options…", "Hide notification options",
+    {"minimizedPreviewUntilRead", "minimizedPreviewRows", "minimizedPreviewTime"}, noAlerts)
+  local timer = window.fallback.args
+  timer.status = {type = "description", order = 0, name = timerStatus}
+  for _, key in ipairs({"idleWhisperAction", "holdTime", "fadeTime", "resetOnInteraction", "keepUnread"}) do
+    timer[key].hidden = function () return settings().visibility == "always" end
+  end
+  timer.fadeTime.hidden = function ()
+    return settings().visibility == "always" or Core:GetChatMotion() ~= "normal"
+  end
+  disclose(window, "timers", 8, "Idle timer…", "Hide idle timer", {"fallback"}, unmanaged)
+
+  local audio = page.notifications.args
+  page.notifications.hidden = unmanaged
+  local function muted() return not settings().soundEnabled end
+  audio.sound.hidden, audio.preview.hidden = muted, muted
+  audio.customSound.hidden = function () return muted() or settings().sound ~= "custom" end
+  audio.silent = {type = "description", order = 1.6,
+    hidden = function () return not muted() or not settings().replaceNativeSound end,
+    name = "Both whisper sounds are off. To hear WoW's ping, stop replacing it."}
+  disclose(audio, "more", 4.5, "Sound options…", "Hide sound options",
+    {"soundChannel", "soundCooldown", "soundOnlyUnfocused", "muteDND", "muteInCombat", "help"}, muted)
+
+  local history = page.display.args
+  history.historyLines.hidden = function () return unmanaged() or not history.keepHistory.get() end
+  history.historyConversations.hidden = history.historyLines.hidden
+  history.keepHistory.hidden = unmanaged
+  Core:AddDisclosure(history, "more", 4.5, "Manage history…", "Hide history options",
+    {"historyLines", "historyConversations", "clear", "help"})
+end
+
 Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
   resetOptions = function ()
     local function copy(value)
@@ -116,14 +195,14 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
     }},
     routing = {name = "Conversations", type = "group", order = 1, args = {
       enabled = field("enabled", "toggle", "Enable whisper manager", 1),
-      mode = field("mode", "select", "Conversation destination", 2, {values = {
-        tabs = "Tabs in main chat", hub = "Whispers window", inline = "Native inline chat"},
-        desc = "Choose where to read whispers. Changing the destination also moves existing managed conversations. Individually detached windows keep their position."}),
-      suppress = field("suppress", "toggle", "Suppress whispers in other chat windows", 3,
+      mode = field("mode", "select", "Read new whispers in", 2, {values = {
+        tabs = "Tabs in main chat", hub = "Whispers window", inline = "Regular WoW chat"},
+        desc = "Changing where you read whispers also moves existing conversations. Detached windows stay in place."}),
+      suppress = field("suppress", "toggle", "Hide duplicate whispers in other windows", 3,
         {desc = "Display incoming and outgoing whispers only in their dedicated conversation. Does not suppress GM messages. Inline mode always leaves normal chat delivery unchanged."}),
-      autoSelect = field("autoSelect", "toggle", "Select incoming conversations automatically", 4,
+      autoSelect = field("autoSelect", "toggle", "Switch to incoming conversations", 4,
         {desc = "Off by default. Turn this on to switch conversations when whispers arrive. Automatic selection leaves active text fields alone."}),
-      showOnIncoming = field("showOnIncoming", "toggle", "Reveal window on new incoming message", 5),
+      showOnIncoming = field("showOnIncoming", "toggle", "Show the window when a whisper arrives", 5),
       unreadBadges = field("unreadBadges", "toggle", "Show unread count badges", 5.5),
       open = {type = "execute", name = "Open Whispers window", order = 6, arg = "openWindow",
         disabled = function () return not settings().enabled end,
@@ -142,12 +221,12 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
     }},
     workspaces = {name = "Groups", type = "group", order = 1.5, args = workspaceOptions()},
     visibility = {name = "Window behavior", type = "group", order = 2, args = {
-      minimizedPreviews = field("minimizedPreviews", "toggle", "Show recent whisper navigator", 0.1,
+      minimizedPreviews = field("minimizedPreviews", "toggle", "Show recent whisper notifications", 0.1,
         {desc = "Show waiting whispers above the window. Click to jump to a message or scroll through up to 50 recent messages."}),
       minimizedPreviewUntilRead = field("minimizedPreviewUntilRead", "toggle", "Keep recent whispers until dismissed", 0.15,
         {desc = "Keep notifications until you open the conversation or dismiss them. Turn this off to let notifications expire after the chosen duration."}),
-      minimizedPreviewRows = field("minimizedPreviewRows", "range", "Visible whisper navigator rows", 0.2, {min=1,max=10,step=1}),
-      minimizedPreviewTime = field("minimizedPreviewTime", "range", "Seconds before navigator rows expire", 0.3, {min=5,max=60,step=1,
+      minimizedPreviewRows = field("minimizedPreviewRows", "range", "Visible notifications", 0.2, {min=1,max=10,step=1}),
+      minimizedPreviewTime = field("minimizedPreviewTime", "range", "Seconds before dismissal", 0.3, {min=5,max=60,step=1,
         disabled = function () return not settings().minimizedPreviews or settings().minimizedPreviewUntilRead end}),
       keepMessagesOpen = field("keepMessagesOpen", "toggle", "Keep Whispers window open", 0.5,
         {desc = "Open Whispers at startup in separate-window mode and prevent automatic hiding when idle dimming is off."}),
@@ -166,10 +245,10 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
         help = {type = "description", order = 5,
           name = "These colors and surface opacities apply to Whispers and custom groups when shared styling is off."},
       }},
-      fallback = {type = "group", name = "Automatic hiding without idle dimming", inline = true, order = 9, args = {
-        visibility = field("visibility", "select", "Window visibility", 1,
+      fallback = {type = "group", name = "When idle dimming is off", inline = true, order = 9, args = {
+        visibility = field("visibility", "select", "Idle behavior", 1,
           {values = {always = "Stay visible", timer = "Use inactivity timer"}}),
-        idleWhisperAction = field("idleWhisperAction", "select", "After inactivity", 2,
+        idleWhisperAction = field("idleWhisperAction", "select", "When idle", 2,
           {values = {minimize = "Collapse to header", hide = "Fade away"}}),
         holdTime = field("holdTime", "range", "Idle delay (seconds)", 3, {min = 5, max = 1800, step = 5}),
         fadeTime = field("fadeTime", "range", "Fade duration (seconds)", 4, {min = 0.1, max = 3, step = 0.1}),
@@ -178,7 +257,7 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       }},
     }},
     notifications = {name = "Sounds", type = "group", order = 3, args = {
-      soundEnabled = field("soundEnabled", "toggle", "Play incoming-message sound", 1),
+      soundEnabled = field("soundEnabled", "toggle", "Play a Sunder sound for new whispers", 1),
       replaceNativeSound = field("replaceNativeSound", "toggle", "Replace WoW's default whisper ping", 1.5,
         {desc = "Prevents double sounds and lets Sunder's mute/cooldown settings control whisper notifications. Off leaves WoW's native ping active alongside any custom sound. Native inline mode is unchanged."}),
       sound = field("sound", "select", "Notification sound", 2, {values = sounds}),
@@ -195,7 +274,7 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       soundChannel = field("soundChannel", "select", "Sound channel", 5,
         {values = {Master = "Master", SFX = "Sound effects", Dialog = "Dialogue"}}),
       soundCooldown = field("soundCooldown", "range", "Minimum seconds between sounds", 6, {min = 0, max = 30, step = 0.5}),
-      soundOnlyUnfocused = field("soundOnlyUnfocused", "toggle", "Sound only when conversation is not being read", 7),
+      soundOnlyUnfocused = field("soundOnlyUnfocused", "toggle", "Mute the conversation I am reading", 7),
       muteDND = field("muteDND", "toggle", "Mute while Do Not Disturb is active", 8),
       muteInCombat = field("muteInCombat", "toggle", "Mute in combat", 9),
       help = {type = "description", order = 10,
@@ -214,11 +293,11 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       keepHistory = {type = "toggle", name = "Save and reopen conversations", order = 4,
         get = function () return Core.db.profile.keepWhisperTabs end,
         set = function (_, value) Core.db.profile.keepWhisperTabs = value end},
-      historyLines = field("historyLines", "range", "Recent lines loaded on reopen", 5,
+      historyLines = field("historyLines", "range", "Lines per conversation", 5,
         {min = 20, max = 200, step = 10}),
-      historyConversations = field("historyConversations", "range", "Maximum reopened conversations", 5.5,
+      historyConversations = field("historyConversations", "range", "Conversations to reopen", 5.5,
         {min = 5, max = 50, step = 1}),
-      archiveStatus = {type="description",order=5.8,name="These limits apply when reopening conversations. Saved messages stay on this character until you clear them. Use /sunder history to browse recorded chat by date."},
+      archiveStatus = {type="description",order=5.8,name="Saved messages stay on this character until you clear them. Reopening limits only change how much loads. Use /sunder history to browse recorded chat by date."},
       clear = {type = "execute", name = "Forget saved conversation history", order = 6, confirm = Core.ConfirmCurrentProfile,
         confirmText = "Delete all saved whispers for this character, clear conversation layouts and tab order, and turn off saving? Open messages remain visible until you close them. This cannot be undone.",
         func = function (info)
@@ -248,7 +327,7 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       previewSound = field("previewSound", "toggle", "Play sound for preview notifications", 4),
       previewAutoNotify = field("previewAutoNotify", "toggle", "Generate notifications automatically during preview", 5),
       previewInterval = field("previewInterval", "range", "Seconds between preview notifications", 6,
-        {min = 2, max = 30, step = 1}),
+        {min = 2, max = 30, step = 1, hidden = function () return not settings().previewAutoNotify end}),
       previewConversations = field("previewConversations", "range", "Sample conversations", 1.1, {min = 3, max = 30, step = 1}),
       previewLines = field("previewLines", "range", "Whispers per sample conversation", 1.2, {min = 5, max = 200, step = 5}),
       previewBatchSize = field("previewBatchSize", "range", "Incoming messages per batch", 2.5, {min = 5, max = 200, step = 5}),

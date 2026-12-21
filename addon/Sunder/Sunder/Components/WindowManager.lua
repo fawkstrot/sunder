@@ -996,13 +996,24 @@ end
 
 function Manager:AnimateHeight(frame, from, target, update, finish)
   local elapsed = 0
-  frame:SetScript("OnUpdate", function(_, delta)
+  local function advance(_, delta)
     elapsed = elapsed + delta
     local t = math.min(1, elapsed / 0.24)
     local eased = t * t * (3 - 2 * t)
     update(math.max(1, from + (target - from) * eased))
-    if t == 1 then frame:SetScript("OnUpdate", nil); finish() end
-  end)
+    if t == 1 then
+      if Core.chatTransitions then Core.chatTransitions[frame] = nil end
+      frame:SetScript("OnUpdate", nil)
+      finish()
+    end
+  end
+  if Core.ChatDuration and Core:ChatDuration(.24) == 0 then return advance(frame, .24) end
+  frame:SetScript("OnUpdate", advance)
+  if Core.chatTransitions then
+    Core.chatTransitions[frame] = function(owner)
+      if owner:GetScript("OnUpdate") == advance then advance(owner, .24) end
+    end
+  end
 end
 
 function Manager:CollapseEdge(host)
@@ -1121,7 +1132,12 @@ function Manager:StyleUnreadIndicator(button,count)
   end
 end
 
+local function stopPulse(pulse)
+  if pulse:IsPlaying() then pulse:Stop() end
+end
+
 function Manager:PulseUnreadText(label)
+  if Core.GetChatMotion and Core:GetChatMotion() ~= "normal" then return end
   if not label or not label.headerUnreadCount or label.headerUnreadCount==0
     or not label:IsVisible() or not label.CreateAnimationGroup then return end
   local pulse=label.unreadPulse
@@ -1133,6 +1149,7 @@ function Manager:PulseUnreadText(label)
     local brighten=pulse:CreateAnimation("Alpha")
     brighten:SetFromAlpha(.74);brighten:SetToAlpha(1);brighten:SetDuration(.95);brighten:SetOrder(2);brighten:SetSmoothing("IN_OUT")
   end
+  if Core.chatTransitions then Core.chatTransitions[pulse] = stopPulse end
   if not pulse:IsPlaying() then pulse:Play()end
 end
 
@@ -1832,6 +1849,9 @@ function Manager:LayoutPersonRow(host,row,options)
   row.underline:SetColorTexture(r,g,b,.8);row.underline:SetShown(options.selected or options.unread)
   row.separator:ClearAllPoints();row.separator:SetPoint("BOTTOMLEFT",2,0);row.separator:SetPoint("BOTTOMRIGHT",-2,0);row.separator:SetHeight(1)
   row.separator:SetColorTexture(.7,.75,.8,.065);row.separator:SetShown(options.separator~=false)
+  -- On a narrow row reserve the first line for the name and unread badge.
+  -- The actions share the second line with any available class detail.
+  local compact=row:GetWidth()<48+size*4
   local right=2
   for _,entry in ipairs({{"favoriteButton","favorite","onFavorite","favorite"},{"pinControl","pin","onPin","pinned"}})do
     local field,icon,callback,state=unpack(entry)
@@ -1840,7 +1860,7 @@ function Manager:LayoutPersonRow(host,row,options)
       control=host:IconButton(row,icon,icon=="pin" and "Pin / unpin this person" or "Favorite / unfavorite this person",function()end);row[field]=control
     end
     if control then
-      control.iconOpacity=.35;control:SetFrameLevel(row:GetFrameLevel()+3)
+      control.iconOpacity=.58;control:SetFrameLevel(row:GetFrameLevel()+3)
       control:Show();control:SetEnabled(options[callback]~=nil)
       if not control.personIdentityHook then
         control.personIdentityHook=true
@@ -1855,18 +1875,28 @@ function Manager:LayoutPersonRow(host,row,options)
         local current=row.personRowOptions;local pressed=control.personPressedIdentity;control.personPressedIdentity=nil
         if current and (pressed==nil or pressed==current.identity) and current[callback]then current[callback]()end
       end)
-      control:ClearAllPoints();control:SetPoint("RIGHT",row,"RIGHT",-right,0);control:SetSize(18,height-2);control.icon:SetSize(12,12)
+      control:ClearAllPoints()
+      if compact then
+        control:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",-right,1)
+        control:SetSize(18,height-size-3)
+      else
+        control:SetPoint("RIGHT",row,"RIGHT",-right,0)
+        control:SetSize(18,height-2)
+      end
+      control.icon:SetSize(13,13)
       self:SetActionSelected(control,options[state],icon)
       right=right+18
     end
   end
   local detailWidth=math.max(1,row:GetWidth()-right-9)
   local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth)
+  local stacked=compact and right>2
+  if stacked then right=2 end
   if row.unread then
     local count=options.unreadCount or 0
     local badgeWidth=self:UpdateUnreadBadge(row.unread,count,size,true)
     row.unread:ClearAllPoints()
-    if shown then
+    if shown or stacked then
       -- Reserve the count on the first line only. Class and level can use
       -- the entire second line up to the two action buttons.
       row.unread:SetHeight(size)
@@ -1882,7 +1912,7 @@ function Manager:LayoutPersonRow(host,row,options)
   label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(math.max(1,row:GetWidth()-right-9),size+2)
   label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE");label:SetWordWrap(false)
   secondary:ClearAllPoints();secondary:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-1);secondary:SetSize(detailWidth,detail+2)
-  if not shown then label:ClearAllPoints();label:SetPoint("LEFT",row,"LEFT",4,2)end
+  if not shown and not stacked then label:ClearAllPoints();label:SetPoint("LEFT",row,"LEFT",4,2)end
 end
 
 function Manager:RegisterChatRoom(id,controller)

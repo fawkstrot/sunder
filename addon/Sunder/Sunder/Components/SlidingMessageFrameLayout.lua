@@ -2,7 +2,7 @@ local Core, Constants = unpack(select(2, ...))
 local TP = Core:GetModule("TextProcessing")
 local UIManager = Core:GetModule("UIManager")
 
-local LibEasing = Core.Libs.LibEasing
+local LibEasing = Core.ChatEasing or Core.Libs.LibEasing
 local SlidingMessageFrameMixin = Core.Components.SlidingMessageFrameMixin
 local Helpers = Core.Components.SlidingMessageFrameHelpers
 

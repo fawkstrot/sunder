@@ -4,7 +4,7 @@ local UIManager = Core:GetModule("UIManager")
 
 local AceHook = Core.Libs.AceHook
 
-local LibEasing = Core.Libs.LibEasing
+local LibEasing = Core.ChatEasing or Core.Libs.LibEasing
 
 local EDIT_BOX_LAYOUT_CHANGED = Constants.EVENTS.EDIT_BOX_LAYOUT_CHANGED
 local EDIT_BOX_VISIBILITY_CHANGED = Constants.EVENTS.EDIT_BOX_VISIBILITY_CHANGED
@@ -228,7 +228,7 @@ function SlidingMessageFrameMixin:SnapToBottom()
   self.state.scrollAtBottom = true
   self.state.unreadMessages = false
   self:LayoutMessages()
-  if distance and distance > 0 then
+  if distance and distance > 0 and (not Core.ChatDuration or Core:ChatDuration(.3) > 0) then
     -- Unknown distances snap immediately; readable history keeps the animated jump.
     self:AnimateSlide(-math.min(distance, self.config.height * 2), 0.3, LibEasing.OutCubic, true)
   else
@@ -279,6 +279,19 @@ function SlidingMessageFrameMixin:ScheduleMessageHideCheck()
   end)
 end
 
+local function previewDurations()
+  local profile = Core.db.profile
+  local fadeIn = tonumber(profile.chatFadeInDuration) or 0
+  local slide = tonumber(profile.chatSlideInDuration) or 0
+  local fadeOut = tonumber(profile.chatFadeOutDuration) or 0
+  if Core.ChatDuration then
+    fadeIn = Core:ChatDuration(fadeIn, true)
+    slide = Core:ChatDuration(slide)
+    fadeOut = Core:ChatDuration(fadeOut, true)
+  end
+  return math.max(fadeIn, slide) + .75, math.max(0, fadeOut)
+end
+
 function SlidingMessageFrameMixin:ScheduleMessageHides(messages)
   local now = GetTime()
   local whispers = Core:GetModule("Whispers", true)
@@ -289,11 +302,7 @@ function SlidingMessageFrameMixin:ScheduleMessageHides(messages)
   for _, message in ipairs(messages) do
     if message:IsVisible() then
       if message.sunderPreview then
-        local animationDuration = math.max(
-          tonumber(Core.db.profile.chatFadeInDuration) or 0,
-          tonumber(Core.db.profile.chatSlideInDuration) or 0
-        )
-        message.sunderHideAt = now + animationDuration + 0.75
+        message.sunderHideAt = now + previewDurations()
       elseif Core.db.profile.chatAlwaysVisible or keep or self.keepRoomMessages then
         message.sunderHideAt = nil
       else
@@ -426,11 +435,8 @@ function SlidingMessageFrameMixin:PreviewAnimations()
   table.insert(self.state.incomingMessages, args)
   UIManager:QueueFrameForUpdate(self)
 
-  local totalDuration = math.max(
-    tonumber(Core.db.profile.chatFadeInDuration) or 0,
-    tonumber(Core.db.profile.chatSlideInDuration) or 0
-  ) + 0.75 + math.max(0, tonumber(Core.db.profile.chatFadeOutDuration) or 0)
-  self.previewCleanupTimer = C_Timer.NewTimer(totalDuration + 0.1, function ()
+  local visible, fadeOut = previewDurations()
+  self.previewCleanupTimer = C_Timer.NewTimer(visible + fadeOut + 0.1, function ()
     self.previewCleanupTimer = nil
     if self.chatFrame then
       self:RemovePreviewMessages()
@@ -658,6 +664,7 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
   local previousSlide = self.state.slideOffset
   local wasJumping = self.state.jumpingToBottom
   local duration = wasJumping and 0.3 or Core.db.profile.chatSlideInDuration
+  if Core.ChatDuration then duration = Core:ChatDuration(duration) end
   if self.state.slideEndsAt then
     -- Retarget an active slide without starting its full duration over.
     duration = math.min(duration, self.state.slideEndsAt - GetTime())

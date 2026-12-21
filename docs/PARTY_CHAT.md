@@ -1,6 +1,6 @@
 # Party Chat
 
-Open with `/sunder party` (or `/sunder raid`) or **Sunder Chat → Party Chat → Open Party Chat**. Automatic opening on joining is the default. Open/closed/minimized state and geometry are remembered per character. Enable **Open manually only** in **Sunder Chat → Party Chat** to suppress automatic joining behavior. This includes an automatic opening still waiting for combat to end. Explicit requests to open the room or its history are preserved. Automatic opening preserves the saved minimized state and never selects/focuses an editor. `/sunder party` explicitly opens/restores the room. A room closed during the same party stays closed on ordinary roster refresh/reload; a new party opens it again unless manual-only is enabled.
+Open with `/sunder party` (or `/sunder raid`) or **Chat → Party & Raid → Open Party Chat**. Automatic opening on joining is the default. Open/closed/minimized state and geometry are remembered per character. Enable **Only open the room manually** in **Chat → Party & Raid** to suppress automatic joining behavior. This includes an automatic opening still waiting for combat to end. Explicit requests to open the room or its history are preserved. Automatic opening preserves the saved minimized state and never selects/focuses an editor. `/sunder party` explicitly opens/restores the room. A room closed during the same party stays closed on ordinary roster refresh/reload; a new party opens it again unless manual-only is enabled.
 
 Choose **Previous groups** in Party Chat settings or use the archive action in the room header. Opening the archive waits for the room to become available and leaves unread live messages and drafts alone. The settings buttons are disabled while the room is turned off. If the client offers a reserved General or Combat Log slot, Sunder leaves it intact and reports why opening failed.
 
@@ -27,7 +27,7 @@ The separate [Whitelist](WHITELIST.md) feature can accept incoming invites and h
 
 `Components/RosterRoom.lua` is the actual shared controller implementation used by Guild and Party for shell/chrome composition, roster viewport and virtualization, transcript/input layout, native-slot recovery, window-state restore and bounded recent recall. It delegates movement, collapse, maximize, position lock, normal/edit resizing, surfaces, action semantics and typography to WindowManager and the existing Whispers room primitives. Party supplies group lifecycle, roster data and native channel adapters.
 
-WindowManager registers room controllers. UIManager, native renderer saves, favorite refresh and Ellesmere movers resolve that registry rather than hard-coding separate Guild/Party routes. Each real room root has one mover; its parked native frame is not a duplicate edit target. Settings links point to **Sunder Chat → Party Chat**, including when the visible title is Raid Chat.
+WindowManager registers room controllers. UIManager, native renderer saves, favorite refresh and Ellesmere movers resolve that registry rather than hard-coding separate Guild/Party routes. Each real room root has one mover; its parked native frame is not a duplicate edit target. Settings links point to **Chat → Party & Raid**, including when the visible title is Raid Chat.
 
 ## Unread and history
 

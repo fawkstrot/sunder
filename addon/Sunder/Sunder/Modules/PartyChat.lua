@@ -330,10 +330,12 @@ function P:OnEnable()
   end)
 end
 Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=function()
-  return {type="group",args={
-    intro={type="description",order=0,name="One room follows your party, raid or instance group. Browse previous groups to read saved messages and see who was there."},
+  local function disabled()return not cfg().enabled end
+  local args={
+    intro={type="description",order=2.2,hidden=disabled,name="Use /sunder party to open the room. You can read past messages while solo."},
     open=P:RoomOpenOption(2),
-    history=P:RoomOpenOption(2.5,"Previous groups",function()return P:Open(false,true,true)end),
+    savingOff={type="description",order=6.4,hidden=function()return disabled() or cfg().remember end,name="Group history is off. You can still browse saved groups."},
+    history=P:RoomOpenOption(6.5,"Browse previous groups",function()return P:Open(false,true,true)end),
     enabled={type="toggle",name="Enable Party Chat",order=1,get=function()return cfg().enabled end,set=function(_,v)
       cfg().enabled=v
       if not v and P.room then
@@ -342,7 +344,7 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
       end
       Core.Components.WindowManager:WindowAvailabilityChanged()
     end},
-    clearHistory={type="execute",name="Clear group room histories",order=7.1,
+    clearHistory={type="execute",name="Clear group history",order=9,
       confirm=true,confirmText="Clear all saved group rooms and their current transcript for this character? The separate conversation log is managed through /sunder history.",
       func=function()
         P.historyGeneration=(P.historyGeneration or 0)+1
@@ -353,10 +355,15 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
         P.archiveSnapshot=nil
         if P.historyPanel then P:SelectHistory(nil) end
       end},
-    automatic={type="toggle",name="Open manually only",desc="Turn off automatic opening when joining a party. Window geometry and minimized state are still remembered.",order=3,get=function()return not cfg().autoOpen end,set=function(_,v)cfg().autoOpen=not v;cfg().autoOpenConfigured=true;if not v and P.grouped then P:Open(true)end end},
-    raids={type="toggle",name="Follow the group into raids",order=4,get=function()return cfg().followRaid end,set=function(_,v)cfg().followRaid=v;P:ScheduleRoster()end},
-    roster={type="toggle",name="Show members",order=5,get=function()return cfg().rosterShown end,set=function(_,v)P:SetRosterShown(v)end},
+    automatic={type="toggle",name="Only open the room manually",hidden=disabled,desc="Leave this off to open the room when you join a group. A minimized room stays minimized.",order=3,get=function()return not cfg().autoOpen end,set=function(_,v)cfg().autoOpen=not v;cfg().autoOpenConfigured=true;if not v and P.grouped then P:Open(true)end end},
+    raids={type="toggle",name="Use this room for raids",order=4,hidden=disabled,get=function()return cfg().followRaid end,set=function(_,v)cfg().followRaid=v;P:ScheduleRoster()end},
+    roster={type="toggle",name="Show the member list",order=5,hidden=disabled,get=function()return cfg().rosterShown end,set=function(_,v)P:SetRosterShown(v)end},
     collapse=P:CollapseOption(6),
-    remember={type="toggle",name="Save group conversations",order=7,get=function()return cfg().remember end,set=function(_,v)P.rosterRecordingReset=true;cfg().remember=v;if not v then P.historyGeneration=(P.historyGeneration or 0)+1;P.restoringHistory=nil end end},
-  }}
+    remember={type="toggle",name="Save messages and group members",order=7,hidden=disabled,get=function()return cfg().remember end,set=function(_,v)P.rosterRecordingReset=true;cfg().remember=v;if not v then P.historyGeneration=(P.historyGeneration or 0)+1;P.restoringHistory=nil end end},
+    historyHelp={type="description",order=8,name="You can stop saving messages without losing previous groups. Clearing history removes saved groups and the current room transcript for this character. The separate log in /sunder history stays intact."},
+  }
+  if Core.AddDisclosure then
+    Core:AddDisclosure(args,"manageHistory",6.6,"Manage history…","Hide history options",{"remember","historyHelp","clearHistory"})
+  end
+  return {type="group",args=args}
 end})

@@ -2,7 +2,7 @@
 
 ## Behavior
 
-In **Whispers → Conversations**, choose **Whispers window**, **Tabs in main chat** or **Native inline chat**. Go to **History** for reopening and saved data. Use **Chat windows → Messages → Content & timestamps** for the shared timestamp switch. When global scope is off, choose **Appearance → Whisper windows → Conversation text** for Whispers timestamps. Use `/sunder history` to browse the character's conversation log. Use `/sunder search` to search current and recorded chat.
+In **Chat → Whispers**, choose **Whispers window**, **Tabs in main chat** or **Regular WoW chat**. Under **History**, choose **Manage history…** to review reopening limits and deletion. **Chat → Messages** has the shared timestamp switch and separate Whispers settings. Use `/sunder history` to browse the character's conversation log and `/sunder search` to search current and recorded chat.
 
 The people list keeps a bounded pool of saved rows. Scrolling to an older contact keeps that position through ordinary refreshes. A row press, drag, menu or confirmation must still identify the same recipient when the action finishes. Closing a conversation keeps its retained messages. Confirmed deletion targets that transcript only. Replacing a group or opening a new transcript under an old key invalidates any pending destructive action on the previous one.
 
@@ -18,7 +18,7 @@ New incoming Battle.net whispers in the dedicated transcript show the sender's o
 
 Each filter uses one people list. Confirmed-online contacts are bright and offline or unconfirmed contacts are dim. Presence comes from friend, Battle.net and available guild or group roster updates. Sending a whisper reveals and selects the conversation without opening the editor.
 
-To delete a custom whisper group, open it from **Whispers > Groups**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts. Built-in General, Guild, Party, and Whispers windows can be hidden or closed and reopened.
+To delete a custom whisper group, open it from **Chat → Whispers → Whisper groups…**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts. Built-in General, Guild, Party, and Whispers windows can be hidden or closed and reopened.
 
 History belongs to the current character. Closing a conversation hides its pane and keeps its transcript. Closed conversations with retained messages remain discoverable in All. Contact-only favorites remain in Favorites until real messages exist. Reopening does not send a message or focus an editor automatically. New incoming whispers can reopen their existing archived transcript.
 
@@ -120,7 +120,7 @@ Migration also unions pre-existing character favorites saved only in archive/ope
 Offline and unconfirmed Whispers names retain class color with shared .45 roster opacity. Presence is session-only and passive from current group, Guild or friends. Active and saved contact menus share eligibility-checked Inspect.
 
 
-Open **Sunder Chat → Chat windows** in standalone settings or **Chat windows** in Ellesmere. Under **Messages → Content & timestamps**, **All chat windows (including Whispers)** applies a shared 12- or 24-hour format to live and saved messages across rooms. Existing per-conversation timestamp preferences resume when global scope is off. Receipt timestamps and saved message contents remain unchanged; gray is the default display color.
+Open **Chat → Messages** in either host. **Use the same timestamps in every window** applies the chosen 12- or 24-hour format to live and saved messages across rooms. Turn it off for individual windows and a separate Whispers format. Receipt times and saved messages stay intact. Gray is the default display color.
 
 
 All-chat timestamps are enabled by default, including existing profiles through a one-time policy upgrade. Show timestamps is the shared on/off switch, including Whispers; off remains off after reload. All-window scope retains the common 12/24-hour format.
@@ -130,7 +130,7 @@ Rendered Whispers use Name: message for incoming lines and message-only dim styl
 
 WhisperWorkspace owns the open/minimized checkpoint for each workspace. Startup shows the remembered shell before applying collapse geometry and leaves the active native editor and conversation acknowledgement alone. Explicit Close records a closed window. A temporary hide of an open shell retains its checkpoint so a notification can show it in the same state when incoming visibility or keep-open is enabled. The shared tray still supports notifications above a closed workspace and acknowledges the sender when clicked.
 
-Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Whispers → Samples**.
+Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Help & about → Practice**.
 
 The unread count sits between the Whispers icon and name. Zero is dim, unread messages are gold, and a new unread whisper slowly pulses the number once. Click the count to search and jump to a person, or to expand a collapsed window. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
 

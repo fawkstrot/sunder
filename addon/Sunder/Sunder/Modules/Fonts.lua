@@ -262,7 +262,7 @@ end
 
 -- Only explicitly owned UI trees. Never enumerate UIParent or change GameFontNormal.
 function Fonts:StyleTree(root, setting, depth)
-  if not root then return end
+  if not root or root.sunderChatAppearancePreview then return end
   depth = depth or 0
   if depth > 8 or (root.IsForbidden and root:IsForbidden()) then return end
   if root.GetFont and root.SetFontObject then self:ApplyLabel(root, nil, setting) end

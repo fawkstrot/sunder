@@ -9,8 +9,9 @@ local function group(name, children)
  return {type="group", name=name, childGroups=children and "tab", args=children or {}}
 end
 local chat=group("Chat", {
- windows=group("Windows", {general=group("Allgemein")}),
- whispers=group("Whispers", {routing=group("Routing")}),
+ windows=group("Fenster"), appearance=group("Darstellung"),
+ messages=group("Nachrichten"), visibility=group("Sichtbarkeit"),
+ whispers=group("Flüstern"),
  guild=group("Gildenchat"), party=group("Gruppenchat")
 })
 chat.childGroups="tree"
