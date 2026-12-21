@@ -63,7 +63,14 @@ for module in ("Whitelist", "Modules/GroupResetReport", "Modules/GroupAccess"):
 lua.execute("""
 fresh()
 local a=feature.buildOptions().args
+local function removeSelected()
+  local info={}
+  local label=a.person.values()[a.person.get()]
+  assert(a.remove.confirm(info):find(label,1,true))
+  a.remove.func(info)
+end
 local function invite(name,native) event(nil,"PARTY_INVITE_REQUEST",name,false,false,false,native) end
+assert(a.grants.hidden() and a.acceptInvite.hidden() and a.resetInstancesHelp.hidden() and a.remove.hidden())
 assert(a.acceptInvite.disabled() and a.add.validate(nil,"Ada Vale")==true)
 a.add.set(nil,"Ada Vale")
 invite("Ada Vale"); assert(invites==0)
@@ -75,6 +82,26 @@ ask(); assert(#sent==0)
 a.resetInstances.set(nil,true); a.acceptInvite.set(nil,false); invite("Ada Vale"); assert(invites==1)
 a.add.set(nil,"Ada Vale-Other"); assert(not a.resetInstances.get())
 a.person.set(nil,"ada vale-home")
+-- Both hosts pass the original info from confirm to func. Reusing a stale
+-- prompt cannot revoke either character, even after switching back.
+assert(a.remove.confirm and a.person.order<a.grants.order and a.resetInstances.order<a.remove.order)
+assert(a.remove.order<a.intro.order and a.intro.order<a.add.order)
+local stale, returned={}, {}
+assert(a.remove.confirm(stale):find("Ada Vale-Home",1,true))
+a.remove.confirm(returned)
+a.person.set(nil,"ada vale-other")
+assert(a.grants.name():find("Ada Vale-Other",1,true))
+a.remove.func(stale)
+assert(a.person.get()=="ada vale-other")
+a.person.set(nil,"ada vale-home")
+a.remove.func(returned)
+a.remove.func({})
+local replaced={}
+a.remove.confirm(replaced)
+core.db.char.whitelist["ada vale-home"]={name="Ada Vale-Home",grants={resetInstances=true}}
+a.remove.func(replaced)
+assert(a.resetInstances.get() and #a.person.sorting()==2)
+assert(not a.resetInstances.hidden() and not a.resetInstancesHelp.hidden() and not a.remove.hidden())
 ask("Sunder Reset!"); ask(nil,"B"); ask("secret"); assert(#sent==0)
 leader=false; ask(); ask(); step(8)
 assert(#sent==1 and sent[1]:find("Ada Vale") and sent[1]:find("offline") and resets==0)
@@ -128,7 +155,7 @@ for _,stop in ipairs({
 }) do
   fresh(); ask(); step(2); assert(#sent==1); stop(); online=false; step(10); assert(resets==0 and not timer)
 end
-a.remove.func(); assert(not core.Whitelist:Allows("Ada Vale","resetInstances"))
+removeSelected(); assert(not core.Whitelist:Allows("Ada Vale","resetInstances"))
 function GetNormalizedRealmName() return "" end
 function GetRealmName() return "Home" end
 assert(core.Whitelist:Identity("Ada Vale")=="ada vale-home")
@@ -215,7 +242,7 @@ command("CHAT_MSG_PARTY_LEADER","sunder reset","Ada Vale-Forever","A")
 step(6); assert(#sent==1 and sent[1]:find("offline") and resets==0)
 online=false; step(1); assert(resets==0)
 leader=true; event(nil,"PARTY_LEADER_CHANGED"); assert(resets==1)
-fresh(); a.remove.func()
+fresh(); removeSelected()
 assert(not core.Whitelist:Allows("Ada Vale-Forever","resetInstances"))
 assert(not core.Whitelist:Allows("Ada Vale","acceptInvite"))
 core.db.char.whitelist={

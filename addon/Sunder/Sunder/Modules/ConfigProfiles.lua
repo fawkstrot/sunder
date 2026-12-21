@@ -66,7 +66,7 @@ local function profileChoices(info)
   -- and Mage can be distinct profiles, so display the actual target.
   for name in pairs(choices) do choices[name] = name end
   if info.arg == "nocurrent" then
-    choices[""] = next(choices) and "Select a profile" or "No other profiles"
+    choices[""] = next(choices) and L("Select a profile") or L("No other profiles")
   end
   return choices
 end
@@ -101,6 +101,7 @@ local function confirmProfileChange(option, prompt, perform)
   end
   option[picker and "set" or "func"] = function (info, source)
     if not Core.AcceptCurrentProfile(info) then return end
+    if option.hidden and option.hidden(info) then return end
     if picker and (not info.sourceProfile or source == Core.db:GetCurrentProfile()
       or info.sourceProfile ~= Core.db.profiles[source]) then return end
     perform(info, source)
@@ -131,6 +132,7 @@ local function getProfileOptions()
     args[key] = option
   end
   local current = args.current.name
+  args.current.arg = "liveDescription"
   args.current.name = function (info)
     return (current(info):gsub("^Current Profile:", "Current profile:"))
   end
@@ -147,19 +149,20 @@ local function getProfileOptions()
     if picker.arg == "nocurrent" then picker.get = function () return "" end end
   end
   confirmProfileChange(args.reset, function (_, current)
-    return string.format("Reset profile '%s' to its defaults?", current)
+    return string.format(L("Reset profile '%s' to its defaults?"), current)
   end, function () Core.db:ResetProfile() end)
   confirmProfileChange(args.copyfrom, function (_, current, source)
-    return string.format("Copy settings from '%s' into '%s'? Its current settings will be lost.", source, current)
+    return string.format(L("Copy settings from '%s' into '%s'? Its current settings will be lost."), source, current)
   end, function (_, source) Core.db:CopyProfile(source) end)
   confirmProfileChange(args.delete, function (_, _, source)
     return args.delete.confirmText.."\n\n"..source
   end, function (_, source) Core.db:DeleteProfile(source) end)
+  local function noImport() return importedProfile == nil end
   args.transfer = {
     name = "Import and export",
     type = "group",
     inline = true,
-    order = 70,
+    order = 45,
     args = {
       exportProfile = {
         name = "Export current profile",
@@ -178,7 +181,7 @@ local function getProfileOptions()
         end,
       },
       importText = {
-        name = "Profile string",
+        name = "Paste a profile string",
         desc = "Paste a Sunder profile export. The data is validated before it can be imported.",
         type = "input",
         order = 10,
@@ -201,6 +204,7 @@ local function getProfileOptions()
         end,
       },
       newProfileName = {
+        hidden = noImport,
         name = "Name for imported profile",
         desc = "Enter a unique name for the imported profile.",
         type = "input",
@@ -209,24 +213,25 @@ local function getProfileOptions()
         get = function () return newProfileName end,
         validate = function (info, value)
           if trim(value) == "" then return true end
-          local valid = validateName(info, trim(value))
+          local valid = validateName(info, value)
           if valid ~= true then newProfileName = "" end
           return valid
         end,
         set = function (_, value) newProfileName = value end,
       },
       importNew = {
+        hidden = noImport,
         name = "Import as new",
         desc = "Create and select a new profile using the imported settings.",
         type = "execute",
         order = 21,
         width = 1.1,
         disabled = function (info)
-          return importedProfile == nil or validateName(info, trim(newProfileName)) ~= true
+          return importedProfile == nil or validateName(info, newProfileName) ~= true
         end,
         func = function (info)
           if not importedProfile then return end
-          local name = trim(newProfileName)
+          local name = newProfileName
           local valid = validateName(info, name)
           if valid ~= true then C:Print(valid); return end
           -- AceDB fills in missing defaults on first access. Let subscribers
@@ -238,12 +243,13 @@ local function getProfileOptions()
         end,
       },
       replaceProfile = {
+        hidden = noImport,
         name = "Replace current",
         desc = "Replace the current profile with the imported settings.",
         type = "execute",
         order = 22,
         width = 1.2,
-        disabled = function () return importedProfile == nil end,
+        disabled = noImport,
       },
     },
   }
@@ -256,6 +262,7 @@ local function getProfileOptions()
     C:Print(string.format(L("Imported profile: %s"), Core.db:GetCurrentProfile()))
   end)
 
+  Core:AddDisclosure(args, "manage", 48, "Manage profiles", "Hide profile management", {"delete", "reset"})
   return {
     type = shared.type,
     name = shared.name,

@@ -3,11 +3,15 @@ local Model = {}
 Core.AuctionModel = Model
 
 Model.VERSION = 2
-Model.DefaultWatchlist = {
-  2592, 4306, 4338, -- Wool, Silk, Mageweave Cloth
-  2772, 3575, 3858, 3860, -- Iron and Mithril Ore and Bars
-  4234, 2452, 3355, 15992, -- Heavy Leather, Swiftthistle, Wild Steelbloom, Dense Blasting Powder
-}
+-- Supply useful names even before the item cache has been populated.
+Model.DefaultWatchlist, Model.DefaultNames = {}, {}
+for i, item in ipairs({
+  {2592, "Wool Cloth"}, {4306, "Silk Cloth"}, {4338, "Mageweave Cloth"},
+  {2772, "Iron Ore"}, {3575, "Iron Bar"}, {3858, "Mithril Ore"}, {3860, "Mithril Bar"},
+  {4234, "Heavy Leather"}, {2452, "Swiftthistle"}, {3355, "Wild Steelbloom"}, {15992, "Dense Blasting Powder"},
+}) do
+  Model.DefaultWatchlist[i], Model.DefaultNames[item[1]] = item[1], item[2]
+end
 
 local BASIS_POINTS = 10000
 local MAX_TRADE_UNITS = 40

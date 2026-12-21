@@ -4,6 +4,9 @@ from work.settings_fixture import enable_inputs, register_ellesmere, settings_ru
 from work.appearance_preview_cases import run as run_appearance_preview
 from work.whisper_options_cases import run as run_whisper_options
 from work.disclosure_cases import run as run_disclosure
+from work.home_options_cases import run as run_home
+from work.option_action_cases import run as run_actions
+from work.profile_options_cases import run as run_profiles
 
 runpy.run_path("work/chat_settings_cases.py")
 runpy.run_path("work/appearance_options_cases.py")
@@ -11,6 +14,9 @@ runpy.run_path("work/room_options_cases.py")
 run_appearance_preview()
 run_whisper_options()
 run_disclosure()
+run_home()
+run_actions()
+run_profiles()
 
 paired = settings_runtime()
 paired.execute("""
@@ -52,7 +58,7 @@ checkPair("Width",long,false)
 lua = settings_runtime()
 register_ellesmere(lua)
 lua.execute("""
-assert(options.args.nameplates.args.distance.args.nameplateCheckDistanceForTarget)
+assert(options.args.nameplates.args.advanced.args.distance.args.nameplateCheckDistanceForTarget)
 for _,key in ipairs({"home","chat","whitelist","itemProtection","fishing","nameplates","auctions","stunMeters","profile","about"}) do
   assert(options.args[key],"Unregistered settings page "..key)
 end
@@ -73,6 +79,10 @@ for _,id in ipairs({"itemProtection","auctions","fishing","stunMeters"}) do
   local option=options.args[id]
   local section=id=="stunMeters" and option.args.tracking or option
   local reset=assert(section.args.resetFeature,"Missing standalone reset for "..id)
+  local manage=assert(section.args.manageSettings)
+  assert(reset.hidden() and not renderNative(id)[reset.name],"Reset visible before opening maintenance")
+  renderNative(id)[manage.name()].set()
+  assert(not reset.hidden())
   local action=assert(renderNative(id)[reset.name],"Missing Ellesmere reset for "..id)
   local original=core.db.profile
   local info={}
@@ -199,7 +209,10 @@ local exported = assert(profileTransfer:Export({stunMeters = settings}))
 local imported = assert(profileTransfer:Import(exported, defaults)).stunMeters
 assert(imported.spells["408"] == false and imported.categories.stun == false)
 assert(imported.position.x == -120 and imported.position.y == 45)
-filters.categories.args.reset.func()
+local filterReset=filters.categories.args.reset
+local accepted={}
+assert(filterReset.confirm(accepted))
+filterReset.func(accepted)
 assert(kidney.get() and stuns.get() and settings.categories.slow == false and settings.enabled)
 display.resetPosition.func()
 assert(settings.position.x == defaults.stunMeters.position.x and settings.position ~= defaults.stunMeters.position)
@@ -388,12 +401,20 @@ checkPicker("Ada-Home","ada-home,zed-home",true)
 choose("zed-home")
 checkPicker("Zed-Home","ada-home,zed-home",true)
 assert(access.acceptInvite.get())
-access.remove.func()
+do
+ local confirmation={}
+ assert(access.remove.confirm(confirmation):find(person.values()[person.get()],1,true))
+ access.remove.func(confirmation)
+end
 checkPicker("Select a character","ada-home",false)
 choose("zed-home") -- stale click from the previous menu
 checkPicker("Select a character","ada-home",false)
 choose("ada-home")
-access.remove.func()
+do
+ local confirmation={}
+ assert(access.remove.confirm(confirmation):find(person.values()[person.get()],1,true))
+ access.remove.func(confirmation)
+end
 checkPicker("No characters yet","",false)
 assert(next(core.db.char.whitelist)==nil)
 ''')
@@ -546,7 +567,7 @@ assert(pcall(host.RegisterOptions,host) and not host.optionsRegistered,
 register_ellesmere(profiles)
 profiles.execute("""
 local home=renderNative("home")
-assert(#dualRows==3,"Search prebuild missed the paired Home shortcuts")
+assert(#dualRows==4,"Search prebuild missed the paired Home shortcuts")
 for _,action in ipairs({"whispers","favorites","guild","party","search","history"}) do
   assert(home[options.args.home.args[action].name])
 end
@@ -621,6 +642,7 @@ PAPERDOLL_SIDEBARS={{}}
 function ToggleCharacter() end
 function GetPaperDollSideBarFrame() return view end
 function PaperDollFrame_SetSidebar() end
+options.args.fishing.args.gearSetup.func(nil,true)
 for _,pair in ipairs({{"auctions",options.args.auctions.args.open},{"fishing",options.args.fishing.args.equipment}}) do
   local key,option=unpack(pair)
   closed=nil;active=key;shown=true;available=false
@@ -741,10 +763,11 @@ api.GetPluginModuleKey=nil
 profiles.execute("""
 local opt=options.args.home.args
 local home=renderNative("home",nil,1005)
-assert(#dualRows==3 and dualRows[3][2].width<=417)
+assert(#dualRows==4 and dualRows[3][2].width<=417)
 assert(dualRows[1][1].text==opt.whispers.name and dualRows[1][2].text==opt.favorites.name)
 assert(dualRows[2][1].text==opt.guild.name and dualRows[2][2].text==opt.party.name)
 assert(dualRows[3][1].text==opt.search.name and dualRows[3][2].text==opt.history.name)
+assert(dualRows[4][1].text==opt.windows.name and dualRows[4][2].text==opt.appearance.name)
 local opened={}
 function modules.Whispers:OpenMessages() opened[#opened+1]="messages" end
 function modules.Whispers:OpenFavoritesView() opened[#opened+1]="favorites" end
@@ -766,7 +789,7 @@ local db=core.db
 local profile=options.args.profile
 local args=profile.args
 local previous=0
-for _,key in ipairs({"current","choose","new","copyfrom","delete","reset","transfer"}) do
+for _,key in ipairs({"current","choose","new","copyfrom","transfer","manage","delete","reset"}) do
   assert(args[key].order>previous,"Profile action out of order: "..key)
   previous=args[key].order
 end
@@ -774,6 +797,8 @@ assert(args.new.name=="Create profile" and args.transfer.args.newProfileName.nam
 assert(args.current.width=="full" and args.current.name({handler=profile.handler}):match("^Current profile:"))
 assert(args.choose.name=="Switch profile" and args.copyfrom.name=="Copy from")
 assert(args.delete.name=="Delete profile" and args.reset.name=="Reset profile")
+assert(args.delete.hidden() and args.reset.hidden())
+args.manage.func(nil,true)
 for _,key in ipairs({"choose","new","copyfrom","delete"}) do
   assert(args[key].width=="relative" and args[key].relWidth==.49)
 end
@@ -864,6 +889,7 @@ transfer.newProfileName.set(nil,tooLong)
 assert(transfer.importNew.disabled(),"AceDB cannot create an overlong import name")
 transfer.importNew.func()
 assert(db:GetCurrentProfile()==name)
+panel=renderNative("profile")
 local replace=panel[transfer.replaceProfile.name]
 popup=nil;replace.set()
 assert(popup and popup.text:find(name,1,true) and db.profile.frameWidth~=1300)

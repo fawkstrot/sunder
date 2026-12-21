@@ -17,11 +17,14 @@ function F:FishingSetChoices(role)
       if name then values[tostring(id)] = name end
     end
   else values.none="Unavailable" end
-  local selected = gear()[role]
+  local selected = Core.db.char.fishingGear and Core.db.char.fishingGear[role]
   if selected ~= nil and not values[tostring(selected)] then values[tostring(selected)]="Missing set" end
   return values
 end
-function F:GetFishingSet(role) return gear()[role] ~= nil and tostring(gear()[role]) or "none" end
+function F:GetFishingSet(role)
+  local selected = Core.db.char.fishingGear and Core.db.char.fishingGear[role]
+  return selected ~= nil and tostring(selected) or "none"
+end
 function F:SetFishingSet(role, value)
   if role ~= "fishingSet" and role ~= "normalSet" then return end
   if InCombatLockdown() then self:Notify("Change fishing equipment sets after combat."); return end
@@ -34,7 +37,7 @@ function F:SetFishingSet(role, value)
 end
 function F:SelectedFishingSets()
   if not self:EquipmentSetsAvailable() then return nil, "Equipment sets are unavailable on this client. Manual Fishing Mode still works." end
-  local g = gear()
+  local g = Core.db.char.fishingGear or {}
   if g.fishingSet == nil or g.normalSet == nil then return nil, "Choose both sets below." end
   if g.fishingSet == g.normalSet then return nil, "Choose two different equipment sets." end
   local fishing = C_EquipmentSet.GetEquipmentSetInfo(g.fishingSet)
@@ -158,7 +161,8 @@ function F:WriteFishingMacro(explicit)
   if setupProblem then if explicit then self:Notify(setupProblem) end; return end
   if explicit then self:Notify("Sunder Fish macro ready. Drag it from /macro to your action bar; use a different key from "..Core.db.profile.fishing.key..". It follows your selected equipment sets and enables automatic pole detection when used.") end
 end
-function F:RefreshFishingOptions()
+function F:RefreshFishingOptions(valuesOnly)
+  if Core.RefreshFeatureOptions then return Core:RefreshFeatureOptions("fishing", valuesOnly) end
   local registry = Core.Libs and Core.Libs.AceConfigRegistry
   if registry and registry.NotifyChange then registry:NotifyChange("Sunder") end
 end

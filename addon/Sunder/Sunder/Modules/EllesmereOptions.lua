@@ -169,7 +169,7 @@ function Ellesmere:ScheduleOptionsRefresh(force)
     if not EllesmereUI or type(EllesmereUI.RefreshPage) ~= "function" then return end
     local layout = self.optionLayout
     if not layout or not activeModule(EllesmereUI, layout.key) then return end
-    if forced and layout.editingDimension then
+    if forced and layout.editingField then
       layout.refreshAfterEdit = true
       return
     end
@@ -296,18 +296,36 @@ function Ellesmere:RefreshWindowDimensions()
   for _, update in ipairs(layout.dimensions) do update() end
 end
 
-local function descriptionRow(ctx, text, fontSize, liveText, dimension)
+function Ellesmere:RefreshFeatureOptions(section, valuesOnly)
+  local api, layout = _G.EllesmereUI, self.optionLayout
+  if not api or not layout or layout.key ~= section or not activeModule(api, section) then return end
+  if api.IsShown and not api:IsShown() then return end
+  if layout.editingField and not valuesOnly then layout.refreshAfterEdit = true end
+  self:ScheduleOptionsRefresh(not (valuesOnly or layout.editingField))
+end
+
+local function descriptionRow(ctx, text, fontSize, liveText, dimension, option)
   if text == "" or text == " " then return ctx.y - (text == " " and 12 or 0) end
   if ctx.prebuild then return ctx.y - 30 end
   local width = ctx.parent:GetWidth() - ctx.pad * 2
   local frame = CreateFrame("Frame", nil, ctx.parent)
   frame:SetPoint("TOPLEFT", ctx.parent, "TOPLEFT", ctx.pad, ctx.y)
   frame:SetWidth(width)
+  local inset, imageHeight = 20, 0
+  if option and option.image and width >= 200 then
+    local imageWidth = tonumber(option.imageWidth) or 32
+    imageHeight = tonumber(option.imageHeight) or 32
+    local icon = frame:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("LEFT",frame,"LEFT",inset,0)
+    icon:SetSize(imageWidth, imageHeight)
+    icon:SetTexture(option.image)
+    inset = inset + imageWidth + 12
+  end
   local label = makeLabel(frame, DESCRIPTION_SIZES[fontSize] or 13)
-  label:SetPoint("TOPLEFT", 20, -8)
-  label:SetWidth(width - 40)
+  label:SetPoint("LEFT", frame, "LEFT", inset, 0)
+  label:SetWidth(math.max(1, width - inset - 20))
   label:SetText(text)
-  local height = label:GetStringHeight() + 16
+  local height = math.max(imageHeight, label:GetStringHeight()) + 16
   local EllesmereUI = _G.EllesmereUI
   if dimension then
     watchDimension(ctx, function () label:SetText(liveText()) end)
@@ -465,12 +483,12 @@ local function inputRow(ctx, text, option, getText, commit)
   -- Choosing a suggestion or leaving a partially typed name must never add it.
   if characterInput then Core:BindCharacterInput(editBox)
   elseif option.get ~= false then editBox:HookScript("OnEditFocusLost", submit) end
-  if dimension then
+  if dimension or ctx.layout.key == "fishing" then
     local layout = ctx.layout
-    editBox:HookScript("OnEditFocusGained", function () layout.editingDimension = editBox end)
+    editBox:HookScript("OnEditFocusGained", function () layout.editingField = editBox end)
     editBox:HookScript("OnEditFocusLost", function ()
-      if layout.editingDimension ~= editBox then return end
-      layout.editingDimension = nil
+      if layout.editingField ~= editBox then return end
+      layout.editingField = nil
       if layout.refreshAfterEdit then
         layout.refreshAfterEdit = nil
         if Ellesmere.optionLayout == layout then Ellesmere:ScheduleOptionsRefresh(true) end
@@ -607,20 +625,10 @@ local function renderOption(self, ctx, chain, path)
       end
       return
     end
-    if option.image then
-      local imageHeight=tonumber(option.imageHeight) or 96
-      if not ctx.prebuild then
-        local art=CreateFrame("Frame",nil,ctx.parent)
-        art:SetPoint("TOPLEFT",ctx.parent,"TOPLEFT",ctx.pad+20,ctx.y-8)
-        art:SetSize(tonumber(option.imageWidth) or 96,imageHeight)
-        local texture=art:CreateTexture(nil,"ARTWORK");texture:SetAllPoints();texture:SetTexture(option.image)
-      end
-      ctx.y=ctx.y-imageHeight-16
-    end
     local y
     local dimension = option.arg == "windowDimension"
     local liveText = (dimension or option.arg == "liveDescription") and function () return textOf(chain, path, "name") end
-    y, frame = descriptionRow(ctx, name, option.fontSize, liveText, dimension)
+    y, frame = descriptionRow(ctx, name, option.fontSize, liveText, dimension, option)
     ctx.y = y
     dim(ctx, frame, disabled)
     return
@@ -739,7 +747,7 @@ renderGroup = function (self, ctx, chain, path)
   local args = group.args
   watch(ctx, function () return args ~= group.args end)
   local buttonWidth, leftChain, leftPath
-  if (path[1] == "home" or path[1] == "chat") and type(ctx.widgets.DualRow) == "function" then
+  if (path[1] == "home" or path[1] == "chat" or path[1] == "about") and type(ctx.widgets.DualRow) == "function" then
     local available = ctx.prebuild and 320 or math.floor(ctx.parent:GetWidth() / 2) - ctx.pad - 40
     if available >= 280 then buttonWidth = math.min(320, available) end
   end
@@ -752,7 +760,8 @@ renderGroup = function (self, ctx, chain, path)
     if not option.dialogHidden then
       local childChain, childPath = childOf(chain, path, entry)
       if not rowFlag(ctx, childChain, childPath, "hidden") then
-        if buttonWidth and option.type == "execute" and (option.arg == "openWindow" or option.relWidth == .49) then
+        if buttonWidth and option.type == "execute" and (option.arg == "openWindow" or option.relWidth == .49
+            or (path[1] == "home" and option.arg == "navigation")) then
           if leftChain then
             rowFlag(ctx, leftChain, leftPath, "disabled")
             rowFlag(ctx, childChain, childPath, "disabled")

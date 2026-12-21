@@ -636,12 +636,29 @@ function C:PracticeOptions(chat,whispers)
   local preview=whispers.args.preview
   whispers.args.preview=nil
   preview.name,preview.inline,preview.order="Sample conversations",true,3
+  local sample=preview.args
+  sample.help.order=0
+  sample.help.name="Samples stay on this character for this session. You can try pins, favorites and groups. Real whispers end the preview."
+  sample.active.name="Show sample whispers"
+  sample.simulation.name="Run five-minute message test"
+  sample.simulation.order,sample.simulationStatus.order=2,2.1
+  sample.seed.name="Rebuild sample conversations"
+  sample.seed.order,sample.notify.order=6.3,6.5
+  sample.previewConversations.order,sample.previewLines.order=3.1,3.2
+  sample.previewBatchSize.order=3.3
+  Core:AddDisclosure(sample,"customize",3,"Sample options…","Hide sample options",
+    {"previewConversations","previewLines","previewBatchSize","previewSound","previewAutoNotify","previewInterval","seed","notify"})
+  sample.stop.hidden=function()
+    local w=Core:GetModule("Whispers")
+    return not (w.previewActive or w.previewSimulation or w.previewConversations or w:Settings().previewAutoNotify)
+  end
   local movement=chat.args.messages.args.section4.args
   local args={
     practice={type="execute",name="Open chat practice",order=1,arg="openWindow",
       desc="Try chat settings with sample conversations.",
       func=function()return Core.Components.ChatPractice:Open()end},
     preview=preview,
+    instructions={type="description", order=.5, name="Practice with sample messages. Your replies stay local."},
     demoMode=movement.demoMode,previewAnimations=movement.previewAnimations,
   }
   Core:AddDisclosure(args,"more",4,"Animation tests…","Hide animation tests",{"demoMode","previewAnimations"})

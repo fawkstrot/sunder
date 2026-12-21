@@ -190,14 +190,14 @@ function F:Command(input)
   elseif input ~= "status" then
     self:Notify("/sunder fish [toggle|on|off|status|options|key SPACE|auto on|auto off|lure on|lure off|equipment|macro]"); return
   end
+  if input ~= "status" then self:RefreshFishingOptions() end
   self:Notify(self:Status())
 end
-function F:OnEvent(event, unit)
+local function handleEvent(self, event, unit)
   if event == "BAG_UPDATE_DELAYED" or event == "WEAPON_ENCHANT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
     if self.applied and (event ~= "UNIT_INVENTORY_CHANGED" or unit == "player") then self:UpdateLure() end
     return
   end
-  if event == "EQUIPMENT_SETS_CHANGED" and self.RefreshFishingOptions then self:RefreshFishingOptions() end
   if self.ScheduleFishingMacro and (event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_ENTERING_WORLD"
     or event == "PLAYER_REGEN_ENABLED" or event == "GET_ITEM_INFO_RECEIVED"
     or event == "EQUIPMENT_SETS_CHANGED" or event == "EQUIPMENT_SWAP_FINISHED") then self:ScheduleFishingMacro() end
@@ -217,6 +217,18 @@ function F:OnEvent(event, unit)
   elseif event == "CVAR_UPDATE" then
     if unit and unit:lower() == "actionbuttonusekeydown" then self:Refresh() end
   else self:Refresh() end
+end
+function F:OnEvent(event, unit)
+  local action, wanted, pending, problem = self.applied, self.wanted, self.pendingPole, self.problem
+  local lure, stock = self.lureText, self.lureStock
+  handleEvent(self, event, unit)
+  if event == "EQUIPMENT_SETS_CHANGED" or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
+    or wanted ~= self.wanted or pending ~= self.pendingPole or problem ~= self.problem
+    or (not action) ~= (not self.applied) then
+    self:RefreshFishingOptions()
+  elseif action ~= self.applied or lure ~= self.lureText or stock ~= self.lureStock then
+    self:RefreshFishingOptions(true)
+  end
 end
 function F:OnEnable()
   self.disabled = nil; self.wanted = false
@@ -249,6 +261,24 @@ function F:OnDisable()
     end
   end
 end
+local function keyStatus()
+  local key = fishingKey(cfg().key)
+  if not key then return "Invalid fishing key. "..keyHelp end
+  if InCombatLockdown() then return ("Fishing pauses in combat. %s keeps its usual action."):format(key) end
+  local problem = F.problem or F:Unavailable()
+  if problem then return problem end
+  if F.applied == "Interact" then return ("Press %s at the splash to reel in."):format(key) end
+  if F.applied == "Apply lure" then return ("Press %s to apply a lure, then press again to cast."):format(key) end
+  if F.applied == "Cast" then return ("Press %s to cast."):format(key) end
+  if F.wanted then return ("Fishing requested. %s is inactive."):format(key) end
+  if cfg().autoPole then
+    local pole = F:PoleEquipped()
+    if pole == nil then return "Waiting for main-hand item information." end
+    if not pole then return ("Equip a fishing pole to use %s for fishing."):format(key) end
+  end
+  return ("Fishing is off. %s keeps its usual action."):format(key)
+end
+local function luresHidden() return not cfg().autoLure end
 local function gearDisabled()
   return InCombatLockdown() or not F:EquipmentSetsAvailable()
 end
@@ -267,12 +297,13 @@ Core:RegisterFeature("fishing", {name="Fishing", order=40,
     for key,value in pairs(Core.defaults.profile.fishing) do settings[key]=value end
     F:SetMode(false)
   end,
-  buildOptions=function() return {type="group", args={
+  buildOptions=function()
+  local args={
   casting={type="header",order=0,name="Casting and retrieval"},
-  intro={type="description",order=1,name="Press your fishing key to cast, then press it again at the splash. Fishing Mode pauses in combat and leaves permanent bindings unchanged."},
-  conflict={type="description",order=1.5,name="Disable Better Fishing and reload before turning on Fishing Mode.",
-    hidden=function() return not loaded("BetterFishing") end},
-  mode={type="toggle",name="Fishing Mode",order=2,get=function() return not not F.wanted end,set=function(_,v) F:SetMode(v); F:Notify(F:Status()) end},
+  mode={type="toggle",name="Fishing mode",order=1,desc="Request fishing for this session. Your usual key returns in combat or when fishing is off.",
+    get=function() return not not F.wanted end,set=function(_,v) F:SetMode(v); F:Notify(F:Status()) end},
+  status={type="description",order=2,arg="liveDescription",name=keyStatus},
+  intro={type="description",order=3.5,name="Press once to cast and again at the splash. Your saved key bindings stay the same."},
   key={type="input",name="Fishing key",order=3,desc=keyHelp,get=function() return cfg().key end,
     validate=function(_,v) return fishingKey(v) and true or keyHelp end,
     set=function(_,v) if not F:SetKey(v) then F:Notify(keyHelp) end end},
@@ -280,14 +311,15 @@ Core:RegisterFeature("fishing", {name="Fishing", order=40,
     desc="Turn Fishing Mode on when you equip a pole and off when you remove it. Also checks your main hand at login.",
     get=function() return cfg().autoPole end,set=function(_,v) cfg().autoPole=v; F:EquipmentChanged() end},
   autoLoot={type="toggle",name="Auto-loot fishing catches",desc="Collect fishing loot before the loot window opens while Fishing Mode is on. Other loot and global auto-loot settings are unchanged. Full bags and required confirmations still follow native rules.",order=4.5,get=function() return cfg().autoLoot ~= false end,set=function(_,v) cfg().autoLoot=v end},
-  status={type="description",order=5,arg="liveDescription",name=function() return F:Status() end},
   lures={type="header",order=5.05,name="Lures"},
   autoLure={type="toggle",order=5.1,name="Auto-apply lures",desc="Spend one lure on the next fishing keypress when your pole has no temporary enchant. Press again to cast.",get=function() return cfg().autoLure end,set=function(_,v) cfg().autoLure=v; F:UpdateLure() end},
-  lureChoice={type="select",order=5.2,name="Lure preference",width="full",desc="Best picks the highest usable bonus. A specific choice never spends other lures.",values=function() return F:LureChoices() end,get=function() return cfg().lureChoice end,set=function(_,v) cfg().lureChoice=v; F:UpdateLure() end},
+  lureStatus={type="description",order=5.15,arg="liveDescription",name=function() return F:LureStatus() end,
+    hidden=function() return luresHidden() or not F.applied end},
+  lureChoice={type="select",order=5.2,name="Lure preference",hidden=luresHidden,width="full",desc="Best picks the highest usable bonus. A specific choice never spends other lures.",values=function() return F:LureChoices() end,get=function() return cfg().lureChoice end,set=function(_,v) cfg().lureChoice=v; F:UpdateLure() end},
   lureDetail={type="description",order=5.25,name=function() return F:LureChoiceDetail() or "" end,
-    hidden=function() return not F:LureChoiceDetail() end},
-  lureDisplay={type="toggle",order=5.3,name="Show lure timer",desc="Show the next lure or remaining time below screen center during Fishing Mode.",get=function() return cfg().lureDisplay end,set=function(_,v) cfg().lureDisplay=v; F:UpdateLure() end},
-  lureAlerts={type="toggle",order=5.4,name="Low lure warning",desc="Warn in chat at three or fewer remaining and when empty.",get=function() return cfg().lureAlerts end,set=function(_,v) cfg().lureAlerts=v; F:UpdateLure() end},
+    hidden=function() return luresHidden() or not F:LureChoiceDetail() end},
+  lureDisplay={type="toggle",order=5.3,hidden=luresHidden,name="Show lure timer",desc="Show the next lure or remaining time below screen center during Fishing Mode.",get=function() return cfg().lureDisplay end,set=function(_,v) cfg().lureDisplay=v; F:UpdateLure() end},
+  lureAlerts={type="toggle",order=5.4,hidden=luresHidden,name="Low lure warning",desc="Warn in chat at three or fewer remaining and when empty.",get=function() return cfg().lureAlerts end,set=function(_,v) cfg().lureAlerts=v; F:UpdateLure() end},
   gear={type="header",order=6,name="Equipment sets"},
   gearHelp={type="description",order=6.1,name="Save one set with your fishing pole and another with your usual weapons. Include the main hand in both. Ignore other slots for a weapons-only swap.",
     hidden=function() return not F:EquipmentSetsAvailable() end},
@@ -295,7 +327,11 @@ Core:RegisterFeature("fishing", {name="Fishing", order=40,
   gearStatus={type="description",order=7,arg="liveDescription",name=function() return F:FishingGearStatus() end},
   fishingSet=equipmentSet("fishingSet","Fishing equipment set",8),
   normalSet=equipmentSet("normalSet","Normal equipment set",9),
-  macroHelp={type="description",order=9.5,name="Sunder manages the macro named Sunder Fish. Drag it from /macro to your action bar and bind a different key for swapping gear.",
+  macroHelp={type="description",order=9.5,name="Choosing both sets lets Sunder create or overwrite Sunder Fish. Drag it from /macro to your action bar and use a separate key to swap gear.",
     hidden=function() return not F:EquipmentSetsAvailable() end},
   macro={type="execute",name="Create or update Sunder Fish",order=10,func=function() F:WriteFishingMacro(true) end,disabled=gearDisabled},
-}} end})
+  }
+  Core:AddDisclosure(args,"gearSetup",5.9,"Set up gear and macro","Hide gear and macro setup",
+    {"gear","gearHelp","equipment","gearStatus","fishingSet","normalSet","macroHelp","macro"})
+  return {type="group",args=args}
+end})

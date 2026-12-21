@@ -52,7 +52,8 @@ local function addFeatureReset(group, feature)
   local page = group
   if feature.resetPage then page = assert(group.args[feature.resetPage], "Unknown reset page") end
   page.args.resetFeature = {
-    type = "execute", name = "Reset "..feature.name.." settings", order = 1000,
+    type = "execute", name = string.format(Core:Localize("Reset %s settings"), Core:Localize(feature.name)),
+    order = 1000, nameLocalized = true,
     desc = feature.resetPrompt, confirm = Core.ConfirmCurrentProfile, confirmText = feature.resetPrompt,
     disabled = function() return InCombatLockdown() end,
     func = function(info)
@@ -61,6 +62,7 @@ local function addFeatureReset(group, feature)
       feature.resetOptions()
     end,
   }
+  Core:AddDisclosure(page.args, "manageSettings", 999, "Reset options…", "Hide reset options", {"resetFeature"})
 end
 
 function Core:BuildOptions()
@@ -72,12 +74,20 @@ function Core:BuildOptions()
       func = action.run, order = order, arg = "openWindow", width = 320 / 170,
       disabled = action.unavailable and function () return action.unavailable() ~= nil end}
   end
+  local function navigate(name, order, run)
+    return {type="execute", name=name, order=order, width=320 / 170, arg="navigation", func=run}
+  end
   local whisperHelp = config:CommandAction("favorites").unavailable
   local args = {
     home = {
       name = "Home", type = "group", order = 0,
       args = {
-        emblem = {type="description", name="", order=0, image="Interface\\AddOns\\Sunder\\Media\\Brand\\SunderSettings", imageWidth=64, imageHeight=64},
+        emblem = {type="description", order=0, fontSize="medium", width="full",
+          image="Interface\\AddOns\\Sunder\\Media\\Brand\\SunderSettings", imageWidth=42, imageHeight=42,
+          nameLocalized=true, name=function()
+            local profile=self.db:GetCurrentProfile():gsub("|","||")
+            return string.format(self:Localize("Current profile: %s"), profile)
+          end},
         rooms = {type="header", name="Chat rooms", order=1},
         whisperHelp = {type="description", order=1.5, name=function()return whisperHelp() or "" end,
           hidden=function()return not whisperHelp()end},
@@ -88,6 +98,9 @@ function Core:BuildOptions()
         find = {type="header", name="Find messages", order=6},
         search = shortcut("search", 7, "Search history"),
         history = shortcut("history", 8),
+        customize = {type="header", name="Set up chat", order=8.1},
+        windows = navigate("Window settings", 8.2, function() config:InspectWindow("main") end),
+        appearance = navigate("Chat appearance", 8.3, function() config:OpenSettings("appearance") end),
         launcher = {type="header", name="Minimap", order=9},
         minimap = {name = "Show minimap button", type = "toggle", order = 10,
           get = function () return not Core.db.global.minimap.hide end,
@@ -105,15 +118,26 @@ function Core:BuildOptions()
       }}},
     },
   }
+  self.optionActionIcons = self.optionActionIcons or setmetatable({}, {__mode="k"})
+  for key, icon in pairs({whispers="inbox", favorites="favorite", guild="roster", party="roster",
+    search="search", history="archive", windows="windows", appearance="settings"}) do
+    self.optionActionIcons[args.home.args[key]] = icon
+  end
   local help = args.about.args
-  if config.Pages.about then help.about.args.details = config.Pages.about().args.details end
+  if config.Pages.about then
+    local about = config.Pages.about()
+    about.args.credits = help.about.args.credits
+    about.args.credits.order = 99
+    help.about = about
+    about.order = 1
+  end
   for index, key in ipairs({"commands", "shortcuts", "compatibility"}) do
     if config.Pages[key] then
       help[key] = config.Pages[key]()
       help[key].order = index + 1
     end
   end
-  args.profile.name, args.profile.order = "Sunder profiles", 90
+  args.profile.name, args.profile.order = "Profiles", 90
   for id, feature in pairs(self.features) do
     assert(not args[id], "Reserved feature id: "..id)
     local group = feature.buildOptions()
@@ -159,6 +183,9 @@ function Core:PrepareOptions(options)
   local config = self:GetModule("Config")
   local function prepareOptions(group)
     for _, option in pairs(group.args or {}) do
+      if option.type == "execute" and not option.dialogControl and not option.confirm then
+        option.dialogControl = "SunderAction"
+      end
       if option.type == "execute" and option.arg == "openWindow" then
         option.func = config:WindowAction(option.func)
       end
@@ -183,9 +210,13 @@ local aliases={overview="windows",opacity="visibility",guildChat="guild",partyCh
 local formerWindowPages={messages="messages",fading="visibility"}
 function Core:GetSettingsPath(section, subsection)
   if section=="chat" then section,subsection=subsection or "windows",nil end
+  if section=="nameplates" and (subsection=="distance" or subsection=="visibility" or subsection=="fade") then
+    return {"nameplates","advanced"}
+  end
   section=aliases[section] or section
   if section=="windows" then section=formerWindowPages[subsection] or section end
   if section=="whispers" and subsection=="preview" then return {"about","practice"} end
+  if section=="about" and subsection=="diagnostics" then return {"about","compatibility"} end
   if CHAT_SECTIONS[section] then return {"chat",section} end
   local path={section or "home"}
   if subsection then path[2]=subsection end

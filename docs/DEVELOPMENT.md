@@ -24,6 +24,10 @@ GroupAccess acknowledges an authorized reset once. Roster, leadership and connec
 
 The [Forever hourly rule](WHITELIST.md#hourly-warnings-on-forever) is advisory. Preserve separate counts for different requesters and dungeons, including mixed successes and failures. No polling outside an active request. Keep the whole party summary within 255 bytes and drop whole notices when needed.
 
+Use `Core:RefreshFeatureOptions` for external events on the Fishing, Item Protection, Nameplates and Stun Meters pages. Update live descriptions in place during an edit. Check Ace's pending Accept button as well as keyboard focus. Ellesmere defers structural changes during a Fishing key edit. Reuse the lure countdown, bag event coalescing and one settings combat listener. Avoid a module-specific polling loop.
+
+Ordinary standalone actions use the pooled `SunderAction` button. Keep destructive confirmations on their existing path and disclosure rows on `SunderDisclosure`. Home pairs share a width and wrap when space is limited. Its images use the existing media and never replace labels. Ellesmere owns native button rendering.
+
 The Whitelist picker resolves its display label through `values[get()]` in both hosts. Keep placeholders out of the menu by returning only real character keys from `sorting`. The settings regression in `tests/regression/work/test_settings094.py` checks empty, saved, selected and removed entries through the validated settings schema and Ellesmere adapter.
 
 For a character name input, set `dialogControl = Core.CharacterInput`. Both hosts share a five-row popup above the options panel. It combines the client's whisper query with bounded per-focus snapshots of character contacts, archive identities and available rosters. It reads no message bodies. The standalone widget uses a separate AceGUI pool. The Ellesmere row requires explicit confirmation and reports validation errors beside the input. `test_group_access.py` covers both hosts, including Tab without Blizzard autocomplete widgets, saved Forever aliases, party sender GUIDs and case-insensitive requests.

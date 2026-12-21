@@ -87,21 +87,36 @@ local function change(id, enabled)
   if callback then callback(selected, enabled) end
 end
 
+local revision = 0
+local function selectCharacter(key)
+  selected = key
+  revision = revision + 1
+end
+
 local function add(value)
   local key, label = Access:Identity(value)
   if not key then return end
   local list = entries()
   local existing = list[key]
   list[key] = existing or {name = label, grants = {}}
-  selected = key
+  selectCharacter(key)
   Core:GetModule("Config"):Print((existing and "Selected " or "Added ")..list[key].name.." in Whitelist.")
 end
 
-local function remove()
-  if not entries()[selected] then return end
+-- Both hosts return the same info on acceptance. A replaced entry or a
+-- different selection (even briefly) invalidates the original prompt.
+local function confirmRemoval(info)
+  local entry = entries()[selected]
+  if not entry then return end
+  info.whitelistEntry, info.whitelistRevision = entry, revision
+  return ("Remove %s from the whitelist and revoke all their permissions?"):format(entry.name)
+end
+
+local function remove(info)
+  if not info or info.whitelistRevision ~= revision or entries()[selected] ~= info.whitelistEntry then return end
   for _, id in ipairs(order) do change(id, false) end
   entries()[selected] = nil
-  selected = nil
+  selectCharacter(nil)
 end
 
 -- Both hosts resolve the closed label from values and build the menu from sorting.
@@ -125,7 +140,7 @@ end
 
 local function toggle(id)
   return {type = "toggle", name = permissions[id].label, width = "full",
-    order = 10 + permissions[id].order, disabled = noSelection,
+    order = 10 + permissions[id].order, hidden = noSelection, disabled = noSelection,
     get = function() return not noSelection() and entries()[selected].grants[id] == true end,
     set = function(_, enabled) change(id, enabled) end}
 end
@@ -133,23 +148,29 @@ end
 Core:RegisterFeature("whitelist", {
   name = "Whitelist", order = 65,
   buildOptions = function()
+    local afterPermissions = 11 + #order
     local args = {
-      intro = {type = "description", order = 1, name = "Type a name and press Tab to complete it. On Forever, use the full name including the surname. No realm suffix is needed. Confirm the name, then grant permissions for this character."},
-      add = {type = "input", name = "Add or select a character", order = 2, width = "full", dialogControl = Core.CharacterInput,
-        get = function() return "" end, set = function(_, value) add(value) end,
-        validate = function(_, value) return Access:Identity(value) and true or "Enter a character name or Name-Realm." end},
-      person = {type = "select", name = "Character", order = 3, width = "full",
+      person = {type = "select", name = "Character", order = 1, width = "full",
         values = choices, sorting = characterOrder, disabled = empty,
         get = function() return noSelection() and NO_SELECTION or selected end,
-        set = function(_, key) selected = entries()[key] and key or nil end},
-      remove = {type = "execute", name = "Remove character and revoke access", order = 4,
-        disabled = noSelection, func = remove},
-      grants = {type = "header", name = "Permissions", order = 5},
+        set = function(_, key) selectCharacter(entries()[key] and key or nil) end},
+      grants = {type = "header", order = 2, hidden = noSelection,
+        name = function()
+          local entry = entries()[selected]
+          return entry and ("Permissions for %s"):format(entry.name) or "Permissions"
+        end},
+      remove = {type = "execute", name = "Remove and revoke access", order = afterPermissions, width = "full",
+        hidden = noSelection, disabled = noSelection, confirm = confirmRemoval, func = remove},
+      intro = {type = "description", order = afterPermissions + 1,
+        name = "On Forever, include the surname and skip the realm. Press Tab to complete a name, then confirm it. New characters start with no permissions."},
+      add = {type = "input", name = "Add or select a character", order = afterPermissions + 2, width = "full", dialogControl = Core.CharacterInput,
+        get = function() return "" end, set = function(_, value) add(value) end,
+        validate = function(_, value) return Access:Identity(value) and true or "Enter a character name or Name-Realm." end},
     }
     for _, id in ipairs(order) do
       args[id] = toggle(id)
       if permissions[id].description then
-        args[id.."Help"] = {type = "description", order = args[id].order + 0.5, name = permissions[id].description}
+        args[id.."Help"] = {type = "description", order = args[id].order + 0.5, hidden = noSelection, name = permissions[id].description}
       end
     end
     return {type = "group", args = args}

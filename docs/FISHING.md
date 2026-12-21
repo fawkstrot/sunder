@@ -4,7 +4,9 @@ Sunder Fishing is available through `/sunder fish options` in standalone and Ell
 
 ## Controls and saved settings
 
-The same controls appear under **Casting and retrieval**, **Lures** and **Equipment sets** in either host. A rejected key leaves the current choice intact. An invalid key from a saved profile is preserved for correction but cannot take over a reserved shortcut.
+**Fishing mode** requests fishing for this session. The line below it tells you what your key currently does, including when the request is suspended. **Fishing key** rejects invalid bindings without replacing the saved choice. A bad value from an older profile stays available for correction and cannot take over a reserved shortcut.
+
+Turn on **Auto-apply lures** to choose the lure, timer and warnings. Turning it off keeps those choices. Open **Set up gear and macro** for equipment sets and **Sunder Fish**.
 
 - `/sunder fish` or `/sunder fish toggle`: toggle the session's requested mode.
 - `/sunder fish on` / `off`: explicit, repeatable mode commands.
@@ -42,7 +44,7 @@ Auto-loot is enabled by default **only while Fishing Mode is requested**, only o
 
 ## Equipment-set setup
 
-Open `/sunder fish options` and choose **Fishing equipment set** and **Normal equipment set** from your existing WoW sets. Then click **Create or update Sunder Fish** (or run `/sunder fish macro`). Open `/macro` and drag **Sunder Fish** to your action bar. Look in your character macros first. If you already had an account-wide copy and no character copy, Sunder updates the account-wide one. Give it a different key from the temporary fishing cast/retrieve key.
+Open `/sunder fish options`, expand **Set up gear and macro** and choose **Fishing equipment set** and **Normal equipment set** from your existing WoW sets. Then click **Create or update Sunder Fish** (or run `/sunder fish macro`). Open `/macro` and drag **Sunder Fish** to your action bar. Look in your character macros first. If you already had an account-wide copy and no character copy, Sunder updates the account-wide one. Give it a different key from the temporary fishing cast/retrieve key.
 
 If you need sets, click **Open Equipment Manager**. Equip your pole and save a Fishing set; equip normal weapons and save a Normal set. Include the main-hand slot in both. Ignore other slots if you only want weapons swapped, or retain them for full fishing outfits. The native manager remains responsible for creating/saving sets and selecting their gear; Sunder never silently changes them. Update the corresponding set after upgrades. No individual weapon/pole names or captured item payloads are baked into the generated macro.
 

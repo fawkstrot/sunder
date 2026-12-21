@@ -4,11 +4,6 @@ local C = Core:GetModule("Config")
 local L = function(text) return Core:Localize(text) end
 local OpenNews = Constants.ACTIONS.OpenNews
 
--- An unnamed inline group creates a borderless, full-width AceGUI row.
-local function infoRow(order, args)
-  return {name = "", type = "group", inline = true, order = order, args = args}
-end
-
 local PRAT_UI_MODULES = {
   "Buttons",
   "ChatTabs",
@@ -154,7 +149,7 @@ local function getShortcutOptions()
         name = "Sent-message history",
         type = "group",
         inline = true,
-        order = 1,
+        order = 2,
         args = {
           reference = {
             type = "description",
@@ -208,19 +203,26 @@ local function getCommandOptions()
       local suffix = action.key ~= "" and " "..action.key or ""
       lines[#lines + 1] = "|cffffd100/sunder"..suffix.."|r  —  "..L(action.label)
     end
-    args["heading"..index] = {type = "header", name = group.name, order = index * 2}
-    args["commands"..index] = {type = "description", width = "full", fontSize = "medium",
+    local key = "commands"..index
+    args[key] = {type = "description", width = "full", fontSize = "medium",
       name = table.concat(lines, "\n\n"), nameLocalized = true, order = index * 2 + 1}
+    Core:AddDisclosure(args, "heading"..index, index * 2, group.name, group.name, {key})
   end
   return {name = "Commands", type = "group", args = args}
 end
 
 local function getCompatibilityOptions()
-  return {
-    name = "Compatibility",
+  local page = {
+    name = "Diagnostics",
     type = "group",
     order = 6,
     args = {
+      heading = {type="header", name="Chat integrations", order=0},
+      reports = {type="header", name="Troubleshooting", order=1.5},
+      report = {type="execute", name="Open layout report", order=1.6, arg="navigation",
+        func=function() C:CommandAction("debug").run() end},
+      review = {type="description", order=1.7,
+        name="Review the report before sharing. It opens locally and may include character names."},
       pratStatus = {
         name = getPratStatus,
         type = "description",
@@ -305,7 +307,7 @@ local function getCompatibilityOptions()
           details = {
             name = formatList({
               "Restored Prat history is displayed by Sunder.",
-              "Sunder's Scrollback lines setting controls the retained line limit.",
+              "In Messages, choose how many lines are available for copying.",
               "Prat's Set Chat Lines value is intentionally not used.",
             }),
             type = "description",
@@ -315,48 +317,33 @@ local function getCompatibilityOptions()
       },
     },
   }
+  Core:AddDisclosure(page.args, "more", 1.9, "Prat compatibility", "Hide Prat compatibility",
+    {"pratBoundary", "pratSupported", "pratUiModules", "pratTimestamps", "pratHistory"}, _G.Prat ~= nil)
+  return page
 end
 
 local function getAboutOptions()
-  return {
-    name = "About",
-    type = "group",
-    order = 8,
-    args = {
-      details = {
-        name = "",
-        type = "group",
-        inline = true,
-        order = 2,
-        args = {
-          version = {
-            name = status("ffd100", "Version:").."  "..Core.Version,
-            type = "description",
-            width = "full",
-            fontSize = "medium",
-            order = 1,
-          },
-          whatsNew = infoRow(2, {button = {
-            name = "What’s new",
-            desc = "Open a summary of new features, improvements, and important fixes.",
-            type = "execute",
-            width = 1,
-            func = function() Core:Dispatch(OpenNews()) end,
-            order = 1,
-          }}),
-          reportIssue = infoRow(3, {button = {
-            name = "Report an issue",
-            type = "execute",
-            width = 1,
-            func = function() Core:GetModule("News"):ShowIssueLink() end,
-            order = 1,
-          }}),
-        },
-      },
-    },
-  }
+  local function link(name, page, order)
+    return {type="execute", name=name, order=order, width="relative", relWidth=.49,
+      arg="navigation", func=function() C:OpenSettings("about", page) end}
+  end
+  return {name="Start here", type="group", args={
+    gettingStarted={type="header", name="Chat windows", order=1},
+    layout={type="description", fontSize="medium", order=2,
+      name="Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."},
+    matching={type="description", fontSize="medium", order=3,
+      name="To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."},
+    practice=link("Try sample chat", "practice", 4),
+    troubleshoot=link("Check chat integrations", "compatibility", 5),
+    release={type="header", name="About Sunder", order=6},
+    version={type="description", width="full", fontSize="medium", order=7, nameLocalized=true,
+      name=string.format(L("Sunder version %s"),Core.Version)},
+    whatsNew={type="execute", name="What’s new", width="relative", relWidth=.49, order=8,
+      arg="navigation",func=function() Core:Dispatch(OpenNews()) end},
+    reportIssue={type="execute", name="Report an issue", width="relative", relWidth=.49, order=9,
+      arg="navigation",func=function() Core:GetModule("News"):ShowIssueLink() end},
+  }}
 end
-
 
 C.Pages.shortcuts = getShortcutOptions
 C.Pages.commands = getCommandOptions

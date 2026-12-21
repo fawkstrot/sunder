@@ -222,11 +222,12 @@ local function describe(key, format)
     return ("Current: %s · %s\nLocked by the client."):format(value, source(key,current))
   end
   if N.blocked and N.blocked[key] and N:Desired()[key] then
-    return ("Current: %s · Changed outside Sunder. Use Apply preferences to take over again."):format(value)
+    return ("Current: %s · Changed outside Sunder. Use Apply preferences in Friendly display to take over again."):format(value)
   end
   return ("Current: %s · %s."):format(value, source(key,current))
 end
 local function refreshOptions()
+  if Core.RefreshFeatureOptions then return Core:RefreshFeatureOptions("nameplates") end
   local registry = Core.Libs and Core.Libs.AceConfigRegistry
   if registry then registry:NotifyChange("Sunder") end
 end
@@ -281,7 +282,7 @@ function N:Status()
   if self.blocked and next(self.blocked) then
     local desired = self:Desired()
     for key in pairs(self.blocked) do
-      if desired[key] then return "The game or another addon changed a setting. Use Apply preferences to take control again." end
+      if desired[key] then return "The game or another addon changed a setting. Use Apply preferences in Friendly display to take control again." end
     end
   end
   if config().enabled or config().advancedEnabled then return "Enabled overrides apply where supported." end
@@ -292,24 +293,24 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
   local function set(info,value) config()[info[#info]]=value; N:Refresh() end
   local function unsupported(key) return function() return not config().enabled or read(keys[key])==nil or clientReadOnly(keys[key]) end end
   local friendly={
-    intro={type="description",order=0,name="Choose how Blizzard shows friendly players. The other tabs control advanced overrides separately."},
-    enabled={type="toggle",name="Override friendly nameplate display",order=1,get=get,set=set},
+    enabled={type="toggle",name="Set friendly nameplates",order=1,get=get,set=set},
     status={type="description",order=2,arg="liveDescription",name=function() return N:Status() end},
-    displayHeader={type="header",name="Friendly players",order=2.5},
-    mode={type="select",name="Default display",order=3,values={off="Hidden",names="Names only",bars="Names and health bars"},get=get,set=set,disabled=unsupported("visible")},
-    instanceMode={type="select",name="Dungeons and raids",order=4,values={inherit="Use default display",off="Hidden",names="Names only",bars="Names and health bars"},get=get,set=set,disabled=unsupported("visible")},
+    overlap={type="description",order=2.5,name="Ellesmere Nameplates also manages some of these settings. Sunder yields if another addon changes them.",
+      hidden=function() return not ellesmereOwns(keys.visible) end},
+    mode={type="select",name="Default display",order=3,values={off="Hidden",names="Names only",bars="Names and bars"},get=get,set=set,disabled=unsupported("visible")},
+    instanceMode={type="select",name="Dungeons and raids",order=4,values={inherit="Use default display",off="Hidden",names="Names only",bars="Names and bars"},get=get,set=set,disabled=unsupported("visible")},
     colorHeader={type="header",name="Class colors",order=4.5},
     nameColor={type="select",name="Name color",order=5,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("nameColor")},
     barColor={type="select",name="Health-bar color",order=6,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("barColor")},
-    sizeHeader={type="header",name="All nameplates",order=6.5},
-    size={type="select",name="Overall size",desc="Changes both friendly and enemy nameplates. Keep game setting restores the previous value if Sunder still controls it.",order=7,values=function()
+    sizeHeader={type="header",name="Friendly and enemy nameplates",order=6.5},
+    size={type="select",name="Size for both sides",desc="Changes both friendly and enemy nameplates. Keep game setting restores the previous value if Sunder still controls it.",order=7,values=function()
       local e=Enum and Enum.NamePlateSize
       local values={[0]="Keep game setting"}
       if e then for _, pair in ipairs({{"Small","Small"},{"Medium","Medium"},{"Large","Large"},{"ExtraLarge","Extra large"},{"Huge","Huge"}}) do if e[pair[1]] then values[e[pair[1]]]=pair[2] end end end
       return values
     end,get=get,set=set,disabled=function() return unsupported("size")() or not (Enum and Enum.NamePlateSize) end},
-    reapply={type="execute",name="Apply preferences",order=8,desc="Reapply all enabled nameplate preferences, including settings changed by another addon.",
-      func=function() N:Reapply() end,disabled=function()return not (config().enabled or config().advancedEnabled) end},
+    reapply={type="execute",name="Apply preferences",order=8,desc="Reapply all enabled settings, including world and camera overrides and settings changed by another addon.",
+      disabled=function()return not (config().enabled or config().advancedEnabled) end},
   }
   local function onOff(value) return value == "1" and "On" or "Off" end
   local sizeValues = friendly.size.values
@@ -317,18 +318,30 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
     local values = sizeValues()
     return values[tonumber(value)] or value
   end
-  for _, entry in ipairs({
-    {"visibleSource", keys.visible, 4.1, onOff, "Friendly players"},
-    {"namesSource", keys.names, 4.2, onOff, "Names only"},
-    {"nameColorSource", keys.nameColor, 5.1, onOff, "Class-colored names"},
-    {"barColorSource", keys.barColor, 6.1, onOff, "Class-colored bars"},
-    {"sizeSource", keys.size, 7.1, nativeSize, "Friendly and enemy size"},
+  local sources = {}
+  for index, entry in ipairs({
+    {"visibleSource", keys.visible, onOff, "Friendly players"},
+    {"namesSource", keys.names, onOff, "Names only"},
+    {"nameColorSource", keys.nameColor, onOff, "Class-colored names"},
+    {"barColorSource", keys.barColor, onOff, "Class-colored bars"},
+    {"sizeSource", keys.size, nativeSize, "Friendly and enemy size"},
   }) do
-    friendly[entry[1]]={type="description",order=entry[3],fontSize="small",arg="liveDescription",
-      name=function() return entry[5] .. "\n" .. describe(entry[2],entry[4]) end}
+    sources[#sources+1]=entry[1]
+    friendly[entry[1]]={type="description",order=9+index,fontSize="small",arg="liveDescription",
+      name=function() return entry[4] .. "\n" .. describe(entry[2],entry[3]) end}
   end
+  Core:AddDisclosure(friendly,"showSources",9,"Show current and inherited values","Hide current and inherited values",sources)
   local args = {friendly={type="group",name="Friendly display",order=1,args=friendly}}
-  local advanced = {type="toggle",name="Enable advanced overrides",order=1,get=get,set=set}
+  local advanced = {
+    advancedHelp={type="description",order=1.5,name="This switch also controls World and camera. Turning it off restores values Sunder still controls and keeps your choices."},
+    status=friendly.status, overlap=friendly.overlap,
+  }
+  args.advanced={type="group",name="Plate overrides",order=2,args=advanced}
+  local sections = {
+    distance={"showDistance","Show distance settings","Hide distance settings"},
+    visibility={"showVisibility","Show unit visibility","Hide unit visibility"},
+    fade={"showFade","Show fade and scale","Hide fade and scale"},
+  }
   local help = {
     distance = "Distances are in yards. Enable the general range slider to choose 10–45 yards.",
     visibility = "Choose Force on or Force off for individual settings. Inherit leaves the choice to the game or another addon.",
@@ -338,9 +351,6 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
   for groupIndex, group in ipairs(groups) do
     local unavailableChecks = {}
     local options = {
-      advancedEnabled=advanced, status=friendly.status, reapply=friendly.reapply,
-      advancedHelp={type="description",order=3,name="This switch covers all tabs except Friendly display. Turning an override off restores the inherited value if Sunder still controls it."},
-      controls={type="header",order=9,name=group[2]},
       help={type="description",order=10,name=help[group[1]]},
       unavailable={type="description",order=11,fontSize="small",name="Some settings are unavailable on this client.",
         hidden=function()
@@ -348,7 +358,49 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
           return true
         end},
     }
-    args[group[1]] = {type="group",name=group[2],order=groupIndex+1,args=options}
+    if group[1]=="world" then
+      args.world={type="group",name=group[2],order=3,args=options}
+      options.enableHelp={type="description",order=1,name="Turn on advanced overrides in Plate overrides to change these settings.",
+        hidden=function() return config().advancedEnabled end}
+      options.status=friendly.status
+      -- A saved world preference shares the original master switch. Bind
+      -- consent to the current profile and its world settings in both hosts.
+      local function confirmWorld(info, active)
+        if not active then return end
+        local saved, snapshot = config().overrides or {}, {}
+        for _,item in ipairs(group[3]) do snapshot[item[1]]=saved[item[1]] end
+        if next(snapshot) then
+          info.targetSettings,info.worldValues=config(),snapshot
+          return "Apply saved plate overrides and saved world or camera settings? You can review them first in World and camera."
+        end
+      end
+      local function stillCurrent(info)
+        local target,snapshot=info.targetSettings,info.worldValues
+        info.targetSettings,info.worldValues=nil,nil
+        if target and target~=config() then return false end
+        local saved=config().overrides or {}
+        for _,item in ipairs(group[3]) do
+          if saved[item[1]]~=(snapshot and snapshot[item[1]]) then return false end
+        end
+        return true
+      end
+      friendly.reapply.confirm=function(info) return confirmWorld(info,config().advancedEnabled) end
+      friendly.reapply.func=function(info)
+        if not config().advancedEnabled then
+          if not info.targetSettings then N:Reapply() end
+        elseif stillCurrent(info) then N:Reapply() end
+      end
+      advanced.advancedEnabled={type="toggle",name="Enable advanced overrides",order=1,get=get,
+        confirm=confirmWorld,
+        set=function(info,value)
+          if not value or stillCurrent(info) then set(info,value) end
+        end}
+    else
+      local section=sections[group[1]]
+      local order=groupIndex*10
+      advanced[group[1]]={type="group",name="",inline=true,order=order+1,args=options}
+      Core:AddDisclosure(advanced,section[1],order,section[2],section[3],{group[1]})
+    end
     for index, control in ipairs(group[3]) do
       local key, label = unpack(control)
       local minimum, maximum = control[3], control[4]
@@ -358,6 +410,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       local function active() return preferred() ~= nil and preferred() ~= "" end
       local function unavailable() return read(key)==nil or clientReadOnly(key)
         or (preset and not control[7] and tonumber(defaultValue(key))==nil) end
+      local function unusable() return unavailable() or (active() and not requested(control,preferred())) end
       unavailableChecks[#unavailableChecks+1] = unavailable
       local function store(value, reacquire)
         if value ~= "" and (not config().advancedEnabled or unavailable() or not requested(control, value)) then return end
@@ -378,10 +431,10 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
           or (slider and "Range from Blizzard's Forever settings.") or nil,
         disabled=function() return not config().advancedEnabled or unavailable() or (slider and not active()) end,
         get=function() return requested(control, preferred()) and preferred() or "" end,
-        set=function(_, value) if not slider or active() then store(tostring(value), not slider) end end,
+        set=function(_, value) if not slider or (active() and not unusable()) then store(tostring(value), not slider) end end,
       }
       if slider then
-        option.hidden=function() return not active() or unavailable() end
+        option.hidden=function() return not active() or unusable() end
         option.min, option.max = minimum, maximum
         option.step = (key:find("Alpha") and not key:find("Distance") and 0.05)
           or (key=="cameraDistanceMaxZoomFactor" and 0.1) or 1
@@ -389,10 +442,10 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
           local value = tonumber(preferred()) or tonumber(read(key)) or minimum
           return math.max(minimum,math.min(option.max,value))
         end
-        options[key.."Override"]={type="toggle",name="Override "..label:lower(),order=11+index*3,
-          get=active,hidden=unavailable,
+        options[key.."Override"]={type="toggle",name=("Override %s"):format(label:lower()),order=11+index*3,
+          get=active,hidden=unusable,
           disabled=function() return not config().advancedEnabled or unavailable() end,
-          set=function(_, enabled) store(enabled and tostring(option.get()) or "",enabled) end,
+          set=function(_, enabled) if not unusable() then store(enabled and tostring(option.get()) or "",enabled) end end,
         }
       elseif preset then
         option.values=function()
@@ -409,12 +462,14 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       options[key.."Source"]={type="description",order=13+index*3,fontSize="small",arg="liveDescription",
         hidden=function() return unavailable() and not active() end,
         name=function()
-          if unavailable() then return label .. " · " .. describe(key,format) end
+          if active() and unusable() then
+            return ("%s · Saved value %s is unavailable.\n%s"):format(label, preferred(), describe(key,format))
+          end
           return describe(key,format)
         end}
-      options[key.."Clear"]={type="execute",order=13.5+index*3,name="Clear saved override for "..label:lower(),
-        hidden=function() return not active() or not unavailable() end,
-        func=function() if active() and unavailable() then store("") end end}
+      options[key.."Clear"]={type="execute",order=13.5+index*3,name=("Clear saved override for %s"):format(label:lower()),
+        hidden=function() return not active() or not unusable() end,
+        func=function() if active() and unusable() then store("") end end}
     end
   end
   return {type="group",childGroups="tab",args=args}

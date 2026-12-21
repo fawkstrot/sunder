@@ -53,6 +53,7 @@ function getChatOptions()return {}end
 function core:RegisterFeature()end;function core:BuildOptions()return {}end;function core:LocalizeOptions()end
 function core:Subscribe()end
 function C:RegisterBlizzardOptions()end
+function CreateFrame() return {RegisterEvent=function()end,SetScript=function()end} end
 function C:RefreshWindowSizeOptions()end -- Geometry schema is exercised by the appearance fixture.
 Constants={EVENTS={UPDATE_CONFIG="config"}}
 function C:RegisterChatCommand(name)commands[name]=true end

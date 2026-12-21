@@ -64,7 +64,6 @@ setmetatable(Core.db.profile, {__index=function(_, key)
     return values
   end
 end})
-function Core:RegisterFeature(id, feature) assert(id=="auctions"); self.feature=feature end
 Config = {}
 function Config:OpenSettings(key) self.opened = key end
 Ellesmere = {}
@@ -203,12 +202,51 @@ function deliver(levels)
 end
 vars = {Core}
 """)
-for name in ("AuctionLedger.lua", "AuctionModel.lua", "AuctionRefresh.lua", "Auctions.lua", "AuctionView.lua"):
+for name in ("../Features.lua", "AuctionLedger.lua", "AuctionModel.lua", "AuctionRefresh.lua", "Auctions.lua", "AuctionView.lua"):
     lua.execute((modules / name).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
 lua.execute("""
 Auctions:OnEnable()
 assert(Trades.enabled and Receipts.enabled and Auctions.events)
-local options = Core.feature.buildOptions().args
+local options = Core.features.auctions.buildOptions().args
+assert(options.open.name=="Open results and trade log" and options.open.order < options.watchlist.order)
+assert(options.watchlist.order < options.advanced.order and options.advanced.arg=="disclosure")
+assert(options.watchSummary.name():find("Default watchlist",1,true) and options.watchSummary.name():find("Wool Cloth",1,true),
+  "A blank watchlist must show the actual default items without scanning")
+local itemName=C_Item.GetItemNameByID
+C_Item.GetItemNameByID=function()return "Unknown"end
+assert(not options.watchSummary.name():find("Unknown",1,true) and options.watchSummary.name():find("Wool Cloth",1,true),
+  "Missing item data must not fill the watchlist with Unknown")
+assert(Auctions.ItemName(202123):find("202123",1,true),"Use the ID for an unknown custom commodity")
+C_Item.GetItemNameByID=itemName
+local config = Core.db.profile.auctions
+local function checkLimits(hidden)
+  for _,key in ipairs({"limits","maxTradePercent","maxExposurePercent","maxSessionPercent","maxUnits",
+                       "estimates","duration","profitHelp","minimumProfit"}) do
+    assert(options[key].hidden()==hidden,key)
+  end
+end
+checkLimits(true)
+options.advanced.func()
+checkLimits(false)
+assert(not Reader.request and Reader.starts==0 and not Auctions.window and not Trades.armed)
+local profit, path = options.minimumProfit, {"auctions","minimumProfit"}
+assert(profit.type=="input" and profit.get()=="1s")
+for _,value in ipairs({"", "2", "0.25", "1g 1c", "1c 1s", "-1c"}) do
+  assert(type(profit.validate(nil,value))=="string",value)
+  profit.set(path,value)
+  assert(config.minimumProfit==100)
+end
+for value,copper in pairs({["0c"]=0,["1g"]=10000,["2s 5c"]=205}) do
+  assert(profit.validate(nil,value)==true)
+  profit.set(path,value)
+  assert(config.minimumProfit==copper and profit.get()==value)
+end
+config.minimumProfit=37
+options.advanced.func()
+checkLimits(true)
+assert(profit.get()=="37c" and config.minimumProfit==37)
+profit.set(path,"1s")
+assert(type(options.watchlist.validate(nil,"1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17"))=="string")
 options.enabled.set({"enabled"},false)
 Auctions:Scan()
 assert(not options.open.func(),"disabled Auctions reported a successful launch")
@@ -221,6 +259,7 @@ assert(options.watchlist.validate(nil,links)==true)
 assert(type(options.watchlist.validate(nil,"2592 Broken"))=="string")
 options.watchlist.set({"watchlist"},links)
 assert(#Auctions:Watchlist()==1 and Auctions:Watchlist()[1]==2592)
+assert(options.watchSummary.name()=="Watching (1): Wool Cloth", "Show the effective, deduplicated list")
 options.enabled.set({"enabled"},true)
 assert(options.open.func(),"visible Auctions failed to report launch success")
 assert(Auctions.window.frame:IsShown() and Auctions.window.skinned)
@@ -507,7 +546,6 @@ C_Map=nil
 fireProfile("OnProfileReset")
 A_Admin=true
 function LibStub() return {GetAddon=function(_,name) assert(name=="Sunder"); return Core end} end
-Core.features={auctions=Core.feature}
 Core.Libs.AceConfigRegistry={ValidateOptionsTable=function() end}
 Core.Libs.AceConfigDialog={Close=function() end}
 local getModule=Core.GetModule

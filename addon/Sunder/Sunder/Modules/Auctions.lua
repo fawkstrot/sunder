@@ -98,7 +98,8 @@ end
 
 function Auctions.ItemName(itemID)
   local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
-  return name or ("Item %d"):format(itemID)
+  if name and name ~= "" and name ~= "Unknown" and name ~= _G.UNKNOWN and name ~= _G.UNKNOWNOBJECT then return name end
+  return Model.DefaultNames[itemID] or ("Item %d"):format(itemID)
 end
 
 function Auctions:Watchlist()
@@ -592,6 +593,13 @@ local function setSetting(info, value)
   Auctions:RefreshPreferences()
 end
 
+local function parseProfit(value)
+  -- A bare number means gold in the trade log. Require explicit coins here.
+  if type(value) ~= "string" or not value:find("[gGsScC]%s*$") then return end
+  local copper = Auctions.ParseMoney(value)
+  if copper and copper <= 10000 then return copper end
+end
+
 local function range(name, order, min, max, step, desc)
   return {
     type = "range", name = name, order = order, min = min, max = max, step = step, desc = desc,
@@ -610,23 +618,43 @@ Core:RegisterFeature("auctions", {
     Auctions:RefreshPreferences()
   end,
   buildOptions = function()
-    return {type = "group", args = {
+    local args = {
       enabled = {type = "toggle", name = "Enable Auctions", order = 1, width = "full", get = getSetting, set = setSetting},
-      open = {type = "execute", name = "Open Auctions", order = 2, arg = "openWindow", func = function() return Auctions:Open() end,
+      open = {type = "execute", name = "Open results and trade log", order = 2, width = "full", arg = "openWindow", func = function() return Auctions:Open() end,
         disabled = function() return not settings().enabled end},
+      watchSummary = {type = "description", order = 2.25, name = function()
+        local items, names = Auctions:Watchlist(), {}
+        for i, id in ipairs(items) do names[i] = Auctions.ItemName(id) end
+        local title = items == Model.DefaultWatchlist and "Default watchlist (%d): %s" or "Watching (%d): %s"
+        return title:format(#items, table.concat(names, ", "))
+      end},
       watchHelp = {type = "description", order = 2.5,
-        name = "Enter up to 16 commodity item IDs or links, separated by spaces or commas. Leave blank to use the default watchlist."},
+        name = "Enter up to 16 item IDs or links separated by spaces or commas. Clear the field to restore the default list."},
       watchlist = {type = "input", name = "Custom watchlist", order = 3, width = "full", get = getSetting, set = setSetting,
         validate = function(_, value) local items, failure = Auctions.ParseWatchlist(value); return items and true or failure end},
       limits = {type = "header", name = "Purchase limits", order = 3.5},
       maxTradePercent = range("Spend per trade (%)", 4, 1, 10, 1, "Maximum share of available gold to spend on one trade."),
-      maxExposurePercent = range("Total exposure (%)", 5, 1, 30, 1, "Maximum share of your gold and recorded inventory value committed to open trades and deposits."),
+      maxExposurePercent = range("Open trades (%)", 5, 1, 30, 1, "Maximum share of your gold and recorded inventory value committed to open trades and deposits."),
       maxSessionPercent = range("Spend per login (%)", 6, 1, 30, 1, "Limit recorded purchases to this share of your starting gold. Resets on reload or logout."),
-      maxUnits = range("Units per trial", 7, 1, 40, 1, "New markets start with at most five units. Completed trades can change the suggested quantity."),
-      estimates = {type = "header", name = "Profit estimates", order = 7.5},
+      maxUnits = range("Max units per trade", 7, 1, 40, 1, "New markets start with at most five units. Completed trades can change the suggested quantity."),
+      estimates = {type = "header", name = "Listing and profit estimates", order = 7.5},
       duration = {type = "select", name = "Listing duration", order = 8, values = {[2] = "2 hours", [8] = "8 hours", [24] = "24 hours"},
         get = getSetting, set = setSetting},
-      minimumProfit = range("Min. profit (copper)", 9, 0, 10000, 100, "Estimated net gain required for the whole recommended lot."),
-    }}
+      profitHelp = {type = "description", order = 8.5,
+        name = "Set the minimum estimated profit for the whole lot, from 0c to 1g. Use g for gold, s for silver and c for copper, such as 2s 5c."},
+      minimumProfit = {type = "input", name = "Minimum profit per lot", order = 9, width = "full",
+        get = function() return Auctions.Money(settings().minimumProfit) end,
+        validate = function(_, value)
+          return parseProfit(value) and true or "Enter an amount from 0c to 1g, such as 2s 5c."
+        end,
+        set = function(info, value)
+          local copper = parseProfit(value)
+          if copper then setSetting(info, copper) end
+        end},
+    }
+    Core:AddDisclosure(args, "advanced", 3.25, "Show limits and listing settings", "Hide limits and listing settings",
+      {"limits", "maxTradePercent", "maxExposurePercent", "maxSessionPercent", "maxUnits",
+       "estimates", "duration", "profitHelp", "minimumProfit"})
+    return {type = "group", args = args}
   end,
 })

@@ -8,7 +8,7 @@ Click **Accept** (or **Okay** in standalone settings) to add or select the chara
 
 Check the selected character before granting access. The list belongs to the character you are playing and stays separate from favorites, guild membership and Battle.net friendships.
 
-The **Character** menu shows **No characters yet** and stays disabled until you add someone. Adding a character selects them. After a reload or removal, **Select a character** appears if any entries remain. Choose a name to edit its permissions. The saved grants stay active without a selection.
+The **Character** menu shows **No characters yet** and stays disabled until you add someone. Adding a character selects them. After a reload or removal, **Select a character** appears if any entries remain. Choose a name to see its permissions. **Remove and revoke access** asks you to confirm that character. Changing the selection or its permissions invalidates a pending removal. The saved grants stay active without a selection.
 
 Each permission starts off. You can give someone either permission or both.
 

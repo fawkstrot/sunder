@@ -74,7 +74,8 @@ local function copyDefaults(values)
   return copy
 end
 
-local function resetFilters()
+local function resetFilters(info)
+  if not Core.AcceptCurrentProfile(info) then return end
   local settings = Meters:GetSettings()
   settings.categories, settings.spells = copyDefaults(Core.defaults.profile.stunMeters.categories), {}
   Meters:RefreshSettings()
@@ -86,22 +87,24 @@ local function buildTrackingOptions()
     args = {
       enabled = toggle("Enable Stun Meters", 1, "Show active crowd control on your current target."),
       status = {type = "description", order = 2, arg = "liveDescription", name = function() return Meters:GetStatus() end},
+      units = {type = "header", name = "Who to track", order = 2.5},
       trackFocus = toggle("Also track focus", 3, "Give your focus its own stack when it is different from your target."),
       enemiesOnly = toggle("Enemies only", 4, "Limit the target and focus stacks to units you can attack."),
       onlyMine = toggle("Only show my effects", 5, "Limit the display to your own crowd control, including effects the client attributes to your pets."),
+      bars = {type = "header", name = "Bar order and limits", order = 5.5},
       sort = selectOption("Bar order", 6, {
         expiration = "Next to expire", newest = "Newest first", ability = "Ability name",
       }, {"expiration", "newest", "ability"}, "With source colors, order applies within each source group."),
       maxBars = range("Bars per group", 7, 1, 12, 1, "Each target or focus has its own stack. Source colors allow one group for your effects and one for other sources."),
       preview = {
-        type = "execute", order = 8, disabled = inCombat,
+        type = "execute", order = 2.1, disabled = inCombat,
         name = function() return Meters:IsPreviewing() and "Stop preview" or "Preview abilities" end,
-        desc = "Play a repeating sample sequence with multiple classes and different durations.",
+        desc = "Try sample bars even when live tracking is off.",
         func = function() Meters:RunLayoutCommand("preview") end,
       },
       timing = {
         type = "description", order = 9,
-        name = "Bars show the current aura’s actual remaining time, including any diminishing returns already applied. Immunity and future durations depend on the game.",
+        name = "Bars show remaining time after diminishing returns. They don’t predict immunity or future durations.",
       },
     },
   }
@@ -161,11 +164,13 @@ local function buildDisplayOptions()
   }
 end
 
-local function filterOption(name, order, setting, id)
+local function filterOption(name, order, setting, id, disabled)
   return {
     type = "toggle", name = name, order = order,
+    disabled = disabled,
     get = function() return Meters:GetSettings()[setting][id] ~= false end,
     set = function(_, value)
+      if disabled and disabled() then return end
       Meters:GetSettings()[setting][id] = value
       Meters:RefreshSettings()
     end,
@@ -173,30 +178,73 @@ local function filterOption(name, order, setting, id)
 end
 
 local function buildFilterOptions()
-  local categories = {
-    overview = {type = "description", order = 1,
-      name = "Stun Meters includes crowd control classified by the client across all classes. The client limits precise ability filtering on friendly units. Ability switches apply across catalogued spell ranks."},
-    reset = {type = "execute", order = 2, name = "Reset filters", func = resetFilters},
-  }
-  local args = {categories = {type = "group", order = 1, name = "Effect types", args = categories}}
-  for order, group in ipairs(Core.StunMetersSpellGroups) do
-    categories[group.key] = filterOption(group.name, order + 2, "categories", group.key)
+  -- Search is scoped to the options tree. Only a committed query scans the catalog.
+  local query, matches = "", {}
+  local names = {}
+  local lower = _G.strlower or string.lower
+  local function search(_, text)
+    query = text:match("^%s*(.-)%s*$")
+    matches = {}
+    if query == "" then return end
+    local term = lower(query)
+    local rank = term:match("^%d+$") and Core.StunMetersSpells[tonumber(term)]
+    for spell, name in pairs(names) do
+      if spell == rank or name:find(term, 1, true) then
+        matches[spell], matches[spell.class] = true, true
+      end
+    end
   end
+
+  local categories = {
+    reset = {type = "execute", order = 20, name = "Reset filters", func = resetFilters,
+      confirm = Core.ConfirmCurrentProfile, confirmText = "Reset all effect types and spell choices?"},
+  }
+  for order, group in ipairs(Core.StunMetersSpellGroups) do
+    categories[group.key] = filterOption(group.name, order, "categories", group.key)
+  end
+  local args = {
+    search = {type = "input", order = 1, name = "Spell name or ID", get = function() return query end, set = search},
+    clearSearch = {type = "execute", order = 2, name = "Clear search",
+      hidden = function() return query == "" end, func = function() search(nil, "") end},
+    noResults = {type = "description", order = 3, name = "No spells found. Try part of a name or a spell ID.",
+      hidden = function() return query == "" or next(matches) ~= nil end},
+    overview = {type = "description", order = 4,
+      name = "Each spell includes all known ranks. Turn on its effect type to edit it. The game limits spell filtering on friendly units."},
+    categories = {type = "group", inline = true, order = 6, name = "", args = categories},
+    classes = {type = "header", order = 7, name = "Spells by class",
+      hidden = function() return query ~= "" and not next(matches) end},
+  }
+  Core:AddDisclosure(args, "showCategories", 5, "Effect types", "Effect types", {"categories"})
+
   local classNames = _G.LOCALIZED_CLASS_NAMES_MALE or {}
-  for _, spell in ipairs(Core.StunMetersSpellFamilies) do
+  local order = 8
+  for index, spell in ipairs(Core.StunMetersSpellFamilies) do
     local class, spellID = spell.class, spell.id
     local section = args[class]
     if not section then
-      section = {type = "group", name = classNames[class] or class:sub(1, 1)..class:sub(2):lower(), args = {}}
+      local label = classNames[class] or class:sub(1, 1)..class:sub(2):lower()
+      section = {type = "group", inline = true, order = order + 1, args = {},
+        name = function() return query ~= "" and label or "" end}
       args[class] = section
+      local key = "show"..class
+      Core:AddDisclosure(args, key, order, label, label, {class})
+      -- Reveal search hits without changing which classes the player expanded.
+      local collapsed = section.hidden
+      args[key].hidden = function() return query ~= "" end
+      section.hidden = function(info)
+        if query ~= "" then return not matches[class] end
+        return collapsed(info)
+      end
+      order = order + 2
     end
     local name = _G.C_Spell and _G.C_Spell.GetSpellName and _G.C_Spell.GetSpellName(spellID)
-    local option = filterOption(name or spell.name, 1, "spells", tostring(spellID))
-    local category = spell.category
-    option.disabled = function() return Meters:GetSettings().categories[category] == false end
+    names[spell] = lower(name or spell.name)
+    local function disabled() return Meters:GetSettings().categories[spell.category] == false end
+    local option = filterOption(name or spell.name, index, "spells", tostring(spellID), disabled)
+    option.hidden = function() return query ~= "" and not matches[spell] end
     section.args["spell"..spellID] = option
   end
-  return {type = "group", name = "Filters", order = 3, childGroups = "tab", args = args}
+  return {type = "group", name = "Filters", order = 3, args = args}
 end
 
 local function buildNameplateOptions()
@@ -227,7 +275,7 @@ local function buildNameplateOptions()
       nameplateGap = range("Gap below plate", 5, 0, 24, 1),
       nameplateMaxBars = range("Bars per group", 6, 1, 3, 1, "The source palette can display one group for your effects and one for others."),
       preview = {
-        type = "execute", order = 7,
+        type = "execute", order = 2.5,
         disabled = previewDisabled,
         name = function() return Meters:IsPreviewing() and "Stop preview" or "Preview nameplate bars" end,
         func = function() if not previewDisabled() then Meters:RunLayoutCommand("preview") end end,

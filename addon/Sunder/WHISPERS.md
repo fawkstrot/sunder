@@ -83,7 +83,7 @@ Use `/sunder appearance` for **Typography** and **Frames and colors**, including
 
 Use `/sunder practice`, choose **Whispers** and type in **Practice reply (local only)** for a short exchange. Choose **Exit practice** to finish.
 
-Use `/sunder preview` or **Help & about → Practice** for a larger inbox. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Open the window menu to try locking, collapsing or maximizing. These changes last for the preview. Reply, search and size matching are unavailable while sampling.
+Use `/sunder preview` or **Help & about → Practice** for a larger inbox. Expand **Sample options…** for message counts, batches, sounds and automatic notifications. The default is ten sample people with 40 messages each, adjustable up to 30 people and 200 messages each. Try stars, pins, temporary groups and detached windows. Open the window menu to try locking, collapsing or maximizing. These changes last for the preview. Reply, search and size matching are unavailable while sampling.
 
 **Generate incoming message batch** adds 50 messages by default and plays one sound if enabled. Set automatic notifications every 2–30 seconds or choose **Run five-minute message test** to try bursts and quiet periods with a temporary 12-second idle delay. The countdown includes a stop control. **Clear all sample data** also turns off automatic sample notifications. Real whisper activity ends the preview. Samples never reach live recipients or saved history.
 

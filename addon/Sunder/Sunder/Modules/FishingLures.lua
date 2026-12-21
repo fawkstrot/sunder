@@ -185,7 +185,10 @@ function F:UpdateLure()
     self.lureExpires = GetTime() + ms / 1000
     if not self.lureClock then
       self.lureClock = C_Timer.NewTicker(1, function()
-        if self.lureExpires then tick(self) end
+        if self.lureExpires then
+          tick(self)
+          if Core.RefreshFeatureOptions then Core:RefreshFeatureOptions("fishing", true) end
+        end
       end)
     end
     tick(self)

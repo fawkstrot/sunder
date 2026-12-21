@@ -4,13 +4,15 @@ Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, se
 
 ## Find a setting
 
+- **Home** shows your current profile. Open a room or search history, then use **Window settings** or **Chat appearance** for setup.
 - **Chat** has seven pages in both hosts. Use **Windows** for size matching, **Appearance** for the live sample and styling, **Messages** for timestamps, and **Visibility** for dimming and motion. **Whispers**, **Guild** and **Party & Raid** cover room behavior. Try samples in **Help & about → Practice**.
 - Open the three-line window menu for **Window settings**, **Arrange window** and the position lock. **Window settings** shows normal width and height. Choose **Match size…** on the window you want to change. Select a source, then copy once or enable **Keep matched**. A lock pauses matching. Matches with detached native slots last until docking, closing or ending the session.
 - **Item Protection** locks individual physical copies. Remove protection before moving, equipping or using a copy. Check before selling, trading or destroying it. Those routes still require live verification.
 - **Fishing**, **Nameplates**, **Auctions**, **Stun Meters** and **Whitelist** have their own pages. Whitelist permissions start off and apply to individual characters.
-- **Sunder profiles** lets you create, copy, reset and transfer profiles. **Help & about** lists commands and shortcuts. Open `/sunder news` for version history.
+- **Profiles** starts with switching, creating and copying profiles. Paste a valid profile string to import a new one or replace the current profile. Open **Manage profiles** for delete and reset.
+- **Help & about** has getting-started tips, command lists, practice, shortcuts and diagnostics. Review the local layout report before sharing it. Open `/sunder news` for version history.
 
-You can reset Item Protection, Fishing or Auctions on its settings page. For Stun Meters, open **Tracking**. Each confirmation explains what will change. Your protected items, fishing equipment sets and auction records stay intact.
+You can reset Item Protection, Fishing or Auctions on its settings page. For Stun Meters, open **Tracking**. Expand **Reset options…**. Each confirmation explains what will change. Your protected items, fishing equipment sets and auction records stay intact.
 
 ## Chat shortcuts
 

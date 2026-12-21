@@ -51,6 +51,58 @@ assert(options.protect and options.saved and options.enabled,"established item l
 assert(not options.previewMode and not options.previewHeader and not options.testItem and not options.test,"developer testing controls exposed")
 -- Any saved experiment marker is inert: its protected GUID still acquires a strict lock.
 Core.db.char.protectedItems["Item-A"]={itemID=100,mode="disposal-preview"}
-items["0:1"]={guid="Item-A",itemID=100};P:Refresh()
+items={["0:1"]={guid="Item-A",itemID=100}};P:Refresh()
 assert(locked["Item-A"] and P.owned["Item-A"],"legacy experiment marker bypassed strict lock")
 ''')
+
+lua.execute("""
+local options=Core.features.itemProtection.buildOptions().args
+local display=options.bagControls
+assert(display.type=="select" and not options.alwaysShowControls,"expected one padlock display choice")
+assert(display.values.off=="Off" and display.values.hover=="On hover" and display.values.always=="Always")
+local settings=Core.db.profile.itemProtection
+settings.bagControls=false;settings.alwaysShowControls=true
+assert(display.get()=="off" and settings.alwaysShowControls,"reading a disabled preference lost its saved value")
+local attempts,releases=0,#unlockCalls
+local lock=C_Item.LockItem
+C_Item.LockItem=function(...) attempts=attempts+1;return lock(...) end
+display.set(nil,"hover")
+assert(display.get()=="hover" and settings.bagControls and not settings.alwaysShowControls)
+display.set(nil,"always")
+assert(display.get()=="always" and settings.bagControls and settings.alwaysShowControls)
+display.set(nil,"off")
+assert(display.get()=="off" and not settings.bagControls and settings.alwaysShowControls)
+options.tooltip.set(nil,false)
+assert(not options.tooltip.get() and display.get()=="off")
+Core.db.profile.itemProtection={enabled=true,bagControls=true}
+assert(display.get()=="hover","padlock choice held onto previous profile")
+Core.db.profile.itemProtection=settings
+P:Records()["Missing"]={itemID=100}
+assert(options.overview.name():find("Saved copies: 2. Active locks: 1. Needs attention: 1.",1,true))
+locked["Item-A"]=nil
+assert(options.overview.name():find("Active locks: 0",1,true))
+assert(not options.saved.values()["Item-A"]:find("Native lock active",1,true))
+locked["Item-A"]=true
+local copy=items["0:1"]
+items["0:1"]={guid="Replacement",itemID=100}
+locked["Replacement"]=true
+assert(options.overview.name():find("Active locks: 0",1,true),"counted another copy in a stale slot")
+assert(not options.saved.values()["Item-A"]:find("bag 0",1,true),"reported a replacement as the saved copy")
+items["0:1"]=copy
+locked["Replacement"]=nil
+local read=C_Item.IsLocked;C_Item.IsLocked=nil
+assert(options.protect.disabled() and options.status.name():find("unavailable"))
+assert(not options.saved.values()["Item-A"]:find("Native lock active",1,true))
+C_Item.IsLocked=read
+C_Item.LockItem=lock
+assert(attempts==0 and #unlockCalls==releases and locked["Item-A"],"settings inspection or display changed locks")
+local refreshed=0
+function Core:RefreshFeatureOptions(section)
+  assert(section=="itemProtection")
+  refreshed=refreshed+1
+end
+P:Schedule();P:Schedule();drain()
+assert(refreshed==1,"Inventory changes should refresh the open Item Protection page once")
+P:Unprotect("Item-A");drain()
+assert(refreshed>1 and not locked["Item-A"],"An outside action left the protection page stale")
+""")

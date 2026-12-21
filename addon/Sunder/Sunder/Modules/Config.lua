@@ -401,11 +401,22 @@ end
 
 -- AceConfigDialog injects option metadata into pooled widgets. Walk the
 -- current children at delivery time so no recycled controls are retained.
-local function refreshDimensions(widget, state)
+local function refreshPanel(widget, state)
   if not widget or (widget.frame and widget.frame.IsVisible and not widget.frame:IsVisible()) then return end
   local info = widget.GetUserDataTable and widget:GetUserDataTable()
   local option = info and info.option
-  if option and option.arg == "windowDimension" then
+  if state.section and option and info[1] == state.section then
+    state.visible = true
+    if option.arg == "liveDescription" and type(option.name) == "function" then
+      widget:SetText(option.name(info))
+    elseif option.type == "input" then
+      if (widget.button and widget.button:IsShown()) or (widget.editbox and widget.editbox:HasFocus()) then
+        state.editing = true
+      end
+    elseif option.type == "toggle" and widget.SetValue and type(option.get) == "function" then
+      widget:SetValue(option.get(info))
+    end
+  elseif not state.section and option and option.arg == "windowDimension" then
     state.visible = true
     if option.type == "description" then
       widget:SetText(option.name(info))
@@ -420,8 +431,28 @@ local function refreshDimensions(widget, state)
     end
   end
   if widget.children then
-    for _, child in ipairs(widget.children) do refreshDimensions(child, state) end
+    for _, child in ipairs(widget.children) do refreshPanel(child, state) end
   end
+end
+
+local function refreshStandalone(state)
+  refreshPanel(AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder, state)
+  local panels = AceConfigDialog.BlizOptions and AceConfigDialog.BlizOptions.Sunder
+  if panels then
+    for _, panel in pairs(panels) do refreshPanel(panel, state) end
+  end
+end
+
+-- Events can change a feature while its page is open. Update live captions
+-- in place. Only refresh choices on that page and preserve outstanding edits.
+function Core:RefreshFeatureOptions(section, valuesOnly)
+  local state = {section=section}
+  refreshStandalone(state)
+  if state.visible and not state.editing and not valuesOnly then
+    self.Libs.AceConfigRegistry:NotifyChange("Sunder")
+  end
+  local integration = self:GetModule("Ellesmere", true)
+  if integration and integration.RefreshFeatureOptions then integration:RefreshFeatureOptions(section, valuesOnly) end
 end
 
 -- A grip or Edit UI update can affect several matched windows in one pass.
@@ -436,11 +467,7 @@ function C:WindowGeometryChanged(structural)
     local mode = self.inspector and self.inspector.mode
     local rebuild = controlsChanged or mode=="match" or mode=="position"
     self.windowControlsChanged = nil
-    refreshDimensions(AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder, state)
-    local panels = AceConfigDialog.BlizOptions and AceConfigDialog.BlizOptions.Sunder
-    if panels then
-      for _, panel in pairs(panels) do refreshDimensions(panel, state) end
-    end
+    refreshStandalone(state)
     local integration = Core:GetModule("Ellesmere", true)
     if integration and integration.RefreshWindowDimensions then integration:RefreshWindowDimensions() end
     if rebuild then
@@ -552,7 +579,22 @@ function C:CommandAction(key)
   return commands[key]
 end
 
+-- Layout tools may be disabled even when the feature has stopped listening
+-- for gameplay events. Check the open page after combat handlers run.
+function C:CombatAvailabilityChanged()
+  C_Timer.After(0, function()
+    Core:RefreshFeatureOptions("stunMeters")
+    Core:RefreshFeatureOptions("itemProtection")
+  end)
+end
+
 function C:OnEnable()
+  if not self.availabilityEvents then
+    self.availabilityEvents = CreateFrame("Frame")
+    self.availabilityEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+    self.availabilityEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+    self.availabilityEvents:SetScript("OnEvent", function() self:CombatAvailabilityChanged() end)
+  end
   normalizeSettings()
   Core:RegisterFeature("chat", {name = "Chat", order = 10, buildOptions = getChatOptions})
   local options = Core:BuildOptions()
@@ -671,6 +713,14 @@ end
 -- that section only on navigation, never when registering an Edit UI link.
 function C:OpenSettings(section, subsection)
   local path = Core:GetSettingsPath(section, subsection)
+  if section=="nameplates" and subsection and path[2]=="advanced" and self.options then
+    local keys={distance="showDistance", visibility="showVisibility", fade="showFade"}
+    local action=self.options.args.nameplates.args.advanced.args[keys[subsection]]
+    if action then
+      action.func(nil,true)
+      Core.Libs.AceConfigRegistry:NotifyChange("Sunder")
+    end
+  end
   if subsection and path[1]=="chat" and self.options then
     local page=self.options.args.chat.args[path[2]].args
     local action

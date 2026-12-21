@@ -158,6 +158,8 @@ assert(v.summary.name():find("Idle 25%%") and v.combat.args.combatOpacity.hidden
 p.chatAlwaysVisible=true
 assert(v.fading.args.chatHoldTime.hidden() and v.fading.args.chatShowWhileTyping.hidden())
 local sample=options.args.about.args.practice.args.preview.args
+assert(sample.previewInterval.hidden())
+sample.customize.func(nil,true)
 p.whispers.previewAutoNotify=false
 assert(sample.previewInterval.hidden())
 p.whispers.previewAutoNotify=true

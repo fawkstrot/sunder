@@ -176,6 +176,9 @@ function P:Refresh()
   end
   self.lastError=nil
 end
+local function refreshOptions()
+  if Core.RefreshFeatureOptions then Core:RefreshFeatureOptions("itemProtection") end
+end
 function P:Schedule(discover)
   if self.shuttingDown then return end
   if discover then self.discoveryPending=true end
@@ -191,6 +194,7 @@ function P:Schedule(discover)
       self:DiscoverButtons()
     end
     self:UpdateBadges()
+    refreshOptions()
   end)
 end
 function P:Protect(id)
@@ -204,6 +208,7 @@ function P:Protect(id)
   if accessible(item.info.hyperlink) and type(item.info.hyperlink)=="string" then record.link=item.info.hyperlink end
   self:Records()[id]=record
   self:Refresh()
+  refreshOptions()
   if self.owned[id] and self:IsLocked(item.location) then self:Notify("Native lock applied. Unprotect this copy before moving or using it.")
   else self:Notify("Item saved, but not locked yet: "..(self.errors[id] or self.status[id] or "item busy")) end
 end
@@ -213,6 +218,7 @@ function P:Unprotect(id)
   if not self:Release(id) then return self:Notify("Native lock could not be released. Protection remains saved.") end
   self:Records()[id]=nil
   if self.status then self.status[id]=nil end
+  refreshOptions()
   self:Notify("Item protection removed.")
 end
 function P:Toggle(id)
@@ -258,13 +264,37 @@ function P:Candidates()
   end
   return values
 end
+-- A saved copy or a cached successful lock alone cannot confirm current protection.
+local function savedState(self,id)
+  if not self:Available() then return "Native lock status unavailable" end
+  local state=self.status and self.status[id]
+  if not cfg().enabled then
+    return state=="Could not confirm unlock" and state or "Protection disabled"
+  end
+  local item=self.inventory and self.inventory[id]
+  if item and not sameCopy(item.location,id) then return "Checking item location" end
+  if state=="Native lock active" and not (item and self.owned and self.owned[id] and self:IsLocked(item.location)) then
+    return "Lock not confirmed",item
+  end
+  return state or "Checking native lock",item
+end
+local function protectionSummary()
+  local saved,active=0,0
+  for id in pairs(Core.db.char.protectedItems or {}) do
+    saved=saved+1
+    if savedState(P,id)=="Native lock active" then active=active+1 end
+  end
+  if saved==0 then return "Protect one copy of an item without locking other copies." end
+  if not cfg().enabled then return string.format("Saved copies: %d. Protection is off.",saved) end
+  return string.format("Saved copies: %d. Active locks: %d. Needs attention: %d.",saved,active,saved-active)
+end
 function P:SavedValues()
   local values={}
   for id,record in pairs(self:Records()) do
-    local item=self.inventory and self.inventory[id]
-    local where=item and ("  (bag "..item.bag..", slot "..item.slot..")") or ""
-    local state=self.status and self.status[id] or (cfg().enabled and "Checking native lock" or "Protection disabled")
-    values[id]=(record.link or ("Item "..tostring(record.itemID)))..where.." — "..state
+    local state,item=savedState(self,id)
+    local name=record.link or string.format("Item %s",tostring(record.itemID))
+    values[id]=item and string.format("%s (bag %d, slot %d) — %s",name,item.bag,item.slot,state)
+      or string.format("%s — %s",name,state)
   end
   return values
 end
@@ -521,11 +551,8 @@ Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOpti
   resetPrompt="Reset Item Protection settings? Your list of protected items will be kept.",
   buildOptions=function()
   return {type="group",args={
-    overview={type="description",order=1,fontSize="medium",
-      name="Lock one copy of an item in your bags. Remove its lock before moving, equipping or using it."},
-    verification={type="description",order=2,
-      name="Check before selling, trading or destroying an item. Native locks may not prevent these actions."},
-    enabled={type="toggle",name="Enable item protection",order=3,disabled=function()return InCombatLockdown() end,
+    overview={type="description",order=1,fontSize="medium",arg="liveDescription",name=protectionSummary},
+    enabled={type="toggle",name="Enable item protection",order=2,disabled=function()return InCombatLockdown() end,
       get=function()return cfg().enabled end,set=function(_,value)
         if InCombatLockdown() then P:Notify("Change item protection after combat.");return end
         cfg().enabled=value
@@ -533,30 +560,39 @@ Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOpti
         P:UpdateBadges()
         if value then P:Schedule(true) end
       end},
-    status={type="description",order=4,arg="liveDescription",name=function()
+    status={type="description",order=3,arg="liveDescription",name=function()
       if not P:Available() then return "Native item locks are unavailable on this client." end
       if InCombatLockdown() then return "You can change item locks after combat." end
-      if not cfg().enabled then return "Protection is off. Your saved items are kept." end
-      if P.lastError then return "Last lock error: "..P.lastError end
-      return "Use a bag padlock or assign a shortcut under Key Bindings → Sunder."
+      if not cfg().enabled then return "Turn on protection to lock saved copies in your bags." end
+      if P.lastError then return string.format("Last lock error: %s",P.lastError) end
+      return "Remove protection before moving, equipping or using a saved copy."
     end},
+    verification={type="description",order=4,
+      name="Check before selling, trading or destroying an item. Locks may not prevent these actions."},
     protect={type="select",name="Protect a bag item",order=5,width="full",values=function()return P:Candidates() end,
       get=function()return "__choose" end,set=function(_,id)if id~="__choose" then P:Protect(id)end end,disabled=controlsDisabled},
-    savedHeader={type="header",name="Saved items",order=6},
-    empty={type="description",order=6.1,name="No items saved. Choose an item above to protect it.",
+    savedHeader={type="header",name="Saved copies",order=6},
+    empty={type="description",order=6.1,name="No copies saved yet.",
       hidden=function()return next(P:Records())~=nil end},
     saved={type="multiselect",name="Uncheck a copy to remove its protection",order=6.2,
       hidden=function()return next(P:Records())==nil end,disabled=function()return InCombatLockdown() end,
       values=function()return P:SavedValues()end,get=function(_,id)return not not P:Records()[id]end,
       set=function(_,id,value)if not value then P:Unprotect(id)end end},
     display={type="header",name="Bags and tooltips",order=7},
-    tooltip={type="toggle",name="Show protection in item tooltips",order=8,
+    tooltip={type="toggle",name="Show protection in item tooltips",order=10,
       get=function()return cfg().tooltip end,set=function(_,value)cfg().tooltip=value end},
-    bagControls={type="toggle",name="Show padlocks when hovering over bag items",order=9,
-      get=function()return cfg().bagControls~=false end,set=function(_,value)cfg().bagControls=value;P:UpdateBadges() end},
-    alwaysShowControls={type="toggle",name="Always show padlocks",order=10,
-      desc="Show a padlock on every bag item. Protected items always show their badge.",
-      get=function()return not not cfg().alwaysShowControls end,set=function(_,value)cfg().alwaysShowControls=value;P:UpdateBadges() end,
-      disabled=function()return cfg().bagControls==false end},
+    bagControls={type="select",name="Bag padlocks",order=8,
+      values={off="Off",hover="On hover",always="Always"},sorting={"off","hover","always"},
+      get=function()
+        if cfg().bagControls==false then return "off" end
+        return cfg().alwaysShowControls and "always" or "hover"
+      end,
+      set=function(_,value)
+        cfg().bagControls=value~="off"
+        if value~="off" then cfg().alwaysShowControls=value=="always" end
+        P:UpdateBadges()
+      end},
+    badgeHelp={type="description",order=9,
+      name="Saved copies keep their badges when padlocks are off. Choose Sunder in Key Bindings to assign a shortcut."},
   }}
 end})

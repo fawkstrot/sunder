@@ -11,7 +11,6 @@ N={}; callbacks={}; combat=false; instance="none"; writes=0
 config={enabled=false,mode="bars",instanceMode="inherit",nameColor="class",barColor="class",size=0}
 Core={db={char={},profile={nameplates=config},RegisterCallback=function(_,e,f) callbacks[e]=f end}}
 function Core:GetModule()return N end
-function Core:RegisterFeature(id,f)assert(id=="nameplates");feature=f end
 function InCombatLockdown()return combat end
 function IsInInstance()return instance~="none",instance end
 function CreateFrame()
@@ -33,9 +32,11 @@ function SetCVar(k,value)
  if N.events then N.events.OnEvent(N.events,"CVAR_UPDATE",k,value) end
 end
 ''')
+lua.execute('assert(loadstring(...))("Sunder",{Core})', (root/'Sunder/Features.lua').read_text(encoding='utf-8-sig'))
 source = (root/'Sunder/Modules/Nameplates.lua').read_text(encoding='utf-8-sig')
 lua.execute('assert(loadstring(...))("Sunder",{Core})', source)
 lua.execute('''
+feature=assert(Core.features.nameplates)
 N:OnEnable();assert(writes==0 and not next(N:Ledger()))
 config.enabled=true;N:Refresh();assert(cvars[v]=="1" and cvars[n]=="0" and cvars[nc]=="1" and cvars[bc]=="1")
 assert(cvars.nameplateShowEnemies=="1" and cvars[sz]=="2")
@@ -55,7 +56,10 @@ assert(feature.buildOptions().args.friendly.args.size.values()[4]=="Extra large"
 assert(feature.buildOptions().args.friendly.args.sizeSource.name():find("Medium",1,true),
   "the original size option must remain available to the moved live description")
 -- External ownership, no automatic reassertion loops, explicit reacquisition.
+local changes=0
+function Core:RefreshFeatureOptions(section) assert(section=="nameplates");changes=changes+1 end
 SetCVar(nc,"0");N:Refresh();assert(cvars[nc]=="0" and N.blocked[nc] and not N:Ledger()[nc])
+assert(changes==1,"External CVar updates should refresh only the nameplate page")
 N.blocked=nil;N:OnEnable();assert(cvars[nc]=="0" and N.blocked[nc])
 assert(N:Status():match("another addon"));N:Reapply();assert(cvars[nc]=="1" and N:Ledger()[nc].original=="0")
 config.nameColor="keep";N:Refresh();assert(cvars[nc]=="0")
@@ -86,27 +90,42 @@ function GetCVarDefault(key)
 end
 function IsAddOnLoaded(name) return name=="EllesmereUINameplates" and ellesmereLoaded end
 local args=feature.buildOptions().args
-local distance=args.distance.args[range]
-local distanceOverride=args.distance.args[range.."Override"]
-local distanceSource=args.distance.args[range.."Source"]
+local advanced=assert(args.advanced,"Plate overrides must be separate from world graphics").args
+assert(args.friendly.order < args.advanced.order and args.advanced.order < args.world.order)
+assert(args.friendly.args.reapply and not advanced.reapply and not args.world.args.advancedEnabled)
+local count=writes
+local friendly=args.friendly.args
+assert(friendly.sizeSource.hidden() and friendly.overlap.hidden())
+ellesmereLoaded=true; assert(not friendly.overlap.hidden()); ellesmereLoaded=false
+friendly.showSources.func();assert(not friendly.sizeSource.hidden())
+assert(advanced.distance.hidden() and advanced.visibility.hidden() and advanced.fade.hidden())
+advanced.showDistance.func()
+assert(not advanced.distance.hidden() and advanced.visibility.hidden() and count==writes and not config.advancedEnabled)
+local distance=advanced.distance.args[range]
+local distanceOverride=advanced.distance.args[range.."Override"]
+local distanceSource=advanced.distance.args[range.."Source"]
 local view=args.world.args[graphics]
 local viewOverride=args.world.args[graphics.."Override"]
-local enemies=args.visibility.args.nameplateShowEnemies
+local enemies=advanced.visibility.args.nameplateShowEnemies
 assert(distance.type=="range" and distance.min==10 and distance.max==45 and distance.step==1)
 assert(distance.disabled() and distanceOverride.disabled() and distance.get()==45)
 assert(distanceSource.name():find("Blizzard default",1,true))
-local verticalOption=args.distance.args[vertical]
-assert(verticalOption.hidden and verticalOption.hidden() and args.distance.args[vertical.."Source"].hidden(),
+local verticalOption=advanced.distance.args[vertical]
+assert(verticalOption.hidden and verticalOption.hidden() and advanced.distance.args[vertical.."Source"].hidden(),
   "missing client controls and blank source rows should stay out of the active list")
 assert(not distanceOverride.hidden() and not distanceSource.hidden())
 -- A native value beyond Sunder's limits must not look clamped before opting in.
 cvars[range]="60"
 assert(distance.hidden() and distanceSource.name():find("Current: 60",1,true),
   "inactive slider contradicts the actual inherited distance")
+config.overrides={[range]="80"}
+assert(distance.hidden() and distanceSource.name():find("80") and not advanced.distance.args[range.."Clear"].hidden())
+distance.set(nil,30);assert(config.overrides[range]=="80" and writes==count)
+advanced.distance.args[range.."Clear"].func();assert(not config.overrides[range])
 cvars[range]="45.000000"
 distanceOverride.set(nil,true)
 assert(not distanceOverride.get(), "a stale callback enabled an override with advanced overrides off")
-args.distance.args.advancedEnabled.set({"advancedEnabled"},true)
+advanced.advancedEnabled.set({"advancedEnabled"},true)
 assert(not distanceOverride.disabled() and distance.disabled())
 distanceOverride.set(nil,true)
 assert(not distance.hidden() and not distance.disabled())
@@ -114,8 +133,8 @@ distance.set(nil,40)
 assert(cvars[range]=="40" and N:Ledger()[range].original=="45.000000")
 assert(view.type=="range" and view.min==0 and view.max==9 and view.step==1)
 distance.set(nil,"46");assert(cvars[range]=="40")
-assert(args.distance.args.nameplateMaxVerticalDistance.disabled())
-local player=args.distance.args[playerRange]
+assert(advanced.distance.args.nameplateMaxVerticalDistance.disabled())
+local player=advanced.distance.args[playerRange]
 assert(player.type=="select" and player.values().default=="Blizzard default (40)")
 player.set(nil,"50");assert(cvars[playerRange]=="30")
 player.set(nil,"default");assert(tonumber(cvars[playerRange])==40)
@@ -131,7 +150,7 @@ player.set(nil,"")
 cvars[vertical]="25"
 assert(not verticalOption.hidden())
 verticalOption.set(nil,"0");assert(cvars[vertical]=="0")
-args.distance.args[vertical].set(nil,"");assert(cvars[vertical]=="25")
+advanced.distance.args[vertical].set(nil,"");assert(cvars[vertical]=="25")
 assert(distanceSource.name():find("Current: 40",1,true) and distanceSource.name():find("Inherited: 45",1,true))
 enemies.set(nil,"0");assert(cvars.nameplateShowEnemies=="0")
 viewOverride.set(nil,true)
@@ -215,7 +234,7 @@ N:OnEvent("CVAR_UPDATE",range)
 N:Refresh()
 assert(N:Ledger()[range] and N:Ledger()[range].original=="40" and not N.blocked[range])
 assert(distance.hidden() and distance.disabled() and not distanceSource.hidden())
-local clear=args.distance.args[range.."Clear"]
+local clear=advanced.distance.args[range.."Clear"]
 assert(clear and not clear.hidden())
 clear.func()
 assert(not config.overrides[range] and writes==priorWrites and clear.hidden())
@@ -227,7 +246,37 @@ assert(player.hidden() and not player.values().default and not distanceOverride.
 C_CVar=nil
 SetCVar(graphics,"8");N:Refresh();assert(N.blocked[graphics] and cvars[graphics]=="8")
 N:Reapply();assert(cvars[graphics]=="7")
-args.distance.args.advancedEnabled.set({"advancedEnabled"},false);assert(cvars[graphics]=="8")
+advanced.advancedEnabled.set({"advancedEnabled"},false);assert(cvars[graphics]=="8")
+local master=advanced.advancedEnabled
+local info={"advancedEnabled"}
+assert(master.confirm(info,true):find("world") and not master.confirm({},false))
+config.overrides[graphics]="6"
+master.set(info,true);assert(not config.advancedEnabled and cvars[graphics]=="8")
+local other={"advancedEnabled"}
+assert(master.confirm(other,true))
+Core.db.profile.nameplates={overrides={[graphics]="6"}}
+master.set(other,true)
+assert(not Core.db.profile.nameplates.advancedEnabled and cvars[graphics]=="8")
+Core.db.profile.nameplates=config
+local fresh={"advancedEnabled"}
+assert(master.confirm(fresh,true))
+master.set(fresh,true);assert(config.advancedEnabled and cvars[graphics]=="6")
+master.set({"advancedEnabled"},false);assert(cvars[graphics]=="8")
+assert(master.confirm(fresh,true))
+master.set(fresh,true);assert(config.advancedEnabled and cvars[graphics]=="6")
+local restore=args.friendly.args.reapply
+local snapshot={}
+assert(restore.confirm(snapshot):find("world"))
+SetCVar(graphics,"7")
+config.overrides[graphics]="5"
+restore.func(snapshot)
+assert(cvars[graphics]=="7","A stale confirmation took over world settings from Friendly display")
+config.overrides[graphics]="6"
+local final={}
+assert(restore.confirm(final))
+restore.func(final)
+assert(cvars[graphics]=="6","Confirmed reapplication did not reclaim the user's preference")
+master.set({"advancedEnabled"},false);assert(cvars[graphics]=="7")
 ellesmereLoaded=false;config.enabled=true
 ''')
 

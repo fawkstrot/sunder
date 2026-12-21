@@ -12,7 +12,7 @@ Extract the clean ZIP into `Interface/AddOns`. For an existing ROTBOT Forever in
 
 Type `/sunder` or click the minimap emblem to open Home. Right-click the emblem for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. Drag to reposition it. The short alias `/sun` registers when available. Previous aliases and item protection bindings still work.
 
-Both standalone settings and Ellesmere put **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **Guild** and **Party & Raid** under **Chat**. They use the same profile. Open **Help & about → Practice** to try settings with sample conversations.
+Both standalone settings and Ellesmere put **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **Guild** and **Party & Raid** under **Chat**. The Home page shows the current profile and links directly to Window settings and Chat appearance. Use **Profiles** to switch, transfer or manage profiles. Open **Help & about → Practice** to try settings with sample conversations.
 
 | What you want to do | Where to start |
 | --- | --- |

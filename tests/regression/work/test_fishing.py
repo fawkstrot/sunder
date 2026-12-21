@@ -49,6 +49,8 @@ end
 function peace() combat=false; F:OnEvent("PLAYER_REGEN_ENABLED") end
 function action(key) return F.owner and F.owner.bindings[key] or permanent[key] end
 ''')
+features=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Features.lua').read_text(encoding='utf-8-sig')
+lua.execute('local owner={};assert(loadstring(...))("Sunder",{owner});Core.AddDisclosure=owner.AddDisclosure',features)
 source=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Modules/Fishing.lua').read_text(encoding='utf-8-sig')
 lua.execute('local chunk=assert(loadstring(...));chunk("Sunder",{Core})',source)
 lure_source=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Modules/FishingLures.lua').read_text(encoding='utf-8-sig')
@@ -57,12 +59,29 @@ macro_source=(Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Modules/FishingMacro
 lua.execute('local chunk=assert(loadstring(...));chunk("Sunder",{Core})',macro_source)
 lua.execute('''
 F:OnEnable();assert(not F.owner and not F.wanted)
+local page=Core.feature.buildOptions().args
+assert(page.mode.order<page.intro.order and page.status.order<page.autoPole.order and page.key.order<page.intro.order,
+       "Show mode and key state before setup instructions")
+assert(page.status.name():find("SPACE") and page.status.name():find("off"))
+conflict=true;assert(page.status.name():find("Better Fishing"));conflict=false
+assert(page.gearStatus.hidden() and page.macro.hidden() and page.equipment.hidden())
+page.gearSetup.func()
+assert(not page.gearStatus.hidden() and not page.macro.hidden() and not page.equipment.hidden())
+assert(page.fishingSet.get()=="none" and page.normalSet.values().none and page.gearStatus.name())
+assert(not Core.db.char.fishingGear and not F.owner and not F.macroScheduled,"Inspection must be read-only")
+local refreshed=0
+Core.Libs={AceConfigRegistry={NotifyChange=function(_,name) assert(name=="Sunder");refreshed=refreshed+1 end}}
 F:Command("on");assert(action("SPACE")=="CLICK SunderFishingButton:LeftButton")
+assert(refreshed==1,"Mode commands should refresh settings")
+Core.Libs=nil
+assert(page.mode.get() and page.status.name():find("cast"))
 assert(F.button.attrs.spell==7731 and F.button.attrs.useOnKeyDown==true)
 assert(#F.button.clicks==2 and F.owner.condition=="[combat] combat; peace")
 channel="Fishing";F:OnEvent("UNIT_SPELLCAST_CHANNEL_START","target");assert(F.applied=="Cast")
 F:OnEvent("UNIT_SPELLCAST_CHANNEL_START","player");assert(action("SPACE")=="INTERACTTARGET" and cvars.SoftTargetInteract=="3")
+assert(page.status.name():find("splash"))
 stateCombat();assert(action("SPACE")=="JUMP")
+assert(page.mode.get() and page.status.name():find("combat") and page.status.name():find("SPACE"))
 F:SetKey("F8");F:SetMode(false);assert(action("F8")=="ACTIONBUTTON1")
 channel=nil;peace();assert(action("SPACE")=="JUMP" and cvars.SoftTargetInteract=="0")
 F:SetMode(true);assert(action("F8"):match("CLICK"));F:SetKey("SHIFT-F");assert(action("F8")=="ACTIONBUTTON1")
@@ -146,6 +165,11 @@ register_ellesmere(settings)
 enable_inputs(settings)
 settings.execute('''
 local fish = options.args.fishing.args
+assert(fish.lureChoice.hidden() and fish.lureDetail.hidden() and fish.lureDisplay.hidden() and fish.lureAlerts.hidden())
+fish.gearSetup.func()
+assert(not fish.equipment.hidden() and fish.gearHelp.hidden() and fish.macroHelp.hidden())
+fish.autoLure.set(nil,true)
+assert(not fish.lureChoice.hidden() and not fish.lureDisplay.hidden() and not fish.lureAlerts.hidden())
 assert(fish.fishingSet.disabled() and fish.normalSet.disabled() and fish.macro.disabled() and fish.equipment.disabled(),
        "no equipment-set API but setup actions look available")
 assert(options.args.fishing.order < options.args.nameplates.order)
@@ -157,6 +181,11 @@ for _,id in ipairs({"6533","6811"}) do
   assert(detail:find("Aquadynamic",1,true) and detail:find(id=="6533" and "+100" or "+50",1,true))
   assert(choice and choice~=fish.lureChoice.values().best)
 end
+fish.lureDisplay.set(nil,false)
+fish.autoLure.set(nil,false)
+assert(fish.lureChoice.hidden() and fish.lureDetail.hidden() and fish.lureDisplay.hidden())
+fish.autoLure.set(nil,true)
+assert(fish.lureChoice.get()=="6811" and not fish.lureDisplay.get() and not fish.lureDetail.hidden())
 fish.lureChoice.set(nil,"best")
 assert(fish.lureDetail.hidden())
 renderNative("fishing")
@@ -167,6 +196,7 @@ assert(fish.key.get()=="SPACE" and not modules.Fishing.owner)
 box:SetText("ctrl-f8");box:fire("OnTextChanged",true);box:fire("OnEnterPressed")
 assert(fish.key.get()=="CTRL-F8" and not modules.Fishing.owner)
 -- A reset can refresh a focused row. Frame-pool cleanup sends a late blur.
+if fish.manageSettings then fish.manageSettings.func(nil,true) end
 local native=renderNative("fishing")
 local old=assert(inputs[fish.key.name])
 assert(old:GetText()=="CTRL-F8")
@@ -203,4 +233,60 @@ pending:fire("OnEnterPressed")
 assert(fish.key.get()=="F3" and pending:GetText()=="F3","A pending edit overwrote a more recent setting")
 pending:SetText("F5");pending:fire("OnTextChanged",true);pending.accept:fire("OnClick")
 assert(fish.key.get()=="F5","A current input rejected a new edit after resync")
+
+-- A live key/stage change is visible without rebuilding an unrelated page
+-- or discarding a draft. Exercise the real feature event and both hosts.
+local active,shown="fishing",true
+local rebuilds,updates,callbacks=0,0,{}
+function EllesmereUI.GetPluginModuleKey(_,key) return key end
+function EllesmereUI:GetActiveModule() return active end
+function EllesmereUI:IsShown() return shown end
+function EllesmereUI.RegisterWidgetRefresh(fn) callbacks[#callbacks+1]=fn end
+function EllesmereUI:RefreshPage(rebuild)
+  if rebuild then rebuilds=rebuilds+1 end
+  for _,callback in ipairs(callbacks) do callback() end
+end
+local captions={}
+local make=makeFrame
+function makeFrame(kind,...)
+  local widget=make(kind,...)
+  if kind=="Label" then captions[#captions+1]=widget end
+  return widget
+end
+local function caption(text)
+  for _,widget in ipairs(captions) do if widget.text==text then return true end end
+end
+local F=modules.Fishing
+F.wanted=true; F.applied="Cast"
+renderNative("fishing")
+local key=assert(inputs[fish.key.name])
+local ace=core.Libs.AceConfigDialog
+local editing=true
+local desc={GetUserDataTable=function()return {"fishing","status",option=fish.status} end,
+  SetText=function(_,text) updates=updates+1;aceCaption=text end}
+local draft={GetUserDataTable=function()return {"fishing","key",option=fish.key} end,
+  button={IsShown=function() return editing end},editbox={HasFocus=function()return false end}}
+local visible=true
+ace.OpenFrames={Sunder={frame={IsVisible=function() return visible end},children={desc,draft}}}
+local notifications=0
+function core.Libs.AceConfigRegistry:NotifyChange(name)
+  assert(name=="Sunder");notifications=notifications+1
+end
+key:fire("OnEditFocusGained");key:SetText("F6");key:fire("OnTextChanged",true)
+function InCombatLockdown() return true end
+F:OnEvent("PLAYER_REGEN_DISABLED")
+assert(aceCaption==fish.status.name() and aceCaption:find("combat"),"Standalone caption stayed stale")
+assert(caption(aceCaption),"Ellesmere caption stayed stale")
+assert(notifications==0 and rebuilds==0 and key:GetText()=="F6","Combat dropped a pending edit")
+key:fire("OnEscapePressed")
+assert(key:GetText()=="F5" and rebuilds==1,"Refresh queued during editing never caught up")
+editing=false
+F:RefreshFishingOptions()
+assert(notifications==1)
+F:RefreshFishingOptions(true)
+assert(notifications==1 and updates>=3,"A timer tick rebuilt the settings")
+local last,prior=updates,rebuilds
+visible=false; active="profile"
+F:RefreshFishingOptions()
+assert(updates==last and notifications==1 and rebuilds==prior,"Hidden fish options took over another page")
 ''')

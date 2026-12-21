@@ -1,5 +1,10 @@
 # Unreleased
 
+- Home displays the active profile and links directly to window and appearance settings. Help & about groups commands by task and includes diagnostics. Profiles separates switching, transfer and maintenance.
+- Item Protection distinguishes saved copies from active locks and has one bag padlock setting. Whitelist shows permissions and removal for the selected character.
+- Fishing shows the active key action and reveals gear, macro and lure settings when needed. Auctions lists the watched items and accepts minimum profit in gold, silver and copper.
+- Nameplates separates friendly display, plate overrides and world graphics. Stun Meters puts preview beside the tracking status and lets you search by spell name or rank ID. A pending filter reset can no longer clear a different profile.
+
 - Both settings hosts start Chat with Windows. Appearance previews font, color, padding and frame changes. Messages collects timestamps and keeps active phrase filters visible. More options open in place without changing saved values.
 - Visibility combines combat and idle dimming, native fading and the Normal, Reduced and Off motion choices. Whispers now owns its conversation layout. Find Guild and Party & Raid next to it, and open Help & about → Practice for sample chat.
 

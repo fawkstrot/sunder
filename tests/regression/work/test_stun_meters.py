@@ -4,6 +4,8 @@ from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
 
+from work.settings_fixture import enable_inputs, register_ellesmere, settings_runtime
+
 root = Path(os.environ["SUNDER_ADDON_ROOT"])
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute(
@@ -94,7 +96,6 @@ function core:GetModule(name)
   if name=="Config" then return {Print=function(_,text) notice=text end} end
   assert(name=="StunMeters"); return meter
 end
-function core:RegisterFeature(id, feature) assert(id=="stunMeters"); meterFeature=feature end
 function core:Subscribe(event, callback)
   callbacks[event]=callback
   return function() callbacks[event]=nil end
@@ -106,7 +107,7 @@ function fire(event, ...)
 end
 '''
 )
-for module in ("Components/WindowManager.lua", "Modules/StunMetersSpells.lua", "Modules/StunMeters.lua",
+for module in ("Features.lua", "Components/WindowManager.lua", "Modules/StunMetersSpells.lua", "Modules/StunMeters.lua",
                "Modules/StunMetersOptions.lua"):
     lua.execute(
         'assert(loadstring(...))("Sunder", {core, constants})',
@@ -134,10 +135,37 @@ assert(meter:SetPositioning(true) and view.mode == "move")
 callbacks.OnProfileChanged()
 assert(not meter:IsPositioning() and not view.mode)
 
+-- A search reveals matching families across collapsed classes without changing preferences.
+local options = core.features.stunMeters.buildOptions().args
+local tracking, filters = options.tracking.args, options.filters.args
+assert(tracking.preview.order < tracking.trackFocus.order, "preview buried after tracking options")
+local rogue = filters.ROGUE
+local kidney = rogue.args.spell408
+assert(rogue.inline and rogue.hidden() and filters.noResults.hidden() and filters.clearSearch.hidden())
+filters.showROGUE.func()
+assert(not rogue.hidden() and not kidney.hidden())
+filters.search.set(nil,"  KiDnEY ")
+assert(not rogue.hidden() and not kidney.hidden() and rogue.args.spell1833.hidden())
+assert(filters.DRUID.hidden() and filters.showROGUE.hidden() and not filters.clearSearch.hidden())
+filters.clearSearch.func()
+assert(not rogue.hidden())
+filters.showROGUE.func()
+filters.search.set(nil,"8643")
+assert(not kidney.hidden() and not rogue.hidden() and filters.noResults.hidden())
+config.categories.stun, config.spells["408"] = false, false
+assert(kidney.disabled())
+kidney.set(nil,true)
+assert(not kidney.get(), "disabled family changed")
+filters.search.set(nil,"[.")
+assert(not filters.noResults.hidden() and rogue.hidden())
+filters.clearSearch.func()
+assert(filters.search.get()=="" and rogue.hidden() and filters.DRUID.hidden())
+assert(filters.clearSearch.hidden() and filters.noResults.hidden() and not kidney.get())
+config.categories.stun, config.spells["408"] = nil, nil
+
 -- Locking ends a move. Stale UI callbacks, slash commands and direct requests
 -- cannot move the stack or interfere with a separate preview.
-local display = meterFeature.buildOptions().args.display.args
-local plates = meterFeature.buildOptions().args.nameplates.args
+local display, plates = options.display.args, options.nameplates.args
 config.opacity = .96
 local opacity = display.opacity
 local steps = (opacity.get({"opacity"}) - opacity.min) / opacity.step
@@ -289,3 +317,61 @@ assert(not view.mode and not next(meter.events.registrations) and pending() == 0
 '''
 )
 print("PASS Stun Meters native filters, aura lifetime and source, target changes, preview, and scoped cleanup")
+
+# Exercise both presenters against the same settings tree.
+hosts = settings_runtime()
+register_ellesmere(hosts)
+enable_inputs(hosts)
+hosts.execute("""
+local filters = options.args.stunMeters.args.filters.args
+local function render() return renderNative("stunMeters", "Filters") end
+local rows = render()
+assert(rows.Rogue and not rows["Kidney Shot"])
+rows.Rogue.set()
+assert(render()["Kidney Shot"] and not filters.ROGUE.hidden())
+local box = inputs["Spell name or ID"]
+box:SetText("8643")
+box:fire("OnEnterPressed")
+rows = render()
+assert(filters.search.get() == "8643" and rows["Kidney Shot"] and not rows["Cheap Shot"])
+rows["Clear search"].set()
+assert(render()["Cheap Shot"] and filters.search.get() == "")
+
+-- Ace keeps the original callback alive until the confirmation is accepted.
+local reset=filters.categories.args.reset
+local pending={}
+local original=core.db:GetCurrentProfile()
+local function disable()
+  local cfg=modules.StunMeters:GetSettings()
+  cfg.spells["408"]=false
+  cfg.categories.stun=false
+  return cfg
+end
+local first=disable()
+assert(reset.confirm==true or reset.confirm(pending))
+filters.showCategories.func()
+render()[reset.name].set()
+local nativePending=assert(popup)
+core.db:SetProfile("Other")
+local second=disable()
+reset.func(pending)
+assert(second.spells["408"]==false and second.categories.stun==false,"Ace reset escaped to another profile")
+nativePending.accept()
+assert(second.spells["408"]==false and second.categories.stun==false,"Ellesmere reset escaped to another profile")
+core.db:SetProfile(original)
+reset.func(pending)
+assert(first.spells["408"]==false and first.categories.stun==false,"A declined reset remained usable")
+render()[reset.name].set()
+popup.accept()
+assert(first.spells["408"]==nil and first.categories.stun~=false,"Valid reset failed")
+disable()
+popup.accept()
+assert(first.spells["408"]==false and first.categories.stun==false,"Confirmation was accepted twice")
+local info={}
+assert(reset.confirm(info))
+reset.func(info)
+assert(first.spells["408"]==nil and first.categories.stun~=false)
+disable()
+reset.func(info)
+assert(first.spells["408"]==false and first.categories.stun==false,"Ace confirmation was accepted twice")
+""")

@@ -1,6 +1,8 @@
 # Item protection
 
-Open **Item Protection** or use `/sunder items`. **Protect a bag item** identifies a copy by bag and slot. **Saved items** shows the current status beside each copy. Uncheck a saved item to remove its protection. **Bags and tooltips** controls padlocks and tooltip details. A disabled control or a saved entry alone does not mean a native lock is active.
+Open **Item Protection** or use `/sunder items`. The summary separates saved copies from active native locks. **Protect a bag item** identifies a copy by bag and slot. Check **Saved copies** for its status, then uncheck a copy to remove its protection.
+
+**Bag padlocks** offers **Off**, **On hover** and **Always**. Saved copies keep their badges when padlocks are off. **Show protection in item tooltips** is independent. Changing either control leaves the saved items and native locks intact.
 
 To use the shortcut, assign **Toggle protection for the item under the cursor** under **Key Bindings → Sunder**. The same action is available through `/sunder protect`. The previous binding still resolves. Internal chat editor actions stay out of the normal binding list.
 

@@ -5,7 +5,7 @@ Stun Meters shows active crowd control on your current target as a stack of cast
 ## Set it up
 
 1. Open `/sunder stuns` and enable Stun Meters on **Tracking**.
-2. Use `/sunder stuns preview` to see a looping example with overlapping effects. The preview can run with live tracking disabled.
+2. Choose **Preview abilities** beside the tracking status or use `/sunder stuns preview` to see a looping example with overlapping effects. The preview can run with live tracking disabled.
 3. Use `/sunder stuns move` and drag the title outside combat. Click the finish button or run the same command to return to the live display. Set **Lock position** to finish any active drag and disable Move and Reset position. You can still stop a preview while locked.
 
 You can also open these commands from **Stun Meters** in the Sunder minimap menu. Standalone and Ellesmere settings share the same controls and profile.
@@ -16,8 +16,10 @@ The **Tracking** page shows whether live tracking is enabled and whether the cli
 | --- | --- |
 | Tracking | Current target, optional focus, enemies only, your effects only, bar order, group capacity and preview |
 | Display | Upward or downward growth, position and lock, width, height, spacing, text size and opacity, bar style, drain highlight, source colors or Sunder accent, title, icons, timers and labels |
-| Filters | Effect types and individual catalogued abilities by class. A spell switch covers all its catalogued ranks. |
+| Filters | Enter a spell name or exact rank ID, or expand a class. Enable the matching effect type under **Effect types** to edit an ability. One switch covers all its known ranks. |
 | Enemy nameplates | Placement policy, compact bar size, gap, bars per group, and preview |
+
+Open **Filters → Effect types → Reset filters** to restore the effect types and spell selections in the current profile. Switching profiles before accepting cancels the reset.
 
 In the source palette, your effects and other sources sort within separate groups at the same anchor. **Bars per group** applies to each of these groups. The shared accent palette uses a single ordered group per unit. Optional focus tracking gives a second unit its own stack.
 
