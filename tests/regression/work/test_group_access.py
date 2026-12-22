@@ -36,14 +36,17 @@ serverOrigin=1728000000
 function GetServerTime() return serverOrigin+now end
 function GetGameTime() return (math.floor(GetServerTime()/3600)+11)%24,math.floor(GetServerTime()/60)%60 end
 function SendChatMessage(msg,channel,language,target)
-  table.insert(sent,msg)
-  assert(#msg<=255 and language==nil)
-  if channel=="WHISPER" then
-    assert(online==true and target and target~="")
-    private[#sent]=target
-  else
-    assert(channel=="PARTY" and not target)
+  -- GroupAccess uses pcall, so assert transport errors outside the mock.
+  local reachable=false
+  for i=1,GetNumGroupMembers()-1 do
+    local unit="party"..i
+    local _,name=core.Whitelist:UnitIdentity(unit)
+    if name and msg:find(name..": ",1,true)==1 and UnitIsConnected(unit)==true then reachable=true end
   end
+  if #msg>255 or channel~="PARTY" or language~=nil or target~=nil or not reachable then
+    badSend=channel.." / "..tostring(target).." / "..msg
+  end
+  table.insert(sent,msg)
 end
 function ResetInstances()
   assert(online==false and leader and not combat and not inside)
@@ -66,7 +69,7 @@ function ask(msg,id)
 end
 function fresh()
   if groups.events then groups:OnDisable() end; groups:OnEnable()
-  now=now+400; sent={}; private={}; notice=nil; timer=nil; online=true; member="A"; leader=true; resets=0
+  now=now+400; sent={}; notice=nil; timer=nil; online=true; member="A"; leader=true; resets=0
   combat=false; inside=false; raid=false; instance=false
 end
 now=0; invites=0; vars={core}
@@ -117,7 +120,7 @@ assert(a.resetInstances.get() and #a.person.sorting()==2)
 assert(not a.resetInstances.hidden() and not a.resetInstancesHelp.hidden() and not a.remove.hidden())
 ask("Sunder Reset!"); ask(nil,"B"); ask("secret"); assert(#sent==0)
 leader=false; ask(); ask(); step(8)
-assert(#sent==1 and sent[1]:find("Ada Vale") and sent[1]:find("offline") and resets==0)
+assert(#sent==1 and sent[1]:find("^Ada Vale%-Home: ") and sent[1]:find("party lead") and not sent[1]:find("offline") and resets==0)
 online=false; step(2); assert(resets==0)
 leader=true; event(nil,"GROUP_ROSTER_UPDATE"); assert(resets==1)
 for _,line in ipairs({"Maraudon was reset.","Maraudon was reset.","unrelated","Test wurde zurÃ¼ckgesetzt.","Cannot reset Keep."}) do
@@ -134,9 +137,9 @@ assert(not core.db.char.groupResetHistory)
 event(nil,"GROUP_ROSTER_UPDATE"); step(5); assert(resets==1 and #sent==2 and not timer)
 fresh(); ask(); step(59); assert(#sent==1 and resets==0)
 step(1); online=false; step(2)
-assert(#sent==2 and sent[2]:find("canceled") and private[2]=="Ada Vale-Home" and not notice and resets==0 and not timer)
+assert(#sent==2 and sent[2]=="Ada Vale-Home: Reset canceled. You were still online after 60 seconds." and not notice and resets==0 and not timer)
 fresh(); ask(); online=nil; step(6); assert(resets==0)
--- A request starts online. Only its verified requester should hear the failure.
+-- Don't answer an unverified or offline sender in party chat.
 fresh(); online=false; ask()
 assert(#sent==0 and not timer and resets==0 and notice:find("online when requesting",1,true))
 local function checkTimeout(reason)
@@ -153,9 +156,9 @@ local function checkTimeout(reason)
     assert(#sent==1 and not notice)
     step(1)
   end
-  local expected="Reset canceled. "..reason
+  local expected="Ada Vale-Home: Reset canceled. "..reason
   assert(sent[2]==expected, tostring(sent[2]).." / expected "..expected)
-  assert(private[2]=="Ada Vale-Home" and not notice,"Expected one whisper and no local copy")
+  assert(not notice and not badSend,badSend or "Unexpected local cancellation")
   online=false; leader=true; event(nil,"PARTY_LEADER_CHANGED"); step(2)
   assert(#sent==2 and resets==0 and not timer)
 end
@@ -176,13 +179,13 @@ checkTimeout("I couldn't confirm you went offline in time.")
 -- Returning one second before expiry still requires the full reconnect grace.
 fresh(); leader=false; ask(); online=false; step(59); online=true
 event(nil,"UNIT_CONNECTION"); step(2); assert(#sent==1 and not notice and resets==0)
-step(1); assert(#sent==2 and private[2]=="Ada Vale-Home" and sent[2]=="Reset canceled. "..missedLead)
+step(1); assert(#sent==2 and sent[2]=="Ada Vale-Home: Reset canceled. "..missedLead)
 local function offlineTimeout()
   fresh(); leader=false; ask(); online=false; step(60)
   assert(#sent==1 and not notice and resets==0 and timer)
 end
 offlineTimeout(); step(299); online=true; event(nil,"UNIT_CONNECTION"); step(3)
-assert(#sent==2 and private[2]=="Ada Vale-Home" and not timer)
+assert(#sent==2 and sent[2]=="Ada Vale-Home: Reset canceled. "..missedLead and not timer)
 offlineTimeout(); step(300); online=true; event(nil,"UNIT_CONNECTION"); step(5)
 assert(#sent==1 and not notice and not timer)
 for _,stop in ipairs({
@@ -200,16 +203,16 @@ online=true; step(6); GetUnitName=originalName
 assert(#sent==1 and not timer and resets==0)
 -- Retrying supersedes this person's old reply and cannot trigger two resets.
 offlineTimeout(); online=true; leader=true; ask()
-assert(#sent==2 and not private[2] and sent[2]==sent[1])
+assert(#sent==2 and sent[2]=="Ada Vale-Home: Reset request active for 60s.")
 step(5); assert(#sent==2 and resets==0)
 online=false; step(1); online=true; step(5)
-assert(#sent==3 and not private[3] and resets==1 and not timer)
+assert(#sent==3 and sent[3]=="Ada Vale-Home: No instance reset was confirmed." and resets==1 and not timer)
 -- An unreadable role must never authorize a reset or get reported as missing.
 local savedLeader=UnitIsGroupLeader
 fresh(); UnitIsGroupLeader=function() return false end; ask()
-assert(#sent==1 and private[1]=="Ada Vale-Home" and sent[1]:find("Make me party leader") and not timer and not notice)
+assert(#sent==1 and sent[1]:find("^Ada Vale%-Home: Reset unavailable%. ") and sent[1]:find("Make me party leader") and not timer and not notice)
 fresh(); UnitIsGroupLeader=function() return "secret" end; ask()
-assert(#sent==1 and private[1]=="Ada Vale-Home" and sent[1]:find("confirm party leadership") and not timer and not notice)
+assert(#sent==1 and sent[1]:find("^Ada Vale%-Home: Reset unavailable%. ") and sent[1]:find("confirm party leadership") and not timer and not notice)
 UnitIsGroupLeader=savedLeader
 fresh(); ask(); online=false
 UnitIsGroupLeader=function() return "secret" end
@@ -237,7 +240,7 @@ for i=1,20 do event(nil,"CHAT_MSG_SYSTEM","Dungeon "..i.." was reset.") end
 online=true; step(4); assert(#sent==2 and #sent[2]<=255 and sent[2]:find("Additional"))
 fresh(); local original=ResetInstances; ResetInstances=function() error("blocked") end
 ask(); online=false; step(5); online=true; step(4)
-assert(sent[2]:find("could not run") and private[2]=="Ada Vale-Home" and not notice); ResetInstances=original
+assert(#sent==2 and sent[2]=="Ada Vale-Home: The client could not run Reset All Instances." and not notice); ResetInstances=original
 -- Instant logout and return: still collect later notices before reporting.
 fresh(); ask(); online=false; event(nil,"UNIT_CONNECTION","party1",false)
 assert(resets==1 and #sent==1)
@@ -249,25 +252,27 @@ step(3); assert(#sent==2 and not timer)
 fresh(); ask(); online=false; step(6); online=true; step(2)
 a.resetInstances.set(nil,false); step(4); assert(#sent==1 and resets==1 and not timer)
 a.resetInstances.set(nil,true)
+-- A rejected acknowledgement must never arm a reset or switch channels.
 fresh(); local send=SendChatMessage
-SendChatMessage=function(text,channel,...)
-  if channel=="PARTY" then return false end
-  return send(text,channel,...)
+local attempts={}
+SendChatMessage=function(text,channel,language,target)
+  attempts[#attempts+1]=channel=="PARTY" and language==nil and target==nil and text or false
+  return false
 end
 ask(); online=false; step(5)
-assert(not timer and resets==0 and #sent==1 and private[1]=="Ada Vale-Home" and sent[1]:find("confirmation") and not notice)
+assert(not timer and resets==0 and #sent==0 and not notice)
+assert(#attempts==1 and attempts[1]=="Ada Vale-Home: Reset request active for 60s.")
 SendChatMessage=send
--- A chat transport failure cannot reroute a private cancellation to the party
--- or the local player. A timer and a roster event must not send it twice.
+-- A rejected cancellation cannot be rerouted or sent twice.
 offlineTimeout()
-local attempts=0
-SendChatMessage=function(_,channel,_,name)
-  attempts=attempts+1
-  if channel=="WHISPER" and name=="Ada Vale-Home" then return false end
-  attempts=attempts+100
+local rejected=0
+SendChatMessage=function(text,channel,language,target)
+  rejected=rejected+1
+  if channel=="PARTY" and text=="Ada Vale-Home: Reset canceled. "..missedLead and language==nil and target==nil then return false end
+  rejected=rejected+100
 end
 online=true; event(nil,"UNIT_CONNECTION"); step(4); event(nil,"GROUP_ROSTER_UPDATE"); step(3)
-assert(attempts==1 and #sent==1 and not timer and not notice and resets==0)
+assert(rejected==1 and #sent==1 and not timer and not notice and resets==0)
 SendChatMessage=send
 for _,stop in ipairs({
   function() member="B" end, function() combat=true end, function() raid=true end,
@@ -280,12 +285,12 @@ for _,stop in ipairs({
   if combat or inside then
     assert(timer)
     online=true; step(4)
-    assert(#sent==2 and private[2]=="Ada Vale-Home" and not notice and resets==0)
+    assert(#sent==2 and sent[2]:find("^Ada Vale%-Home: Reset canceled%. ") and not notice and resets==0)
   end
   assert(not timer)
 end
 -- A failed request releases the reset slot. A second player can ask while the
--- first is away, and a party slot swap must not redirect either whisper.
+-- first is away, and both replies must still name the right character after a slot swap.
 do
   fresh()
   a.add.set(nil,"Ben Lake-Other"); a.resetInstances.set(nil,true); notice=nil
@@ -299,13 +304,13 @@ do
   assert(#sent==1 and timer and not notice and resets==0)
   leader=true
   event(nil,"CHAT_MSG_PARTY","Sunder Reset","Ben Lake-Other",3,4,5,6,7,8,9,10,11,"B")
-  assert(#sent==2 and not private[2] and sent[2]:find("Ben Lake-Other",1,true))
+  assert(#sent==2 and sent[2]=="Ben Lake-Other: Reset request active for 60s.")
   members.party1,members.party2="B","A"
   event(nil,"GROUP_ROSTER_UPDATE"); step(1)
   online=true; event(nil,"UNIT_CONNECTION","party2",true); step(3)
-  assert(#sent==3 and private[3]=="Ada Vale-Home" and sent[3]=="Reset canceled. "..missedLead)
+  assert(#sent==3 and sent[3]=="Ada Vale-Home: Reset canceled. "..missedLead)
   step(56)
-  assert(#sent==4 and private[4]=="Ben Lake-Other" and sent[4]:find("still online"))
+  assert(#sent==4 and sent[4]=="Ben Lake-Other: Reset canceled. You were still online after 60 seconds.")
   assert(not timer and not notice and resets==0)
   GetNumGroupMembers,UnitGUID,GetUnitName,UnitIsConnected=count,guid,name,connected
   removeSelected(); a.person.set(nil,"ada vale-home")
@@ -356,7 +361,12 @@ for _, text in ipairs({"sunder reset","Sunder Reset","  SuNdEr   ReSet "}) do
   for _, channel in ipairs({"CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER"}) do
     fresh()
     command(channel,text,"Ada Vale","A")
-    assert(#sent==1 and sent[1]=="Ada Vale: All instances will be reset when you log off. Waiting to see you go offline...")
+    assert(#sent==1 and not badSend and not sent[1]:find("log off") and not sent[1]:find("offline"),badSend)
+    if requests<4 then assert(sent[1]=="Ada Vale: Reset request active for 60s.")
+    else
+      assert(sent[1]:find("^Ada Vale: ") and sent[1]:find(requests.."/5") and sent[1]:find("Maraudon"))
+      assert(sent[1]:find("recommend waiting") and sent[1]:match("%d+m %d+s"))
+    end
     step(1); assert(#sent==1 and resets==0)
     online=false; event(nil,"UNIT_CONNECTION","party1",false); assert(resets==1)
     event(nil,"CHAT_MSG_SYSTEM","Maraudon was reset.")
@@ -366,10 +376,7 @@ for _, text in ipairs({"sunder reset","Sunder Reset","  SuNdEr   ReSet "}) do
     step(1); requests=requests+1
     local result="Ada Vale: Maraudon was reset at "..lastStamp.."."
     assert(#sent==2 and sent[2]:sub(1,#result)==result)
-    if requests<4 then assert(sent[2]==result)
-    elseif requests==4 then assert(sent[2]:find("4/5 tracked"))
-    elseif requests==5 then assert(sent[2]:find("5/5 tracked"))
-    else assert(sent[2]:find("6 resets tracked")) end
+    assert(sent[2]==result and not badSend,badSend)
   end
 end
 assert(not core.db.char.whitelist["ada vale-forever"])
@@ -387,14 +394,14 @@ command("CHAT_MSG_RAID","sunder reset","Ada Vale","A")
 command("CHAT_MSG_WHISPER","sunder reset","Ada Vale","A")
 assert(#sent==0 and not timer)
 fresh(); inside=true; command("CHAT_MSG_PARTY","sunder reset","Ada Vale","A")
-assert(#sent==1 and sent[1]:find("outside") and private[1]=="Ada Vale" and not notice and not timer)
+assert(#sent==1 and sent[1]=="Ada Vale: Reset unavailable. I must be outside the instance." and not notice and not timer)
 -- Modern chat API must use the full regional name, even when it receives a suffix.
 fresh(); leader=false
 C_ChatInfo={SendChatMessage=SendChatMessage}
 command("CHAT_MSG_PARTY_LEADER","Sunder Reset","Ada Vale-Forever","A")
 online=false; step(61); assert(#sent==1 and not notice)
 online=true; step(4)
-assert(#sent==2 and private[2]=="Ada Vale" and sent[2]:find("party leader") and not notice and not timer)
+assert(#sent==2 and sent[2]=="Ada Vale: Reset canceled. "..missedLead and not notice and not timer)
 C_ChatInfo=nil
 fresh(); NameUtil={GetUnmodifiedUnitFullName=function() return "Ada Reed" end}
 command("CHAT_MSG_PARTY","sunder reset","Ada Vale","A")
@@ -402,7 +409,7 @@ assert(#sent==0 and notice:find("roster name"))
 fresh(); NameUtil.GetUnmodifiedUnitFullName=function() return "Ada Vale" end
 leader=false
 command("CHAT_MSG_PARTY_LEADER","sunder reset","Ada Vale-Forever","A")
-step(6); assert(#sent==1 and sent[1]:find("offline") and resets==0)
+step(6); assert(#sent==1 and sent[1]:find("party lead") and not sent[1]:find("offline") and resets==0)
 online=false; step(1); assert(resets==0)
 leader=true; event(nil,"PARTY_LEADER_CHANGED"); assert(resets==1)
 fresh(); removeSelected()
@@ -414,6 +421,7 @@ core.db.char.whitelist={
 }
 assert(#a.person.sorting()==1 and core.Whitelist:Allows("Ada Vale","resetInstances"))
 assert(core.Whitelist:Allows("Ada Vale-Forever","acceptInvite"))
+assert(not badSend,badSend)
 """)
 
 # Clock, rolling windows and reconnect behavior through the real event handler.
@@ -430,12 +438,17 @@ NameUtil.GetUnmodifiedUnitFullName=function()return player end
 local base=now+20
 serverOrigin=1728000000+13*3600-3-base
 local mara="Maraudon was reset."
-local function run(offset,id,name,lines,away)
+local function run(offset,id,name,lines,away,prior,wait)
   assert(not timer and base+offset-2>=now)
   now=base+offset-2; sent={}; online=true; player=name; member=id
   local before=resets
   event(nil,"CHAT_MSG_PARTY","sunder reset",name.."-Forever",3,4,5,6,7,8,9,10,11,id)
-  assert(sent[1]==name..": All instances will be reset when you log off. Waiting to see you go offline...")
+  assert(#sent==1 and online and not badSend,badSend)
+  assert(not sent[1]:lower():find("log%s*out") and not sent[1]:lower():find("log%s*off") and not sent[1]:find("offline"))
+  if prior then
+    assert(sent[1]:find(name..": ",1,true)==1 and sent[1]:find(prior,1,true),sent[1])
+    assert(sent[1]:find("Maraudon") and sent[1]:find("recommend waiting") and sent[1]:find(wait,1,true),sent[1])
+  else assert(sent[1]==name..": Reset request active for 60s.",sent[1]) end
   step(2); assert(resets==before)
   online=false; event(nil,"UNIT_CONNECTION","party1",false)
   assert(resets==before+1)
@@ -447,6 +460,7 @@ local function run(offset,id,name,lines,away)
   online=true; event(nil,"UNIT_CONNECTION","party1",true)
   step(2); assert(#sent==1)
   step(1); assert(#sent==2 and not timer and resets==before+1)
+  assert(not sent[2]:find("tracked") and not sent[2]:find("waiting") and not badSend,badSend)
   return sent[2]
 end
 local first=run(0,"A","Ada Vale",{mara,mara,"Maraudon has been reset.","secret","|cffff0000Fake was reset."},75)
@@ -469,18 +483,21 @@ assert(not run(1200,"A","Ada Vale",{mara}):find("tracked"))
 -- Cycling the module preserves completed timestamps without replaying a job.
 groups:OnDisable(); groups:OnEnable()
 local fourth=run(1800,"A","Ada Vale",{mara})
-assert(fourth=="Ada Vale: Maraudon was reset at 00:29:57 server time. Near the hourly limit (4/5 tracked). Oldest reset expires in 29m 52s.")
+assert(fourth=="Ada Vale: Maraudon was reset at 00:29:57 server time.")
 assert(not run(1860,"B","Ada Reed",{mara}):find("tracked"))
-local fifth=run(2400,"A","Ada Vale",{mara})
-assert(fifth:find("5/5 tracked") and fifth:find("~19m 52s"))
--- Advisory only. Above five, use the second oldest to get back below five.
-local sixth=run(3000,"A","Ada Vale",{mara})
-assert(sixth:find("6 resets tracked") and sixth:find("~19m 52s"))
+-- Advice uses request time, two seconds before the reset. It never blocks the action.
+local fifth=run(2400,"A","Ada Vale",{mara},nil,"4/5","20m 02s")
+assert(fifth=="Ada Vale: Maraudon was reset at 00:39:57 server time.")
+local sixth=run(3000,"A","Ada Vale",{mara},nil,"5/5","10m 02s")
+assert(sixth=="Ada Vale: Maraudon was reset at 00:49:57 server time.")
+-- Above five, the second oldest must expire to get back below five.
+local over=groups:ResetConfirmation("A","Ada Vale",false,60)
+assert(over:find("6 resets") and over:find("19m 52s"),over)
 -- Expire the first record exactly at 3600s. Other records remain.
 now=base+3599; event(nil,"PLAYER_LOGOUT"); assert(history[1].at==serverOrigin+base)
 now=base+3600; event(nil,"PLAYER_LOGOUT"); assert(history[1].guid=="B")
 assert(#history==9)
--- A record expiring during logout must not produce an obsolete warning.
+-- A near-limit count that falls below four before the next request stays quiet.
 local late=run(5350,"A","Ada Vale",{mara},60)
 assert(late=="Ada Vale: Maraudon was reset at 01:29:07 server time.")
 now=base+9000; event(nil,"PLAYER_LOGOUT"); assert(not core.db.char.groupResetHistory)
@@ -503,7 +520,7 @@ local report=groups:NewResetReport("A","Ada Vale")
 report:FinishCall(true); report:Capture("Krol'dok Stronghold was reset.")
 assert(report:Summary():find("UTC"))
 GetGameTime=oldGame
--- Keep warnings ahead of routine notices even when a full list cannot fit.
+-- A long notice cannot hide results that fit. Advice belongs in the next request.
 for i=1,4 do
   step(20)
   local results=groups:NewResetReport("D","Tala Stone")
@@ -515,10 +532,41 @@ for i=1,4 do
   results:Capture(mara)
   if i==4 then
     local msg=results:Summary()
-    assert(#msg<=255 and msg:find("^Tala Stone: Maraudon was reset at ") and msg:find("4/5 tracked"))
+    assert(#msg<=255 and msg:find("^Tala Stone: ") and msg:find("Maraudon was reset at ") and not msg:find("tracked"))
     assert(msg:find("Bastion was reset") and msg:find("Additional"))
+    local nextReply=groups:ResetConfirmation("D","Tala Stone",false,60)
+    assert(nextReply:find("4/5") and nextReply:find("Maraudon") and not nextReply:find("Bastion"))
   end
 end
+-- Legacy keys, independent counts, ties, long labels, and the exact one-hour boundary.
+local function confirmation(name,lead) return groups:ResetConfirmation("A",name or "Ada Vale",lead,60) end
+local t=GetServerTime()
+local rows={}
+for i=1,5 do
+  local dungeons={keep=true,["the vault"]=true}
+  if i>1 then dungeons.bastion=true end
+  rows[i]={guid="A",at=t-3600+i*60,dungeons=dungeons}
+end
+core.db.char={groupResetHistory=rows}
+local firstRisk=confirmation(nil,true)
+assert(firstRisk:find("5/5") and firstRisk:find("Keep") and firstRisk:find("1m 00s") and firstRisk:find("party lead"),firstRisk)
+assert(not firstRisk:find("log off") and not firstRisk:find("offline") and not firstRisk:find("log out"))
+assert(groups:ResetConfirmation("B","Ada Reed",false,60)=="Ada Reed: Reset request active for 60s.")
+-- Prefer the longer wait for two at-limit dungeons. A near-limit one cannot mask either.
+rows[1].dungeons.keep=nil
+rows[6]={guid="A",at=t-60,dungeons={keep=true}}
+local longest=confirmation()
+assert(longest:find("Keep") and longest:find("2m 00s") and longest:find("5/5"),longest)
+step(60)
+assert(#rows==6)
+local after=confirmation()
+assert(#rows==5 and after:find("Keep") and after:find("1m 00s"))
+step(240)
+assert(confirmation()=="Ada Vale: Reset request active for 60s.")
+for i=1,4 do rows[i]={guid="A",at=GetServerTime()-i*60,dungeons={[string.rep("x",250)]=true}} end
+local bounded=confirmation(string.rep("A",128),true)
+assert(#bounded<=255 and bounded:find("4/5") and bounded:find("56m 00s") and bounded:find("party lead"),bounded)
+assert(not badSend,badSend)
 -- Use only bounded valid history on login, without carrying actions between local characters.
 local rows={}
 for i=1,250 do rows[i]={guid="A",at=GetServerTime()-251+i,dungeons={keep=true}} end

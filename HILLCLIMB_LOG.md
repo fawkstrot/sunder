@@ -143,3 +143,21 @@ Use a terminal reply separate from reset eligibility. A wrong recipient, prematu
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 5 | PASS | - | BASELINE | Four focused and all 36 standard roots passed with 162 manifest resources and the optional Blizzard integration. The interface branch only broadcast and printed the failure at expiry, discarded the request and lacked group bars. |
 | 1 | 5 / 5 | PASS | PASS | KEPT | From dba2d7a with b296850. The old path failed the offline timeout assertion. Synthetic tests now show a single requester whisper on stable return, no stale reset or party fallback, safe concurrent requests and the combined group bar controls in one Sunder dialog. Four focused roots, 36 standard roots, 19 named simulator cases, Whitelist baseline comparison, both views, ZIP hashes and dry run passed. Two independent whole-change reviews approved. See [delivery notes](docs/CONTEXT.md). |
+
+## 2026-12-22 · Party replies and advance reset advice
+
+The player corrected the requested channel and timing. Start from `80fe9b3` on the isolated `codex/sunder-combined` branch. Deliver the combined interface, group bars and corrected reset replies to local master and Forever. No remote operation or game input.
+
+Count one point for each complete behavior on the synthetic party clock, with no partial credit.
+
+1. Address authorized failures to the requester by name in party chat only. Preserve the stable return, permission, identity and deadline checks.
+2. Acknowledge once while online without prompting logout. Flag missing leadership before the requester leaves. Do not arm the command if sending the acknowledgement fails.
+3. Give an estimated wait in that first response at four or more confirmed resets for the same character and dungeon. Distinguish other GUIDs, aged entries, mixed results and over-limit histories. Advice never blocks a reset.
+4. Keep a single, timely outcome with the original clock and observed notices after return. Do not repeat the advice, send a whisper or add a local cancellation.
+
+Move the rolling calculation to the request and reuse the existing party transport. Any early reset, stale reply, missed warning, overlong line or loss of either combined feature defeats the gain. Require the focused fixture, full suite, simulator comparison, packages, dry run and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 4 | PASS | - | BASELINE | Group access and all 36 roots passed with the optional Blizzard integration and 162 resources. The installed build used whispers, prompted logout, and first provided hourly estimates only after the requester came back. |
+| 1 | 4 / 4 | PASS | PASS | KEPT | The new fixture caught the original logout prompt. An addressed party acknowledgement now includes leadership and per-dungeon advice. Five simulated resets retained the correct outcome times. The sixth request warned online and got one party cancellation on return. Four focused roots, 36 standard roots, 19 simulator tests, Whitelist baseline comparison, both ZIPs and dry run passed. Two independent whole-change reviewers approved. See [delivery notes](docs/CONTEXT.md). |

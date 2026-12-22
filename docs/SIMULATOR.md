@@ -98,7 +98,11 @@ For a separate visual check use `.venv/Scripts/python.exe tools/simulator.py scr
 
 Baseline uses Blizzard UI alone. Smoke loads real Sunder and executes the scenario. Startup verifies database/feature initialization and opens settings. Dungeon creates four synthetic party members, sets a dungeon, checks names-only mode, changes to health bars in combat, checks deferral and applies after combat, then changes synthetic health. The `SUNDER_SIM_PASS` marker establishes only those scenario assertions; additional Lua errors still fail the run.
 
-The Whitelist scenario opens Sunder settings, checks a visible surname suggestion, presses Tab, accepts a saved `-Forever` alias and checks that its permissions survive. It uses the refreshed AceGUI field to add a contact known only from a synthetic whisper archive. Five synthetic requests exercise the exact acknowledgement, early logout, duplicate success notices and a brief reconnect. The scenario intercepts outgoing party chat and Reset All Instances. It sets different game clock readings at request, reset, notice and return, then checks that the result uses the reset time. Only the fourth and fifth reports should carry an hourly warning. It leaves suggestions open for `screenshot --scenario whitelist`.
+The Whitelist scenario opens Sunder settings, checks a visible surname suggestion, presses Tab, accepts a saved `-Forever` alias and checks that its permissions survive. It uses the refreshed AceGUI field to add a contact known only from a synthetic whisper archive. It leaves suggestions open for `screenshot --scenario whitelist`.
+
+The scenario intercepts outgoing chat, local notices and Reset All Instances. Five synthetic resets exercise duplicate success notices and a brief reconnect. The clock differs at request, reset, notice and return. Each return report must give the original reset time without hourly advice. Only the fifth and sixth requests should include a recommended wait in the first party reply, while the requester is online.
+
+On the sixth request, the requester keeps party lead. The first reply must mention leadership. The request expires while the requester is offline. The scenario checks for one cancellation addressed by full name in party chat after three consecutive seconds online. It rejects whispers, extra local notices and a sixth reset.
 
 The Whitelist fixture supplies an uncensored result for each synthetic command when the simulator lacks Blizzard's `C_ChatInfo.IsChatLineCensored` query. It restores the API immediately afterward.
 

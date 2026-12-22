@@ -66,8 +66,9 @@ print("SUNDER_SIM_WHITELIST: archive-only suggestion and new permissions passed"
 
 local sent, resets = {}, 0
 local oldSend, oldReset = C_ChatInfo.SendChatMessage, ResetInstances
-C_ChatInfo.SendChatMessage = function(text, kind)
-  if kind == "PARTY" then sent[#sent + 1] = text end
+C_ChatInfo.SendChatMessage = function(text, kind, language, target)
+  -- Count every attempt, including whispers. GroupAccess protects the call with pcall.
+  sent[#sent + 1] = kind == "PARTY" and language == nil and target == nil and text or false
 end
 ResetInstances = function()
   assert(UnitIsConnected("party1") == false and UnitIsGroupLeader("player"), "Early reset")
@@ -97,11 +98,26 @@ local function requestReset(event, line)
   A_Admin.FireEvent(event, "sunder reset", "Roan Lake", "Common", "", "", "", 0, 0, "", 1, line, id, 0, false, false, false, false, {userID = 0})
   C_ChatInfo.IsChatLineCensored = oldCensored
 end
-local confirmation = "Roan Lake: All instances will be reset when you log off. Waiting to see you go offline..."
+local function checkRequestReply(count, prior)
+  local reply = sent[count]
+  assert(UnitIsConnected("party1") and #sent == count and reply and reply:match("^Roan Lake: "), "Missing addressed party reply while online")
+  if prior < 4 then
+    assert(reply == "Roan Lake: Reset request active for 60s.", "Wrong party confirmation")
+    return
+  end
+  local lower = reply:lower()
+  assert(not lower:find("offline") and not lower:find("log%s*off") and not lower:find("log%s*out"), "Unexpected logout cue")
+  assert(reply:find(prior.."/5") and reply:find("Maraudon") and lower:find("recommend waiting") and reply:match("%d+m %d+s"), "Missing hourly wait advice at request time")
+  assert(lower:find(prior == 4 and "active for 60s" or "party lead"), "Missing request status or leadership advice")
+end
+local config = core:GetModule("Config")
+local oldLeader, oldPrint = UnitIsGroupLeader, config.Print
+local notices = 0
+config.Print = function() notices = notices + 1 end
 for run = 1, 5 do
   requestReset("CHAT_MSG_PARTY", 100 + run)
   local count = run * 2 - 1
-  assert(#sent == count and sent[count] == confirmation, "Wrong party confirmation")
+  checkRequestReply(count, run - 1)
   A_Admin.AdvanceTime(1)
   assert(resets == run - 1 and #sent == count, "Unexpected countdown or early reset")
   A_Admin.SetGameTime(14, run)
@@ -125,42 +141,30 @@ for run = 1, 5 do
   A_Admin.SetPartyMemberConnected(1, true)
   for i = 1, 6 do A_Admin.AdvanceTime(1) end
   local expected = ("Roan Lake: Maraudon was reset at 14:%02d:%02d server time."):format(run, char.groupResetHistory[run].at % 60)
-  assert(resets == run and #sent == count + 1 and sent[#sent]:sub(1, #expected) == expected, "Wrong reset timestamp or report")
-  if run < 4 then assert(sent[#sent] == expected, "Premature hourly warning")
-  elseif run == 4 then assert(sent[#sent]:find("4/5 tracked"), "Missing near-limit warning")
-  else assert(sent[#sent]:find("5/5 tracked"), "Missing limit warning") end
+  assert(resets == run and #sent == count + 1 and sent[#sent] == expected, "Wrong reset timestamp or extra advice on return")
   A_Admin.AdvanceTime(16)
 end
 
--- The requester stays leader through logout. Capture every destination, even
--- failed attempts to whisper while offline, and the host's local notices.
-local config = core:GetModule("Config")
-local oldLeader, oldPrint = UnitIsGroupLeader, config.Print
+-- The requester stays leader through logout. Wait for a stable return before replying in party.
+assert(#sent == 10 and notices == 0, "Extra feedback after successful resets")
+sent = {}
 local ok, failure = pcall(function()
-  local messages, notices = {}, 0
   UnitIsGroupLeader = function(unit) return unit == "party1" end
   ResetInstances = function() resets = resets + 1 end
-  config.Print = function() notices = notices + 1 end
-  C_ChatInfo.SendChatMessage = function(text, kind, language, target)
-    messages[#messages + 1] = {text = text, kind = kind, language = language, target = target}
-  end
   requestReset("CHAT_MSG_PARTY_LEADER", 106)
-  assert(#messages == 1 and messages[1].kind == "PARTY" and messages[1].text == confirmation, "Missing leader confirmation")
+  checkRequestReply(1, 5)
   A_Admin.SetPartyMemberConnected(1, false)
   for i = 1, 61 do A_Admin.AdvanceTime(1) end
-  assert(#messages == 1 and notices == 0 and resets == 5, "Reset or feedback during offline leadership timeout")
+  assert(#sent == 1 and notices == 0 and resets == 5, "Reset or feedback during offline leadership timeout")
   A_Admin.SetPartyMemberConnected(1, true)
   A_Admin.FireEvent("UNIT_CONNECTION", "party1", true)
   for i = 1, 2 do A_Admin.AdvanceTime(1) end
-  assert(#messages == 1 and notices == 0, "Reported before reconnect stabilized")
+  assert(#sent == 1 and notices == 0, "Reported before reconnect stabilized")
   A_Admin.AdvanceTime(1)
-  local reply = messages[2]
-  assert(#messages == 2 and reply.kind == "WHISPER" and reply.language == nil and reply.target == "Roan Lake", "Wrong leadership timeout recipient")
-  local text = reply.text:lower()
-  assert(text:find("party leader", 1, true) and not text:find("the requester", 1, true), "Expected a direct leadership explanation")
+  assert(#sent == 2 and sent[2] == "Roan Lake: Reset canceled. I wasn't party leader when you went offline.", "Wrong party timeout reply")
   A_Admin.FireEvent("GROUP_ROSTER_UPDATE")
   for i = 1, 5 do A_Admin.AdvanceTime(1) end
-  assert(#messages == 2 and notices == 0 and resets == 5 and #char.groupResetHistory == 5, "Repeated feedback or unexpected reset")
+  assert(#sent == 2 and notices == 0 and resets == 5 and #char.groupResetHistory == 5, "Repeated feedback or unexpected reset")
 end)
 UnitIsGroupLeader, config.Print, C_ChatInfo.IsChatLineCensored = oldLeader, oldPrint, oldCensored
 if oldHour >= 0 then A_Admin.SetGameTime(oldHour, oldMinute) else A_Admin.SetGameTime(nil) end
@@ -172,4 +176,4 @@ box:SetFocus()
 box:Insert("Roan ")
 A_Admin.AdvanceTime(0.05)
 assert(popupFor(box) == popup and #popup.matches == 2, "Popup was lost after settings refresh")
-print("SUNDER_SIM_PASS: Whitelist settings, five offline resets, reset timestamps, hourly warnings and private leadership timeout on return")
+print("SUNDER_SIM_PASS: Whitelist settings, hourly advice at request time, five offline resets, exact timestamps and addressed party cancellation on return")

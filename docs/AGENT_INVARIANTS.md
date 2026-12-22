@@ -29,7 +29,7 @@ PartyChat.lua opens automatically on joining by default, with an explicit manual
 
 ## Reset replies
 
-GroupAccess owns reset commands independently of Party Chat. Keep acknowledgements and completed reset reports in party chat. Whisper a cancellation only to the verified, connected requester. Retain a bounded, session-only failure across a brief reconnect, release the reset slot and recheck membership, permission and identity before sending. Never let a waiting reply execute the reset or fall back to a local or public cancellation.
+GroupAccess owns reset commands independently of Party Chat. Address the verified requester by full name in party chat. The single acknowledgement includes any leadership requirement and advisory wait estimate before logout. Never prompt the requester to log out. Return results and cancellations only when the requester is online. Recheck membership, permission and identity across reconnects. A waiting cancellation is session-only, releases the reset slot and cannot execute the reset. Never send a whisper or print an extra local cancellation.
 
 ## Hard transcript geometry contract
 

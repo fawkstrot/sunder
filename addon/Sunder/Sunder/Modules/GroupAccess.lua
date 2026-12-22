@@ -14,10 +14,10 @@ local function notice(text)
   Core:GetModule("Config"):Print(text)
 end
 
-local function send(text, channel, target)
+local function party(text)
   local chat = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
   if not chat then return false end
-  local ok, result = pcall(chat, text, channel, nil, target)
+  local ok, result = pcall(chat, text, "PARTY")
   return ok and result ~= false
 end
 
@@ -30,7 +30,7 @@ Access:RegisterPermission("resetInstances", "Allow requests to reset all instanc
   for guid, reply in pairs(replies) do
     if reply.key == key then replies[guid] = nil end
   end
-end, '“Sunder Reset” in party chat (any case) resets all eligible instances once the requester is offline and you are leader outside an instance. On return they see the reset time and any hourly limit warning. Revoke access to cancel.')
+end, '“Sunder Reset” in party chat (any case) resets all eligible instances once the requester is offline and you are leader outside an instance. The first reply includes any hourly warning. The requester sees the result on return. Revoke access to cancel.')
 
 local function invite(name, _, _, _, nativeRealm)
   accepted = nil
@@ -116,12 +116,7 @@ local function deliver(job, unit, online, now)
 
   retire(job)
   if Access:UnitIdentity(unit) ~= job.key then return end
-  if job.failure then
-    send(job.failure, "WHISPER", job.name)
-  else
-    local text = job.report:Summary()
-    if not send(text, "PARTY") then notice("Could not send the reset report. "..text) end
-  end
+  party(job.failure or job.report:Summary())
 end
 
 local function advance(job)
@@ -142,7 +137,7 @@ local function advance(job)
   local reason = not known and "I couldn't verify your connection." or blocked()
   if not reason and now >= job.deadline then reason = timeoutReason(job, online) end
   if reason then
-    fail(job, "Reset canceled. "..reason, now)
+    fail(job, job.name..": Reset canceled. "..reason, now)
     return deliver(job, unit, online, now)
   end
   if online == true then job.onlineSince = job.onlineSince or now end
@@ -202,7 +197,7 @@ local function request(text, sender, guid, discord)
   local now = GetTime()
   if now < cooldown then return ignored("Wait "..math.ceil(cooldown - now).." seconds before retrying.") end
   cooldown = now + 15
-  local reason = blocked()
+  local reason, needsLeader = blocked(), false
   if not ResetInstances then reason = "This client cannot reset instances."
   elseif not reason then
     local host, requester = leaderStatus("player"), leaderStatus(unit)
@@ -210,12 +205,11 @@ local function request(text, sender, guid, discord)
       reason = (host == nil or requester == nil) and "I couldn't confirm party leadership."
         or "Make me party leader before requesting a reset."
     end
+    needsLeader = not host
   end
   replies[guid] = nil -- A new verified request supersedes a delayed failure.
-  if reason then return send("Reset unavailable. "..reason, "WHISPER", name) end
-  if not send(name..": All instances will be reset when you log off. Waiting to see you go offline...", "PARTY") then
-    return send("Reset canceled. Could not send the party confirmation.", "WHISPER", name)
-  end
+  if reason then return party(name..": Reset unavailable. "..reason) end
+  if not party(Groups:ResetConfirmation(guid, name, needsLeader, LOGOUT_TIMEOUT)) then return end
   pending = {guid = guid, signature = signature, name = name, key = key,
     deadline = now + LOGOUT_TIMEOUT, onlineSince = now}
   tick(pending)

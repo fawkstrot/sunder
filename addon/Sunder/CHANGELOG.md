@@ -1,6 +1,6 @@
 # Unreleased
 
-- When an authorized `Sunder Reset` cannot run, Sunder whispers the reason to the requester. If they are offline, the message waits for their return. A late leadership change cannot restart a canceled request.
+- `Sunder Reset` now addresses the requester in party chat. The first reply flags a needed leadership transfer and recommends a wait near the hourly limit, before anyone logs out. The result or cancellation waits for the requester to be back online.
 - The shield on Home and Ellesmere Quick access now has a transparent background.
 
 - Editing a pasted profile string now disables both import actions until you click **Accept** again. A pending confirmation can no longer apply an earlier string. After editing the name, press Enter before choosing **Import as new**.

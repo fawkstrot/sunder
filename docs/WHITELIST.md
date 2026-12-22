@@ -19,36 +19,45 @@ Each permission starts off. You can give someone either permission or both.
 
 1. Form a normal party. Make the Sunder player leader and keep them alive, outside instances and out of combat. The requester can also start as leader if leadership will transfer to the Sunder player.
 2. While online, the authorized character sends `sunder reset` as the entire party message. Capitalization does not matter. The Party Chat window can be closed. Whispers, raids and instance groups do not trigger it.
-3. Sunder addresses the requester by name in party chat. The requester can log out immediately without leaving the party. Sunder waits up to a minute for confirmed offline status and leadership. Revoking the permission or removing the character cancels pending work.
-4. As soon as both conditions hold, Sunder records the server clock and calls Reset All Instances once. It collects system notices for four seconds and keeps the results until the same requester returns within five minutes.
-5. Once the requester has been back online for three consecutive seconds and the collection window has closed, Sunder posts one party summary. A brief disconnect restarts the three-second wait. The time beside each success is the time Sunder performed the reset. Failures are included. If no result was recognized, Sunder says no reset was confirmed. Long summaries prioritize hourly warnings and refer to the leader's chat for additional results.
+3. Sunder replies once in party chat while the requester is online. The reply uses their full name and mentions any needed leadership transfer. It includes any [recommended wait](#hourly-warnings-on-forever) before the requester goes offline.
+4. Sunder has 60 seconds to confirm that the requester is offline and the Sunder player is party leader. The party must stay together. Removing the character or revoking permission cancels pending work.
+5. As soon as both conditions hold, Sunder records the server time and calls Reset All Instances once. It collects system notices for four seconds. The same requester has five minutes to return.
+6. After collection ends and the requester has been online for three consecutive seconds, Sunder posts one party summary. A disconnect restarts the three-second wait. The summary gives the original reset time for each success and includes failures. If no result was recognized, Sunder says no reset was confirmed. Long summaries refer to the leader's chat for additional results.
 
-For example, if Roan asks at 14:05 and the reset runs at 14:06:18, the party sees these messages even if Roan returns several minutes later.
+If Roan asks at 14:05:40 and the reset runs at 14:06:18, the party sees these messages even if Roan returns several minutes later.
 
-> Roan Lake: All instances will be reset when you log off. Waiting to see you go offline...
+> Roan Lake: Reset request active for 60s.
 >
 > Roan Lake: Maraudon was reset at 14:06:18 server time.
 
-If the minute runs out, the reset is canceled. Sunder whispers the reason directly to the requester. If they stayed online, they get the reason at the deadline. If they are offline, Sunder waits up to five minutes for them to return and requires three consecutive seconds online. The same party, character and permission must still match.
+If the minute runs out, Sunder cancels the request. A requester who stayed online sees the reason in party chat at the deadline. For an offline requester, Sunder waits up to five minutes for their return and requires three consecutive seconds online. The party, character identity and permission must still match.
 
-If the requester went offline without leadership passing to the Sunder player, the whisper reads “Reset canceled. I wasn't party leader when you went offline.” Give the Sunder player lead and ask again. A late transfer cannot restart a canceled reset.
+If leadership never transferred while the requester was offline, the party sees this reply on return.
 
-Only one reset can run at a time. New requests have a 15-second cooldown. A waiting cancellation whisper leaves the reset slot free. A new accepted request from the same character replaces their old reply. Membership changes, leaving the world or reloading discard pending work. Avoid manual resets during the four-second collection window because system messages have no request ID.
+> Roan Lake: Reset canceled. I wasn't party leader when you went offline.
 
-If an authorized request fails the initial instance, combat or leadership check, the requester gets a whisper right away. Sunder keeps diagnostics for unverified senders, missing permission, a busy reset or a cooldown in the Sunder player's local chat. There is no extra local cancellation notice or party fallback if a whisper fails.
+A late transfer cannot restart a canceled reset. Only one reset can run at a time. New requests have a 15-second cooldown. A pending cancellation reply leaves the reset slot free. A new accepted request from the same character replaces their old reply. Membership changes, leaving the world or reloading discard pending work. Avoid manual resets during the four-second collection window because system messages have no request ID.
+
+If the Sunder player is in combat, inside an instance or dead, Sunder tells the verified online requester immediately in party chat. The same applies if neither player leads the party, Sunder cannot verify leadership or the client cannot reset instances. Only the Sunder player sees diagnostics for unverified senders, missing permission, a busy reset or a cooldown. Sunder never whispers reset feedback or prints a separate local cancellation.
 
 ## Hourly warnings on Forever
 
 [Blizzard's November 20 hotfix](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-18-2026/2403040/14) sets a limit of five resets and entries per dungeon per hour. Sunder keeps a rolling estimate for each requester and dungeon. Each confirmed reset drops out individually after 60 minutes. Repeated notices for the same dungeon count once per reset. Failed and unconfirmed attempts never count.
 
-| Confirmed resets still in the last hour when the requester returns | Party report |
-| --- | --- |
-| 1–3 | Named result and reset time. |
-| 4 | A near-limit warning with the time until the oldest tracked reset expires. |
-| 5 or more | A possible re-entry warning with the estimated wait until fewer than five tracked resets remain. |
+Sunder checks the previous hour when the request arrives. The first party reply includes at most one recommendation. The report on return gives only the results and reset time.
 
-Only resets handled by the current Sunder character are visible to this tracker. It cannot see the requester's complete entry history, manual runs or resets performed by other players. Warnings are estimates and never block a request. Confirmed timestamps survive a reload. Pending commands and unsent messages do not.
+> Roan Lake: 4/5 resets tracked for Maraudon this hour. I recommend waiting about 20m 02s. Reset request active for 60s.
+
+| Prior confirmed resets for one dungeon | Advice in the first reply |
+| --- | --- |
+| 0–3 | None. |
+| 4 | Wait until the oldest tracked reset expires. |
+| 5 or more | Wait until fewer than five tracked resets remain. |
+
+Sunder prioritizes dungeons at or above five over those at four. Within each group it chooses the longest estimated wait. The recommendation never blocks a reset or extends the 60-second window. If the window expires during the wait, send a new request when ready.
+
+Only resets handled by the current Sunder character are visible to this tracker. It cannot see the requester's complete entry history, manual runs or resets performed by other players. Confirmed timestamps survive a reload. Pending commands and unsent messages do not.
 
 ## Live verification on Forever
 
-Add, select and remove two different characters in Sunder settings with and without Ellesmere. Try an unauthorized invitation and an authorized invitation. Verify the prompt closes on joining. In a disposable run, verify a single acknowledgement, leadership transfer, offline status and the native reset notice. Compare the original reset time with the returning player's party report. During normal runs compare the fourth and fifth warnings to the server's entry behavior. Repeat with the requester remaining online and with a revoked permission. Neither should reset anything.
+Add, select and remove two different characters in Sunder settings with and without Ellesmere. Try an unauthorized invitation and an authorized invitation. Verify the prompt closes on joining. In a disposable run, verify a single acknowledgement, leadership transfer, offline status and the native reset notice. Compare the original reset time with the returning player's party report. After four and five confirmed resets, check the next request for advice while the requester is still online. Compare the estimates with actual entry behavior. Check that the return report omits the advice. Verify a missed leadership transfer produces one addressed party cancellation and no whisper or extra local notice. Repeat with the requester remaining online and with a revoked permission. Neither should reset anything.

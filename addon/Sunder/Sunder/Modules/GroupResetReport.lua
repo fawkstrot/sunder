@@ -60,7 +60,7 @@ function Report:FinishCall(accepted)
   self.accepted = accepted
   if accepted then remember(self)
   else
-    self.lines = {{text = "The client could not run Reset All Instances."}}
+    self.lines = {"The client could not run Reset All Instances."}
     self.more = nil
   end
 end
@@ -78,62 +78,83 @@ function Report:Capture(text)
   if self.accepted == false or type(text) ~= "string" or #text > 255 or text:find("[|%c]") or self.seen[text] then return end
   local failed = matchNotice(text, INSTANCE_RESET_FAILED) or matchNotice(text, INSTANCE_RESET_FAILED_OFFLINE)
     or matchNotice(text, INSTANCE_RESET_FAILED_ZONING)
-  local message, key = text
+  local message, key, dungeon = text
   if not failed then
     local success, localized = matchNotice(text, INSTANCE_RESET_SUCCESS)
     local english = text:match("^([%a%d\128-\255 ':%-]+) was reset%.?$")
       or text:match("^([%a%d\128-\255 ':%-]+) has been reset%.?$")
     if not success and not english then return end
-    local dungeon = english or localized
+    dungeon = english or localized
     key = dungeon and lower(dungeon)
     if key and self.entry.dungeons[key] then return end
     message = english and (english.." was reset at "..self.stamp..".") or (text.." ("..self.stamp..")")
   end
   if #self.lines >= MAX_NOTICES then self.more = true return end
   self.seen[text] = true
-  self.lines[#self.lines + 1] = {text = message, key = key}
+  self.lines[#self.lines + 1] = message
   if key then
-    self.entry.dungeons[key] = true
+    -- Keep the original spelling for the next request. Older entries store true.
+    self.entry.dungeons[key] = dungeon
     remember(self)
   end
 end
 
-local function warning(history, guid, dungeon, now)
-  if not history or not dungeon then return "" end
-  local times = {}
+-- Reset All Instances has no dungeon argument. Consider each dungeon this
+-- requester actually reset, preferring an exhausted limit, then the longest wait.
+local function risk(history, guid, now)
+  local buckets = {}
   for _, entry in ipairs(history) do
-    if entry.guid == guid and entry.dungeons[dungeon] then times[#times + 1] = entry.at end
+    if entry.guid == guid then
+      for key, value in pairs(entry.dungeons) do
+        if value and type(key) == "string" and #key > 0 and #key <= 255 and not key:find("[|%c]") then
+          local times = buckets[key] or {}
+          buckets[key] = times
+          times[#times + 1] = entry.at
+          if type(value) == "string" and lower(value) == key then times.label = value end
+        end
+      end
+    end
   end
-  local count = #times
-  if count < LIMIT - 1 then return "" end
-  -- More than five observed resets can occur because we cannot see entries.
-  -- In that case wait until enough observations expire to fall below five.
-  local seconds = times[math.max(1, count - LIMIT + 1)] + HOUR - now
-  local wait = string.format("%dm %02ds", math.floor(seconds / 60), seconds % 60)
-  if count < LIMIT then
-    return (" Near the hourly limit (%d/%d tracked). Oldest reset expires in %s."):format(count, LIMIT, wait)
+  local best
+  for key, times in pairs(buckets) do
+    local count = #times
+    if count >= LIMIT - 1 then
+      table.sort(times)
+      -- At four wait for the oldest. At five or more, wait until fewer than five remain.
+      local wait = times[math.max(1, count - LIMIT + 1)] + HOUR - now
+      local priority = math.min(count, LIMIT)
+      if not best or priority > best.priority or (priority == best.priority and
+          (wait > best.wait or (wait == best.wait and key < best.key))) then
+        best = {key = key, label = times.label or key:gsub("^%l", string.upper),
+          count = count, priority = priority, wait = wait}
+      end
+    end
   end
-  local tracked = count == LIMIT and (count.."/"..LIMIT) or (count.." resets")
-  return " "..tracked.." tracked in the last hour. Re-entry may be limited for ~"..wait.."."
+  return best
+end
+
+function Groups:ResetConfirmation(guid, name, needsLeader, timeout)
+  local prefix = name..": "
+  local status = (needsLeader and "I need party lead. " or "").."Reset request active for "..timeout.."s."
+  local now = math.floor(GetServerTime())
+  local history = Core.Whitelist:IsRegional() and self:PruneResetHistory(now)
+  local alert = history and risk(history, guid, now)
+  if not alert then return prefix..status end
+
+  local count = alert.count > LIMIT and tostring(alert.count) or alert.count.."/"..LIMIT
+  local wait = ("%dm %02ds"):format(math.floor(alert.wait / 60), alert.wait % 60)
+  local warning = alert.count >= LIMIT and " Re-entry may be blocked." or ""
+  local text = prefix..count.." resets tracked for "..alert.label.." this hour."..warning
+    .." I recommend waiting about "..wait..". "..status
+  if #text <= 255 then return text end
+  -- A long translated dungeon name must never cut off the estimate or a character name.
+  return prefix..count.." resets this hour. I recommend waiting ~"..wait..". "..status
 end
 
 function Report:Summary()
   local prefix = self.name..": "
-  if #self.lines == 0 then return prefix.."No instance reset was confirmed." end
-  local now = math.floor(GetServerTime())
-  local history = self.saved and Groups:PruneResetHistory(now)
-  -- Keep the dungeon and its warning together, ahead of routine results
-  -- that might otherwise fill the entire party message.
-  local results, warnings = {}, 0
-  for _, line in ipairs(self.lines) do
-    local alert = warning(history, self.entry.guid, line.key, now)
-    if alert ~= "" then
-      warnings = warnings + 1
-      table.insert(results, warnings, line.text..alert)
-    else
-      results[#results + 1] = line.text
-    end
-  end
+  local results = self.lines
+  if #results == 0 then return prefix.."No instance reset was confirmed." end
   -- Keep one party message. Drop whole notices, never cut a UTF-8 name.
   local more = " Additional results in the leader's chat."
   local text = prefix..table.concat(results, " ")
