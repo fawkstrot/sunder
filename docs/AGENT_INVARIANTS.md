@@ -27,6 +27,10 @@ RosterRoom.lua owns the shared Guild/Party shell, member-list/transcript layout,
 
 PartyChat.lua opens automatically on joining by default, with an explicit manual-only option, and remembers state. Automatic opening preserves minimized state and full-size geometry; it must not expand the room or claim editor focus. One room follows party/raid/instance channel changes. No input focus on automatic restore/join or incoming messages. Solo/ended sessions are read-only; a different group clears the transcript/draft. Recall is character-local, 200 lines/512 KiB, and only resumed for a matching roster fingerprint; partial startup data must not destroy saved recall. Combat defers native editor/geometry mutations. Event-driven roster/status work is bounded to 40 members; no idle per-frame driver. Shared favorites apply here too, while group pins are separate. Do not add automated group-management actions or test controls.
 
+## Reset replies
+
+GroupAccess owns reset commands independently of Party Chat. Keep acknowledgements and completed reset reports in party chat. Whisper a cancellation only to the verified, connected requester. Retain a bounded, session-only failure across a brief reconnect, release the reset slot and recheck membership, permission and identity before sending. Never let a waiting reply execute the reset or fall back to a local or public cancellation.
+
 ## Hard transcript geometry contract
 
 Incoming Battle.net whisper labels may use the WoW character observed at receipt. Preserve the native Battle.net hyperlink, account recipient and saved message. Fall back to the native label when the receipt observation is unavailable; current presence must never be used to guess a historical sender.
@@ -105,7 +109,7 @@ The generated Fishing macro icon and tooltip describe the next destination setâ€
 
 Typography face selection belongs to Fonts.lua: optional Ellesmere global font (independent of skin enablement), saved Sunder role face, saved Sunder base, then native fallback. Resolve at display time without overwriting preferences; retain role sizes/outlines and native non-Roman family members, including the family's own GetFont face. Scope menu/settings/tooltip styling to Sunder; restore shared tooltip state and respect native pools. Native bubbles use bounded event/show work, skip restricted/instance frames, preserve visibility CVars and restore only owned fonts. Ellesmere custom bubbles remain their renderer's responsibility; Sunder controls may explicitly edit its existing active-profile font/size/outline through capability-checked APIs, never maintain competing settings or repaint that renderer. See docs/TYPOGRAPHY.md.
 
-Nameplates.lua owns optional native friendly-nameplate preferences through capability-checked CVars. Preserve original/applied values across reloads; yield to external changes, restore only owned values, and defer mutations in combat. Dungeon display uses native names/health bars, never forbidden-frame hooks. Global size affects enemies too and must be explicit. Source-based simulations do not establish native dungeon behavior.
+Nameplates.lua owns optional native friendly-nameplate preferences through capability-checked CVars. Preserve original/applied values across reloads; yield to external changes, restore only owned values, and defer mutations in combat. Filter Sunder health bars only on public friendly player bases, including in instances. Keep native names where access is restricted. Never hook forbidden frames or broaden a group filter to native bars for everyone. Retire recycled tokens and stop health events when inactive. Global size affects enemies too and must be explicit. Source-based simulations do not establish native dungeon behavior.
 
 ## Navigation, resizing and search
 

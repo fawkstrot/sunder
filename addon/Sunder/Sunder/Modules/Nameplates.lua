@@ -131,6 +131,135 @@ local function write(key, value)
 end
 local function combat() return InCombatLockdown and InCombatLockdown() end
 local function config() return Core.db.profile.nameplates end
+local function displayMode(c)
+  if IsInInstance then
+    local _, instance = IsInInstance()
+    if (instance=="party" or instance=="raid") and c.instanceMode~="inherit" then return c.instanceMode end
+  end
+  return c.mode
+end
+
+local function filtered(mode) return mode=="group" or mode=="subgroup" end
+local function bounded(value, default, low, high)
+  return math.max(low, math.min(high, tonumber(value) or default))
+end
+
+-- Never request forbidden bases. Track tokens as well as plates because both recycle.
+local bars, owners, pool, known = {}, {}, {}, {}
+local allocated = 0
+local function query(fn,...)
+  if not fn then return end
+  local ok,value = pcall(fn,...)
+  if ok and readable(value) then return value end
+end
+local function publicPlate(plate)
+  return readable(plate) and plate and query(function() return not plate:IsForbidden() end)==true
+end
+local function release(unit)
+  local entry = bars[unit]
+  if not entry then return end
+  bars[unit], owners[entry.plate] = nil,nil
+  local bar = entry.bar
+  if pcall(function()
+    bar:Hide()
+    bar:ClearAllPoints()
+    bar:SetParent(UIParent)
+  end) then pool[#pool+1]=bar end
+end
+local function acquire()
+  if #pool>0 then return table.remove(pool) end
+  if allocated>=40 then return end
+  local bar = CreateFrame("StatusBar",nil,UIParent)
+  allocated=allocated+1
+  bar:Hide()
+  bar:EnableMouse(false)
+  bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+  local back=bar:CreateTexture(nil,"BACKGROUND")
+  back:SetPoint("TOPLEFT",-1,1)
+  back:SetPoint("BOTTOMRIGHT",1,-1)
+  back:SetColorTexture(.025,.025,.025,.88)
+  return bar
+end
+local function anotherBar(unit)
+  local ns = _G.EllesmereNameplates_NS
+  if type(ns)=="table" and type(ns.friendlyPlates)=="table" then return ns.friendlyPlates[unit] end
+end
+local function eligible(unit,mode)
+  if query(UnitIsPlayer,unit)~=true or query(UnitIsUnit,unit,"player")~=false
+    or query(UnitCanAttack,"player",unit)~=false or query(UnitIsFriend,"player",unit)~=true then return false end
+  local raid=query(IsInRaid)
+  if raid==false then return query(UnitInParty,unit)==true end
+  if raid~=true or not query(UnitInRaid,unit) then return false end
+  return mode=="group" or query(UnitInSubgroup,unit)==true
+end
+local function health(bar,unit)
+  -- Pass health directly to native widgets without comparing or doing arithmetic on it.
+  bar:SetMinMaxValues(0,UnitHealthMax(unit))
+  bar:SetValue(UnitHealth(unit))
+end
+local function paint(bar,plate,unit,c)
+  bar:SetParent(plate)
+  bar:ClearAllPoints()
+  bar:SetPoint("TOP",plate,"BOTTOM",0,-2)
+  bar:SetSize(bounded(c.barWidth,110,50,220),bounded(c.barHeight,8,4,20))
+  local _,class=UnitClass(unit)
+  local useClass=c.barColor=="class" or (c.barColor=="keep" and read(keys.barColor)=="1")
+  local color=useClass and readable(class) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+  if color then bar:SetStatusBarColor(color.r,color.g,color.b) else bar:SetStatusBarColor(.2,.82,.38) end
+  health(bar,unit)
+  bar:Show()
+end
+local function token(unit)
+  return readable(unit) and type(unit)=="string" and unit:match("^nameplate%d+$")
+end
+local function update(unit,mode)
+  if not token(unit) then return end
+  local plate=query(C_NamePlate.GetNamePlateForUnit,unit,false)
+  if not publicPlate(plate) then known[unit]=nil; release(unit); return end
+  known[unit]=true
+  local old=owners[plate]
+  if old and old~=unit then known[old]=nil; release(old) end
+  if bars[unit] and bars[unit].plate~=plate then release(unit) end
+  if anotherBar(unit) or not eligible(unit,mode) then release(unit); return end
+  local bar=bars[unit] and bars[unit].bar or acquire()
+  if not bar then return end
+  bars[unit],owners[plate]={bar=bar,plate=plate},unit
+  if not pcall(paint,bar,plate,unit,config()) then release(unit) end
+end
+local function seed(mode)
+  local plates=query(C_NamePlate.GetNamePlates)
+  if type(plates)=="table" and (not canaccesstable or canaccesstable(plates)) then
+    for _,plate in pairs(plates) do
+      if publicPlate(plate) then
+        local unit=query(function() return plate:GetUnit() end)
+        if token(unit) then known[unit]=true end
+      end
+    end
+  end
+  for unit in pairs(known) do
+    if bars[unit] and not eligible(unit,mode) then release(unit) end
+  end
+  for unit in pairs(known) do update(unit,mode) end
+end
+local barEvents={"NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","GROUP_ROSTER_UPDATE",
+  "UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_FACTION","PLAYER_LEAVING_WORLD"}
+function N:SyncBars(mode)
+  if not self.events then return end
+  if filtered(mode) and C_NamePlate and C_NamePlate.GetNamePlateForUnit
+    and not self.blocked[keys.visible] and not self.blocked[keys.names]
+    and read(keys.visible)=="1" and read(keys.names)=="1" then
+    if not self.barMode then
+      for _,event in ipairs(barEvents) do self.events:RegisterEvent(event) end
+    end
+    self.barMode=mode
+    seed(mode)
+  elseif self.barMode then
+    self.barMode=nil
+    for _,event in ipairs(barEvents) do self.events:UnregisterEvent(event) end
+    for unit in pairs(bars) do release(unit) end
+    known={}
+  end
+end
 function N:Ledger()
   -- Persist original values across reloads; never capture our own applied value
   -- as the baseline on the next login. Only known keys are ever written.
@@ -151,20 +280,22 @@ function N:Desired()
     end
   end
   if not c.enabled then return desired end
-  local mode = c.mode
-  local _, instance = IsInInstance()
-  if (instance == "party" or instance == "raid") and c.instanceMode ~= "inherit" then mode = c.instanceMode end
+  local mode = displayMode(c)
   desired[keys.visible] = mode == "off" and "0" or "1"
   if mode ~= "off" then
-    desired[keys.names] = mode == "names" and "1" or "0"
+    desired[keys.names] = (mode == "names" or filtered(mode)) and "1" or "0"
     if c.nameColor ~= "keep" then desired[keys.nameColor] = c.nameColor == "class" and "1" or "0" end
-    if c.barColor ~= "keep" then desired[keys.barColor] = c.barColor == "class" and "1" or "0" end
+    if not filtered(mode) and c.barColor ~= "keep" then desired[keys.barColor] = c.barColor == "class" and "1" or "0" end
     if c.size and c.size > 0 then desired[keys.size] = tostring(c.size) end
   end
   return desired
 end
 function N:Refresh()
-  if combat() then self.pending=true; return end
+  if combat() then
+    self.pending=true
+    if self.disabled or not config().enabled or self.barMode~=displayMode(config()) then self:SyncBars(nil) end
+    return
+  end
   self.pending=false
   self.blocked=self.blocked or {}
   self.missing={}; self.failed={}
@@ -209,6 +340,7 @@ function N:Refresh()
     end
   end
   self.applying=false
+  self:SyncBars(not self.disabled and preferences.enabled and displayMode(preferences))
 end
 local function describe(key, format)
   local current = read(key)
@@ -241,6 +373,26 @@ function N:Reapply()
   self:Refresh()
 end
 function N:OnEvent(event, name)
+  if self.barMode then
+    if event=="UNIT_HEALTH" or event=="UNIT_MAXHEALTH" then
+      local entry=token(name) and bars[name]
+      if entry and (anotherBar(name) or not pcall(health,entry.bar,name)) then release(name) end
+      return
+    elseif event=="NAME_PLATE_UNIT_REMOVED" then
+      if token(name) then known[name]=nil; release(name) end
+      return
+    elseif event=="NAME_PLATE_UNIT_ADDED" or event=="UNIT_FACTION" then
+      update(name,self.barMode)
+      -- A second renderer can claim the same unit later in the add event.
+      if event=="NAME_PLATE_UNIT_ADDED" and token(name) and bars[name] and C_Timer and C_Timer.After
+        and ellesmereOwns(keys.visible) then
+        local entry=bars[name]
+        C_Timer.After(0,function() if bars[name]==entry and anotherBar(name) then release(name) end end)
+      end
+      return
+    elseif event=="GROUP_ROSTER_UPDATE" then seed(self.barMode); return
+    elseif event=="PLAYER_LEAVING_WORLD" then self:SyncBars(nil); return end
+  end
   if event == "CVAR_UPDATE" then
     if self.applying then return end
     for _, key in pairs(keys) do
@@ -249,6 +401,9 @@ function N:OnEvent(event, name)
         local current = lease and read(key)
         if current ~= nil and not same(current, lease.applied) then
           self:Ledger()[key]=nil; self.blocked=self.blocked or {}; self.blocked[key]=true
+        end
+        if self.barMode and (key==keys.visible or key==keys.names or key==keys.barColor) then
+          self:SyncBars(self.barMode)
         end
         refreshOptions()
         break
@@ -293,18 +448,51 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
   local function get(info) return config()[info[#info]] end
   local function set(info,value) config()[info[#info]]=value; N:Refresh() end
   local function unsupported(key) return function() return not config().enabled or read(keys[key])==nil or clientReadOnly(keys[key]) end end
+  local displays={off="Hidden",names="Names only",group="Party and raid bars",subgroup="My subgroup bars",bars="Blizzard bars for everyone"}
+  local instances={inherit="Use default display"}
+  for id,label in pairs(displays) do instances[id]=label end
+  local function custom() return config().enabled and filtered(displayMode(config())) end
+  local function hideDimensions()
+    local c=config()
+    return not c.enabled or not (filtered(c.mode) or filtered(c.instanceMode))
+  end
+  local function report()
+    if not config().enabled then return "Friendly display is off." end
+    local mode=displayMode(config())
+    local status=displays[mode] or "Unknown display"
+    if N.pending then return "Waiting for combat to end." end
+    if filtered(mode) then
+      local count=0
+      for _ in pairs(bars) do count=count+1 end
+      status=status.." · Sunder bars attached: "..count
+      if count==0 then status=status..". No accessible group bars. Try Blizzard bars for everyone." end
+    end
+    if ellesmereOwns(keys.visible) then
+      status=status.."\nEllesmere Nameplates is loaded. Turn off its friendly player display to test Sunder alone."
+    end
+    return status
+  end
   local friendly={
+    intro={type="description",order=0,name="Group filters affect health bars. Other friendly names stay visible. Where WoW blocks custom bars, only names remain."},
     enabled={type="toggle",name="Set friendly nameplates",order=1,get=get,set=set},
     status={type="description",order=2,arg="liveDescription",name=function() return N:Status() end},
     overlap={type="description",order=2.5,name="Ellesmere Nameplates also manages some of these settings. Sunder yields if another addon changes them.",
       hidden=function() return not ellesmereOwns(keys.visible) end},
-    mode={type="select",name="Default display",order=3,values={off="Hidden",names="Names only",bars="Names and bars"},get=get,set=set,disabled=unsupported("visible")},
-    instanceMode={type="select",name="Dungeons and raids",order=4,values={inherit="Use default display",off="Hidden",names="Names only",bars="Names and bars"},get=get,set=set,disabled=unsupported("visible")},
+    mode={type="select",name="Default display",order=3,values=displays,get=get,set=set,disabled=unsupported("visible")},
+    instanceMode={type="select",name="Dungeons and raids",order=4,values=instances,get=get,set=set,disabled=unsupported("visible")},
+    report={type="description",name=report,order=4.01,arg="liveDescription"},
+    check={type="execute",name="Check bars",order=4.02,desc="Rescan visible players and refresh the count without taking back game settings.",
+      func=function() if N.barMode then seed(N.barMode) end; refreshOptions() end},
+    dimensions={type="header",name="Sunder group bars",order=4.03,hidden=hideDimensions},
+    barWidth={type="range",name="Bar width",min=50,max=220,step=1,order=4.04,get=get,set=set,hidden=hideDimensions},
+    barHeight={type="range",name="Bar height",min=4,max=20,step=1,order=4.05,get=get,set=set,hidden=hideDimensions},
     colorHeader={type="header",name="Class colors",order=4.5},
     nameColor={type="select",name="Name color",order=5,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("nameColor")},
-    barColor={type="select",name="Health-bar color",order=6,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("barColor")},
-    sizeHeader={type="header",name="Friendly and enemy nameplates",order=6.5},
-    size={type="select",name="Size for both sides",desc="Changes both friendly and enemy nameplates. Keep game setting restores the previous value if Sunder still controls it.",order=7,values=function()
+    barColor={type="select",name="Health-bar color",order=6,values=function()
+      return {keep="Keep game setting",class="Class color",native=custom() and "Friendly green" or "Native color"}
+    end,get=get,set=set,disabled=function() return not config().enabled or (not custom() and unsupported("barColor")()) end},
+    sizeHeader={type="header",name="Blizzard nameplates",order=6.5},
+    size={type="select",name="Friendly and enemy size",desc="Changes Blizzard plates only. Use Bar width and Bar height for Sunder bars. Keep game setting restores the previous value if Sunder still controls it.",order=7,values=function()
       local e=Enum and Enum.NamePlateSize
       local values={[0]=L("Keep game setting")}
       if e then for _, pair in ipairs({{"Small","Small"},{"Medium","Medium"},{"Large","Large"},{"ExtraLarge","Extra large"},{"Huge","Huge"}}) do if e[pair[1]] then values[e[pair[1]]]=L(pair[2]) end end end
@@ -331,6 +519,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
     friendly[entry[1]]={type="description",order=9+index,fontSize="small",arg="liveDescription",
       name=function() return L(entry[4]) .. "\n" .. describe(entry[2],entry[3]) end}
   end
+  friendly.barColorSource.hidden=custom
   Core:AddDisclosure(friendly,"showSources",9,"Show current and inherited values","Hide current and inherited values",sources)
   local args = {friendly={type="group",name="Friendly display",order=1,args=friendly}}
   local advanced = {

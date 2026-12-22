@@ -1,6 +1,6 @@
 # Testing Sunder
 
-For `Sunder Reset`, run `test --focus group_access`. The fixture advances a synthetic clock through the 60-second deadline. It checks matching party and local explanations for missing leadership, a reconnect after a missed transfer, a requester still online, unavailable status and readiness at expiry. A prior disconnect must never authorize a reset while the requester is online.
+For `Sunder Reset`, run `test --focus group_access`. The fixture advances a synthetic clock through a 60-second deadline, reconnects and the five-minute reply cutoff. It checks exact whisper recipients and reasons, no party or local cancellation, restricted leadership, failed sends, revocation, retries, two requesters and reordered party slots. A delayed reply must never trigger a reset. Successful actions retain party summaries and hourly accounting.
 
 The asset check requires a clear margin, antialiased outline and opaque center in the [settings shield](BRANDING.md). After an artwork change, compare the 42-unit emblem on Home and 32-unit emblem in Quick access against their menu backgrounds. Rebuild with `tools/build_icons.py` and check the output is repeatable.
 
@@ -118,7 +118,7 @@ Each short name below denotes `tests/regression/work/test_<name>.py`. The three 
 
 | Original entry | Current contract exercised | Deliberate fault | Baseline |
 | --- | --- | --- | --- |
-| `nameplates` | Friendly CVar ownership, combat deferral and restore | Ignore the Ellesmere nameplate owner | Caught |
+| `nameplates` | Public group bars, subgroup changes, health, color, sizing, recycling, dungeon comparison, CVar ownership, combat deferral and restore | Ignore the Ellesmere nameplate owner | Caught |
 | `fonts` | Font cascade, fallback, native glyphs, menus and bubbles | Return Game as the source of an Ellesmere font | Missed |
 | `fishing` | Temporary bindings, casts, gear, lures and combat | Force key-down handling off | Caught |
 | `chat_input` | Explicit editor selection, slash fallback and focus | Bind slash to the Enter key | Caught |
@@ -193,7 +193,7 @@ Assertion tracing also found four misleading checks. The toast inset guard read 
 | `tests/simulator/suite/03_native_dock.lua` | Select Combat Log, hide it through settings and check the fallback to General, saved selection, indicators and filter visibility. A temporary simulated failure of the fallback triggered only this test |
 | `tests/simulator/suite/04_native_input.lua` | Edit a synthetic draft, verify editor space and reopen it. Scroll through local sample lines, receive one more, check the alert and jump back to the newest line |
 | `tests/simulator/suite/05_home_navigation.lua` through `09_profile_drafts.lua` | Home navigation, Match size, the Ellesmere shortcut, Fishing key drafts and stale profile imports |
-| `tests/simulator/` scenarios | `startup`, `dungeon`, `chat_opacity`, `auctions`, `stun_meters` and `whitelist` exercise isolated simulator state. `inspect` provides diagnostics |
+| `tests/simulator/` scenarios | `startup`, `dungeon`, `chat_opacity`, `auctions`, `stun_meters` and `whitelist` exercise isolated simulator state. `whitelist` checks five successful resets and one private leadership timeout after return. `inspect` provides diagnostics |
 | Regression Lua fixtures | `Blizzard-ChatFrameUtil.lua`, `Blizzard-WhisperSend.lua` and `FontableFrameMixin.lua` supply native excerpts. `fishing_lures.lua` and `fishing_sets.lua` extend the Fishing assertions |
 
 Confirm real key delivery, native protected behavior, account routing, combat restrictions, disposal barriers and visible geometry in Forever separately. A simulated click or successful load cannot establish those results.

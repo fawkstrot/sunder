@@ -292,6 +292,131 @@ master.set({"advancedEnabled"},false);assert(cvars[graphics]=="7")
 ellesmereLoaded=false;config.enabled=true
 ''')
 
+# Exercise actual StatusBar calls and event registration on public plate doubles.
+lua.execute('''
+local secret, plates, units, bars = {}, {}, {}, {}
+function issecretvalue(value) return value == secret end
+local function add(unit, data)
+  data.unit=unit
+  function data:IsForbidden() return self.forbidden == true end
+  function data:GetUnit() assert(not self.forbidden); return self.unit end
+  units[unit]=data
+  plates[#plates+1]=data
+  return data
+end
+local ally=add("nameplate1",{party=true, class="MAGE", hp=300, max=500})
+local other=add("nameplate2",{class="DRUID", hp=110, max=200})
+add("nameplate3",{party=true, forbidden=true})
+add("nameplate4",{party=true, enemy=true})
+add("nameplate5",{party=true, npc=true})
+add("nameplate6",{party=true, self=true})
+add("nameplate7",{party=secret, class="MAGE", hp=400, max=500})
+C_NamePlate={
+  GetNamePlates=function() return plates end,
+  GetNamePlateForUnit=function(unit,includeForbidden)
+    assert(not includeForbidden)
+    return units[unit]
+  end,
+}
+local raid=false
+function UnitIsPlayer(u) return not units[u].npc end
+function UnitIsUnit(a,b) return a==b or (units[a=="player" and b or a].self==true) end
+function UnitIsFriend(_,u) return not units[u].enemy end
+function UnitCanAttack(_,u) return units[u].enemy==true end
+function UnitInParty(u) return units[u].party or false end
+function UnitInRaid(u) return units[u].raid end
+function IsInRaid() return raid end
+function UnitInSubgroup(u) return units[u].subgroup or false end
+function UnitClass(u) return "Class",units[u].class end
+function UnitHealth(u) return units[u].hp end
+function UnitHealthMax(u) return units[u].max end
+RAID_CLASS_COLORS={MAGE={r=.2,g=.5,b=.9},DRUID={r=1,g=.5,b=0}}
+UIParent={}
+local oldCreate=CreateFrame
+local function noop() end
+function N.events:UnregisterEvent(event) self.events[event]=nil end
+function CreateFrame(kind,_,parent)
+  local f=oldCreate()
+  f.parent=parent
+  if kind=="StatusBar" then bars[#bars+1]=f end
+  function f:SetParent(p) assert(not p.forbidden); self.parent=p end
+  function f:SetSize(w,h) self.w,self.h=w,h end
+  function f:SetStatusBarColor(r,g,b) self.r,self.g,self.b=r,g,b end
+  function f:SetMinMaxValues(low,high) self.low,self.high=low,high end
+  function f:SetValue(value) self.value=value end
+  function f:Hide() self.shown=false end
+  function f:Show() self.shown=true end
+  function f:CreateTexture() return {SetAllPoints=noop,SetColorTexture=noop,SetPoint=noop} end
+  f.SetStatusBarTexture=noop; f.EnableMouse=noop; f.SetPoint=noop; f.ClearAllPoints=noop
+  return f
+end
+local function fire(event,unit)
+  assert(N.events.events[event], "missing event "..event)
+  N.events:OnEvent(event,unit)
+end
+local function visible(plate)
+  local count,match=0
+  for _,bar in ipairs(bars) do
+    if bar.shown then
+      count=count+1
+      if bar.parent==plate then match=bar end
+    end
+  end
+  return count,match
+end
+instance="none"; config.mode="group"; config.instanceMode="inherit"
+config.barWidth=126; config.barHeight=9; config.barColor="class"
+N:Reapply()
+assert(cvars[v]=="1" and cvars[n]=="1","group bars require native names only")
+local count,bar=visible(ally)
+assert(count==1 and bar, "only the public party player should have a bar")
+assert(bar.w==126 and bar.h==9 and bar.r==.2 and bar.g==.5 and bar.b==.9)
+local friendly=feature.buildOptions().args.friendly.args
+assert(friendly.report.name():find("attached: 1",1,true))
+EllesmereNameplates_NS={friendlyPlates={[ally.unit]={}}}
+friendly.check.func()
+assert(visible()==0)
+EllesmereNameplates_NS=nil; friendly.check.func()
+assert(visible()==1)
+assert(bar.low==0 and bar.high==500 and bar.value==300)
+ally.hp=210; fire("UNIT_HEALTH",ally.unit)
+ally.max=600; fire("UNIT_MAXHEALTH",ally.unit)
+assert(bar.value==210 and bar.high==600)
+config.barColor="native"; config.barWidth=90; config.barHeight=6; N:Refresh()
+count,bar=visible(ally)
+assert(bar.g>bar.r and bar.g>bar.b and bar.w==90 and bar.h==6)
+combat=true
+raid=true; ally.raid=1; other.raid=7; other.subgroup=true
+fire("GROUP_ROSTER_UPDATE")
+assert(visible()==2)
+combat=false; fire("PLAYER_REGEN_ENABLED")
+config.mode="subgroup"; config.barColor="class"; N:Refresh()
+count,bar=visible(other)
+assert(count==1 and bar and bar.r==1 and bar.b==0)
+fire("NAME_PLATE_UNIT_REMOVED",other.unit)
+assert(visible()==0)
+other.subgroup=false; fire("NAME_PLATE_UNIT_ADDED",other.unit)
+assert(#bars<=2)
+assert(visible()==0,"recycled plate retained subgroup membership")
+other.subgroup=true; fire("GROUP_ROSTER_UPDATE")
+assert(visible()==1)
+SetCVar(n,"0")
+assert(visible()==0 and N.blocked[n],"external native bars must retire custom bars")
+N:Reapply(); assert(visible()==1)
+raid=false; instance="party"; config.instanceMode="group"; fire("ZONE_CHANGED_NEW_AREA")
+assert(cvars[n]=="1" and visible()==1)
+ally.forbidden=true; fire("GROUP_ROSTER_UPDATE")
+assert(visible()==0 and cvars[n]=="1","inaccessible plates must not broaden the group filter")
+config.instanceMode="bars"; N:Refresh()
+assert(cvars[n]=="0" and visible()==0)
+ally.forbidden=false; instance="none"; config.mode="group"; fire("ZONE_CHANGED_NEW_AREA")
+assert(visible()==1)
+combat=true;config.enabled=false; N:Refresh()
+assert(visible()==0 and not N.events.events.UNIT_HEALTH)
+combat=false;fire("PLAYER_REGEN_ENABLED")
+CreateFrame=oldCreate; C_NamePlate=nil; config.enabled=true
+''')
+
 # Execute Blizzard's actual method, without importing its entire UI or claiming
 # engine simulation. A fresh CI checkout does not require a network download.
 project = Path(__file__).resolve().parents[3]

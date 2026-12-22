@@ -29,11 +29,13 @@ For example, if Roan asks at 14:05 and the reset runs at 14:06:18, the party see
 >
 > Roan Lake: Maraudon was reset at 14:06:18 server time.
 
-If the minute runs out, Sunder explains the cancellation in party chat and locally. If the requester went offline while someone else had lead, Sunder remembers the missing leadership even if the requester has since returned. Make the Sunder player leader before trying again. If the Sunder player already had lead and the requester stayed online, the message explains that the wait for logout expired.
+If the minute runs out, the reset is canceled. Sunder whispers the reason directly to the requester. If they stayed online, they get the reason at the deadline. If they are offline, Sunder waits up to five minutes for them to return and requires three consecutive seconds online. The same party, character and permission must still match.
 
-Only one request can run at a time. New requests have a 15-second cooldown. Membership changes, leaving the world or reloading discard pending work. Avoid manual resets during the four-second collection window because system messages have no request ID.
+If the requester went offline without leadership passing to the Sunder player, the whisper reads “Reset canceled. I wasn't party leader when you went offline.” Give the Sunder player lead and ask again. A late transfer cannot restart a canceled reset.
 
-If there is no party reply, check the Sunder player's local chat. Sunder explains an unverified sender, missing permission, active request or cooldown there. For an authorized request that fails an instance, combat or leader check, it sends the reason in party chat when available.
+Only one reset can run at a time. New requests have a 15-second cooldown. A waiting cancellation whisper leaves the reset slot free. A new accepted request from the same character replaces their old reply. Membership changes, leaving the world or reloading discard pending work. Avoid manual resets during the four-second collection window because system messages have no request ID.
+
+If an authorized request fails the initial instance, combat or leadership check, the requester gets a whisper right away. Sunder keeps diagnostics for unverified senders, missing permission, a busy reset or a cooldown in the Sunder player's local chat. There is no extra local cancellation notice or party fallback if a whisper fails.
 
 ## Hourly warnings on Forever
 

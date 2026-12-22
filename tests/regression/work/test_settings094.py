@@ -46,6 +46,19 @@ for key,group in pairs(options.args) do
     end
   end
 end
+local friendly=options.args.nameplates.args.friendly.args
+local cfg=core.db.profile.nameplates
+assert(cfg.enabled and cfg.mode=="group" and cfg.instanceMode=="inherit")
+assert(friendly.instanceMode.values.group and friendly.instanceMode.values.subgroup and friendly.instanceMode.values.bars)
+assert(friendly.check.type=="execute" and friendly.check.name=="Check bars")
+assert(not friendly.check.hidden or not friendly.check.hidden())
+assert(friendly.barWidth.name=="Bar width" and friendly.barHeight.name=="Bar height")
+for key,value in pairs({barWidth=142,barHeight=11}) do
+  local control=friendly[key]
+  assert(control.type=="range" and not control.hidden())
+  control.set({key},value)
+  assert(cfg[key]==value and control.get({key})==value)
+end
 local paths={
   home={},chat={"windows","appearance","messages","visibility","whispers","guild","party"},
   itemProtection={},fishing={},nameplates={"friendly","advanced","world"},auctions={},

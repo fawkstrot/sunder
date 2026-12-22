@@ -113,3 +113,33 @@ Keep the online request check, one acknowledgement, strict deadline, explicit of
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 5 | PASS | - | BASELINE | Group access and all 36 standard roots passed, including the optional Blizzard reference, with 162 resources. The unconditional timeout cited both prerequisites and printed only Timed out locally. Settings alpha was 255 everywhere in the 512 × 512 texture used by both views. |
 | 1 | 5 / 5 | PASS | PASS | KEPT | From d599f5f. The timeout now distinguishes leadership, connection and late readiness while preserving the live reset checks. The settings mask keeps all RGB values and leaves other assets alone. Confirmed Home in both styles and Ellesmere Quick access. All four focused and 36 standard roots, repeat texture generation, both ZIP comparisons and the Forever dry run passed. Independent candidate and whole-change reviews approved. See [delivery notes](docs/CONTEXT.md) for installation and live status. |
+
+## 2026-12-21 Friendly group bars
+
+Base 2400e33, isolated codex/plates-polish. Six binary fixture cases, no noise allowance. Default group bars, subgroup filtering, class tint, independent dimensions, dungeon A/B with public-only fallback, and inspection in both hosts. Gates include ownership, combat, reuse, settings, full CLI and review. Live rendering is separate.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 6 | PASS | - | BASELINE | Existing native-only implementation lacks all six. 36 roots green. Focused source check passed after supplying the pinned file in the worktree. |
+| 1 | 6 / 6 | PASS | PASS | KEPT | Public StatusBars avoid native style dependence. Red settings and group fixtures passed after implementation. 36/36 roots including source comparison and both hosts. Dry run passed. |
+
+Independent whole-change review passed. Frozen full suite repeated, then 36/36 at deployment, Forever files verified, backup 20261222T025330258073Z. Both ZIPs built. Live dungeon comparison pending.
+
+## 2026-12-22 · Direct reset replies and combined Forever build
+
+The player wants reset failures delivered to the requester when reachable and asked for one local install with both verified branches. Start at `dba2d7a` in the clean `codex/sunder-combined` worktree. The local merge adds the group bars from `b296850`. The installed tree matched that nameplate build, which lacked the interface work. Neither original branch changes.
+
+Count one point per complete case using the synthetic party clock, exact send recipient, settings registry and native fixtures. No partial credit.
+
+1. An authorized failure reaches the verified requester by whisper without a matching local or party cancellation.
+2. An offline requester gets one explanation after three stable seconds online, even after a short reconnect.
+3. Expiry, lost identity, revoked permission, replaced requests and teardown retire undelivered replies. Delivery cannot cause a reset or block a new request.
+4. The single Sunder window includes the working group and subgroup modes, dimensions and Blizzard comparison.
+5. Combined settings, defaults and migration keep the interface features and the nameplate protections together.
+
+Use a terminal reply separate from reset eligibility. A wrong recipient, premature send, duplicate, stale reset, dropped bar mode or restored legacy settings host defeats the gain. Require focused and full checks, isolated simulator coverage, packages, dry run and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 5 | PASS | - | BASELINE | Four focused and all 36 standard roots passed with 162 manifest resources and the optional Blizzard integration. The interface branch only broadcast and printed the failure at expiry, discarded the request and lacked group bars. |
+| 1 | 5 / 5 | PASS | PASS | KEPT | From dba2d7a with b296850. The old path failed the offline timeout assertion. Synthetic tests now show a single requester whisper on stable return, no stale reset or party fallback, safe concurrent requests and the combined group bar controls in one Sunder dialog. Four focused roots, 36 standard roots, 19 named simulator cases, Whitelist baseline comparison, both views, ZIP hashes and dry run passed. Two independent whole-change reviews approved. See [delivery notes](docs/CONTEXT.md). |

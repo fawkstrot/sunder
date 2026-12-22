@@ -2,6 +2,7 @@ local Core = unpack(select(2, ...))
 local Groups = Core:GetModule("GroupAccess")
 local Access = Core.Whitelist
 local pending, cooldown, accepted = nil, 0, nil
+local replies = {} -- At most one session-only failure per verified party member.
 local LOGOUT_TIMEOUT, RETURN_TIMEOUT = 60, 300
 local CAPTURE_SECONDS, RECONNECT_GRACE = 4, 3
 
@@ -13,27 +14,22 @@ local function notice(text)
   Core:GetModule("Config"):Print(text)
 end
 
-local function party(text)
-  local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-  if not send then return false end
-  local ok, result = pcall(send, text, "PARTY")
+local function send(text, channel, target)
+  local chat = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+  if not chat then return false end
+  local ok, result = pcall(chat, text, channel, nil, target)
   return ok and result ~= false
-end
-
-local function cancel(reason, announce)
-  if not pending then return end
-  local attempted = pending.attempted
-  pending = nil
-  local message = (attempted and "Reset report canceled. " or "Reset canceled. ")..reason
-  if announce then party(message) end
-  notice(message)
 end
 
 Access:RegisterPermission("acceptInvite", "Auto-accept group invites", function(key, enabled)
   if not enabled and accepted == key then accepted = nil end
 end, "Only outside combat. Other invitations still use the normal prompt.")
 Access:RegisterPermission("resetInstances", "Allow requests to reset all instances", function(key, enabled)
-  if not enabled and pending and pending.key == key then cancel("Access revoked.") end
+  if enabled then return end
+  if pending and pending.key == key then pending = nil end
+  for guid, reply in pairs(replies) do
+    if reply.key == key then replies[guid] = nil end
+  end
 end, '“Sunder Reset” in party chat (any case) resets all eligible instances once the requester is offline and you are leader outside an instance. On return they see the reset time and any hourly limit warning. Revoke access to cancel.')
 
 local function invite(name, _, _, _, nativeRealm)
@@ -76,71 +72,102 @@ local function blocked()
   if UnitIsDeadOrGhost("player") then return "I must be alive." end
 end
 
-local function report(job)
-  pending = nil
-  local text = job.report:Summary()
-  if not party(text) then notice("Could not send the reset report. "..text) end
+local function leaderStatus(unit)
+  local value = UnitIsGroupLeader(unit)
+  if public(value) then return value end
 end
 
 local function timeoutReason(job, online)
   if job.waitedForLeader then
-    return "I wasn't party leader when the requester went offline."
+    return "I wasn't party leader when you went offline."
   end
-  local leader = UnitIsGroupLeader("player")
-  if not public(leader) or leader == nil then return "I couldn't confirm party leadership in time." end
+  local leader = leaderStatus("player")
+  if leader == nil then return "I couldn't confirm party leadership in time." end
   if not leader then return "I wasn't party leader when the request timed out." end
-  if online == true then return "The requester was still online after "..LOGOUT_TIMEOUT.." seconds." end
-  if online ~= false then return "I couldn't confirm the requester went offline in time." end
+  if online == true then return "You were still online after "..LOGOUT_TIMEOUT.." seconds." end
+  if online ~= false then return "I couldn't confirm you went offline in time." end
   return "The "..LOGOUT_TIMEOUT.."-second window expired."
 end
 
+local function active(job)
+  return pending == job or replies[job.guid] == job
+end
+
+local function retire(job)
+  if pending == job then pending = nil end
+  if replies[job.guid] == job then replies[job.guid] = nil end
+end
+
+-- After a cancellation only the reply can run. An absent player must not
+-- hold the reset slot or allow a later leadership change to run the command.
+local function fail(job, text, now)
+  pending = nil
+  job.failure, job.finished = text, now
+  replies[job.guid] = job
+end
+
+local function deliver(job, unit, online, now)
+  if online ~= true then job.onlineSince = nil end
+  if not job.onlineSince and now >= job.finished + RETURN_TIMEOUT then return retire(job) end
+  if online ~= true then return end
+  job.onlineSince = job.onlineSince or now
+  if now < job.onlineSince + RECONNECT_GRACE then return end
+  if job.report and now < job.finished + CAPTURE_SECONDS then return end
+
+  retire(job)
+  if Access:UnitIdentity(unit) ~= job.key then return end
+  if job.failure then
+    send(job.failure, "WHISPER", job.name)
+  else
+    local text = job.report:Summary()
+    if not send(text, "PARTY") then notice("Could not send the reset report. "..text) end
+  end
+end
+
 local function advance(job)
-  if pending ~= job then return end
+  if not active(job) then return end
   local now = GetTime()
   local unit, signature = roster(job.guid)
   if not unit or signature ~= job.signature or not Access:Allows(job.name, "resetInstances") then
-    return cancel("Party or permissions changed.")
+    return retire(job)
   end
   local online = UnitIsConnected(unit)
-  if not public(online) then return cancel("Connection status unavailable.") end
-  if job.attempted then
-    -- The roster can show online while chat is still loading. A brief
-    -- reconnect must not consume the only report or trigger another reset.
-    if online ~= true then job.onlineSince = nil end
-    if not job.onlineSince and now >= job.attempted + RETURN_TIMEOUT then
-      return cancel("Requester did not return in time.")
-    end
-    if online ~= true then return end
-    job.onlineSince = job.onlineSince or now
-    if now >= job.attempted + CAPTURE_SECONDS and now >= job.onlineSince + RECONNECT_GRACE then
-      report(job)
-    end
-    return
+  local known = public(online)
+  if not known then online = nil end
+  if job.finished then return deliver(job, unit, online, now) end
+
+  -- Count time already online so a requester who stayed connected hears
+  -- the reason at the deadline. A partial reconnect starts a new grace period.
+  if online ~= true then job.onlineSince = nil end
+  local reason = not known and "I couldn't verify your connection." or blocked()
+  if not reason and now >= job.deadline then reason = timeoutReason(job, online) end
+  if reason then
+    fail(job, "Reset canceled. "..reason, now)
+    return deliver(job, unit, online, now)
   end
-  local reason = blocked()
-  if reason then return cancel(reason) end
-  if now >= job.deadline then return cancel(timeoutReason(job, online), true) end
+  if online == true then job.onlineSince = job.onlineSince or now end
   if online ~= false then return end
-  local leader = UnitIsGroupLeader("player")
-  if not public(leader) or leader == nil then return end
+  local leader = leaderStatus("player")
+  if leader == nil then return end
   if not leader then
-    -- Remember the blocker for feedback if the requester reconnects before timeout.
     job.waitedForLeader = true
     return
   end
   -- Arm capture first. Native system messages can arrive during the call.
-  job.attempted = now
+  job.finished = now
   job.report = Groups:NewResetReport(job.guid, job.name)
   local ok, result = pcall(ResetInstances)
   local issued = ok and result ~= false
   job.report:FinishCall(issued)
-  if not issued then notice(job.report:Summary()) end
+  if not issued and pending == job then
+    fail(job, job.report:Summary(), now)
+  end
 end
 
 local function tick(job)
-  if pending ~= job then return end
+  if not active(job) then return end
   advance(job)
-  if pending == job then C_Timer.After(1, function() tick(job) end) end
+  if active(job) then C_Timer.After(1, function() tick(job) end) end
 end
 
 -- Only the local player sees verification failures. Never disclose another
@@ -177,24 +204,26 @@ local function request(text, sender, guid, discord)
   cooldown = now + 15
   local reason = blocked()
   if not ResetInstances then reason = "This client cannot reset instances."
-  elseif not reason and not (UnitIsGroupLeader("player") or UnitIsGroupLeader(unit)) then
-    reason = "Make me party leader before requesting a reset."
+  elseif not reason then
+    local host, requester = leaderStatus("player"), leaderStatus(unit)
+    if not host and not requester then
+      reason = (host == nil or requester == nil) and "I couldn't confirm party leadership."
+        or "Make me party leader before requesting a reset."
+    end
   end
-  if reason then
-    local message = "Reset unavailable. "..reason
-    if not party(message) then notice(message.." Party chat could not be sent.") end
-    return
+  replies[guid] = nil -- A new verified request supersedes a delayed failure.
+  if reason then return send("Reset unavailable. "..reason, "WHISPER", name) end
+  if not send(name..": All instances will be reset when you log off. Waiting to see you go offline...", "PARTY") then
+    return send("Reset canceled. Could not send the party confirmation.", "WHISPER", name)
   end
-  if not party(name..": All instances will be reset when you log off. Waiting to see you go offline...") then
-    return notice("Reset canceled. Could not send the party confirmation.")
-  end
-  pending = {guid = guid, signature = signature, name = name, key = key, deadline = now + LOGOUT_TIMEOUT}
+  pending = {guid = guid, signature = signature, name = name, key = key,
+    deadline = now + LOGOUT_TIMEOUT, onlineSince = now}
   tick(pending)
 end
 
 local function capture(text)
   local job = pending
-  if job and job.report and GetTime() < job.attempted + CAPTURE_SECONDS and public(text) then
+  if job and job.report and GetTime() < job.finished + CAPTURE_SECONDS and public(text) then
     job.report:Capture(text)
   end
 end
@@ -206,12 +235,16 @@ local function event(_, kind, ...)
     return request(text, sender, select(12, ...), select(18, ...))
   end
   if kind == "CHAT_MSG_SYSTEM" then return capture(...) end
-  if kind == "PLAYER_LOGOUT" then return Groups:PruneResetHistory(GetServerTime()) end
+  if kind == "PLAYER_LOGOUT" then
+    pending, replies = nil, {}
+    return Groups:PruneResetHistory(GetServerTime())
+  end
   if kind == "GROUP_JOINED" or kind == "GROUP_LEFT" or kind == "PLAYER_LEAVING_WORLD" then
     if kind == "GROUP_JOINED" and accepted and StaticPopup_Hide then StaticPopup_Hide("PARTY_INVITE") end
-    accepted = nil
-    return cancel("Group or world changed.")
+    accepted, pending, replies = nil, nil, {}
+    return
   end
+  for _, reply in pairs(replies) do advance(reply) end
   if pending then advance(pending) end
 end
 
@@ -228,5 +261,5 @@ end
 
 function Groups:OnDisable()
   self.events:UnregisterAllEvents()
-  pending, accepted = nil, nil
+  pending, accepted, replies = nil, nil, {}
 end

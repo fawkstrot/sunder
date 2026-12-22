@@ -89,6 +89,7 @@ lua.execute('''
 GlassyDB = {profiles = {Default = {frameWidth = 559, nested = {value = 1}}},
   global = {version = "1.9.7"}, profileKeys = {Character = "Default"}}
 core:OnInitialize()
+assert(core.db.profile.nameplates.enabled==false and SunderDB.global.groupBarsDefaults)
 assert(SunderDB.global.migratedFromGlassy and core.db.profile.frameWidth == 559)
 core.db.profile.nested.value = 2
 assert(GlassyDB.profiles.Default.nested.value == 1, 'migration shared a nested table')
@@ -102,6 +103,7 @@ core:Dispatch("input", true, owner)
 assert(seenOwner == owner, 'editor ownership dropped by event dispatch')
 SunderDB, GlassyDB = nil, nil
 core:OnInitialize()
+assert(core.db.profile.nameplates.enabled and core.db.profile.nameplates.mode=="group")
 assert(core.db.profile.frameWidth == 600 and core.db.global.minimap.angle == 225)
 
 function core:Localize(text) return text end

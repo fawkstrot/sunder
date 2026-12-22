@@ -1,6 +1,6 @@
 # Unreleased
 
-- If `Sunder Reset` times out, party chat and local chat now explain what blocked it. If the requester went offline before you had party lead, the message remembers that even after they reconnect.
+- When an authorized `Sunder Reset` cannot run, Sunder whispers the reason to the requester. If they are offline, the message waits for their return. A late leadership change cannot restart a canceled request.
 - The shield on Home and Ellesmere Quick access now has a transparent background.
 
 - Editing a pasted profile string now disables both import actions until you click **Accept** again. A pending confirmation can no longer apply an earlier string. After editing the name, press Enter before choosing **Import as new**.
@@ -25,6 +25,8 @@
 - Windows and Visibility use the same names for each room. A single matched dimension leaves related actions together. Appearance shows the active frame below the Automatic choice. World and camera links directly to Plate overrides.
 - Windows is the first page under Chat. Appearance previews font, color, padding and frame changes. Messages collects timestamps and keeps active phrase filters visible. More options open in place without changing saved values.
 - Visibility combines combat and idle dimming, native fading and the Normal, Reduced and Off motion choices. Whispers now owns its conversation layout. Find Guild and Party & Raid next to it, and open Help & about → Practice for sample chat.
+
+- New profiles show class-colored party and raid health bars on accessible friendly plates. Choose your raid subgroup, adjust width and height or compare with Blizzard bars in dungeons. Existing disabled profiles stay off.
 
 - Open rooms, search and saved conversations from Home or the minimap menu. Home also opens favorite contacts. Settings step aside when a window opens. Key bindings, commands and shortcuts now use readable names. Updates between numbered builds show the new version notice.
 - Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
