@@ -201,8 +201,10 @@ function ChatDockMixin:Init(parent)
   self:SetPoint("TOPLEFT", parent, "TOPLEFT")
   self:UpdateFadeSettings()
 
-  self.scrollFrame:SetHeight(Constants.DOCK_ROW_HEIGHT)
-  self.scrollFrame.child:SetHeight(Constants.DOCK_ROW_HEIGHT)
+  -- The tab buttons stay compact. Their selection reaches the header edge
+  -- and must scroll with them without being clipped by the text row.
+  self.scrollFrame:SetHeight(Constants.DOCK_HEIGHT)
+  self.scrollFrame.child:SetHeight(Constants.DOCK_HEIGHT)
 
   local bottomPoint, bottomRelativeTo, bottomRelativePoint, bottomX, bottomY
   for pointIndex = 1, self.scrollFrame:GetNumPoints() do
@@ -231,7 +233,7 @@ function ChatDockMixin:Init(parent)
 
       if point == "BOTTOMRIGHT" and (relativeTo == nil or relativeTo == self) then
         relativeTo, relativePoint, xOffset = self, relativePoint or point, xOffset or 0
-        yOffset = Core.Components.WindowManager:HeaderRowInset()
+        yOffset = 0
       end
 
       self.sunderHooks.hooks[self.scrollFrame].SetPoint(frame, point, relativeTo, relativePoint, xOffset, yOffset)

@@ -144,7 +144,8 @@ print('Global appearance schema passed: retired title controls, shared Chat/Whis
 exec(open('work/test_whispers.py',encoding='utf-8').read())
 lua.execute('''
 Core.Libs.AceHook={}
-function Core:GetThemeColor() return {r=.2,g=.5,b=.8,a=1} end
+local accent={r=.2,g=.5,b=.8,a=1}
+function Core:GetThemeColor() return accent end
 Constants.COLORS={apache={r=.8,g=.6,b=.3}}
 Constants.TEXT_RIGHT_PADDING=4
 ''')
@@ -157,6 +158,8 @@ function methods:SetAlpha(v) assert(type(v)=="number");self.alpha=v end
 function methods:SetVertexColor(r,g,b,a) self.vertex={r,g,b,a} end
 function methods:SetTexture(v) self.texture=v end
 function methods:SetColorTexture(r,g,b,a) self.color={r,g,b,a} end
+function methods:SetGradient(direction,left,right) self.gradient={direction,left,right} end
+function CreateColor(r,g,b,a) return {r=r,g=g,b=b,a=a} end
 function methods:GetTextWidth() return 50 end
 function methods:GetStringWidth() return #(self:GetText() or "")*7 end
 local function makeTab(frame)
@@ -189,10 +192,41 @@ Core.db.profile.chatTitleIconSize=14;tab:UpdateTextLayout()
 assert(tab.titleIcon:GetWidth()==14 and tab:GetIconWidth()==20,"saved title size was lost")
 Core.db.profile.chatTitleIconSize=nil;tab:UpdateTextLayout()
 assert(tab.selectionLine:IsShown() and tab.titleIcon.alpha==.5 and tab.titleIcon.vertex[1]==.74)
+local line,light=tab.selectionLine,tab.selectionLight
+local start,finish=line.points.BOTTOMLEFT,line.points.BOTTOMRIGHT
+assert(start.relative==tab and start.rpoint=="LEFT" and start.x==4 and start.y==-14,
+ "native selection missed the header divider")
+assert(finish.relative==tab and finish.rpoint=="RIGHT" and finish.x==-4 and finish.y==start.y)
+assert(line:GetHeight()==1 and line.color[1]==.2 and line.color[4]==.87)
+assert(light:IsShown() and light:GetHeight()==6 and light.points.BOTTOMLEFT.relative==line
+ and light.points.BOTTOMLEFT.rpoint=="TOPLEFT" and light.points.BOTTOMRIGHT.rpoint=="TOPRIGHT")
+local gradient=light.gradient
+assert(gradient[1]=="VERTICAL" and gradient[2].b==.8 and gradient[2].a==.135 and gradient[3].a==0)
+Core.db.profile.chatSelectionIndicator=false;tab:UpdateVisualState()
+assert(not line:IsShown() and not light:IsShown(),"hidden line kept its highlight")
+Core.db.profile.chatSelectionIndicator=true;tab:UpdateVisualState()
+assert(line:IsShown() and light:IsShown() and light==tab.selectionLight and gradient==light.gradient)
+local oldHeight,oldScreen=GetScreenHeight,GetPhysicalScreenSize
+local create,listener=CreateFrame
+function CreateFrame(...) listener=create(...);return listener end
+GetScreenHeight=function() return 1250 end
+GetPhysicalScreenSize=function() return 1600,1000 end
+tab:UpdateVisualState()
+CreateFrame=create
+assert(line:GetHeight()==1.25,"80% UI scale dropped the selection between pixels")
+assert(listener.events.UI_SCALE_CHANGED and listener.events.DISPLAY_SIZE_CHANGED)
+GetScreenHeight=function() return 800 end
+listener:GetScript("OnEvent")(listener,"UI_SCALE_CHANGED")
+assert(line:GetHeight()==1 and line.points.BOTTOMLEFT.y==-14,"scale moved the baseline")
+GetScreenHeight,GetPhysicalScreenSize=oldHeight,oldScreen
+Core:GetThemeColor().r=.6;tab:UpdateVisualState()
+assert(light==tab.selectionLight and line.color[1]==.6 and light.gradient[2].r==.6,
+ "accent changed without updating the highlight")
 GENERAL_CHAT_DOCK.selected=nil;tab:UpdateVisualState()
 assert(not tab.selectionLine:IsShown() and tab.titleIcon.alpha==.5)
 Core.db.profile.chatHoverWash=true;tab.sunderHovered=true;tab:UpdateVisualState()
 assert(tab.hoverWash:IsShown() and tab.titleIcon.alpha==.9)
+assert(not light:IsShown() and not line:IsShown(),"hover selected an inactive tab")
 Core.db.profile.chatTabIconOverrides={ChatFrame1="favorite"};tab:UpdateTextLayout()
 assert(tab.titleIcon.texture:find("favorite.tga",1,true))
 Core.db.profile.chatTabIconOverrides.ChatFrame1="none";tab:UpdateTextLayout();assert(tab:GetIconWidth()==0)
@@ -218,8 +252,6 @@ print('Chat decorations passed: measured icon spacing, accent/idle/hover states,
 # Verify shared edge-fade rendering without touching text or window alpha.
 lua.execute('''
 local methods=getmetatable(UIParent).__index
-function methods:SetGradient(direction,left,right) self.gradient={direction,left,right} end
-function CreateColor(r,g,b,a) return {r=r,g=g,b=b,a=a} end
 function Mixin(target,source) for k,v in pairs(source) do target[k]=v end;return target end
 ''')
 lua.execute(Path(os.environ['SUNDER_ADDON_ROOT']+'/Sunder/Components/GradientBackground.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)

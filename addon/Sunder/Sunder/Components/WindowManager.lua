@@ -241,19 +241,46 @@ local function PaintWindowBorder(surface,bronze,alpha)
     end
   end
 end
--- Use the undecorated center of the native quest header. Its lower rim and
--- shadow already belong to the artwork, including at partial opacity.
+-- Sample only the field of the quest header. Its baked lower stripe moves
+-- when stretched, so both finishes use the same explicit divider instead.
 local function HeaderBand(manager)
   if manager.headerBand~=nil then return manager.headerBand end
   local info=C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("ui-questtracker-primary-objective-header")
   if info and (info.file or info.filename) and info.leftTexCoord and info.rightTexCoord and info.topTexCoord and info.bottomTexCoord then
     local left,top=info.leftTexCoord,info.topTexCoord
     local width,height=info.rightTexCoord-left,info.bottomTexCoord-top
-    manager.headerBand={info.file or info.filename,left+width*(64/300),left+width*(176/300),top+height*(9/40),top+height*(39/40)}
+    manager.headerBand={info.file or info.filename,left+width*(64/300),left+width*(176/300),top+height*(9/40),top+height*(31/40)}
   else
     manager.headerBand=false
   end
   return manager.headerBand
+end
+-- All title bars use UIParent's scale. A single UI unit can fall between
+-- pixels at small scales. Grow both strokes inward, keeping the bottom fixed.
+local headerStrokes=setmetatable({},{__mode="k"})
+local strokeEvents,strokeHeight
+local function RefreshStrokeHeight()
+  local height=1
+  if GetScreenHeight and GetPhysicalScreenSize then
+    local _,pixels=GetPhysicalScreenSize()
+    if pixels>0 then height=math.max(1,GetScreenHeight()/pixels) end
+  end
+  if height==strokeHeight then return end
+  strokeHeight=height
+  for line in pairs(headerStrokes) do line:SetHeight(height) end
+end
+local function SizeHeaderStroke(stroke)
+  if not strokeEvents and GetScreenHeight and GetPhysicalScreenSize then
+    strokeEvents=CreateFrame("Frame")
+    strokeEvents:RegisterEvent("UI_SCALE_CHANGED")
+    strokeEvents:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    strokeEvents:SetScript("OnEvent",RefreshStrokeHeight)
+  end
+  RefreshStrokeHeight()
+  if not headerStrokes[stroke] then
+    headerStrokes[stroke]=true
+    stroke:SetHeight(strokeHeight)
+  end
 end
 local function PaintWindowHeader(surface,height,bronze,band,r,g,b,alpha)
   local header,rule,shadow=surface.header,surface.headerRule,surface.headerShadow
@@ -274,18 +301,18 @@ local function PaintWindowHeader(surface,height,bronze,band,r,g,b,alpha)
     if surface.headerBand then header:SetTexCoord(0,1,0,1)end
     header:SetVertexColor(1,1,1,1)
     header:SetColorTexture(r,g,b,alpha)
-    if bronze then rule:SetColorTexture(.68,.49,.31,alpha*.45)
-    else rule:SetColorTexture(.64,.69,.76,alpha*.32)end
-    if shadow.SetGradient and CreateColor then
-      shadow:SetColorTexture(1,1,1,1)
-      shadow:SetGradient("VERTICAL",CreateColor(0,0,0,alpha*.4),CreateColor(0,0,0,0))
-    else
-      shadow:SetColorTexture(0,0,0,alpha*.4)
-    end
+  end
+  if bronze then rule:SetColorTexture(.68,.49,.31,alpha*(band and .52 or .45))
+  else rule:SetColorTexture(.64,.69,.76,alpha*.32)end
+  if shadow.SetGradient and CreateColor then
+    shadow:SetColorTexture(1,1,1,1)
+    shadow:SetGradient("VERTICAL",CreateColor(0,0,0,alpha*.4),CreateColor(0,0,0,0))
+  else
+    shadow:SetColorTexture(0,0,0,alpha*.4)
   end
   surface.headerBand=band
-  rule:SetShown(not band and alpha>0)
-  shadow:SetShown(not band and alpha>0)
+  rule:SetShown(alpha>0)
+  shadow:SetShown(alpha>0)
 end
 -- Give the passive rule and its hit target the same root coordinates. A button
 -- anchored through a moving texture can lag behind the list during a drag.
@@ -320,8 +347,8 @@ function Manager:ApplySurface(root,options)
     t.headerShadow=panel:CreateTexture(nil,"BORDER")
     -- Keep the visible title centered on the same 28-unit band as its buttons.
     -- Shade the inside of the lower edge without extending into the body.
-    t.headerRule:SetPoint("BOTTOMLEFT",t.header,"BOTTOMLEFT",1,0)
-    t.headerRule:SetPoint("BOTTOMRIGHT",t.header,"BOTTOMRIGHT",-1,0);t.headerRule:SetHeight(1)
+    t.headerRule:SetPoint("BOTTOMLEFT",t.headerBacking,"BOTTOMLEFT",1,0)
+    t.headerRule:SetPoint("BOTTOMRIGHT",t.headerBacking,"BOTTOMRIGHT",-1,0)
     t.headerShadow:SetPoint("BOTTOMLEFT",t.headerRule,"TOPLEFT");t.headerShadow:SetPoint("BOTTOMRIGHT",t.headerRule,"TOPRIGHT")
     t.headerShadow:SetHeight(3)
     for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"})do
@@ -355,6 +382,7 @@ function Manager:ApplySurface(root,options)
     color.r,color.g,color.b,alpha,headerRed,headerGreen,headerBlue,headerAlpha,
     borderAlpha,tostring(bronze),tostring(not not band),tostring(visible),tostring(options.fade~=false),
     profile.backgroundFadeLeftPercent or 0,profile.backgroundFadeRightPercent or 0},":")
+  SizeHeaderStroke(t.headerRule)
   if t.paintStamp==stamp then return t end
   t.paintStamp=stamp
   t.bodyTop=top;t.bottomExtent=extent
@@ -1639,19 +1667,45 @@ function Manager:LayoutTitleLead(parent,indicator,mark)
     indicator.headerIconWidth=icon
     width=self:LayoutUnreadIndicator(indicator)
   end
+  parent.titleStart=start
   parent.titleLeadWidth=(icon>0 and icon+self:HeaderIconGap(width>0) or 0)
     +(width>0 and width+self.HEADER_TITLE_GAP or 0)
   return start+parent.titleLeadWidth,start
 end
-function Manager:StyleTitleLine(parent,selected,r,g,b)
+function Manager:StyleTitleLine(parent,selected,left,right,r,g,b)
   local line=parent.selectionLine
   if not line then
     line=parent:CreateTexture(nil,"OVERLAY")
-    line:SetHeight(1)
     parent.selectionLine=line
   end
-  line:SetColorTexture(r,g,b,.65)
-  line:SetShown(selected and Core.db.profile.chatSelectionIndicator~=false)
+  local visible=selected and Core.db.profile.chatSelectionIndicator~=false
+  line:SetShown(visible)
+  local light=parent.selectionLight
+  if light then light:SetShown(visible) end
+  if not visible then return line end
+
+  -- A native tab and a room title share a centerline but have different
+  -- heights. Keep the accent inside their common header's bottom edge.
+  local bottom=-self:HeaderHeight()/2
+  SizeHeaderStroke(line)
+  line:ClearAllPoints()
+  line:SetPoint("BOTTOMLEFT",parent,"LEFT",left,bottom)
+  if right then line:SetPoint("BOTTOMRIGHT",parent,"RIGHT",-right,bottom) end
+  if line.red~=r or line.green~=g or line.blue~=b then
+    line.red,line.green,line.blue=r,g,b
+    line:SetColorTexture(r,g,b,.87)
+    if line.SetGradient and CreateColor then
+      if not light then
+        light=parent:CreateTexture(nil,"OVERLAY")
+        light:SetPoint("BOTTOMLEFT",line,"TOPLEFT")
+        light:SetPoint("BOTTOMRIGHT",line,"TOPRIGHT")
+        light:SetHeight(6)
+        light:SetColorTexture(1,1,1,1)
+        parent.selectionLight=light
+      end
+      light:SetGradient("VERTICAL",CreateColor(r,g,b,.135),CreateColor(r,g,b,0))
+    end
+  end
   return line
 end
 function Manager:LayoutRoomTitle(host,left,right,limit)
@@ -1672,12 +1726,10 @@ function Manager:UpdateRoomTitle(host,text)
   local available=math.max(1,host.hub:GetWidth()-chrome.titleInsets)
   if chrome.titleLimit then available=math.min(available,chrome.titleLimit) end
   title:SetWidth(available)
-  local line=self:StyleTitleLine(chrome,text~="",host:InterfaceAccent())
+  local line=self:StyleTitleLine(chrome,text~="",chrome.titleStart,nil,host:InterfaceAccent())
   if not line:IsShown() then return end
   local lead=chrome.titleLeadWidth
   local width=math.min(available,self:TextWidth(title,text,self:WindowTitleSize()))
-  line:ClearAllPoints()
-  line:SetPoint("BOTTOMLEFT",title,"BOTTOMLEFT",-lead,0)
   line:SetWidth(lead+width)
 end
 function Manager:StyleTitleIcon(icon,hovered)

@@ -579,13 +579,24 @@ function surface.header:SetTexCoord(...)self.uv={...}end
 function surface.header:SetVertexColor(...)self.tint={...}end
 manager:ApplySurface(root,options)
 assert(surface.header.file=="NativeQuestHeader" and surface.header.uv[1]>.1 and surface.header.uv[2]<.9)
-assert(surface.header.tint[4]==.23 and not surface.headerRule:IsShown() and not surface.headerShadow:IsShown())
+assert(math.abs(surface.header.uv[4]-(.2+.6*31/40))<.00001,"bronze band retained the baked lower stripe")
+assert(surface.header.tint[4]==.23 and surface.headerRule:IsShown() and surface.headerShadow:IsShown())
+assert(surface.headerRule:GetHeight()==1 and surface.headerRule.rgba[4]==.23*.52)
+local oldHeight,oldScreen=GetScreenHeight,GetPhysicalScreenSize
+GetScreenHeight=function() return 1250 end
+GetPhysicalScreenSize=function() return 1600,1000 end
+manager:ApplySurface(root,options)
+assert(surface.headerRule:GetHeight()==1.25,"cached header kept a subpixel rule")
+GetScreenHeight,GetPhysicalScreenSize=oldHeight,oldScreen
+manager:ApplySurface(root,options)
+assert(surface.headerRule:GetHeight()==1 and surface.headerRule.points.BOTTOMLEFT.relative==surface.headerBacking)
 assert(surface.header.points.TOPLEFT.y==-3 and surface.header:GetHeight()==25,"native band did not align within the rim")
 assert(surface.headerBacking:GetHeight()==surface.bodyTop and surface.headerBacking.rgba[4]==surface.body.rgba[4],
  "title rail exposed an unpainted strip above the body")
 options.headerOpacity=0
 manager:ApplySurface(root,options)
 assert(surface.header.tint[4]==0,"native header ignored transparent opacity")
+assert(not surface.headerRule:IsShown() and not surface.headerShadow:IsShown(),"transparent header left a rim")
 options.headerOpacity=.23
 C_Texture,manager.headerBand=oldAtlas,oldBand
 profile.headerBackgroundColor={r=.1,g=.2,b=.3,a=.5}
@@ -958,6 +969,8 @@ G:LayoutRoomChrome()
 assert(room.hubMark.points.LEFT.x==10 and room.hubTitle.points.LEFT.x==36 and counter:GetWidth()==17)
 local line=room.hubChrome.selectionLine
 assert(line and line:IsShown() and line:GetHeight()==1)
+local start=line.points.BOTTOMLEFT
+assert(start.relative==room.hubChrome and start.rpoint=="LEFT" and start.x==10 and start.y==-14)
 saved.chatTitleIcons=false;saved.chatSelectionIndicator=false;G:LayoutRoomChrome()
 assert(not counter:IsShown() and room.hubTitle.points.LEFT.x==10,"hidden icon or zero still reserved space")
 assert(not line:IsShown(),"disabled selection line remained")

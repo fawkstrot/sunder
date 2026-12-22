@@ -1,5 +1,7 @@
 # Unreleased
 
+- The selected chat tab now sits on the header divider, with a soft highlight just above it. Whispers, Guild and Party/Raid use the same treatment. The line stays visible at smaller UI scales.
+
 # 0.10.0-alpha.6 (2026-12-22)
 
 For WoW Forever 1.60.1.

@@ -340,3 +340,20 @@ Check the release, workflow, migration, entry points and platform roots, all reg
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 4 | PASS | - | BASELINE | Five focused and all 36 regression roots passed. Preparation correctly rejected the new tag on the Alpha 5 TOC. The new first-entry check failed against the old news. The guides still refer to Alpha 5 and a retired minimize button. |
 | 1 | 4 / 4 | PASS | PASS | KEPT | Two reviewers verified the 19-file candidate `73f62195`. Both manifests, news order, guides and Alpha metadata agree. Passed 5 focused and 36 full roots, 24 named simulator tests, all 6 smoke comparisons, two ZIP inspections, 222 relative links and the Forever dry run. See [delivery records](docs/CONTEXT.md). |
+
+## 2026-12-22 · Align chat selection with the header divider
+
+Start at `10479c7` on `codex/header-rule`. The player chose A, a thin line with a soft, stationary highlight above it. Award one point for each complete result.
+
+1. The selected General or Combat Log tab meets one bronze divider, including when undocked. The scroll viewport contains the accent.
+2. Whispers, Guild, Party and the appearance sample use that same baseline, with room for the actual title and unread count.
+3. The rule and selection stay aligned at different scales, with plain frames, custom colors and a transparent header. Keep the user's accent.
+4. Preserve inactive and disabled states, filter geometry, title placement, click targets and native tab behavior.
+
+Measure in synthetic Forever windows. Allow less than 0.01 UI unit between the two bottom anchors and require the same painted row where both are visible. Check the active and adjacent pixels, plus the existing All filter as a control. A second stripe, lost clipping, new idle work or regression defeats the gain. First reproduce against the old artwork and row anchors, then share the surface edge and retest both hosts. Run the focused and full suites, named simulator cases, six smoke comparisons, package, deployment preview and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 4 | PASS | - | BASELINE | Only existing behavior passed. At 1× the bronze Whispers and Combat Log accents painted one pixel below the artwork. The plain rules missed by three units. The filter met its divider. Passed 9 focused, 36 full and 24 named checks before adding coverage. The no-addon run recorded two distinct Blizzard SocialToast errors. |
+| 1 | 3 / 4 | FAIL | - | REVERTED | Cropping the artwork and using the header center fixed all sampled anchors. The new checks failed first on four regression roots and two named cases, then 9 focused, 36 full and 24 named passed. At 80% scale a one-unit stroke fell between pixels on both headers. Preserved the trial and restored the base. Use a one-pixel minimum on both strokes, then compare actual pixels again. |
+| 2 | 4 / 4 | PASS | PASS | KEPT | Two independent reviewers approved `4dbe5430`. A shared one-pixel minimum kept all 28 header pairs on the same painted row in 11 captures. Standalone matched A exactly. Passed 9 focused and 36 full groups, 24 named checks and all 6 baseline comparisons. Both ZIPs, their contents and the Forever deployment preview passed. |

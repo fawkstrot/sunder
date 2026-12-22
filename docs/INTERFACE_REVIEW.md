@@ -2,6 +2,14 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Chat header alignment
+
+The player's reference was the All filter in Whispers. Its indicator and divider meet at the same edge. The old header anchored selection to a shorter label row, and the bronze texture supplied its own stripe. At 100% in the simulator the accent landed one pixel below that stripe. Neutral headers missed by three UI units.
+
+- [Forever's dock](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua#L2148-L2201) positions tabs within a scroll child. [AceGUI TabGroup](https://github.com/WoWUIDev/Ace3/blob/master/AceGUI-3.0/widgets/AceGUIContainer-TabGroup.lua#L263-L268) keeps the highlight with its button. Sunder keeps native scrolling, selection and input ownership. The 28-unit viewport contains the accent below the centered 22-unit button. The room and preview paths use the same centerline.
+- The Forever mirror reported 1.60.1.71542. The pinned 1.60.1.70959 snapshot also provides [texture coordinates](https://github.com/Gethe/wow-ui-source/blob/3d8abb1da73acd38e412e24fb3f99454a6392346/Interface/AddOns/Blizzard_APIDocumentationGenerated/SimpleTextureBaseAPIDocumentation.lua#L548-L584). Trim the baked stripe from the quest artwork and draw one divider on the header backing. Keep the original solid fill fallback and opacity.
+- A single UI unit can disappear between pixels. [Forever's screen measurements](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ScreenDocumentation.lua#L18-L45) and [ElvUI's scaling code](https://github.com/tukui-org/ElvUI/blob/main/ElvUI/Game/Shared/General/PixelPerfect.lua#L88-L104) informed the scale check. Sunder reads screen height in UI units and physical pixels. It sizes its own strokes and leaves the user's UI scale alone. Compare the [rendered rows](TESTING.md#chat-header-alignment) as well as the anchors.
+
 ## Arrival and reading feedback
 
 The [Forever community mirror](https://github.com/Gethe/wow-ui-source/blob/forever/version.txt) reported 1.60.1.71542 for this review. The pinned November snapshot is 1.60.1.70959 at `3d8abb1d`. These references and the simulator do not establish live client behavior.

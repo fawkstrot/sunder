@@ -19,6 +19,8 @@ Item Protection must expose the established strict lock feature without experime
 
 Full-width people-filter buttons fill their row height; active underlines share its bottom baseline. Clear hover/pressed state on hide. Transcript fades start below filter/tool rows so the row backing is uniform across columns.
 
+Keep one explicit divider at the bottom of the header backing. Exclude the lower stripe from the bronze artwork. WindowManager aligns the selected title and divider to that edge with a one-screen-pixel minimum and keeps the highlight above it. The native scrolling viewport covers the full title bar while the tab buttons retain their compact height.
+
 ## Reusable roster rooms and Party Chat
 
 UIManager owns explicit, session-only Enter selection separately from Blizzard's last-active editor. Live Whispers use the selected conversation's native kind and recipient, Guild uses Guild, and Party uses the active Party, Raid or Instance channel. The stock slash-entry key and Enter without an available selection use General. Keep the player's saved key bindings, native chat functions, drafts, reply shortcuts and unrelated text focus intact. Refresh session overrides on binding changes and defer protected changes during combat. Restored windows, automatic visual selection and incoming messages do not claim Enter.

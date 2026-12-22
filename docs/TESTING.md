@@ -50,6 +50,12 @@ Run the repository CLI from its root. The runner supplies the addon path, interp
 
 `check` validates Lua 5.1 compilation, manifest resources, binding structure, the legacy loader, branded textures and text encoding. The full suite adds behavior and tooling checks. [Simulator runs](SIMULATOR.md) are separate. Keep real Forever observations, simulator evidence, automated results and installation receipts distinct in [the context log](CONTEXT.md).
 
+## Chat header alignment
+
+Run `test --focus global_appearance guild_chat party_chat settings094 favorites095 chat_spacing097 editors_bounds chat_window_opacity sunder_platform`. The named simulator cases in `03_native_dock.lua` and `04_native_input.lua` check the selected tab, its scrolling bounds and the Whispers divider at different font sizes and unread counts.
+
+At 100% and 80%, compare the center of each underline with the adjacent divider in a screenshot. They should occupy the same pixel row. An 80% test at a 1600 × 1000 viewport with the header top at 474 pixels catches a one-unit stroke disappearing between rows. Check a detached Combat Log with the header visible, both frame styles, custom colors, a transparent header and the Appearance preview. Switch tabs and hide the indicator. Neither should leave a highlight behind. Keep All, Unread and Favorites on their own edge.
+
 ## Choosing a run
 
 A root is one script started in its own process. The CLI lists roots, accepts exact paths, filenames or short names and deduplicates repeated choices. The default runs up to four workers, bounded by available CPUs. Choose `--jobs 1` for sequential troubleshooting or set a limit from 1 to 8. Every run reports per-root time, failures and optional source comparisons. Unknown roots fail before launch. A failed nested assertion fails the containing process, even when all other roots pass.

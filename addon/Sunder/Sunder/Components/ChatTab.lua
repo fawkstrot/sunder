@@ -142,10 +142,8 @@ function ChatTabMixin:UpdateTitleDecoration()
   if not self.hoverWash then
     self.hoverWash = self:CreateTexture(nil, "BACKGROUND"); self.hoverWash:SetAllPoints()
   end
-  local line = Core.Components.WindowManager:StyleTitleLine(self, selected, accent.r, accent.g, accent.b)
-  line:ClearAllPoints()
-  line:SetPoint("BOTTOMLEFT", getLeftTextPadding(), 0)
-  line:SetPoint("BOTTOMRIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
+  Core.Components.WindowManager:StyleTitleLine(self, selected, getLeftTextPadding(),
+    Constants.TEXT_RIGHT_PADDING, accent.r, accent.g, accent.b)
   self.hoverWash:SetColorTexture(accent.r, accent.g, accent.b, 0.045)
   self.hoverWash:SetShown(profile.chatHoverWash and hovered or false)
 end

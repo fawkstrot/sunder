@@ -56,7 +56,8 @@ def run():
     local line=chrome.selectionLine
     assert(chrome.height==wm:HeaderHeight() and view.title.parent==chrome)
     assert(mark.point[4]==12 and view.title.point[4]==30 and view.title.point[5]==0)
-    assert(line.shown and line.point[2]==view.title and line.point[4]==-18)
+    assert(line.shown and line.point[2]==chrome and line.point[3]=="LEFT" and line.point[4]==12)
+    assert(line.point[5]==-chrome.height/2 and chrome.selectionLight.shown)
     assert(line.width==18+view.title:GetStringWidth() and line.fill[1]==view.title.color[1])
     p.chatTitleIconSize,p.chatTitleIconGap,p.chatTitleIconOpacity=17,10,.32
     change("chatHeaderStyle")
@@ -70,9 +71,11 @@ def run():
     p.chatTitleIcons,p.chatSelectionIndicator=false,false
     change("chatHeaderStyle")
     assert(not mark.shown and not line.shown and view.title.point[4]==12)
+    assert(not chrome.selectionLight.shown)
     p.chatTitleIcons,p.chatSelectionIndicator=true,true
     change("chatHeaderStyle")
-    assert(mark.shown and line.shown and line.point[4]==-27)
+    assert(mark.shown and line.shown and chrome.selectionLight.shown and line.point[4]==12)
+    assert(line.width==27+view.title:GetStringWidth())
     assert(view.member and view.member.text=="Mira" and view.member.font=="memberListFont")
     assert(view.member.shown and view.windowSurface.divider.shown)
     local function checkInset(sample, inset)

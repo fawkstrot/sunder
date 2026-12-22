@@ -934,6 +934,8 @@ assert(not party.unreadBadge.icon and party.unreadBadge.points.LEFT.relative==pa
 local previous=Party.unread
 Party:AcknowledgeMessages()
 assert(party.hubMark.points.LEFT.x==12 and party.hubTitle.points.LEFT.x==30 and party.hubChrome.selectionLine:IsShown())
+local start=party.hubChrome.selectionLine.points.BOTTOMLEFT
+assert(start.relative==party.hubChrome and start.rpoint=="LEFT" and start.x==12 and start.y==-14)
 assert(party.unreadBadge.points.LEFT.x==12 and not party.unreadBadge:GetFontString():IsShown())
 Party.unread=1;Party:UpdateUnread()
 assert(party.unreadBadge:GetFontString().points.LEFT.x==party.hubMark:GetWidth()+3)
