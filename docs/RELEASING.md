@@ -62,4 +62,4 @@ API reference: [CurseForge Upload API](https://support.curseforge.com/support/so
 - Clean ZIP SHA-256 `96c0cb613f9451aeb91193614adeae73635ae5188c0f5b0ea4aa4b3d045244c9`
 - Manual upgrade ZIP SHA-256 `9b3b48d8bf52c373218648d64d274b9f561e86858c33773076e1668eb14f4370`
 
-The [project](https://www.curseforge.com/wow/addons/sunder-forever) is **Unlisted**. Use [Files with alphas shown](https://www.curseforge.com/wow/addons/sunder-forever/files/all?page=1&pageSize=20&showAlphaFiles=show) to see Alpha builds. At 07:23 UTC, a signed-out browser showed Alpha 4 as the newest file with alphas enabled. Visibility of Alpha 5 was still unconfirmed.
+The [project](https://www.curseforge.com/wow/addons/sunder-forever) remains **Unlisted**. At 07:29 UTC, the signed-out [Alpha 5 file page](https://www.curseforge.com/wow/addons/sunder-forever/files/10519418) showed the Download link, file ID 10519418, Alpha channel and Forever 1.60.1. The default Files view hides alphas. Share the direct file link.
