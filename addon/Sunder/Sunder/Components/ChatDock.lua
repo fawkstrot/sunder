@@ -32,6 +32,55 @@ local function updateMessageSeparator(self)
   self.messageSeparator:SetSeparatorColor(Core:GetThemeColor("tabMessageSeparatorColor"))
 end
 
+-- A native click can select the frame already under a room. Conversely a
+-- programmatic dock update is not a request to leave the current room.
+function ChatDockMixin:SelectNativeTab(frame)
+  if not frame then return end
+  self:SaveSelectedTab(frame)
+  local wm = Core.Components.WindowManager
+  if frame.isDocked then
+    if not (IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()) then
+      wm:CancelRoomSelection()
+      if wm.activeRoomTab and InCombatLockdown() then
+        wm:LeaveRoomTab(Core:GetModule("UIManager"):DeferredNativeInput(frame))
+        return
+      end
+      if wm.activeRoomTab then wm:LeaveRoomTab() end
+    end
+    if wm.activeRoomTab then return end
+  end
+  Core:GetModule("UIManager"):SelectMessageInput(frame,true)
+end
+
+function ChatDockMixin:BindNativeDraft(button)
+  if button.sunderDraftHooked then return end
+  button.sunderDraftHooked=true
+  local finish
+  button:HookScript("PreClick",function(owner,mouse)
+    finish=nil
+    if mouse=="LeftButton" and Core.Components.WindowManager.activeRoomTab then
+      finish=Core:GetModule("UIManager"):PreserveNativeDraft(owner.chatFrame)
+    end
+  end)
+  button:HookScript("PostClick",function()
+    local restore=finish
+    finish=nil
+    if restore then restore() end
+  end)
+end
+
+function ChatDockMixin:BindOverflowSelection(list)
+  for _, button in ipairs(list.buttons or {}) do
+    if not button.sunderSelectHooked then
+      button.sunderSelectHooked = true
+      self:BindNativeDraft(button)
+      button:HookScript("OnClick",function(owner,mouse)
+        if mouse == "LeftButton" then self:SelectNativeTab(owner.chatFrame) end
+      end)
+    end
+  end
+end
+
 function ChatDockMixin:SaveSelectedTab(chatFrame)
   if (
     chatFrame and
@@ -273,6 +322,7 @@ function ChatDockMixin:Init(parent)
     self.sunderHooks:SecureHook("FCFDockOverflowList_Update", function (list, dock)
       if dock == GENERAL_CHAT_DOCK then
         self:FilterOverflowList(list)
+        self:BindOverflowSelection(list)
         self:StyleOverflowList()
       end
     end)
@@ -284,6 +334,7 @@ function ChatDockMixin:Init(parent)
   end
 
   self:StyleOverflowButton()
+  self:BindOverflowSelection(self.overflowButton.list)
   self:UpdateTabOrder()
 
   if self.messageSeparator == nil then

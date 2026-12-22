@@ -102,6 +102,8 @@ function SlidingMessageFrameMixin:GetMessageFrameHeight()
 end
 
 function SlidingMessageFrameMixin:SetSunderShown(shown)
+  if shown and Core.Components.WindowManager.activeRoomTab and self:GetParent()==UIManager.container
+    and self.chatFrame.isDocked then shown=false end
   self:SetShown(shown)
   if self.detachedContainer then
     self.detachedContainer:SetShown(shown)

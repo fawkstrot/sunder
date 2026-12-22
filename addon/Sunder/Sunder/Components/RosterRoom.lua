@@ -183,16 +183,28 @@ function G:RenderRoster()
   self.renderingRoster=nil
 end
 function G:SelectInput()
-  if self.frame then Core:GetModule("UIManager"):SelectMessageInput(self.frame)end
+  if self.frame and (not self.CanSend or self:CanSend()) then Core:GetModule("UIManager"):SelectMessageInput(self.frame)end
+end
+function G:IsRoomConversationVisible()
+  local h=self.room
+  if not h or h.minimized or h.collapseAnimation or h.dockTransition or self.historyMode or not h.hub:IsVisible() then return false end
+  if not h.inMain then return true end
+  local root=Core:GetModule("UIManager").container
+  return Core.Components.WindowManager.activeRoomTab==h and root and not root.mainBodyClipped
 end
 function G:SaveRoomState()
-  if not self.room then return end
+  if not self.room or self.room.dockTransition then return end
   state().open=self.room.hub:IsShown() or not not self.room.tabMinimized
   state().tabMinimized=not not self.room.tabMinimized
   state().minimized=not not self.room.minimized
   state().maximized=not not self.room.maximized
 end
+function G:CancelRoomOpen()
+  self.openInMain,self.pendingOpenInMain=nil,nil
+  self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=nil,nil,nil,nil
+end
 function G:CloseRoom()
+  self:CancelRoomOpen()
   if not self.room then return end
   Core.Components.WindowManager:RemoveMinimizedTab(self.room)
   self:SaveHistory(true)
@@ -217,14 +229,14 @@ function G:RoomContentChanged()
     h:LayoutHub()
     wm:RefreshRoomActions(h)
   end
-  if not options.isolated then wm:WindowGeometryChanged(options.id) end
+  if not options.isolated and not wm:UsesMainGeometry(h) then wm:WindowGeometryChanged(options.id) end
 end
 function G:SetRosterShown(show,restore)
   local h=self.room
   profile().rosterShown=not not show
   local cfg=self:RoomGeometry()
   local wm=Core.Components.WindowManager
-  if show then
+  if show and not wm:UsesMainGeometry(h) then
     local _,minimum=wm:MinimumWindowSize(h or self)
     cfg.hubHeight=math.max(cfg.hubHeight or 400,minimum)
     if h and not h.minimized and not h.collapseAnimation and h.hub:GetHeight()<minimum then
@@ -317,7 +329,7 @@ function G:EnsureRoom()
     if self.minimized==not not value and not self.collapseAnimation then return end
     Core.Components.SetRoomMinimized(self,value,instant)
     -- Restoring a read-only archive leaves the live conversation unseen.
-    if not value and not G.historyMode then G:AcknowledgeMessages()end
+    if not value and not self.tabMinimized and not G.historyMode then G:AcknowledgeMessages()end
   end
   function h:PresentCollapsedHeader()
     Core.Components.WindowManager:RefreshRoomActions(self)
@@ -422,9 +434,9 @@ function G:EnsureRoom()
   badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
   self:UpdateUnread()
   W.CreateHubOverlay(h)
-  hub:SetScript("OnSizeChanged",function()if self.roomReady and not h.collapseAnimation then self:LayoutRoomChrome();h:LayoutHub()end end)
+  hub:SetScript("OnSizeChanged",function()if self.roomReady and not h.collapseAnimation and not h.dockTransition then self:LayoutRoomChrome();h:LayoutHub()end end)
   hub:SetScript("OnShow",function()
-    if h.tabMinimized then hub:Hide();return end
+    if h.tabMinimized and not h.inMain and not h.dockTransition then hub:Hide();return end
     self:SaveRoomState();self:ScheduleRoster(true)
     if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
   end)
@@ -444,7 +456,7 @@ function G:EnsureRoom()
   return h
 end
 function G:LayoutRoomChrome()
-  local h=self.room;if not h then return end
+  local h=self.room;if not h or Core.Components.WindowManager:UsesMainGeometry(h) then return end
   local height,pad,icon=h:HeaderHeight(),h:HeaderPadding(),h:ToolbarIconSize()
   local manager=Core.Components.WindowManager
   h.hubChrome:SetHeight(height)
@@ -538,6 +550,16 @@ function G:ClearRoomLayout(window)
   smf.roomGapUpdate=nil
   if window.detachedLayout then window.detachedLayout.dock.keepRoomVisible=nil end
 end
+-- A room in General inherits its viewport. Only a floating shell owns size.
+function G:RoomLayoutSize()
+  local h=self.room
+  local width,height=h.hub:GetWidth(),h.hub:GetHeight()
+  local wm=Core.Components.WindowManager
+  if wm:UsesMainGeometry(h) then return width,height end
+  local clampedWidth,clampedHeight=wm:ClampWindowSize(width,height,h)
+  if width~=clampedWidth or height~=clampedHeight then h.hub:SetSize(clampedWidth,clampedHeight)end
+  return clampedWidth,clampedHeight
+end
 function G:LayoutWindow(window)
   if not self:IsRoom(window.chatFrame)then
     if self.frame==window.chatFrame then self:ClearRoomLayout(window)end
@@ -550,8 +572,7 @@ function G:LayoutWindow(window)
   if h.minimized or h.collapseAnimation then return true end
   self.layingOut=true
   if not self.panel or self.roomFrame~=window.chatFrame then self:CreatePanel(window)end
-  local width,height=Core.Components.WindowManager:ClampWindowSize(h.hub:GetWidth(),h.hub:GetHeight(),h)
-  if width~=h.hub:GetWidth() or height~=h.hub:GetHeight() then h.hub:SetSize(width,height) end
+  local width,height=self:RoomLayoutSize()
   local pad,size=theme():BodyPadding(),theme():InterfaceTextSize()
   local header=h:HeaderHeight()
   self.autoCompact=height<Core.Components.WindowManager:RosterExpandedHeight(h)
@@ -659,7 +680,8 @@ function G:LayoutWindow(window)
   end
   self.column:SetShown(not replaceChat)
   if window.detachedLayout then window.detachedLayout.container:Hide()end
-  h:ApplyHubAppearance();h.hubBackground:Show()
+  h:ApplyHubAppearance()
+  if not Core.Components.WindowManager:UsesMainGeometry(h) then h.hubBackground:Show()end
   self.layingOut=nil;self:RenderRoster()
   if self.rosterDirty or not self.members then self:ScheduleRoster(true)end
   return true
@@ -781,6 +803,7 @@ function G:SavedFrame()
 end
 function G:RestoreWindow(requestedOpen)
   if not profile().enabled then return end
+  if self.room and self.room.inMain then return end
   local wasOpen=state().open;local wasMinimized=state().minimized;local wasTabbed=state().tabMinimized;local frame,recovered=self:SavedFrame()
   if requestedOpen~=nil then wasOpen=requestedOpen elseif recovered then wasOpen=true end
   if not frame then return end

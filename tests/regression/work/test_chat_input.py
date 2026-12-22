@@ -9,7 +9,7 @@ lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute("""
 ui = {}
 Core = {Components = {WindowManager = {}}}
-Constants = {ENV = "retail"}
+Constants = {ENV = "retail", EVENTS = {}}
 function Core:GetModule(name)
   if name == "UIManager" then return ui end
 end
@@ -73,8 +73,19 @@ lua.globals().bindingActions = lua.table_from({
     for binding in bindings.findall("Binding")
 })
 source = addon / "Sunder" / "Modules" / "UIManager.lua"
-lua.execute(source.read_text(encoding="utf-8"), "Sunder",
-            lua.table_from([lua.globals().Core, lua.globals().Constants]))
+lua.execute("""
+Core.Libs = {}
+Core.db = {profile = {}}
+Core.Components.SlidingMessageFrameHelpers = {}
+Core.Components.SlidingMessageFrameMixin = {}
+""")
+namespace = lua.table_from([lua.globals().Core, lua.globals().Constants])
+components = addon / "Sunder" / "Components"
+lua.execute((components / "SlidingMessageFrameLayout.lua").read_text(encoding="utf-8"), "Sunder", namespace)
+for name, mixin in (("NativeCombatLog", "Adapter"), ("CombatLogBar", "CombatLogBarMixin")):
+    component = (components / (name + ".lua")).read_text(encoding="utf-8")
+    lua.globals()[mixin] = lua.execute(component + "\nreturn " + mixin, "Sunder", namespace)
+lua.execute(source.read_text(encoding="utf-8"), "Sunder", namespace)
 lua.execute("""
 ui:OnInitialize()
 local function chat(name)
@@ -83,6 +94,7 @@ local function chat(name)
   local box = {chatFrame = frame, header = {Show = function() end}, textValue = ""}
   function box:GetParent() return UIParent end
   function box:Show() self.shown = true end
+  function box:IsShown() return self.shown end
   function box:Hide() self.shown = false end
   function box:GetChatType() return self.chatType end
   function box:SetChatType(kind) self.chatType = kind end
@@ -182,6 +194,67 @@ assert(ui:SelectMessageInput(party))
 ui:ReleaseMessageInput(party)
 press("ENTER"); assert(ChatFrameUtil.GetActiveWindow() == generalBox, "released room received input")
 ChatFrameUtil.DeactivateChat(generalBox)
+
+-- Keep native receiver selection and history while a peer room owns the body.
+local wm=Core.Components.WindowManager
+ui.container={}
+local combatFrame=chat("ChatFrame2")
+ChatFrame2=combatFrame
+general.isDocked,combatFrame.isDocked=true,true
+GENERAL_CHAT_DOCK={selected=general,DOCKED_CHAT_FRAMES={general,combatFrame}}
+local function bind(frame,adapter)
+  local smf=ui:GetSlidingMessageFrame(frame)
+  setmetatable(smf,{__index=adapter})
+  function smf:GetParent()return ui.container end
+  function smf:SetShown(v)self.shown=v end
+  function smf:IsShown()return self.shown end
+  smf.chatFrame=frame
+  return smf
+end
+local native=bind(general,Core.Components.SlidingMessageFrameMixin)
+local log=bind(combatFrame,Adapter)
+log.nativeCombatLog=true
+function log:UpdateScrollRail()end
+combatFrame.FontStringContainer={SetShown=native.SetShown}
+local bar=setmetatable({sunderParent=ui.container},{__index=CombatLogBarMixin})
+function bar:UpdateVisibility()self.visible=self:IsCombatLogVisible()end
+ui.combatLogBar=bar
+generalBox.sunderParent=ui.container
+function wm:LeaveRoomTab()
+  self.activeRoomTab=nil
+  room.room.inMain=nil
+  ui:RefreshRoomTabPresentation()
+end
+local function mount()
+  room.room.inMain,room.room.tabMinimized=true,true
+  wm.activeRoomTab=room.room
+  ui:RefreshRoomTabPresentation()
+end
+press("ENTER");generalBox:SetText("General draft")
+mount()
+native:SetSunderShown(true)
+assert(not native:IsShown() and not generalBox:IsShown() and generalBox:GetText()=="General draft")
+assert(ui:IsMessageInputAvailable(party) and ui:ClaimMessageInput(party))
+press("ENTER")
+assert(ChatFrameUtil.GetActiveWindow()==partyBox and generalBox:GetText()=="General draft")
+partyBox:SetText("Draft in tab")
+ui:ReleaseMessageInput(party)
+press("/")
+assert(not wm.activeRoomTab and native:IsShown() and ChatFrameUtil.GetActiveWindow()==generalBox)
+assert(partyBox:GetText()=="Draft in tab","switching from the room erased its draft")
+ChatFrameUtil.DeactivateChat(generalBox)
+assert(not ui:IsMessageInputAvailable(party))
+GENERAL_CHAT_DOCK.selected=combatFrame
+mount()
+log:ApplyCombatLogVisibility()
+assert(not log:IsShown() and not combatFrame.FontStringContainer.shown and not bar.visible and combatFrame:IsShown())
+wm:LeaveRoomTab()
+assert(log:IsShown() and combatFrame.FontStringContainer.shown and bar.visible and not native:IsShown())
+mount()
+GENERAL_CHAT_DOCK.selected=general
+wm:LeaveRoomTab()
+assert(native:IsShown() and not log:IsShown() and not combatFrame.FontStringContainer.shown,
+  "native visibility lag restored a second transcript")
 
 local owner = bound.ENTER.owner
 assert(owner.events.UPDATE_BINDINGS and owner.scripts.OnEvent)

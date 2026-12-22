@@ -234,7 +234,7 @@ end
 function ChatTabMixin:IsSelected()
   local dock = _G.GENERAL_CHAT_DOCK
   if dock and self.chatFrame.isDocked then
-    return dock.selected == self.chatFrame
+    return not Core.Components.WindowManager.activeRoomTab and dock.selected == self.chatFrame
   end
   return _G.SELECTED_CHAT_FRAME == self.chatFrame
 end
@@ -373,12 +373,12 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
   -- Let Blizzard select the tab in secure code before running Sunder's click actions.
   if not self.sunderHooks:IsHooked(self, "OnClick") then
+    dock:BindNativeDraft(self)
     self.sunderHooks:SecureHookScript(self, "OnClick", function (_, button)
       FCF_StopAlertFlash(self.chatFrame)
 
       if button == "LeftButton" then
-        dock:SaveSelectedTab(self.chatFrame)
-        Core:GetModule("UIManager"):SelectMessageInput(self.chatFrame,true)
+        dock:SelectNativeTab(self.chatFrame)
       end
 
       if button == "LeftButton" and IsShiftKeyDown() then

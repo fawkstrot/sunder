@@ -99,11 +99,13 @@ end
 local function enterPreview(host)
   if not host.previewActive and not host.transientSettings and not W.startingSimulation and not W.previewSimulation then
     host.previewWindowState={open=host.hub:IsShown(),closed=host.windowManuallyClosed,
-      minimized=not not host.minimized,tabMinimized=host.tabMinimized,edge=host.collapsedEdge}
+      minimized=not not host.minimized,tabMinimized=host.tabMinimized,inMain=host.inMain,edge=host.collapsedEdge}
   end
   -- Claim the window before expansion can checkpoint it as a live room.
   -- Geometry changes, including a lock or maximize, belong to the sample.
   if not host.previewActive then
+    -- Previews temporarily borrow the floating shell, never General's anchors.
+    if host.tabMinimized then WM:RemoveMinimizedTab(host) end
     local cfg=host:HubSettings()
     local geometry={settings={},maximized=host.maximized}
     for key,value in pairs(cfg) do geometry.settings[key]=value end
@@ -221,7 +223,8 @@ local function stopOnePreview(self)
   if state and self.hub:IsShown() and not self.windowManuallyClosed then
     if state.minimized then self.collapsedEdge=state.edge end
     self:SetMinimized(state.minimized,true)
-    if state.tabMinimized then WM:SetTabMinimized(self,true) end
+    if state.inMain then WM:SelectRoomTab(self,true)
+    elseif state.tabMinimized then WM:SetTabMinimized(self,true) end
     if not state.open then self.hub:Hide() end
     self.windowManuallyClosed=state.closed
   end
@@ -599,7 +602,8 @@ function W:StopPreview()
         WM:SetChatWindowBaseAlpha(host.hub, state and state.alpha or 1)
         host.hub:SetShown(state and state.open or false)
         host.windowManuallyClosed = state and state.closed or nil
-        if state and state.tabMinimized then Core.Components.WindowManager:SetTabMinimized(host,true)end
+        if state and state.inMain then WM:SelectRoomTab(host,true)
+        elseif state and state.tabMinimized then WM:SetTabMinimized(host,true)end
       end
     end
     W.startingSimulation=nil
@@ -616,7 +620,7 @@ function W:StartMessageSimulation()
   W:StopPreview()
   local windows = {}
   for id, host in pairs(W.workspaces or {}) do
-    windows[id] = {open = host.hub and host.hub:IsShown() or false, minimized = not not host.minimized, tabMinimized=not not host.tabMinimized,
+    windows[id] = {open = host.hub and host.hub:IsShown() or false, minimized = not not host.minimized, tabMinimized=not not host.tabMinimized,inMain=host.inMain,
       alpha = host.hub and WM:GetChatWindowBaseAlpha(host.hub) or 1, closed = host.windowManuallyClosed, edge=host.collapsedEdge}
   end
   W.startingSimulation = true

@@ -184,7 +184,7 @@ end
 function P:HistoryRecords()return archive()end
 local ARCHIVE_TOOLBAR_HEIGHT=36
 function P:RoomSurfaceLayout()
-  if self.historyMode then return wm():PeopleSidebarWidth(self.room.hub:GetWidth()),ARCHIVE_TOOLBAR_HEIGHT end
+  if self.historyMode then return wm():PeopleSidebarWidth(self.room.hub:GetWidth(),self.room),ARCHIVE_TOOLBAR_HEIGHT end
   return self.panel and self.panel:IsShown() and self.panel:GetWidth() or 0,0
 end
 local function changeLabel(change)
@@ -310,7 +310,9 @@ function P:LayoutHistory()
   -- Only the shared collapse driver may size the root during a transition.
   if self.room.minimized or self.room.collapseAnimation or not self.room.hub:IsShown() then return end
   panel:Show()
-  local h=self.room;local pad=theme():BodyPadding();local size=theme():InterfaceTextSize();local width,height=wm():ClampWindowSize(h.hub:GetWidth(),h.hub:GetHeight(),h);if width~=h.hub:GetWidth() or height~=h.hub:GetHeight() then h.hub:SetSize(width,height) end;local split=wm():PeopleSidebarWidth(width)
+  local h=self.room;local pad=theme():BodyPadding();local size=theme():InterfaceTextSize()
+  local width,height=self:RoomLayoutSize()
+  local split=wm():PeopleSidebarWidth(width,h)
   panel:ClearAllPoints();panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-h:HeaderHeight());panel:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT")
   panel.title:ClearAllPoints();panel.title:SetPoint("TOPLEFT",pad,-pad);theme():WorkspaceFont(panel.title,size+1);panel.title:SetWidth(math.max(1,width-148));panel.title:SetJustifyH("LEFT");panel.title:SetWordWrap(false)
   panel.back:ClearAllPoints();panel.back:SetPoint("TOPRIGHT",-pad,-pad);panel.back:SetSize(116,22)

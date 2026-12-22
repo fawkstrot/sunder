@@ -82,7 +82,9 @@ function W:OpenMinimizedWhisper(entry)
   self:UpdateMinimizedWhispers()
   host.windowManuallyClosed=nil;host.hubOpenedAt=GetTime()
   if entry.sample then host:SetMinimized(false) end
-  host.hub:Show();Core.Components.WindowManager:SetChatWindowBaseAlpha(host.hub, 1);host:SaveMessageWindowState()
+  if not host.tabMinimized then
+    host.hub:Show();Core.Components.WindowManager:SetChatWindowBaseAlpha(host.hub, 1);host:SaveMessageWindowState()
+  end
   if entry.sample then
     for i,c in ipairs(host.previewConversations) do if c==entry.person then host:SelectPreviewConversation(i);break end end
   else W:SelectConversation(entry.person,false) end
@@ -286,12 +288,15 @@ function W:UpdateMinimizedWhispers()
     if displayed or expired or not record or entry.record and entry.record~=record or entry.sample and not entry.person.host then table.remove(queue,i) end
   end
   local limit=clamp(tonumber(cfg.minimizedPreviewRows) or 5,1,10)
-  local count=cfg.enabled and (self.hub:IsShown() or self.tabMinimized and Core.Components.WindowManager:MinimizedToastAnchor(self):IsShown() or not self.tabMinimized and self==W and cfg.singleToasterStack) and cfg.minimizedPreviews~=false and math.min(#queue,limit) or 0
+  -- An active hub can remain locally shown while its parent General hides.
+  -- The tray is parented to UIParent, so follow the actual anchor instead.
+  local anchor=Core.Components.WindowManager:MinimizedToastAnchor(self)
+  local visible=anchor:IsShown() or not self.tabMinimized and self==W and cfg.singleToasterStack
+  local count=cfg.enabled and visible and cfg.minimizedPreviews~=false and math.min(#queue,limit) or 0
   if count==0 and not self.minimizedWhisperTray then return end
   self:EnsureMinimizedWhisperTray()
   local tray=self.minimizedWhisperTray
   local inset=self.simulationStatus and self.simulationStatus:IsShown() and W.previewSimulation and self.simulationStatus:GetHeight()+12 or 6
-  local anchor=Core.Components.WindowManager:MinimizedToastAnchor(self)
   local padding=self:BodyPadding()
   local rowHeight=math.max(40,self:InterfaceTextSize()*2+padding*2+8)
   local lower=tray.below
@@ -417,7 +422,7 @@ function W:UpdateMinimizedWhispers()
       if count==0 then tray:Hide() end
     end
   end
-  if Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
+  if not visible or Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
   tray:SetScript("OnUpdate",advance)
   if Core.chatTransitions then Core.chatTransitions[tray]=function(owner) advance(owner,.18) end end
 end

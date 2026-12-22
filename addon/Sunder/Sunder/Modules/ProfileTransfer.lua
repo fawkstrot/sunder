@@ -167,7 +167,7 @@ local optionalFields = {
   settingsVersion = 0,
   timestampAllWindowsPolicyVersion = 0,
   partyChat = {autoOpenPolicyVersion = 0, autoOpenConfigured = false},
-  whispers = {movementLocked = false, name = "", peoplePaneWidth = 0},
+  whispers = {movementLocked = false, name = "", peoplePaneWidth = 0, dockedPeoplePaneWidth = 0},
   chatTabIconOverrides = stringMap,
   nameplates = {overrides = stringMap},
 }

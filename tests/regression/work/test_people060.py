@@ -179,6 +179,55 @@ drag(favorites,32)
 assert(W:ConversationListWidth()==190 and cfg.peoplePaneWidth==190)
 reset(favorites)
 
+do
+ local wm=Core.Components.WindowManager
+ local pane={hub=CreateFrame("Frame",nil,UIParent),roomController={},inMain=true,tabMinimized=true}
+ local saved={peoplePaneWidth=190,hubWidth=640,hubHeight=410}
+ function pane:HubSettings()return saved end
+ function pane:InterfaceAccent()return 1,.8,0 end
+ function pane:LayoutHub()self.width=wm:PeopleSidebarWidth(self.hub:GetWidth(),self)end
+ pane.hub:SetSize(540,320)
+ pane:LayoutHub()
+ wm:LayoutPeopleDivider(pane,pane.width,28)
+ local d=pane.peopleDivider
+ local x,held=cursorX,mouseDown
+ cursorX,mouseDown=100,true
+ assert(pane.width==190,"first dock should inherit the floating width")
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ cursorX=80
+ d:GetScript("OnUpdate")(d,.016)
+ assert(pane.width==170 and saved.dockedPeoplePaneWidth==nil and saved.peoplePaneWidth==190)
+ d:GetScript("OnMouseUp")(d,"LeftButton")
+ assert(saved.dockedPeoplePaneWidth==170 and saved.peoplePaneWidth==190,"docked drag changed the floating width")
+ assert(wm:PeopleSidebarWidth(355,pane)==135 and wm:PeopleSidebarWidth(540,pane)==170,"clamp lost the chosen width")
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ cursorX=70
+ d:GetScript("OnUpdate")(d,.016)
+ pane.inMain,pane.tabMinimized=nil,nil
+ assert(wm:PeopleSidebarWidth(540,pane)==190,"docked drag leaked into the floating layout")
+ d:GetScript("OnMouseUp")(d,"LeftButton")
+ assert(not d.drag and saved.dockedPeoplePaneWidth==170 and saved.peoplePaneWidth==190)
+ pane.inMain,pane.tabMinimized=true,true
+ d:GetScript("OnDoubleClick")(d,"LeftButton")
+ assert(not saved.dockedPeoplePaneWidth and saved.peoplePaneWidth==190 and pane.width==190)
+ cursorX,mouseDown=x,held
+ local descriptor={kind="room",host=pane,frame=pane.hub,settings=saved,state=saved}
+ function pane:StopHubMove()error("docked match touched the visible frame")end
+ wm:WriteWindowSize(descriptor,670,440,true)
+ assert(pane.hub:GetWidth()==540 and pane.hub:GetHeight()==320,"room size match resized General")
+ pane.inMain,pane.tabMinimized,pane.dockTransition=nil,nil,true
+ local w,h=wm:ReadWindowSize(descriptor)
+ assert(w==670 and h==440,"transition sampled General instead of floating size")
+ pane.dockTransition,pane.inMain,pane.maximized=nil,true,true
+ saved.maximized=true
+ saved.roomRestore={hubWidth=670,hubHeight=440}
+ wm:WriteWindowSize(descriptor,700,460,true)
+ assert(pane.maximized and saved.roomRestore.hubWidth==700 and saved.hubWidth==670)
+ wm:WriteWindowSize(descriptor,680,430)
+ assert(not pane.maximized and not saved.maximized and not saved.roomRestore,"explicit size left stale maximize state")
+ assert(saved.hubWidth==680 and pane.hub:GetWidth()==540)
+end
+
 local wide=W.hub:GetWidth()
 W.hub:SetWidth(380);W:LayoutHub()
 assert(W:ConversationListWidth()==160 and W.hubContent.points.TOPLEFT.x==160 and cfg.peoplePaneWidth==190)

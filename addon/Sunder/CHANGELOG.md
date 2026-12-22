@@ -1,7 +1,8 @@
 # Unreleased
 
 - Party Chat stays hidden when you log in or reload solo. In a group, Sunder restores your last window state. Joining or forming a group still opens the room unless you chose manual opening.
-- Minimized rooms now sit beside General and Combat Log in one row. Click the minus button or drag a room’s title onto General’s header to put it there. Click the name to bring it back. Dim names reopen closed rooms.
+- Click a room name beside General or Combat Log to show it in the main window. Dim names open closed rooms. Choose **Pop out room** to float the selected room. The minus button or a title drag onto General’s header puts it back on the row.
+- Each room remembers separate list widths in the main window and its floating window.
 - Room names keep the same title font and size through hover, minimize and restore. Gold numbers show unread messages. Hover over a minimized Guild tab to see how many members are online.
 - Click the bubbles for the next unread room. With nothing unread, you get the room list. Right-click to open the list any time. When space runs out, the bubbles show the unread total for the rooms that don’t fit.
 - The selected chat tab now sits on the header divider, with a soft highlight just above it. Whispers, Guild and Party/Raid use the same treatment. The line stays visible at smaller UI scales.

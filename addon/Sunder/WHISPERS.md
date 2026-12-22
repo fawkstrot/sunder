@@ -14,7 +14,7 @@ Under **Conversations**, leave **Enable whisper manager** on. Choose a destinati
 
 Changing the destination also moves managed conversations. Individually detached windows stay in place. In the first two modes, **Conversation options… → Hide duplicate whispers in other windows** is on by default. Ordinary chat still receives GM messages and whispers without a dedicated pane.
 
-In **Chat → Whispers**, choose a **Conversation layout**. **People list** shows the filters and saved contacts described below. **Conversation tabs** keeps the separate window and uses a strip of names instead.
+In **Chat → Whispers**, choose a **Conversation layout**. **People list** shows the filters and saved contacts described below. **Conversation tabs** puts a strip of names inside the room. Clicking **Whispers** beside General shows the whole room in one tab.
 
 ## Find a person and reply
 
@@ -22,7 +22,7 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 - The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
 - **Unread** shows people with unread messages. New unread messages give the gold numbers in the title, list and filter two soft pulses. A burst shares one cycle. Reduced and Off keep the light steady.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
-- Click the speech bubbles or the count beside them to find an open conversation in that window. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
+- In a floating Whispers window, click the speech bubbles or the count beside them to find an open conversation. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
 
 Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
@@ -45,9 +45,11 @@ Drag the title or empty header space to move a window. Drag the lower-right corn
 
 The arrow collapses the room to its title. Choose the fixed edge under **Window behavior** for Whispers or **Whisper groups…** for each custom group.
 
-The minus button minimizes the room to a tab beside General. You can also drag an unlocked title onto General’s header or use **Arrange window → Minimize to General**. Click the tab to restore the room. Each character remembers which rooms were open, closed or minimized.
+Click **Whispers** or a group name beside General to show that room in the main window. A dim name opens a closed room. Click **General** to switch back. Choose **Pop out room** to return to a floating window.
 
-Click a dim **Whispers** or group name in General’s header to reopen that room. If there’s too little space for the name, right-click the bubbles for the full list. Click the bubbles to visit the next unread room. Sunder visits one conversation at a time and keeps your place if you are reading older messages. When there’s nothing unread, the bubbles open the list.
+To put a floating room back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. Whispers and each group remember separate people list widths for the two layouts.
+
+Click the main window’s bubbles for the next unread room. Whispers visits one conversation at a time and keeps your place while you read older messages. Right-click for the full room list. It also opens when there’s nothing unread. Gold digits beside the bubbles count unread messages in rooms that don’t fit.
 
 Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
 

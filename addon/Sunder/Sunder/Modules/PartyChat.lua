@@ -261,8 +261,10 @@ function P:RestoreWindow()
 end
 function P:ResumeOpen()
   local automatic,passive,history=self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen
+  local inMain=self.pendingOpenInMain;self.pendingOpenInMain=nil
   self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=nil,nil,nil,nil
   if automatic and (not cfg().autoOpen or not grouped()) then return end
+  self.openInMain=inMain
   self:Open(automatic,passive,history)
 end
 -- A late formation event or combat callback cannot undo a newer Close.
@@ -277,6 +279,8 @@ function P:CloseRoom()
   closeRoom(self)
 end
 function P:Open(automatic,passive,history)
+  local inMain=self.openInMain or not automatic and (history or not passive) and self.room and self.room.tabMinimized
+  self.openInMain=nil
   if not cfg().enabled then
     if not automatic and not passive then self:Report(L("Enable Party Chat in Sunder’s Chat settings first.")) end
     return
@@ -288,6 +292,7 @@ function P:Open(automatic,passive,history)
     -- Joining automatically must not replace an explicit archive request.
     if not automatic or not self.pendingOpen then
       self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=true,automatic,passive,history
+      self.pendingOpenInMain=inMain
     end
     if not automatic and InCombatLockdown() then self:Report(L("Party Chat will open after combat.")) end
     return
@@ -305,6 +310,10 @@ function P:Open(automatic,passive,history)
   if not self:ConfigureFrame(frame,created)then return end
   self.pendingRestore=nil;frame:Show()
   local h=self:EnsureRoom();h.windowManuallyClosed=false
+  if inMain then
+    if history then self:ToggleHistory(true)end
+    return Core.Components.WindowManager:SelectRoomTab(h,passive or not self:CanSend())
+  end
   if not automatic then Core.Components.WindowManager:RemoveMinimizedTab(h)end
   if tabbed then
     if not h.tabMinimized then Core.Components.WindowManager:SetTabMinimized(h,true)end
@@ -333,6 +342,7 @@ function P:FilterMessage(frame,event)
 end
 function P:OnWindowClosed(frame)
   if self.frame~=frame then return end
+  self:CancelRoomOpen()
   cancelJoinOpen(self)
   Core:GetModule("UIManager"):ReleaseMessageInput(frame)
   self:SaveHistory(true);self.historyGeneration=(self.historyGeneration or 0)+1
@@ -354,7 +364,7 @@ function P:OnGroupMessage(event,guid)
   local own=UnitGUID and UnitGUID("player")
   if safe(guid) and guid and own and guid==own then return end
   local h=self.room
-  if h and h.hub:IsShown() and not self.historyMode and not h.minimized and not h.collapseAnimation then self:AcknowledgeMessages();return end
+  if self:IsRoomConversationVisible() then self:AcknowledgeMessages();return end
   local previous=self.unread or 0
   self.unread=math.min(9999,previous+1);self:UpdateUnread()
   if h and self.unread>previous then Core.Components.WindowManager:PulseRoomUnread(h,h.unreadBadge) end
@@ -415,7 +425,7 @@ function P:OnEnable()
     for _,event in ipairs({"CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_RAID_WARNING","CHAT_MSG_INSTANCE_CHAT","CHAT_MSG_INSTANCE_CHAT_LEADER"})do ChatFrame_AddMessageEventFilter(event,self.messageFilter)end
   end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function()if self.room then self:LayoutRoomChrome();self.room:LayoutHub()end end)
-  Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER,function()if self.room then if self.room.minimized then self.room:SetMinimized(false,true)end;self.room.hubOverlay:Show()end end)
+  Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER,function()if self.room and not self.room.tabMinimized then if self.room.minimized then self.room:SetMinimized(false,true)end;self.room.hubOverlay:Show()end end)
   Core:Subscribe(Constants.EVENTS.LOCK_MOVER,function()if self.room then self.room:StopHubMove();self.room.hubResize:FinishResize();self.room.hubOverlay:Hide()end end)
   Core.db.RegisterCallback(self,"OnDatabaseShutdown",function()self:SaveHistory()end)
   C_Timer.After(1,function()
@@ -438,6 +448,7 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
     history=P:RoomOpenOption(6.5,"Browse previous groups",function()return P:Open(false,true,true)end),
     enabled={type="toggle",name="Enable Party Chat",order=1,get=function()return cfg().enabled end,set=function(_,v)
       cfg().enabled=v
+      if not v then P:CancelRoomOpen() end
       if not v and P.room then
         P:CloseRoom()
         if P.frame then P.frame:Hide() end

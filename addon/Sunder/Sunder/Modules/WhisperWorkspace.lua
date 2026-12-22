@@ -179,7 +179,10 @@ function W:RemoveWorkspace(id)
 
   if host then
     if host.finishCollapse then host.finishCollapse() end
-    if host.minimized and host.hub then host:SetMinimized(false, true) end
+    if host.minimized and host.hub then
+      Core.Components.WindowManager:RemoveMinimizedTab(host)
+      host:SetMinimized(false, true)
+    end
     host.selected = nil
     host:CloseMessages()
     if host.previewActive then host:StopPreview() end
@@ -813,7 +816,7 @@ function W:EnableTabTransfer(tab, frame, preview)
       local index = target and target:TabInsertionIndex(preview ~= nil, x, y)
       tab.transferCleanup(); tab.transferCleanup = nil
       if target and (not current or current()) then
-        if not preview or target==self then target:SetMinimized(false, true) end
+        if not target.inMain and (not preview or target==self) then target:SetMinimized(false, true) end
         if target ~= self then
           if preview then W:MovePreviewConversation(preview, target) else W:MoveToWorkspace(frame, target.hostId); self:SaveConversationOrder() end
         end
@@ -940,7 +943,7 @@ function W:PulseHeaderUnread(record)
   local nav=self.conversationNavigation
   local manager=Core.Components.WindowManager
   manager:PulseRoomUnread(self,nav and nav.all)
-  if not record or self.minimized or self.tabMinimized or not self.hub or not self.hub:IsVisible() then return end
+  if not record or self.minimized or (self.tabMinimized and not self.inMain) or not self.hub or not self.hub:IsVisible() then return end
   if Core.GetChatMotion and Core:GetChatMotion()~="normal" then return end
   if self.unifiedPeopleRefreshPending then
     -- A person can enter the Unread filter for the first time on this tick.
@@ -953,7 +956,7 @@ end
 function W:PulseConversationRow(record)
   local frame=record.frame
   local tab=self.hubTabs and self.hubTabs[frame]
-  if self.minimized or self.tabMinimized or self.previewActive or not tab or tab.pinRecord~=record
+  if self.minimized or (self.tabMinimized and not self.inMain) or self.previewActive or not tab or tab.pinRecord~=record
     or W.records[frame]~=record or record.placement~="hub" or record.unread<=0 then return end
   local manager=Core.Components.WindowManager
   if self:Settings().unreadBadges then manager:PulseUnreadText(tab.unread) end
@@ -1097,7 +1100,12 @@ end
 
 
 function W:SaveMessageWindowState()
-  if not self.hubReady or self.transientSettings or W.restoringWindowState or W.windowStateShutdown
+  -- A tab click can beat the deferred startup restore. Discard just that
+  -- room's snapshot, even if it is popped out again before restore runs.
+  if self.inMain and W.pendingWindowStates then
+    W.pendingWindowStates[self.hostId or "messages"] = {superseded = true}
+  end
+  if self.dockTransition or not self.hubReady or self.transientSettings or W.restoringWindowState or W.windowStateShutdown
     or W.startingSimulation or W.previewSimulation or self.previewActive or self.previewWindowState
     or not W:Settings().enabled or not UIParent:IsShown() then return end
   Core.db.char.messageWindowStates = Core.db.char.messageWindowStates or {}
@@ -1140,7 +1148,7 @@ function W:RestoreMessageWindows()
     -- sensible first-upgrade state, while untouched extra groups stay closed.
     if states.messages == nil then states.messages = {open = not not W:Settings().keepMessagesOpen} end
     for id, state in pairs(states) do
-      if id == "messages" or Core.db.char.messageWorkspaces[id] then
+      if not state.superseded and (id == "messages" or Core.db.char.messageWorkspaces[id]) then
         local host = W:GetWorkspace(id)
         host.windowManuallyClosed = not state.open
         if state.open then
@@ -1172,7 +1180,7 @@ end
 function W:HeaderPadding()
   return self:UsesChatAppearance() and math.max(4, math.min(12, tonumber(Core.db.profile.textLeftPadding) or 4)) or metric("headerPadding", 7, 4, 16)
 end
-function W:SingleRowHeader() return self:UsesChatAppearance() and self:Settings().singleRowHeader ~= false end
+function W:SingleRowHeader() return not self.inMain and self:UsesChatAppearance() and self:Settings().singleRowHeader ~= false end
 function W:ContentTop() return self:SingleRowHeader() and 0 or self:HeaderHeight() end
 function W:PreviewTop() return self:SingleRowHeader() and 0 or self:HeaderHeight() end
 function W:PreviewBodyTop() return self:SingleRowHeader() and self:HeaderHeight() or self:ConversationTabHeight() end
@@ -1270,6 +1278,7 @@ function W:StyleConversationTab(tab)
 end
 
 function W:LayoutHeaderStrip()
+  if self.inMain then self.hubChrome:Hide();return end
   local manager=Core.Components.WindowManager
   local pad,icon=self:HeaderPadding(),self:ToolbarIconSize()
   local nav=self:ConversationNavigation(self.previewActive)
@@ -1309,7 +1318,7 @@ function W:ApplyWorkspaceMetrics()
   if self.conversationPicker and self.conversationPicker:IsShown() and self.conversationPicker.matches then
     self:RenderConversationPicker()
   end
-  if not self.minimized and not self.collapseAnimation then
+  if not manager:UsesMainGeometry(self) and not self.minimized and not self.collapseAnimation then
     local w,h=manager:ClampWindowSize(self.hub:GetWidth(),self.hub:GetHeight(),self)
     if w~=self.hub:GetWidth() or h~=self.hub:GetHeight() then self.hub:SetSize(w,h)end
   end
@@ -1325,7 +1334,9 @@ function W:ApplyWorkspaceMetrics()
     if self.previewActive then self:UpdatePreviewBadges() end
   end
   if self.collapseAnimation and self.finishCollapse then self.finishCollapse() end
-  if self.minimized then self.hub:SetHeight(height) else self:LayoutHub() end
+  if self.minimized then
+    if not manager:UsesMainGeometry(self) then self.hub:SetHeight(height) end
+  else self:LayoutHub() end
   self:LayoutConversationStrip(false); self:LayoutConversationStrip(true)
   self:LayoutHubTabs()
   self:ApplyHubAppearance()

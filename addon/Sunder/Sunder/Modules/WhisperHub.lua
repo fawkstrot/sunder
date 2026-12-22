@@ -1,5 +1,6 @@
 local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
+local WM = Core.Components.WindowManager
 local L = Core.Translate or string.format
 local EMPTY_CONVERSATION = L("No conversation selected.\n\nSelect a conversation to view its messages.")
 
@@ -7,12 +8,25 @@ local EMPTY_CONVERSATION = L("No conversation selected.\n\nSelect a conversation
 -- These are passive textures: native links, scrolling and editor ownership stay intact.
 function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
   if not self.hub then return end
+  local listTop=self:HeaderHeight()+(toolbarHeight or (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0))
+  if self.inMain then
+    -- General owns the backing, header and size. Keep the live people
+    -- divider aligned with the same filter row as the floating presenter.
+    local ui=Core:GetModule("UIManager")
+    self.hubOverlay:Hide()
+    self.roomResize:Hide()
+    self.inMainSidebar=sidebarWidth
+    self.inMainListTop=listTop
+    WM:ApplyNativeSurface(ui.container,ui.dock)
+    WM:LayoutPeopleDivider(self,sidebarWidth,listTop)
+    return
+  end
+  if self.dockTransition then return end
   if not self.minimized and not self.collapseAnimation then
     local width,height=Core.Components.WindowManager:ClampWindowSize(self.hub:GetWidth(),self.hub:GetHeight(),self)
     if width~=self.hub:GetWidth() or height~=self.hub:GetHeight() then self.hub:SetSize(width,height) end
   end
   local cfg=self:Settings();local unified=self:UsesChatAppearance()
-  local listTop=self:HeaderHeight()+(toolbarHeight or (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0))
   -- Practice can overlap a live room on smaller screens. Keep its private
   -- transcript legible without changing the player's chat transparency.
   local opaque=self.isolatedRoom
@@ -157,6 +171,7 @@ function W:EnsureHub()
   self.hubEmpty = empty
   self:CreateHubOverlay()
   hub:SetScript("OnSizeChanged", function (_,width)
+    if self.dockTransition then return end
     if self.hubReady then
       width=width or hub:GetWidth()
       if width~=self.lastHeaderWidth and not self.collapseAnimation then
@@ -168,12 +183,14 @@ function W:EnsureHub()
     self:ScheduleHubLayout()
   end)
   hub:SetScript("OnShow", function ()
-    if self.tabMinimized then hub:Hide();return end
+    if self.dockTransition then return end
+    if self.tabMinimized and not self.inMain then hub:Hide();return end
     if not W.restoringWindowState then self.windowManuallyClosed = false end
     self:SaveMessageWindowState()
     wm:RefreshMinimizedTabs()
   end)
   hub:SetScript("OnHide", function ()
+    if self.dockTransition then return end
     self:StopHubMove(); self.hubResize:FinishResize()
     if self.finishCollapse then self.finishCollapse() end
     if self.previewActive and (not W.previewSimulation or self.windowManuallyClosed) then self:StopPreview() end
@@ -220,11 +237,16 @@ function W:CreateHubOverlay()
   overlay:SetScript("OnMouseUp", function () self:UpdateHubMove(); self:StopHubMove() end)
   overlay:SetScript("OnDragStop", function () self:UpdateHubMove(); self:StopHubMove() end)
   overlay:SetScript("OnHide", function () self:StopHubMove() end)
+  local function canResize()
+    return not self.tabMinimized and not self.dockTransition and not self.minimized
+      and not self.collapseAnimation and self.hub:IsShown()
+  end
   local function beginResize()
     self:StopHubMove()
     return self.hub, self.hub:GetWidth(), self.hub:GetHeight()
   end
   local function applyResize(width, height)
+    if not canResize() then return end
     local wm = Core.Components.WindowManager
     if self.maximized then wm:ClearMaximized(self) end
     self.hub:SetSize(wm:ClampWindowSize(width, height, self))
@@ -232,22 +254,23 @@ function W:CreateHubOverlay()
   end
   self.hubResize = Core.Components.CreateResizeHandle(overlay, {
     settings=function()return self:HubSettings()end,
-    allowed = function () return Core.sunderMoverUnlocked and self.hub:IsShown() and not self.minimized and not self.collapseAnimation end,
+    allowed = function () return Core.sunderMoverUnlocked and canResize() end,
     begin = beginResize,
     apply = applyResize,
     finish = function () self:SaveHubGeometry() end,
   })
   self.roomResize=Core.Components.WindowManager:CreateWindowResizer(self.hub,{
     settings=function()return self:HubSettings()end,
-    allowed=function()return self.hub:IsShown() and not self.minimized and not self.collapseAnimation end,
+    allowed=canResize,
     begin = beginResize,
     apply = applyResize,
-    finish=function()self:SaveHubGeometry();self:SaveMessageWindowState()end,
+    finish=function()if canResize() then self:SaveHubGeometry();self:SaveMessageWindowState()end end,
   })
   overlay:SetShown(not not Core.sunderMoverUnlocked)
 end
 
 function W:BeginHubMove(always)
+  if self.tabMinimized or WM:UsesMainGeometry(self) then return end
   if not Core.Components.WindowManager:CanMove(self:HubSettings()) or (not always and not Core.sunderMoverUnlocked) or self.hubMoving then return end
   if self.finishCollapse then self.finishCollapse() end
   self.hub:SetClipsChildren(false)
@@ -276,7 +299,7 @@ end
 function W:UpdateHubMove()
   local state = self.hubMoving
   if not state then return end
-  if not state.always and not Core.sunderMoverUnlocked then self:StopHubMove(); return end
+  if WM:UsesMainGeometry(self) or not state.always and not Core.sunderMoverUnlocked then self:StopHubMove(); return end
   local manager=Core.Components.WindowManager
   if not self.hub:IsVisible() or not manager:CanMove(self:HubSettings()) then self:StopHubMove();return end
   if state.always then state.drop=manager:UpdateRoomDrop(self) end
@@ -304,6 +327,7 @@ function W:StopHubMove(released)
   if state.native then manager:StopNativeMove(self,self.hub) end
   if self.hubMoveDriver then self.hubMoveDriver:SetScript("OnUpdate", nil);self.hubMoveDriver:Hide(); self.hubMoveDriver = nil end
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
+  if WM:UsesMainGeometry(self) then return end
   if released and state.drop then
     -- The strip is a command target. Keep the floating anchor for restore.
     self.hub:ClearAllPoints()
@@ -335,6 +359,7 @@ function W:SyncWorkspacePresentation()
 end
 
 function W:SaveHubGeometry()
+  if WM:UsesMainGeometry(self) then return end
   if not self.hub or (self.previewWindowState or W.startingSimulation) and not self.previewActive then return end
   local cfg = self:HubSettings()
   local point, _, _, x, y = self.hub:GetPoint(1)
@@ -359,6 +384,7 @@ function W:SetHubEditMode(enabled)
   end
   if not self.hub then return end
   if not enabled then self:StopHubMove(); self.hubResize:FinishResize() end
+  if self.tabMinimized or WM:UsesMainGeometry(self) then self.hubOverlay:Hide();return end
   self.hubOverlay:SetShown(enabled)
   if enabled then self:SetMinimized(false, true); self.hub:Show(); Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1) end
 end
@@ -653,7 +679,7 @@ end
 function W:OpenMessages()
   if not W:Settings().enabled then return false end
   self:EnsureHub()
-  Core.Components.WindowManager:RemoveMinimizedTab(self)
+  if self.tabMinimized then return Core.Components.WindowManager:SelectRoomTab(self) end
   self:SetMinimized(false, true)
   self.windowManuallyClosed = false
   self.hubOpenedAt = GetTime()

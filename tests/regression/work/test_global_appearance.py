@@ -330,6 +330,25 @@ Core.db.profile.chatTitleIcons=true;tab:UpdateTextLayout()
 tab:GetScript("OnDragStart")(tab,"LeftButton");tab:GetScript("OnDragStop")(tab,"LeftButton")
 assert(drags==2 and cycles==3)
 GENERAL_CHAT_DOCK.selected=ChatFrame1
+local previousLeave=wm.LeaveRoomTab
+local leaves=0
+function wm:LeaveRoomTab()self.activeRoomTab=nil;leaves=leaves+1 end
+wm.activeRoomTab={inMain=true}
+dock:UpdateTabVisualStates()
+assert(not tab:IsSelected() and not tab.selectionLine:IsShown(),"native tab retained a second selection")
+shift=true;click(tab);shift=false;click(tab,"RightButton")
+assert(leaves==0 and wm.activeRoomTab,"modified or context clicks left the room")
+click(tab)
+assert(leaves==1 and tab:IsSelected(),"clicking the underlying native tab failed to return to it")
+local item=CreateFrame("Button",nil,dock.overflowButton.list)
+local overflowList={buttons={item}}
+dock:BindOverflowSelection(overflowList);dock:BindOverflowSelection(overflowList)
+item.chatFrame=ChatFrame2
+wm.activeRoomTab={inMain=true}
+local beforeOverflow=selections
+click(item)
+assert(leaves==2 and selections==beforeOverflow+1,"overflow click must return to the current native tab once")
+wm.LeaveRoomTab=previousLeave
 tab:GetScript("OnDoubleClick")(tab,"LeftButton")
 assert(maximized==1 and cycles==3 and menus==2,"native double-click did not maximize")
 local priorTheme=Core.GetThemeColor
@@ -546,6 +565,37 @@ GENERAL_CHAT_DOCK.selected=ChatFrame1
 click(actions.Search);assert(opened=="all")
 GENERAL_CHAT_DOCK.selected=ChatFrame2
 click(actions.Search);assert(opened==ChatFrame2)
+local wm=Core.Components.WindowManager
+local pop,room=actions.PopOut,{inMain=true,roomController={frame={}}}
+local priorPop,called=wm.PopOutRoomTab
+function wm:PopOutRoomTab(value)called=value end
+wm.activeRoomTab=room;ui.dock.windowControls.fitMainActions()
+assert(pop==ui.dock.windowControls.popOut and pop:IsShown() and pop.actionKey=="detach")
+click(actions.Search);assert(opened==room.roomController.frame,"room search targeted hidden Combat Log")
+function room:WorkspaceName()return "Guild" end
+function room:HubSettings()return {} end
+local closed=0
+room.hubActionButtons={Close={windowHost=room,windowAction="Close",windowCommand=function()closed=closed+1 end}}
+local nativeCommands,nativeLayout=commands,layout
+commands,layout={},{}
+click(actions.Windows)
+local closeRoom=assert(commands["Close room"])
+closeRoom();assert(closed==1)
+local receiver=room.roomController.frame
+room.roomController.frame={};closeRoom()
+assert(closed==1,"stale menu closed a replacement room receiver")
+room.roomController.frame=receiver
+commands,layout=nativeCommands,nativeLayout
+combat=true;pop:GetScript("OnEvent")(pop);click(pop)
+assert(pop.disabled and not called,"combat allowed a room to pop out")
+combat=false;pop:GetScript("OnEvent")(pop)
+ui.dock:SetWidth(200);ui.dock.windowControls.fitMainActions()
+assert(pop:IsShown(),"compact main header lost pop out")
+click(pop);assert(called==room)
+wm.activeRoomTab=nil;wm.PopOutRoomTab=priorPop
+closeRoom();assert(closed==1,"stale menu closed a room after switching tabs")
+ui.dock:SetWidth(515);ui.dock.windowControls.fitMainActions()
+assert(not pop:IsShown(),"native tab kept the room pop-out action")
 Core.GetModule=getModule;GENERAL_CHAT_DOCK.selected=selected
 assert(not actions.Settings:IsShown() and not maximize:IsShown() and not actions.CollapseBottom:IsShown())
 assert(actions.Windows.points.RIGHT.x>actions.Search.points.RIGHT.x and collapse.points.RIGHT.x>actions.Windows.points.RIGHT.x)

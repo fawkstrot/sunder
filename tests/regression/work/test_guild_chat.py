@@ -258,7 +258,9 @@ G:RecordClosedMessage("native path owns the open room","Test Guild Member")
 assert(#closed==102)
 G:OnWindowClosed(roomFrame)
 FCF_OpenNewWindow=function()return nil end
+G.openInMain=true
 G:Open();assert(not G.frame and printMessage:find("slots",1,true))
+assert(not G.openInMain,"failed Guild shortcut leaked into a future Open")
 Core.db.char.guildChat.frameID=3;nativeNames[3]="User's private window"
 assert(not G:SavedFrame(),"adopted an unrelated native window")
 Core.db.char.guildChat.frameID=nil;FCF_OpenNewWindow=opener
@@ -286,6 +288,43 @@ do
 end
 combat=true;G:Open();assert(G.pendingOpen and not G.frame)
 combat=false;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");drain();assert(G.frame)
+do
+ local wm,h=Core.Components.WindowManager,G.room
+ local selectTab=wm.SelectRoomTab
+ local calls=0
+ G:CloseRoom()
+ local geometry=h:HubSettings()
+ local width,height=geometry.hubWidth,geometry.hubHeight
+ wm.SelectRoomTab=function(manager,host,skipInput)
+   calls=calls+1
+   assert(host==h and not h.hub:IsShown() and not skipInput,"shortcut exposed a floating Guild shell first")
+   h.inMain,h.tabMinimized,h.minimized=true,true,false
+   h.hub:Show()
+   assert(h.hub:IsShown(),"selected Guild body hid itself")
+   h.hub:SetSize(280,155);h:LayoutHub()
+   assert(h.hub:GetWidth()==280 and h.hub:GetHeight()==155,"floating minimum resized docked Guild")
+   assert(geometry.hubWidth==width and geometry.hubHeight==height,"docked Guild rewrote floating size")
+   local previous=wm.activeRoomTab
+   wm.activeRoomTab=h
+   local root=ui.container
+   local clipped=root.mainBodyClipped
+   root.mainBodyClipped=true
+   G:OnGuildMessage("Test Guild Member")
+   assert(G.unread==1,"collapsed General acknowledged an unseen Guild message")
+   root.mainBodyClipped=clipped
+   G:OnGuildMessage("Test Guild Member")
+   assert(G.unread==0,"visible docked Guild counted an unread message")
+   wm.activeRoomTab=previous
+   return true
+ end
+ combat=true;G.openInMain=true;G:Open()
+ assert(not G.openInMain and G.pendingOpen and calls==0,"deferred Guild click lost its destination")
+ combat=false;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");drain()
+ assert(calls==1 and not G.pendingOpen,"Guild shortcut did not resume once")
+ wm.SelectRoomTab=selectTab
+ h.hub:Hide();h.inMain,h.tabMinimized=nil,nil
+ h.hub:SetSize(width,height);G:Open();drain()
+end
 """)
 print('Guild room passed: isolated native slot/filters, GUILD input, stable draft/channel, rank/note/color model, online/offline counts, searchable virtual roster, bounded/cancelable scans, responsive layout, shell reuse, history isolation/timestamps, slot exhaustion and combat deferral.')
 
@@ -996,6 +1035,11 @@ do
    local tab=host.minimizedTab
    assert(tab:IsVisible() and tab:GetParent()==ui.dock.scrollFrame.child,"minimized room outside General header")
    tab:GetScript("OnClick")(tab,"LeftButton")
+   assert(wm.activeRoomTab==host and host.inMain and host.tabMinimized and host.hub:GetParent()==ui.container,
+     "title drop followed by a tab click did not select the original room in General")
+   assert(host.hub:IsVisible() and not host.hubChrome:IsVisible(),"selected room left duplicate chrome")
+   wm:PopOutRoomTab(host)
+   assert(not host.inMain and not host.tabMinimized and host.hub:GetParent()==UIParent,"pop out did not return the floating shell")
  end
  assert(h.hub:IsShown() and W.hub:IsShown() and not wm.minimizedStrip)
  assert(h.hub:GetLeft()==UIParent:GetLeft()+30 and h.hub:GetTop()==UIParent:GetTop()-90,"restore lost floating position")

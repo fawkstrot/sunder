@@ -144,11 +144,13 @@ Native conversations and read-only transcripts use centered muted date labels be
 
 Known character names use the shared class-color policy in conversation labels, picker rows, cards, previews, tooltips and saved-history views. New checkpoints retain sender/class tokens per message and class metadata on archived contacts, separately from original text and receipt times. Native backfill carries these fields into the next save and renderer. Unknown legacy classes stay neutral. Class coloring does not change conversation identity, recipients, native link payloads or the plain-text copy action.
 
-Whispers and each custom group remember their own people list width. Outside combat, unlock the window and drag the [divider beside the expanded list](WINDOW_MANAGEMENT.md#resize-a-people-list). Release to save or double-click to restore automatic sizing.
+Whispers and each custom group remember separate people list widths for the main window and the floating room. Outside combat, unlock the window and drag the [divider beside the expanded list](WINDOW_MANAGEMENT.md#resize-a-people-list).
 
 The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
-Use the minus button, drag the unlocked title to General’s header or choose **Arrange window → Minimize to General**. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shares the row with General and shows a gold unread count. Click the name to restore the window. Right-click the bubbles to find rooms or groups that don’t fit. Notifications sit above General when there’s space and below it near the top of the screen. They return to Whispers on restore. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
+Click a Whispers or group name beside General to show that room in the main window. A dim name opens a closed room. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows a gold unread count. Right-click the bubbles for the full room list. Notifications sit above General when there’s space and below it near the top of the screen.
+
+Choose **Pop out room** to float the room again. To put it back on the row, use the minus button, drag its unlocked title to General’s header or choose **Arrange window → Minimize to General**. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
 
 ## Verifying whisper delivery on Forever
 

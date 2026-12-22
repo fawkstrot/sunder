@@ -51,7 +51,7 @@ end
 function CombatLogBarMixin:IsCombatLogVisible()
   local dock = _G.GENERAL_CHAT_DOCK
   if dock and _G.ChatFrame2.isDocked then
-    return dock.selected == _G.ChatFrame2
+    return not Core.Components.WindowManager.activeRoomTab and dock.selected == _G.ChatFrame2
   end
   return self.slidingMessageFrame:IsShown() or _G.SELECTED_CHAT_FRAME == _G.ChatFrame2
 end

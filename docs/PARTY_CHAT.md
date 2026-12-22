@@ -41,7 +41,7 @@ WindowManager registers room controllers. UIManager, native renderer saves, favo
 
 ## Unread and history
 
-As in Guild and Whispers, the number between the bubbles and name appears only when there are unread messages. Click the bubbles or the number to restore the collapsed room. An incoming message makes the light behind the visible gold count swell twice. A burst shares one pulse. It counts messages received while the room is hidden, minimized, or showing archived history. It excludes the player’s own messages and unrelated group channels, clears on expanded viewing or restore, and displays 99+ above 99. General and other windows keep their own filters and input routing.
+In the floating Party or Raid header, the number between the bubbles and name appears only when there are unread messages. Click the bubbles or the number to restore the collapsed room. An incoming message makes the light behind the visible gold count swell twice. A burst shares one pulse. It counts messages received while the room is hidden, minimized, or showing archived history. It excludes the player’s own messages and unrelated group channels, clears on expanded viewing or restore, and displays 99+ above 99. General and other windows keep their own filters and input routing.
 
 The recent native-recall store retains up to 200 lines / 512 KiB for the current session. PartyHistory accumulates older groups until the player confirms clearing group room histories in settings. An estimated 4 MiB triggers a review reminder. The group browser pages long transcripts and recycles visible group rows. /sunder history separately records delivered group conversation events even with the room closed. Choose **Show previous groups** in the window menu to browse the archive, with dates, member previews, hover member lists, message counts and a read-only transcript. **Back to live chat** returns to the untouched live conversation. The archive never replaces the native receiving frame; incoming messages continue and accumulate unread while browsing. Disabling recording keeps existing saved conversations. The archive migrates any nonempty legacy recent history on refresh; messages already absent from both saved files cannot be recovered.
 
@@ -61,7 +61,7 @@ An open Party/Raid room, including a minimized room, hides duplicate messages in
 Pressing Enter with the room selected starts chat in the current Party, Raid, or Instance channel. Each activation restores that channel and preserves any draft. Use the slash shortcut to open General for commands.
 
 
-Outside combat, unlock the Party/Raid window and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Release to save the width for both Party and Raid. Double-click to restore automatic sizing.
+Outside combat, unlock the Party/Raid window and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Party and Raid share one roster width in the main window and a separate width when floating.
 
 
 The shared TextProcessing label adapter removes the redundant native channel label only inside this registered room, retaining sender links and message text. General/other tabs keep their channel context. Saved history remains original native text.
@@ -99,4 +99,6 @@ Archive member previews, selected-group summaries and preview tooltips omit the 
 
 Archive surfaces inherit the Party root’s body backing and edge fade. PartyHistory supplies archive sidebar and toolbar geometry through RoomSurfaceLayout, including later appearance refreshes. The archive toolbar remains above the transcript fade. The **Previous groups** member preview always uses automatic width. The fixed header and expanded-window minimums use the same WindowManager geometry as General, Combat Log, Guild and Whispers.
 
-Click the minus button or drag the unlocked title to General’s header. **Arrange window → Minimize to General** is also available. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) follows Party and Raid changes and shows an unread count. The receiver, group transitions, history and duplicate suppression remain active while tabbed. A later join preserves the tab. Click the name to restore it. When there’s too little space, right-click the bubbles for the room list. The arrow collapses the room in place.
+Click **Party** or **Raid** beside General to show the room in the main window, even when the name is dim. Right-click the bubbles for the full room list. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) follows group changes and shows an unread count. History and duplicate suppression remain active while tabbed. A later join preserves the tab.
+
+Choose **Pop out room** to float the room. To put it back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. The arrow collapses the window in place.

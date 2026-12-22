@@ -168,6 +168,31 @@ wm:SetChatIdleDim("workspace:group1",false)
 assert(not wm:GetChatIdleDim("workspace:group1") and not options.windows["workspace:group1"])
 wm:SetChatIdleDim("workspace:group1",true)
 assert(wm:GetChatIdleDim("workspace:group1") and not Core.db.char.whisperOpacity["workspace:group1"])
+-- Mounted content inherits General's surface and alpha, including when the
+-- last native selection was Combat Log. Detached roots stay independent.
+wm.activeRoomTab=partyHost
+partyHost.inMain,partyHost.inMainSidebar,partyHost.inMainListTop=true,158,44
+wm:RegisterChatOpacity(party,nil)
+dockCombatSelected=true
+wm:SetChatWindowBaseAlpha(party,.4);sample()
+assert(party:GetAlpha()==1,"mounted room multiplied General opacity")
+alpha(main,.6)
+assert(wm:IsChatIdleDimEnabled(main),"background Combat Log overrode active room dimming")
+local methods=getmetatable(main).__index
+local oldSurface=wm.ApplySurface
+function wm:ApplySurface(root,opts)return opts end
+function methods:GetFrameLevel()return 2 end
+function methods:GetFrameStrata()return "MEDIUM" end
+function methods:SetFrameLevel()end
+function methods:SetFrameStrata()end
+local header=CreateFrame()
+local opts=wm:ApplyNativeSurface(main,header)
+assert(opts.sidebarWidth==158 and opts.listTop==44,"mounted list geometry missing")
+assert(not wm:ApplyNativeSurface(detached,header).sidebarWidth,"sidebar leaked into detached surface")
+partyHost.inMain=nil;wm.activeRoomTab=nil
+assert(not wm:ApplyNativeSurface(main,header).sidebarWidth,"sidebar survived native selection")
+wm.ApplySurface=oldSurface
+dockCombatSelected=false;sample()
 local writes=main.alphaWrites
 sample();sample()
 assert(main.alphaWrites==writes,"steady opacity kept mutating a frame")

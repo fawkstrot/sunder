@@ -319,13 +319,20 @@ function W:IsGrouped(frame)
   return r and r.placement == "hub"
 end
 
+local function dockVisible(host)
+  if not host.tabMinimized then return true end
+  local ui=Core:GetModule("UIManager")
+  return host.inMain and host.hub:IsVisible() and not ui.container.mainBodyHidden
+    and not (ui.mainControls and ui.mainControls.minimized)
+end
+
 -- Visibility is distinct from read state: scrolling back should not spawn toasts.
 function W:IsConversationDisplayed(frame,forInput)
   local window=Core:GetModule("UIManager"):GetChatWindow(frame)
   if not window then return false end
   if self:IsGrouped(frame) then
     local host=self:HubFor(frame)
-    return not host.previewActive and not host.minimized and host.selected==frame and
+    return dockVisible(host) and not host.previewActive and not host.minimized and host.selected==frame and
       host.hub and host.hub:IsShown() and (forInput or WM:GetChatWindowBaseAlpha(host.hub)>0.1)
   end
   local smf=window.slidingMessageFrame
@@ -337,7 +344,7 @@ function W:IsReading(frame)
   local ui = Core:GetModule("UIManager")
   local window = ui:GetChatWindow(frame)
   if not window then return false end
-  if self.previewActive and self:IsGrouped(frame) then return false end
+  if self:IsGrouped(frame) and (self.previewActive or not dockVisible(self:HubFor(frame))) then return false end
   if window.slidingMessageFrame.state and window.slidingMessageFrame.state.scrollAtBottom == false then return false end
   local input=ui:GetLayoutEditBox(window)
   if input and input:HasFocus() then return true end
@@ -405,7 +412,6 @@ function W:SelectSentConversation()
   self.pendingSentConversation = nil
   if record.placement == "hub" then
     local host = self:HubFor(frame)
-    if host.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(host) end
     host.windowManuallyClosed = false
   end
   self:SelectConversation(frame, false)
@@ -439,7 +445,8 @@ function W:OnNativeMessage(frame, typeID, messageArgs)
     if not self:Settings().soundOnlyUnfocused or not self:IsReading(frame) then self:PlayNotification(false) end
     if self:Settings().showOnIncoming then self:Reveal(frame, true) end
     if not displayed and self.QueueMinimizedWhisper then self:HubFor(frame):QueueMinimizedWhisper(frame, false, messageArgs and messageArgs[2], nil, messageArgs) end
-    if self:Settings().autoSelect and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then
+    if self:Settings().autoSelect and not (self:IsGrouped(frame) and self:HubFor(frame).tabMinimized)
+      and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then
       self:SelectConversation(frame, false, true)
     end
   else
@@ -535,7 +542,7 @@ function W:Place(frame, destination, selectIt)
     if not host.selected then host.selected = frame end
     ui:RefreshChatFrameLayout(frame)
     host:RefreshHubSelection()
-    if selectIt or not host.windowManuallyClosed and (self:Settings().visibility == "always" or r.unread > 0 and self:Settings().showOnIncoming) then
+    if not host.tabMinimized and (selectIt or not host.windowManuallyClosed and (self:Settings().visibility == "always" or r.unread > 0 and self:Settings().showOnIncoming)) then
       WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show()
     end
   else
@@ -593,7 +600,10 @@ function W:SelectConversation(frame, reply, skipInput)
     local host = self:HubFor(frame)
     host.selected = frame
     if host.UsesUnifiedPeople and host:UsesUnifiedPeople() and self:IsFavorite(frame) and not self:HasConversationHistory(frame)then host:SetPeopleFilter("favorites")end
-    if host.minimized then host:SetMinimized(false) end
+    if host.tabMinimized then
+      if not dockVisible(host) then WM:SelectRoomTab(host,true) end
+      if not dockVisible(host) then return end
+    elseif host.minimized then host:SetMinimized(false) end
     host:RefreshHubSelection()
   elseif frame.isDocked and GENERAL_CHAT_DOCK.selected~=frame then FCF_SelectDockFrame(frame) end
   self:Reveal(frame)
@@ -615,7 +625,7 @@ function W:Reveal(frame, incoming)
   if self:Settings().resetOnInteraction then r.lastActivity = GetTime() end
   if r.placement == "hub" then
     local host = self:HubFor(frame)
-    if host.hub and not (incoming and host.windowManuallyClosed) then WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show() end
+    if host.hub and not host.tabMinimized and not (incoming and host.windowManuallyClosed) then WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show() end
   elseif r.placement == "detached" then
     local window = Core:GetModule("UIManager"):GetChatWindow(frame)
     if window and window.detachedLayout then
@@ -682,7 +692,7 @@ function W:Tick()
     end
   end
   for _, host in pairs(self.workspaces or {}) do
-    if host.hub and host.hub:IsShown() then
+    if not host.tabMinimized and host.hub and host.hub:IsShown() then
       local selected = host.selected and ui:GetChatWindow(host.selected)
       local input=selected and ui:GetLayoutEditBox(selected)
       local records = grouped[host] or {}
@@ -764,8 +774,8 @@ function W:ApplySettings(relocate, changedKey)
   end
   if self.hub then
     if not cfg.enabled then self.hub:Hide() end
-    if cfg.enabled and not self.windowManuallyClosed and cfg.visibility == "always" and #self.hubOrder > 0 then self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1) end
-    if relocate then
+    if cfg.enabled and not self.tabMinimized and not self.windowManuallyClosed and cfg.visibility == "always" and #self.hubOrder > 0 then self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1) end
+    if relocate and not self.tabMinimized and not WM:UsesMainGeometry(self) then
       self.maximized = not not cfg.maximized
       self.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,self))
       self.hub:ClearAllPoints(); self.hub:SetPoint(cfg.hubPoint, UIParent, cfg.hubPoint, cfg.hubX, cfg.hubY)

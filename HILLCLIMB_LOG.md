@@ -402,3 +402,24 @@ Extend the existing layout and room state owners. Exercise the native dock, room
 | 0 | 1 / 7 | PASS | - | BASELINE | Only case 3 passed. The previous strip wrapped separately with a legacy button font, Guild online number, second drop target and no room menu or overflow count. Matched the installed files. Passed 12 focused and 36 full regression groups and 26 named cases. The no-addon control had two Blizzard SocialToast errors across four occurrences. |
 | 1 | 6 / 7 | FAIL | PASS | REVERTED | Shared placement and fonts passed both reviews and the standard checks. A further width sweep exposed a stale text width and truncation flag at size 18 after hiding and enlarging a size 13 label, despite the complete rendered name. Case 5 failed. Restored the base. Next set the measured width on the label like native tabs and repeat the sweep in both styles. |
 | 2 | 7 / 7 | PASS | PASS | KEPT | Set the label width after anchoring it. The new hidden-tab font test failed before the fix and passed afterward. The 108-step width sweep passed in each style. Passed 12 focused and 36 full groups, 26 named checks, six smoke comparisons, eight captures, both ZIP inventories and the Forever dry run. Both independent reviews approved the complete change. |
+
+## 2026-12-22 · Select rooms as peers of General and pop them out
+
+The player extended the header task. Selecting a minimized room or dim shortcut should display the actual room in the main chat frame, alongside General and Combat Log. Only an explicit pop-out should return it to a separate window. Work on `codex/inline-room-tabs` from `27299f10524cb78001e8e10ba90a50552d3b5425`. The prior header milestone remains uninstalled. Start with its verified 36 regression groups, 26 simulator checks, six smoke comparisons and the two 108-step width sweeps. Keep the same gates and independent whole-change review before installing both stages together.
+
+Each case earns one point only if every condition holds. Preserve the previous one-row layout, title stability, passive shortcuts, protected input, saved character data and gold unread feedback throughout. Exercise synthetic native, Whispers and roster sessions using the regression harness and isolated Forever simulator. A regression or unexpected Lua error blocks a keep.
+
+1. Native and room titles share one measured row with dim closed shortcuts, true unread feedback and overflow access.
+2. Selecting a minimized or closed Whispers room or custom group displays its actual body inside the shared window with one selected tab, no duplicate title or detached shell.
+3. Selecting Guild or Party/Raid the same way shows the existing roster, transcript or read-only state, with incoming traffic and per-room read policy intact.
+4. General, Combat Log and other native tabs return to their own body without leaving a second transcript, editor or selection accent. Selecting a room never inserts a fake native receiver.
+5. Pop out restores the selected room to its independent floating geometry and leaves General intact. Switching tabs, shrinking and expanding never overwrite it.
+6. The docked name list has a separate per-room width that supports drag, reset and narrow-window clamping without changing the floating choice.
+7. Bubble, menu, incoming, reply, close and recovery paths respect room ownership, combat, current selection, drafts, notifications and live unread counts. No unsolicited focus or window.
+8. Selection and pop-out remain reachable at compact widths and through main collapse and restore. Verify both styles, one surface, active title, content bounds and live editor routing.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 8 | PASS | - | BASELINE | Only case 1 passed. The verified header currently opens floating windows and cannot present a live room in the main frame, restore via pop-out or remember a docked sidebar. Baseline checks are the verified header milestone above. |
+| 1 | 7 / 8 | FAIL | REJECT | REVERTED | Two reviews passed. A third found a case 7 failure despite passing standard checks. Reproduced a native whisper selected during combat returning Enter to General after leaving Guild. The same click outside combat kept the intended recipient. Restored the header milestone. Next retain and revalidate the explicit native selection on combat exit, including a reused recipient slot. |
+| 2 | 8 / 8 | PASS | PASS | KEPT | Validated the native tab and recipient after combat. Reproduced IM deactivation clearing a draft in both styles and covered text, cursor, newer clicks, protected editors and reused slots. Passed 12 focused and 36 full groups, 26 named checks, six smoke comparisons, 24 captures, four 108-step sweeps, both ZIP inventories and the Forever dry run. Three independent reviews approved the complete build. |

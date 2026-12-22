@@ -2,20 +2,61 @@
 
 
 def verify_room_access(lua):
+    from work.party_fixture import root
+    lua.execute((root / "Components/ChatDock.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
     lua.execute("""
 local wm,ui=Core.Components.WindowManager,Core:GetModule("UIManager")
 local G,W=Core:GetModule("GuildChat"),Core:GetModule("Whispers")
 local guild,party=G.room,Party.room
 local general=ui.container
+local nativeWindow=ui:GetChatWindow(ChatFrame1)
+FCF_SelectDockFrame(ChatFrame1)
+-- Record independent expanded bounds before closing or cycling any room.
+-- An inactive tab only retains a header-sized hub until the next pop-out.
+local hosts={whispers=W,guild=guild,party=party}
+local geometry={}
+for _,host in pairs(hosts) do
+  assert(not host.minimized and not host.tabMinimized)
+  geometry[host]={host.hub:GetWidth(),host.hub:GetHeight(),host.hub:GetPoint()}
+end
 W:CloseMessages();G:CloseRoom();Party:CloseRoom()
 wm:RefreshMinimizedTabs()
 local shortcut=assert(wm.roomShortcut)
 local buttons=assert(wm.roomLaunchers,"closed windows have no return path")
-local function click(b) assert(b:IsVisible());b:GetScript("OnClick")(b,"LeftButton") end
+local function click(b)
+  assert(b:IsVisible())
+  for _,name in ipairs({"PreClick","OnClick","PostClick"}) do
+    local script=b:GetScript(name)
+    if script then script(b,"LeftButton") end
+  end
+end
+local function active(host)
+  assert(wm.activeRoomTab==host and host.inMain and host.tabMinimized and not host.minimized,
+    "room selection restored a floating window instead of selecting its tab")
+  assert(host.hub:IsVisible() and host.hub:GetParent()==general and host.hubContent:IsVisible(),
+    "selected room did not present its actual body under General")
+  assert(not host.hubChrome:IsVisible(),"second title appeared in the shared window")
+  assert(host.hub:GetWidth()==general:GetWidth() and host.hub:GetHeight()==general:GetHeight(),
+    "active room bounds diverged from the main window")
+  assert(not host.roomResize:IsVisible(),"a second resize handle appeared inside the shared window")
+  assert(not host.hub.windowSurface or not host.hub.windowSurface.frame:IsVisible(),"room painted over the main surface")
+  assert(GENERAL_CHAT_DOCK.selected==ChatFrame1 and not nativeWindow.slidingMessageFrame:IsVisible(),
+    "room replaced the native receiver or leaked General's transcript")
+  local tab=host.minimizedTab
+  assert(tab:IsVisible() and tab.selectionLine and tab.selectionLine:IsVisible(),"active room lost its selection line")
+  for other in pairs(wm.minimizedHosts) do
+    if other~=host then
+      assert(not other.inMain and other.minimized and not other.hub:IsShown(),"background room remained visible")
+      local line=other.minimizedTab.selectionLine
+      assert(not line or not line:IsVisible(),"multiple tabs marked active")
+    end
+  end
+end
 local function openAll()
   for _,id in ipairs({"whispers","guild","party"}) do
     local button=assert(buttons[id],id)
     click(button)
+    active(hosts[id])
     assert(not button:IsShown(),"duplicate "..id)
   end
 end
@@ -34,11 +75,166 @@ Party.unread=1
 G:OnGuildMessage("Test Guild Member")
 wm.lastUnreadRoom="whispers"
 assert(wm:CycleUnreadRooms() and guild.hub:IsShown() and not Party.frame,"empty Party slot intercepted reachable Guild unread")
+active(guild)
 G:CloseRoom()
+assert(not wm.activeRoomTab and not guild.inMain and buttons.guild:IsVisible(),"close left an attached room")
 assert(not wm:CycleUnreadRooms() and not Party.frame,"unread without a receiver created an empty room")
 Party.unread=0
 Party.room,Party.frame=partyHost,partyFrame
 Party:RefreshRoster()
+do
+  local function regen()
+    combat=false
+    wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents,"PLAYER_REGEN_ENABLED")
+  end
+  -- Use the native overflow button hook even when General is already selected.
+  local dock=Core.Components.ChatDockMixin
+  local native=CreateFrame("Button",nil,ui.dock)
+  native.chatFrame=ChatFrame1
+  local deactivate
+  native:SetScript("OnClick",function(owner)
+    FCF_SelectDockFrame(owner.chatFrame)
+    if deactivate then deactivate(owner.chatFrame) end
+  end)
+  dock:BindOverflowSelection({buttons={native}})
+  local oldCtrl,oldAlt=IsControlKeyDown,IsAltKeyDown
+  IsControlKeyDown,IsAltKeyDown=function()return false end,function()return false end
+  combat=true
+  click(buttons.party)
+  assert(wm.pendingRoomAction and not wm.activeRoomTab)
+  click(native)
+  regen()
+  assert(not wm.activeRoomTab and buttons.party:IsVisible() and nativeWindow.slidingMessageFrame:IsVisible(),
+    "queued Party selection overrode a later General click")
+
+  -- With a room over a docked whisper, the native click has selected the
+  -- real receiver even though the body swap has to wait until after combat.
+  local target,window=conversation("ChatFramePeerReturn","Vale-Realm")
+  W:Place(target,"main",false)
+  native.chatFrame=target
+  local edit=window.editBox
+  edit:SetText("Draft for Vale")
+  edit.cursor=5
+  function edit:GetCursorPosition() return self.cursor end
+  function edit:SetCursorPosition(n) self.cursor=n end
+  -- Forever's IM mode shows and deactivates the destination before
+  -- Sunder's selection hook. The fallback SetLastActiveWindow can repeat it.
+  local setLast=ChatFrameUtil.SetLastActiveWindow
+  function ChatFrameUtil.SetLastActiveWindow(input)
+    setLast(input)
+    if input==edit then input:SetText("");input.cursor=0 end
+  end
+  deactivate=function(frame)
+    if frame==target then ChatFrameUtil.SetLastActiveWindow(edit) end
+  end
+  local function choose(combatClick)
+    local button=guild.tabMinimized and guild.minimizedTab or buttons.guild
+    click(button);active(guild)
+    assert(ui.inputFrame==G.frame,"Guild input missing")
+    combat=combatClick
+    click(native)
+    if combatClick then
+      assert(wm.activeRoomTab==guild and ui.inputFrame==G.frame)
+      regen()
+    end
+    assert(not wm.activeRoomTab and GENERAL_CHAT_DOCK.selected==target and ui:IsMessageInputAvailable(target))
+    local destination,original=nil,ui.OpenMessageInput
+    function ui:OpenMessageInput(frame) destination=frame end
+    ui:HandleChatInputBinding(false)
+    ui.OpenMessageInput=original
+    assert(destination==target,"Enter reached "..(destination and destination:GetName() or "nothing").." after "..(combatClick and "combat" or "normal").." return")
+    assert(edit:GetText()=="Draft for Vale" and edit.cursor==5 and not edit:HasFocus(),
+      "native IM deactivation lost the docked draft or cursor")
+    native.chatFrame=ChatFrame1;click(native);native.chatFrame=target
+  end
+  choose(false)
+  choose(true)
+  local bindings=ui.chatInputBindingsInstalled
+  ui.chatInputBindingsInstalled=true
+  choose(true)
+  local record=W.records[target]
+  W.records[target]=nil
+  choose(true)
+  W.records[target]=record
+  click(guild.minimizedTab);active(guild)
+  combat=true;click(native)
+  target.chatTarget="Recycled-Realm"
+  regen()
+  assert(not wm.activeRoomTab and ui.inputFrame~=target,"recycled whisper took the next Enter")
+  native.chatFrame=ChatFrame1;click(native)
+  target.chatTarget="Vale-Realm"
+  click(guild.minimizedTab);active(guild)
+  combat=true;native.chatFrame=target;click(native)
+  native.chatFrame=ChatFrame1;click(native)
+  regen()
+  assert(not wm.activeRoomTab and ui.inputFrame==ChatFrame1,"newer native click lost to a deferred selection")
+  assert(edit:GetText()=="Draft for Vale" and edit.cursor==5,"superseding a click erased the draft")
+  -- Never write to a protected editor in combat. Even if the selection
+  -- changes, restore only to the same empty editor with the same recipient.
+  local protection=edit.IsProtected
+  function edit:IsProtected() return true end
+  local function protectedClick()
+    click(guild.minimizedTab);active(guild)
+    combat=true;native.chatFrame=target;click(native);click(native)
+    assert(wm.pendingNativeDrafts[edit] and edit:GetText()=="","draft written in combat")
+  end
+  protectedClick()
+  native.chatFrame=ChatFrame1;click(native)
+  regen()
+  assert(not wm.pendingNativeDrafts and edit:GetText()=="Draft for Vale" and edit.cursor==5)
+  assert(ui.inputFrame==ChatFrame1 and not edit:HasFocus())
+  protectedClick()
+  edit:SetText("New draft")
+  regen()
+  assert(edit:GetText()=="New draft","restored over newer text")
+  native.chatFrame=ChatFrame1;click(native)
+  protectedClick()
+  target.chatTarget="Reused-Realm"
+  regen()
+  assert(edit:GetText()=="" and ui.inputFrame~=target,"recycled editor inherited a draft")
+  target.chatTarget="Vale-Realm"
+  native.chatFrame=ChatFrame1;click(native)
+  edit.IsProtected=protection
+  ChatFrameUtil.SetLastActiveWindow=setLast
+  deactivate=nil
+  ui.chatInputBindingsInstalled=bindings
+  W:OnWindowClosed(target);FCF_UnDockFrame(target)
+  G:CloseRoom()
+
+  IsControlKeyDown,IsAltKeyDown=oldCtrl,oldAlt
+
+  if not G.events then G:OnEnable();drain() end
+  Party.waitingForRoster=true
+  click(buttons.party)
+  assert(Party.pendingOpen and not wm.activeRoomTab)
+  click(buttons.guild);active(guild)
+  Party.waitingForRoster=nil;Party:ScheduleRoster();drain()
+  assert(wm.activeRoomTab==guild and buttons.party:IsVisible(),"late Party roster stole the selected Guild tab")
+
+  local name=currentGuildName
+  currentGuildName=nil
+  G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player")
+  drain();wm:RefreshMinimizedTabs()
+  assert(not wm.activeRoomTab and not guild.hub:IsVisible() and nativeWindow.slidingMessageFrame:IsVisible(),
+    "leaving the guild stranded its transcript under General")
+  currentGuildName=name
+  G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player")
+  drain();G:CloseRoom()
+
+  local partyEnabled=Core.features.partyChat.buildOptions().args.enabled
+  local guildEnabled=Core.features.guildChat.buildOptions().args.enabled
+  click(buttons.party);active(party)
+  combat=true
+  partyEnabled.set(nil,false)
+  wm:RefreshRoomTabBody()
+  assert(not party.hub:IsShown(),"body refresh revived disabled Party during combat")
+  click(buttons.guild)
+  guildEnabled.set(nil,false)
+  regen();wm:RefreshRoomTabBody()
+  assert(not wm.activeRoomTab and not party.inMain and not guild.inMain and nativeWindow.slidingMessageFrame:IsVisible(),
+    "cancelling Guild selection discarded the required Party teardown")
+  partyEnabled.set(nil,true);guildEnabled.set(nil,true)
+end
 local whisperLabel=buttons.whispers:GetFontString()
 local width=whisperLabel.GetUnboundedStringWidth
 local measured=0
@@ -47,11 +243,60 @@ for i=1,10 do wm:RefreshMinimizedTabs() end
 assert(measured==0,"unchanged closed shortcuts remeasured text on every incoming event")
 whisperLabel.GetUnboundedStringWidth=width
 local n=partyOpens
+local native=GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES
+local previous={}
+for i,frame in ipairs(native) do previous[i]=frame end
 openAll()
-assert(W.hub:IsShown() and guild.hub:IsShown() and party.hub:IsShown())
+assert(#native==#previous)
+for i,frame in ipairs(previous) do assert(native[i]==frame,"room displaced a native chat slot") end
+local gw,pw=ui:GetChatWindow(G.frame),ui:GetChatWindow(Party.frame)
+local originalG,originalP=gw.editBox:GetText(),pw.editBox:GetText()
+gw.editBox:SetText("Guild draft");pw.editBox:SetText("Party draft")
+click(guild.minimizedTab);active(guild)
+assert(gw.slidingMessageFrame:IsVisible() and not pw.slidingMessageFrame:IsVisible(),"wrong roster renderer")
+assert(ui.inputFrame==G.frame and not gw.editBox:HasFocus(),"Guild selection missed Enter or stole focus")
+G:OnGuildMessage("Test Guild Member")
+assert(G.unread==0,"active Guild counted visible traffic")
+click(party.minimizedTab);active(party)
+wm:PopOutRoomTab(guild)
+active(party)
+G:OnGuildMessage("Test Guild Member")
+assert(G.unread==1 and guild.minimizedTab.badge:GetText()=="1","background Guild lost unread")
+assert(pw.slidingMessageFrame:IsVisible() and not gw.slidingMessageFrame:IsVisible())
+assert(gw.editBox:GetText()=="Guild draft" and pw.editBox:GetText()=="Party draft","switching discarded a room draft")
+gw.editBox:SetText(originalG);pw.editBox:SetText(originalP)
+wm:LeaveRoomTab()
+assert(not wm.activeRoomTab and not party.inMain and party.minimized and not party.hub:IsShown())
+assert(GENERAL_CHAT_DOCK.selected==ChatFrame1 and nativeWindow.slidingMessageFrame:IsVisible(),
+  "leaving a room failed to restore the selected native transcript")
+assert(ui.dock.visualRefreshes and ui.dock.visualRefreshes>0,"native selection decoration was never refreshed")
+assert(ui.inputFrame~=G.frame and ui.inputFrame~=Party.frame,"return to native chat retained room input")
+local width,height=general:GetWidth(),general:GetHeight()
 for _,host in ipairs({W,guild,party}) do
+  click(host.minimizedTab);active(host)
+  general:SetSize(width+80,height+60);wm:RefreshRoomTabBody();active(host)
+  general.mainBodyHidden=true;general.mainBodyClipped=true;wm:RefreshRoomTabBody()
+  assert(wm.activeRoomTab==host and not host.hub:IsShown() and host.minimizedTab:IsVisible(),
+    "collapsed General lost its selection or exposed room content")
+  if host==guild then
+    G:OnGuildMessage("Test Guild Member")
+    assert(G.unread==1,"collapsed General acknowledged unseen Guild traffic")
+    general.mainBodyHidden=false;wm:RefreshRoomTabBody()
+    assert(G.unread==1,"Guild acknowledged traffic while General was still clipped")
+  end
+  general.mainBodyHidden=nil;general.mainBodyClipped=nil;wm:RefreshRoomTabBody();active(host)
+  if host==guild then assert(G.unread==0,"expanded General failed to acknowledge visible Guild traffic") end
+  general:SetSize(width,height);wm:RefreshRoomTabBody()
+  wm:PopOutRoomTab(host)
+  assert(not wm.activeRoomTab and not host.inMain and not host.tabMinimized and not host.minimized)
+  assert(nativeWindow.slidingMessageFrame:IsVisible(),"pop-out left the native transcript hidden")
+  assert(host.hub:IsVisible() and host.hub:GetParent()==UIParent and host.hubChrome:IsVisible())
   assert(not host.minimizedTab:IsShown(),"floating room kept a duplicate tab")
+  local actual={host.hub:GetWidth(),host.hub:GetHeight(),host.hub:GetPoint()}
+  for i=1,7 do assert(actual[i]==geometry[host][i],
+    "pop-out overwrote floating geometry: "..host.hostId.." / "..i.." expected "..tostring(geometry[host][i]).." got "..tostring(actual[i])) end
 end
+assert(W.hub:IsShown() and guild.hub:IsShown() and party.hub:IsShown())
 assert(partyOpens==n,"reopening Party created a native slot")
 for _,host in ipairs({W,guild,party}) do
   host:LayoutHeaderStrip()
@@ -60,18 +305,33 @@ for _,host in ipairs({W,guild,party}) do
   assert(host.tabMinimized and host.minimizedTab:IsShown())
 end
 assert(not buttons.guild:IsShown() and not buttons.whispers:IsShown() and not buttons.party:IsShown())
+-- A delayed login restore must not undo a selection or pop-out that
+-- happened after the saved state was captured.
+W:BeginMessageWindowRestore()
+click(W.minimizedTab);active(W)
+W:RestoreMessageWindows();active(W)
+wm:LeaveRoomTab()
+W:BeginMessageWindowRestore()
+click(W.minimizedTab);active(W)
+wm:PopOutRoomTab(W)
+W:RestoreMessageWindows()
+assert(W.hub:IsVisible() and not W.tabMinimized and W.hub:GetParent()==UIParent,
+  "late Whispers restore reversed the user's pop-out")
+click(W.hubActionButtons.Minimize)
 local remembered=general.GetTop
 general:Hide();assert(not shortcut:IsVisible() and not guild.minimizedTab:IsVisible())
 general:Show();assert(shortcut:IsVisible() and guild.minimizedTab:IsVisible())
 G.unread=2;Party.unread=7
 G:UpdateUnread();Party:UpdateUnread()
 assert(wm:CycleUnreadRooms() and G.unread==0 and Party.unread==7 and party.tabMinimized)
-assert(wm:CycleUnreadRooms() and Party.unread==0 and not party.tabMinimized)
+active(guild)
+assert(wm:CycleUnreadRooms() and Party.unread==0)
+active(party)
 assert(not wm:CycleUnreadRooms() and W.tabMinimized,"empty cycle opened a room")
-click(W.minimizedTab)
+click(W.minimizedTab);active(W)
 do
   W:CloseMessages()
-  wm:SetTabMinimized(guild,true)
+  click(party.minimizedTab);active(party)
   local fonts=Core:GetModule("Fonts")
   local create=fonts.CreateContextMenu
   local entries={}
@@ -113,11 +373,11 @@ do
   local unread=menu().Guild
   assert(guild.tabMinimized and G.unread==1,"right-click consumed unread instead of opening the menu")
   unread.click()
-  assert(guild.hub:IsShown() and not guild.tabMinimized,"room menu did not restore Guild")
+  active(guild)
   menu().Whispers.click()
-  assert(W.hub:IsShown(),"room menu did not open Whispers")
+  active(W)
   menu().Party.click()
-  assert(party.hub:IsShown() and not party.tabMinimized,"menu closed an open Party")
+  active(party)
   wm:LayoutRoomTabs(ui.dock,140,900)
   local original=W:CreateWorkspace("Guild friends")
   local id=original.hostId
@@ -137,6 +397,7 @@ do
   assert(borrowed==firstLauncher,"pooled workspace discarded its reusable launcher")
   assert(borrowed:IsVisible() and borrowed:GetText()=="Raid friends","reused launcher retained the previous label")
   click(borrowed)
+  active(replacement)
   assert(replacement.hub:IsShown() and not borrowed:IsShown(),"launcher did not open its current group")
   replacement:CloseMessages()
   assert(W:RemoveWorkspace(id))
@@ -161,14 +422,17 @@ do
   assert(not W.workspaces[cold],"reading the menu allocated a saved group")
   entry.click()
   local group=assert(W.workspaces[cold],"saved group did not allocate on click")
+  active(group)
   assert(group.hub:IsShown() and not launcher:IsShown() and menu()["Saved group"].state=="Open")
-  wm:SetTabMinimized(group,true)
+  click(W.minimizedTab);active(W)
   assert(group.minimizedTab:IsVisible() and not launcher:IsShown())
   group:CloseMessages()
   assert(launcher:IsVisible() and not group.minimizedTab:IsShown())
   click(launcher)
+  active(group)
   assert(group.hub:IsShown() and not launcher:IsShown())
   assert(W:RemoveWorkspace(cold))
+  assert(not wm.activeRoomTab and not group.inMain,"removed workspace retained the main body")
   assert(not launcher:IsShown() and not group.minimizedTab:IsShown(),"removed group retained dock controls")
   wm:LayoutRoomTabs(ui.dock,140,520)
 
@@ -187,6 +451,7 @@ do
   cfg.enabled,pcfg.enabled,currentGuildName=true,true,member
   fonts.CreateContextMenu=create
 end
+click(W.minimizedTab);wm:PopOutRoomTab(W)
 G:CloseRoom();Party:CloseRoom()
 local cfg=Core.db.profile.partyChat
 cfg.enabled=false;wm:WindowAvailabilityChanged()
@@ -238,10 +503,23 @@ Party.unread=2;Party:UpdateUnread()
 combat=true
 assert(not wm:CycleUnreadRooms() and W.tabMinimized and second.unread==3)
 combat=false
-assert(wm:CycleUnreadRooms() and W.selected==b and W.hub:IsShown() and not W.tabMinimized)
+assert(wm:CycleUnreadRooms() and W.selected==b)
+active(W)
 assert(first.unread==1 and second.unread==3 and not wb.slidingMessageFrame.state.scrollAtBottom,"cycle read a scrolled conversation")
 assert(wm:CycleUnreadRooms() and party.hub:IsShown() and Party.unread==0,"stuck in scrolled Whispers")
+active(party)
+local wcSettings=W:Settings()
+local auto,reveal=wcSettings.autoSelect,wcSettings.showOnIncoming
+wcSettings.autoSelect,wcSettings.showOnIncoming=true,true
+W:OnNativeMessage(a,ChatTypeInfo.WHISPER.id)
+active(party)
+assert(first.unread==2 and W.selected==b and W.minimizedTab.badge:GetText()=="5","background whisper stole selection or lost its count")
 assert(wm:CycleUnreadRooms() and W.selected==a and first.unread==0 and second.unread==3)
+active(W)
+assert(W:IsConversationDisplayed(a) and W:IsReading(a) and not W:IsConversationDisplayed(b))
+W:OnNativeMessage(a,ChatTypeInfo.WHISPER.id)
+assert(first.unread==0 and second.unread==3 and W.selected==a,"live foreground whisper became unread")
+wcSettings.autoSelect,wcSettings.showOnIncoming=auto,reveal
 assert(wa.editBox:GetText()=="Draft for Lina" and wb.editBox:GetText()=="Draft for Rin","cycle changed drafts")
 b.chatTarget="Reused slot"
 assert(not wm:CycleUnreadRooms() and W.selected==a,"stale unread cycle selected a reused recipient")
@@ -249,6 +527,7 @@ b.chatTarget="Rin"
 wb.slidingMessageFrame.state.scrollAtBottom=true
 W:CloseMessages()
 assert(wm:CycleUnreadRooms() and W.selected==b and second.unread==0 and not wm:CycleUnreadRooms())
+active(W)
 local c,wc=conversation("ChatFrame9","Liv")
 W:Place(c,"hub",false)
 for _,frame in ipairs({a,b,c}) do
@@ -262,6 +541,7 @@ for i=1,3 do
 end
 assert(seen[a] and seen[b] and seen[c])
 W:Settings().minimizedPreviews=oldMin
+wm:PopOutRoomTab(W)
 W:OnWindowClosed(a);W:OnWindowClosed(b);W:OnWindowClosed(c)
 
 -- A later, explicit Open wins over restoring a tab after combat.
@@ -269,8 +549,9 @@ W:OpenMessages();wm:SetTabMinimized(W,true);W:StartPreview()
 combat=true;W:StopPreview()
 assert(buttons.whispers:IsVisible() and wm.pendingTabStates[W])
 click(buttons.whispers)
-assert(W.hub:IsShown())
+assert(not W.hub:IsShown() or W.inMain,"combat click floated Whispers")
 combat=false;wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents)
-assert(W.hub:IsShown() and not W.tabMinimized,"queued state overrode explicit Open")
+active(W)
+wm:PopOutRoomTab(W)
 """)
-    print("Room access passed: direct reopen, shared actions, active tabs, placement, unread cycling and availability.")
+    print("Room access passed: shared body selection, native return, pop-out geometry, custom groups, unread cycling, draft and menu ownership.")

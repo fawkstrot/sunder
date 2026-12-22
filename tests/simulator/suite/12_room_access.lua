@@ -48,20 +48,61 @@ local function checkTitle(button)
     end
 end
 
-test("Closed Whispers opens beside native tabs at the top screen edge", function()
+local function checkMain()
+    assert(wm.activeRoomTab == host and host.inMain and host.tabMinimized and not host.minimized,
+        "Whispers is not the selected main tab")
+    assert(host.hub:GetParent() == ui.container and host.hub:IsVisible(), "Whispers opened outside main")
+    assert(not host.hubChrome:IsVisible(), "Duplicate room header")
+    assert(not ui:GetSlidingMessageFrame(ChatFrame1):IsVisible(), "General transcript still visible")
+    assert(not ChatFrame1Tab.selectionLine:IsShown(), "General still selected")
+    assert(not ui.combatLogBar:IsVisible(), "Combat Log filters still visible")
+    local pop = assert(ui.mainControls.hubActionButtons.PopOut, "Missing Pop out action")
+    assert(pop:IsVisible() and pop:IsEnabled(), "Pop out inaccessible")
+    return pop
+end
+
+local function checkBackground()
+    assert(not wm.activeRoomTab and not host.inMain and host.tabMinimized and host.minimized,
+        "Switching to a native tab discarded the room")
+    assert(host.minimizedTab:IsVisible() and not host.hub:IsVisible(), "Room body stayed visible")
+end
+
+local function popOut(width, height)
+    checkMain():Click()
+    assert(not host.inMain and not host.tabMinimized and not host.minimizedTab:IsVisible())
+    assert(host.hub:IsVisible() and host.hubChrome:IsVisible() and host.hub:GetParent() ~= ui.container)
+    assertAlmostEquals(width, host.hub:GetWidth())
+    assertAlmostEquals(height, host.hub:GetHeight())
+end
+
+test("Closed Whispers shares the main body with General and Combat Log and pops out at its original size", function()
     local root = ui.container
     local collapsed = ui.mainControls.minimized or false
     local points, width = {}, root:GetWidth()
+    local savedWidth = core.db.profile.frameWidth
     for i = 1, root:GetNumPoints() do points[i] = {root:GetPoint(i)} end
     local wasOpen = host.hub and host.hub:IsShown()
     local settings = host:Settings()
+    local visible = core:GetModule("Config").options.args.chat.args.windows.args.combatLog.args.combatLogVisible
+    local docked, shown, locked = ChatFrame2.isDocked, ChatFrame2:IsShown(), ChatFrame2.isLocked
+    local previous, selected, enabledLog = SELECTED_CHAT_FRAME, FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK), visible.get()
+    local cfg = host:HubSettings()
+    local pane, dockedPane, layout = cfg.peoplePaneWidth, cfg.dockedPeoplePaneWidth, cfg.conversationLayout
+    local cursor, pressed = GetCursorPosition, IsMouseButtonDown
     local enabled, mouseOver = settings.enabled, ui.dock.IsMouseOver
+    local editor = ui:GetChatWindow(ChatFrame1).editBox
+    local draft, caret = editor:GetText(), editor:GetCursorPosition()
     local ok, failure = pcall(function()
         settings.enabled = true
+        if not enabledLog then visible.set(nil, true) end
+        if not docked then FCF_DockFrame(ChatFrame2) end
+        ui:RefreshChatFrameLayout(ChatFrame2)
+        cfg.peoplePaneWidth, cfg.dockedPeoplePaneWidth, cfg.conversationLayout = 197, nil, "list"
         host:OpenMessages()
         root:ClearAllPoints()
         root:SetPoint("TOP", UIParent, "TOP", 0, -1)
         resize(900)
+        local floatingWidth, floatingHeight = host.hub:GetWidth(), host.hub:GetHeight()
         host:CloseMessages()
         local shortcut = assert(wm.roomLaunchers and wm.roomLaunchers.whispers, "Missing Whispers shortcut")
         assertTrue(shortcut:IsVisible(), "Closing Whispers did not reveal its shortcut")
@@ -69,6 +110,75 @@ test("Closed Whispers opens beside native tabs at the top screen edge", function
         checkTitle(shortcut)
         shortcut:Click()
         assertTrue(host.hub:IsVisible() and not shortcut:IsVisible(), "Shortcut did not open Whispers")
+
+        checkMain()
+        assertEquals(197, host:ConversationListWidth())
+        local divider = assert(host.peopleDivider)
+        assertTrue(divider:IsVisible(), "Missing docked sidebar divider")
+        local x, y = divider:GetCenter()
+        local scale = host.hub:GetEffectiveScale()
+        GetCursorPosition = function() return x * scale, y * scale end
+        IsMouseButtonDown = function(button) return button == "LeftButton" end
+        divider:GetScript("OnMouseDown")(divider, "LeftButton")
+        x = x + 26
+        divider:GetScript("OnUpdate")(divider, .016)
+        divider:GetScript("OnMouseUp")(divider, "LeftButton")
+        GetCursorPosition, IsMouseButtonDown = cursor, pressed
+        assertEquals(197, cfg.peoplePaneWidth)
+        local paneWidth = host:ConversationListWidth()
+        assertEquals(223, paneWidth)
+        assertEquals(paneWidth, cfg.dockedPeoplePaneWidth)
+        cfg.peoplePaneWidth = 181
+        assert(wm:SetWindowDimension("main", "width", 368))
+        assertAlmostEquals(ui.container:GetWidth(), host.hub:GetWidth())
+        assertTrue(host:ConversationListWidth() < paneWidth, "Narrow room kept its wide column")
+        assertEquals(paneWidth, cfg.dockedPeoplePaneWidth)
+        assert(wm:SetWindowDimension("main", "width", 900))
+        assertAlmostEquals(ui.container:GetWidth(), host.hub:GetWidth())
+        ui.dock:UpdateTabOrder()
+        host:LayoutHub()
+        assertEquals(paneWidth, host:ConversationListWidth(), "Docked pane borrowed the floating preference")
+        editor:SetText("Unsent guild plan")
+        editor:SetCursorPosition(7)
+        -- The main tabs can scroll entirely out of view behind a room.
+        -- Exercise the actual native overflow buttons, including General
+        -- when it is already Blizzard's selected receiver.
+        for _, frame in ipairs({ChatFrame1, ChatFrame2}) do
+            resize(240)
+            local overflow = ui.dock.overflowButton
+            assertTrue(overflow:IsVisible(), "No route to hidden native tabs")
+            overflow:Click("LeftButton")
+            local choice
+            for _, button in ipairs(overflow.list.buttons) do
+                if button.chatFrame == frame and button:IsVisible() then choice = button end
+            end
+            assert(choice, "Missing native tab in overflow")
+            choice:Click("LeftButton")
+            assert(not wm.activeRoomTab and not host.hub:IsVisible(), "Overflow left the room over native chat")
+            assert(FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK) == frame)
+            resize(900)
+            host.minimizedTab:Click()
+            checkMain()
+        end
+        for i = 1, 2 do
+            ChatFrame2Tab:Click("LeftButton")
+            checkBackground()
+            assert(ui.combatLogBar:IsVisible() and ChatFrame2Tab.selectionLine:IsVisible())
+            host.minimizedTab:Click()
+            checkMain()
+            ChatFrame1Tab:Click("LeftButton")
+            checkBackground()
+            assertEquals("Unsent guild plan", editor:GetText(), "Native IM deactivation lost the draft")
+            assertEquals(7, editor:GetCursorPosition(), "Native click moved the draft cursor")
+            assertFalse(editor:HasFocus(), "Tab click took keyboard focus")
+            assert(ui:GetSlidingMessageFrame(ChatFrame1):IsVisible() and ChatFrame1Tab.selectionLine:IsVisible())
+            host.minimizedTab:Click()
+            checkMain()
+            assertEquals(paneWidth, host:ConversationListWidth())
+        end
+        popOut(floatingWidth, floatingHeight)
+        assertEquals(181, cfg.peoplePaneWidth)
+        assertEquals(181, host:ConversationListWidth())
 
         -- Only the pointer hit is synthetic. Exercise the actual room move and release path.
         ui.dock.IsMouseOver = function() return true end
@@ -84,12 +194,30 @@ test("Closed Whispers opens beside native tabs at the top screen edge", function
         checkTitle(host.minimizedTab)
         ui:SetMainMinimized(false, true)
         host.minimizedTab:Click()
-        assertTrue(host.hub:IsVisible())
+        assertEquals(paneWidth, host:ConversationListWidth())
+        divider:GetScript("OnDoubleClick")(divider, "LeftButton")
+        assertNil(cfg.dockedPeoplePaneWidth)
+        assertEquals(181, host:ConversationListWidth())
+        popOut(floatingWidth, floatingHeight)
     end)
+    GetCursorPosition, IsMouseButtonDown = cursor, pressed
     ui.dock.IsMouseOver = mouseOver
     if (ui.mainControls.minimized or false) ~= collapsed then ui:SetMainMinimized(collapsed, true) end
     if host.hubMoving then host:StopHubMove() end
-    if host.tabMinimized then wm:SetTabMinimized(host, false) end
+    if host.tabMinimized then host:CloseMessages() end
+    if core.db.profile.frameWidth ~= savedWidth then wm:SetWindowDimension("main", "width", savedWidth) end
+    cfg.peoplePaneWidth, cfg.dockedPeoplePaneWidth, cfg.conversationLayout = pane, dockedPane, layout
+    if visible.get() ~= enabledLog then visible.set(nil, enabledLog) end
+    FCF_SelectDockFrame(selected)
+    editor:SetText(draft)
+    editor:SetCursorPosition(caret)
+    SELECTED_CHAT_FRAME = previous
+    if not docked then
+        FCF_UnDockFrame(ChatFrame2)
+        FCF_SetLocked(ChatFrame2, locked)
+        ChatFrame2:SetShown(shown)
+        ui:RefreshChatFrameLayout(ChatFrame2)
+    end
     root:ClearAllPoints()
     for _, point in ipairs(points) do root:SetPoint(unpack(point)) end
     if wasOpen then host:OpenMessages() else host:CloseMessages() end
@@ -111,6 +239,7 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
     local originalID = ChatTypeInfo.WHISPER.id
     if not originalID or originalID == ChatTypeInfo.WHISPER_INFORM.id then ChatTypeInfo.WHISPER.id = 251 end
     host:OpenMessages()
+    local floatingWidth, floatingHeight = host.hub:GetWidth(), host.hub:GetHeight()
     local sender = FCF_OpenTemporaryWindow("WHISPER", "Aven", nil, false)
     C_Timer.After(0, function()
         local ok, failure = pcall(function()
@@ -149,17 +278,37 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
                         resize(240)
                         assertTrue(not tab:IsVisible() and bubbles.badge:GetText() == "1")
                         bubbles:Click()
-                        assertTrue(host.hub:IsVisible() and not tab:IsVisible() and host.selected == sender)
+                        assertTrue(host.hub:IsVisible() and host.selected == sender)
+                        assert(tab:IsVisible() and tab.selectionLine:IsShown(), "Active room lost its title at compact width")
+                        local viewport = ui.dock.scrollFrame
+                        -- Compare in scroll-child coordinates. The simulator reports
+                        -- rectangle anchors before applying the scrolling transform.
+                        local left = tab:GetLeft() - viewport.child:GetLeft() - viewport:GetHorizontalScroll()
+                        assert(left >= -.5 and left + tab:GetWidth() <= viewport:GetRight() - viewport:GetLeft() + .5,
+                            "Active room clipped in overflow")
                         assertFalse(bubbles.badge:IsVisible(), "Read count lingered after restore")
+                        checkMain()
+                        assert(ui:GetSlidingMessageFrame(sender):IsVisible(), "Missing selected whisper transcript")
+                        assertEquals(0, host.records[sender].unread)
+                        assert(ui:IsMessageInputAvailable(sender) and ui.inputFrame == sender, "Room lost Enter")
+                        local editor = ui:GetChatWindow(sender).editBox
+                        assert(not editor:HasFocus(), "Tab selection stole keyboard focus")
                         resize(900)
+                        assert(tab:IsVisible() and not tab.badge:IsVisible())
+                        ChatFrame1Tab:Click("LeftButton")
+                        checkBackground()
+                        assert(not ui:IsMessageInputAvailable(sender) and ui.inputFrame == ChatFrame1)
+                        tab:Click()
+                        popOut(floatingWidth, floatingHeight)
                         host.hubActionButtons.Minimize:Click()
                         assertTrue(host.minimizedTab == tab and tab:IsVisible())
                         checkTitle(tab)
                         tab:Click()
-                        assertTrue(host.hub:IsVisible() and not tab:IsVisible() and host.selected == sender)
+                        assert(tab:IsVisible() and host.selected == sender)
+                        popOut(floatingWidth, floatingHeight)
                     end)
                 end
-                if host.tabMinimized then wm:SetTabMinimized(host, false) end
+                if host.tabMinimized then host:CloseMessages() end
                 FCF_Close(sender)
                 if not wasOpen then host:CloseMessages() end
                 for key in pairs(changes) do settings[key] = old[key] end

@@ -274,7 +274,7 @@ function W:PresentCollapsedHeader()
   collapsed(self)
   if self:IsConversationList() then
     self:LayoutConversationStrip(not not self.previewActive)
-    self.hubChrome:Show();self.hubChrome:SetAlpha(1)
+    self.hubChrome:SetShown(not self.inMain);self.hubChrome:SetAlpha(1)
     if self.previewFrame then self.previewFrame:SetShown(self.previewActive and (not self.minimized or self.collapseAnimation)) end
     if self.minimized and not self.collapseAnimation then self.hubContent:Hide();if self.previewBody then self.previewBody:Hide() end end
   end

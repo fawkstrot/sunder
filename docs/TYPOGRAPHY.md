@@ -41,7 +41,9 @@ Restricted instance bubbles cannot safely be styled by this feature. Sunder skip
 
 An empty `windowTitleFont` or `memberListFont` follows the effective message face. A zero `windowTitleFontSize` or `memberListFontSize` follows the message size within the role's bounds. `Fonts.lua` supplies reusable role fonts. `WindowManager.lua` owns title and member metrics and uses them for [window layout](WINDOW_MANAGEMENT.md#resize-a-people-list).
 
-`WindowManager:BindTitleButtonFont` binds normal, highlight and disabled button states to `SunderWindowTitleFont` and removes the pressed text offset. Native labels, minimized room names, closed shortcuts and gold counts share the title size and centerline. Measure after changing the font. Set the label width after positioning the button and reserving the unread count. A correct outer rectangle can mask a stale text width after changing the title size while the room is in overflow. Test state transitions with a different legacy dock size.
+`WindowManager:BindTitleButtonFont` binds normal, highlight and disabled states to `SunderWindowTitleFont` and removes the pressed text offset. Dim shortcuts, minimized rooms, selected rooms and gold counts share the native title size and centerline. Only the foreground tab carries the selection line and highlight, even while Blizzard retains its native selection. Keep the selected label in view as the row scrolls.
+
+Measure after a font change. Set the label width after placing the button and reserving the unread count. A correct button rectangle can hide a stale text width after a title size change in overflow. Test hover, press and selection with a different legacy dock size.
 
 Changes to Sunder settings, Ellesmere font-cache invalidation, late Ellesmere loads, entering the world and newly registered SharedMedia fonts refresh the cascade. Refresh notifications coalesce onto the next frame. Ellesmere bubble activation/profile refresh also reevaluates ownership. No font polling runs per frame.
 

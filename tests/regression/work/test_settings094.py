@@ -649,6 +649,7 @@ modules.PartyChat:InitializeOpenPolicy()
 options.args.chat.args.party.args.automatic.set(nil,true)
 current.whispers.movementLocked=true
 current.whispers.peoplePaneWidth=190.25
+current.whispers.dockedPeoplePaneWidth=160.75
 current.whispers.name="À bientôt · 友達"
 db.char.messageWorkspaces={group1={name="Local group"}}
 current.itemProtection.bagControls=false;current.itemProtection.alwaysShowControls=true
@@ -671,6 +672,8 @@ assert(imported.chatTabIconOverrides.ChatFrame1=="favorite" and imported.tabOrde
 assert(imported.itemProtection.bagControls==false and imported.itemProtection.alwaysShowControls)
 assert(imported.whispers.movementLocked)
 assert(imported.whispers.peoplePaneWidth==190.25,"main Whispers name pane width lost on import")
+assert(imported.whispers.dockedPeoplePaneWidth==160.75,"docked Whispers name pane width lost on import")
+assert(not roundtrip({whispers={dockedPeoplePaneWidth="wide"}}),"non-numeric docked name width accepted")
 assert(not roundtrip({whispers={peoplePaneWidth="wide"}}),"non-numeric name width accepted")
 assert(imported.whispers.name=="À bientôt · 友達","main Whispers title lost on export")
 assert(not imported.messageWorkspaces and not encoded:find("Local group",1,true))
@@ -699,6 +702,7 @@ assert(args.replaceProfile.confirm(info))
 args.replaceProfile.func(info)
 assert(db.profile.bodyPadding==11 and distance=="25","Replacement did not notify the active nameplate module")
 assert(db.profile.whispers.peoplePaneWidth==nil,"profile without a saved width retained a stale override")
+assert(db.profile.whispers.dockedPeoplePaneWidth==nil,"profile kept a stale docked width")
 local legacy=assert(roundtrip({bodyPadding=12,timestampsEnabled=false,partyChat={autoOpen=false}}))
 assert(legacy.settingsVersion==nil and legacy.timestampAllWindowsPolicyVersion==nil)
 assert(legacy.partyChat.autoOpenPolicyVersion==nil and legacy.partyChat.autoOpenConfigured==nil)

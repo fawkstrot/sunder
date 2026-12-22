@@ -14,13 +14,20 @@ local function fit(width, preferred)
   return Manager:SidebarWidth(width, target, 100 + extra, 9999, Manager.PEOPLE_TRANSCRIPT_RESERVE)
 end
 
+local function widthKey(host)
+  return host.inMain and "dockedPeoplePaneWidth" or "peoplePaneWidth"
+end
+
 function Manager:PeopleSidebarWidth(width, host)
   if type(host) ~= "table" then return fit(width) end
   local settings = host:HubSettings()
   -- A queued layout can outlive a retired conversation group.
   if not settings then return fit(width) end
   local drag = host.peopleDivider and host.peopleDivider.drag
-  return fit(width, drag and drag.settings == settings and drag.width or settings.peoplePaneWidth)
+  local key = widthKey(host)
+  if drag and drag.settings == settings and drag.key == key then return fit(width, drag.width) end
+  -- Until the first docked drag, inherit the floating choice without copying it.
+  return fit(width, settings[key] or settings.peoplePaneWidth)
 end
 
 local function layout(host)
@@ -29,7 +36,7 @@ end
 
 local function available(host)
   local settings = host:HubSettings()
-  return settings and Manager:CanMove(settings) and not host.minimized
+  return settings and not host.dockTransition and Manager:CanMove(settings) and not host.minimized
     and not host.collapseAnimation and not InCombatLockdown()
 end
 
@@ -90,9 +97,9 @@ end
 local function update(button, _, release)
   local host, drag = button.host, button.drag
   if not drag then return end
-  if not available(host) or drag.settings ~= host:HubSettings() or not button:IsVisible() then
+  if not available(host) or drag.settings ~= host:HubSettings() or drag.key ~= widthKey(host) or not button:IsVisible() then
     stop(button)
-    if drag.width ~= drag.initial and host.hub:IsShown() then layout(host) end
+    if drag.width ~= drag.initial and not host.dockTransition and host.hub:IsShown() then layout(host) end
     return
   end
   local x, y = GetCursorPosition()
@@ -109,7 +116,7 @@ local function update(button, _, release)
     layout(host)
   end
   if release or not IsMouseButtonDown("LeftButton") then
-    if button.drag == drag and width ~= drag.initial then drag.settings.peoplePaneWidth = width end
+    if button.drag == drag and width ~= drag.initial then drag.settings[drag.key] = width end
     stop(button)
   end
 end
@@ -150,7 +157,7 @@ local function create(host)
   button:SetScript("OnMouseDown", function(self, mouse)
     if mouse ~= "LeftButton" or not available(host) then return end
     local initial = Manager:PeopleSidebarWidth(host.hub:GetWidth(), host)
-    self.drag = {settings = host:HubSettings(), initial = initial, width = initial,
+    self.drag = {settings = host:HubSettings(), key = widthKey(host), initial = initial, width = initial,
       x = GetCursorPosition(), scale = host.hub:GetEffectiveScale()}
     clearHint(self)
     showHint(self)
@@ -162,7 +169,7 @@ local function create(host)
   button:SetScript("OnDoubleClick", function(self, mouse)
     if mouse ~= "LeftButton" or not available(host) then return end
     stop(self)
-    host:HubSettings().peoplePaneWidth = nil
+    host:HubSettings()[widthKey(host)] = nil
     layout(host)
   end)
   function button:Refresh()

@@ -23,7 +23,7 @@ local function canPosition(window)
   if Core.sunderEllesmereEditing then return unavailable("Finish editing the layout first.") end
   local host, frame, state = window.host, window.frame, window.state or window.settings
   local root = window.kind=="main" and frame and frame.layoutContainer
-  if (host and (host.minimized or host.tabMinimized or host.maximized or host.collapseAnimation))
+  if Manager:UsesMainGeometry(host) or (host and (host.minimized or host.tabMinimized or host.maximized or host.collapseAnimation))
     or (root and root.mainBodyClipped) or (window.kind=="main" and Core.db.profile.mainChatRestore)
     or state.roomRestore or state.maximized then
     return unavailable("Restore this window before moving it.")

@@ -18,6 +18,23 @@ assert(target.replyEditBox==box,'stale fade callback detached an active reply')
 box.focus=false;W:ReleaseReplyEditor(box);drain()
 assert(not target.replyEditBox and W:LayoutEditBox(source)==box and box:GetParent()==ui.container)
 assert(target.slidingMessageFrame.input==target.editBox)
+-- A reply cannot borrow an editor for an invisible destination in combat.
+-- It stays with the native source until a fresh, safe activation.
+local wm=Core.Components.WindowManager
+wm:SetTabMinimized(W,true)
+assert(W.tabMinimized and not W.hub:IsShown())
+box.focus=true;combat=true
+W:RouteReplyEditor(box)
+assert(not target.replyEditBox and W:LayoutEditBox(source)==box and box:GetParent()==ui.container,
+  'combat reply moved the native editor into a hidden room')
+assert(not wm.pendingRoomAction and box:HasFocus() and box.draft=='keep my draft' and box.recipient=='ReplyTarget-Realm')
+combat=false
+W:RouteReplyEditor(box)
+assert(W.inMain and wm.activeRoomTab==W and W.hub:IsVisible() and box:GetParent()==W.hubContent)
+assert(target.replyEditBox==box and box:HasFocus() and box.draft=='keep my draft')
+box.focus=false;W:ReleaseReplyEditor(box,true)
+wm:PopOutRoomTab(W)
+assert(not W.inMain and box:GetParent()==ui.container)
 -- General chat and restricted targets retain native ownership.
 box.focus=true;box.kind='SAY';W:RouteReplyEditor(box);assert(not target.replyEditBox)
 box.kind='WHISPER';box.recipient=secret;W:RouteReplyEditor(box);assert(not target.replyEditBox)

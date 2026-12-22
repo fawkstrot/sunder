@@ -446,10 +446,10 @@ function W:QueueMinimizedWhisper(person,sample,text,seed,nativeArgs)
     if host and not host.minimized and host.hub and host.hub:IsShown() and host.previewConversations and host.previewConversations[host.previewSelected or 1]==person then return end
   elseif W:IsConversationDisplayed(person) then return end
   W:EnsureHub()
-  if not sample and not seed and not W.hub:IsShown() and not W.windowManuallyClosed then
+  if not sample and not seed and not W.tabMinimized and not W.hub:IsShown() and not W.windowManuallyClosed then
     local states=W.pendingWindowStates or Core.db.char.messageWindowStates
     local state=states and states.messages
-    if state and state.open and (W:Settings().keepMessagesOpen or W:Settings().showOnIncoming) then
+    if state and state.open and not state.tabMinimized and (W:Settings().keepMessagesOpen or W:Settings().showOnIncoming) then
       W:ShowRememberedWindow(state.minimized)
     end
   end

@@ -720,3 +720,52 @@ FCF_Close(frame);W:RemoveWorkspace(group.hostId);drain()
 cfg.conversationLayout,cfg.unreadBadges,W.peopleFilter=oldLayout,oldBadges,oldFilter
 """)
 print("Whisper rows passed layout limits, live and sample tab visibility, selection indicators, anchors and reverse filtering.")
+
+# The floating position must survive every dock layout, even when a saved
+# tab has a different height than General and an editor grows inside it.
+lua.execute("""
+local group=W:CreateWorkspace("Docked group")
+local frame=conversation("DockedMessage","Docked-Realm")
+W:OnWindowOpened(frame);drain();W:MoveToWorkspace(frame,group.hostId);drain()
+local cfg=group:HubSettings()
+local priorPoint,priorWidth=cfg.hubPoint,cfg.hubWidth
+group.inMain,group.tabMinimized,group.dockTransition=true,true,true
+group.hub:ClearAllPoints()
+group.hub:SetPoint("TOPLEFT",UIParent,"TOPLEFT",14,-25)
+group.hub:SetWidth(371)
+group.dockTransition=nil
+group:SaveHubGeometry()
+assert(cfg.hubPoint==priorPoint and cfg.hubWidth==priorWidth,"docked geometry overwrote floating anchor")
+group.hub:Hide();group.hub:Show()
+assert(group.hub:IsShown(),"active tab rejected its own presentation")
+group.inMain=nil;group.hub:Hide();group.hub:Show()
+assert(not group.hub:IsShown(),"background tab surfaced on automatic Show")
+group.minimized=true
+local settings=W:Settings()
+local auto,show=settings.autoSelect,settings.showOnIncoming
+settings.autoSelect,settings.showOnIncoming=true,true
+local unread=W.records[frame].unread
+W:OnNativeMessage(frame,ChatTypeInfo.WHISPER.id)
+assert(group.tabMinimized and not group.hub:IsShown() and W.records[frame].unread==unread+1,
+ "incoming message selected a background tab")
+settings.autoSelect,settings.showOnIncoming=auto,show
+group.tabMinimized,group.minimized=nil,nil
+
+-- A docked hub can remain locally shown under a hidden General. Its tray
+-- lives under UIParent and must follow General without losing the queue.
+local previews=settings.minimizedPreviews
+settings.minimizedPreviews=true
+W:OpenMessages()
+W.inMain,W.tabMinimized=true,true
+W:QueueMinimizedWhisper(frame,false,"While docked")
+local tray=assert(W.minimizedWhisperTray)
+assert(tray:IsShown())
+ui.container:Hide();W:UpdateMinimizedWhispers()
+assert(not tray:IsShown() and #W.minimizedWhispers>0,"hidden General left a visible notification")
+ui.container:Show();W:UpdateMinimizedWhispers()
+assert(tray:IsShown())
+W.inMain,W.tabMinimized=nil,nil
+settings.minimizedPreviews=previews
+FCF_Close(frame)
+W:RemoveWorkspace(group.hostId)
+""")

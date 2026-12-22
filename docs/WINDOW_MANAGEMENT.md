@@ -2,9 +2,11 @@
 
 ## Resize a people list
 
-In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. The line lights up and two small arrows follow your pointer. Pause for a tooltip. Drag left or right to change the list width without resizing the window. Release to save the width for that window. Double-click the line to restore automatic sizing.
+In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. The line lights up and two small arrows follow your pointer. Drag left or right and release to save the width.
 
-Automatic width starts at 130 UI units and includes an adjustment for larger text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers width travels with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
+Each room has separate widths for the main window and its floating window. The main window uses the floating width until you drag the divider there. Double-click the divider in the main window to follow the floating width again. Double-click it in the floating room to restore automatic sizing.
+
+Automatic width starts at 130 UI units and includes an adjustment for larger text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers widths travel with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
 
 ## Settings, rooms and utility windows
 
@@ -249,9 +251,11 @@ Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid
 
 | What you see beside General | What clicking does |
 | --- | --- |
-| A dim room or group name | Reopens a closed room. Guild requires membership. Party is available solo for reading. Disabled rooms have no shortcut. |
-| A bright room name | Restores a minimized room at its floating position. It keeps receiving messages and retains drafts and history. Gold digits count unread messages. Hover over Guild for the number of members online. |
-| No entry for an open room | Use its floating title. The arrow expands a room collapsed in place. |
+| A dim room or group name | Opens the closed room inside the main window. Guild requires membership. Party is available solo for reading. Disabled rooms have no shortcut. |
+| A bright room name | Shows the live room inside the main window. Gold digits count unread messages. Hover over Guild for the number of members online. |
+| No entry for a floating room | Use its floating title. The arrow expands a room collapsed in place. |
+
+Click **General**, **Combat Log** or another room to switch views. If the selection indicator is on, the underline follows the selected tab. The room keeps its drafts and history. Use the window menu for room actions such as **Close room**. Outside combat, choose **Pop out room** to return the selected room to its saved floating position. Moving or resizing the main window leaves that position and size alone.
 
 Click the **bubbles** at the left edge to visit the next room with unread messages. With no reachable unread messages, this opens the room list. Right-click for the list at any time. It shows which rooms are open, minimized or closed. When no rooms are available, it offers **Window settings**. The bubbles stay accessible while native tabs scroll and when decorative icons are off.
 
@@ -259,7 +263,7 @@ A gold number beside the bubbles totals only the unread messages in minimized ro
 
 Rooms without a receiver are skipped when cycling unless Guild can show a retained unread message. Within Whispers, each visit advances to another unread conversation. Your scroll position and unread state stay intact while you read older messages.
 
-WindowManager’s `RoomAccess.lua` places complete room buttons in the native scroll child after the real tabs. `ChatDockTabs.lua` reserves space for the fixed bubbles, native drag gap and header actions. Room buttons never enter Blizzard’s dock registry. Whispers notifications follow General’s upper or lower edge. Passive shortcuts read saved names without allocating shells or receivers. Only minimized hosts enter the live tab registry.
+WindowManager’s `RoomAccess.lua` places room buttons in the native scroll child after the real tabs. The selected room uses its existing body and editor inside the main container. The main window owns the header, surface and resize grip. Switching away returns the hidden room to its floating parent. `ChatDockTabs.lua` reserves space for the fixed bubbles, native drag gap and header actions. Room buttons stay outside Blizzard’s dock registry. Whispers notifications follow General’s upper or lower edge. Passive shortcuts read saved names without allocating shells or receivers.
 
 The shared drag driver checks the pointer while held, restores the original floating anchor on a drop and clears the hint on exit, lock, hide or combat. `SetTabMinimized` defers protected changes during combat. Close and explicit Open cancel stale queued tab changes. Practice rooms stay outside the registry. Whispers simulation restores the prior state. See [testing](TESTING.md#room-access-and-party-startup).
 
@@ -302,9 +306,9 @@ MessageLine uses explicit measured row heights for readable text, with text inse
 
 ### Compact minimized room tabs
 
-Room buttons use the native 22-unit row and the effective title font in every button state. Allow eight units on each side, at least 44 units per button and one unit between buttons. Measure the actual title and visible unread digits. Use the shared gold light and the same `99+` cap as other unread counts. The active native tab owns the selection line.
+Room buttons use the native 22-unit row and the effective title font in every button state. Normally allow eight units on each side, at least 44 units per button and one unit between buttons. Measure the actual title and visible unread digits. Use the shared gold light and the same `99+` cap as other unread counts.
 
-Admit rooms with unread messages first, then the remaining minimized rooms and finally closed shortcuts. Display the admitted live rooms in a stable order followed by dim names. Recalculate after resizing, font changes, group changes and unread changes. Reserve the overflow count before placing the final buttons. A count moving between the two places never starts a pulse. A long custom title is available in the room list. No second row or idle update loop is needed.
+Keep the selected room visible, scrolling the row or trimming its padding and width if needed. Give remaining space to unread rooms, then other live rooms and finally closed shortcuts. Keep names in a stable order as their state changes. Recalculate after resizing, font changes, group changes and unread changes. Reserve the overflow count before placing the final buttons. Moving a count never starts a pulse. The room list shows long custom names.
 
 ### Resize synchronization and minimums follow-up
 

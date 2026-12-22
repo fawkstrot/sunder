@@ -535,7 +535,9 @@ Guild Info overflow regression checks the real drawer/viewport/scroll ancestry a
 
 Guild dashboard subtitle regressions cover MOTD across Overview/Members refresh, changed announcements, newline normalization and empty/stale clearing. Native truncation/readability remains a safe-reload check.
 
-Minimized-tab regressions exercise the real Guild, Party and Whispers hosts. Cover saved state, automatic-show rejection, title and unread updates, Guild and Whispers reload, simulation cleanup, notification anchors, narrow overflow, combat deferral, full-size recovery and no idle driver. In the client, compare native and room titles through movement, minimize, maximize, hover and restore. Include screen edges and the list under General’s bubbles. See [room access](TESTING.md#room-access-and-party-startup).
+`RoomAccess.lua` selects a room from either its dim shortcut or its minimized tab. `WindowManager:SelectRoomTab` mounts the existing hub in the main window. `UIManager:RefreshRoomTabPresentation` handles the native transcript and Combat Log controls. The main window owns the header, opacity and resize grip while a room is selected. Selecting another tab releases the previous input and leaves the room minimized. The explicit **Pop out room** action returns the hub to its floating parent and saved layout.
+
+`PeopleDivider.lua` reads the floating `peoplePaneWidth` until the first docked drag saves `dockedPeoplePaneWidth` for that room. Clamp the displayed width to the space available. Double-clicking the docked divider clears that override and resumes inheritance. Keep floating size and position writes separate from main window resizing, including during mount and unmount. See [room access checks](TESTING.md#room-access-and-party-startup).
 
 2026-11-17 minimized tabs validation: full suite, deployment dry run and deployment-time checks passed. Installed preview verified with backup 20261117T221612016206Z, SavedVariables untouched; both packages rebuilt. Native event/visual checks remain pending safe reload.
 

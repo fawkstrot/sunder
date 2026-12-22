@@ -46,6 +46,10 @@ function W:RouteReplyEditor(box)
   if old and old.target==target then old.generation=(old.generation or 0)+1;return end
   if old then self:ReleaseReplyEditor(box,true) end
   if not target or target.editBox==box then return end
+  local host=self:IsGrouped(frame) and self:HubFor(frame)
+  -- The tab cannot change parents in combat. Keep a live reply in the
+  -- native editor and never queue a switch that could outlive its focus.
+  if host and host.tabMinimized and InCombatLockdown() then return end
   local ui=Core:GetModule("UIManager")
   local source
   for _,window in pairs(ui.state.windows) do if window.editBox==box then source=window;break end end
@@ -54,10 +58,17 @@ function W:RouteReplyEditor(box)
   self.replyEditors[box]={target=target,source=source,generation=1}
   target.replyEditBox=box
   local height=target.slidingMessageFrame.config and target.slidingMessageFrame.config.height
-  if self:IsGrouped(frame) then
-    local host=self:HubFor(frame)
+  if host then
     host.windowManuallyClosed=false;host.hubOpenedAt=GetTime();host.selected=frame
-    host:SetMinimized(false);host.hub:Show();Core.Components.WindowManager:SetChatWindowBaseAlpha(host.hub, 1);host:RefreshHubSelection()
+    if host.tabMinimized then
+      if not Core.Components.WindowManager:SelectRoomTab(host,true) then
+        self:ReleaseReplyEditor(box,true)
+        return
+      end
+    else
+      host:SetMinimized(false);host.hub:Show();Core.Components.WindowManager:SetChatWindowBaseAlpha(host.hub, 1)
+    end
+    host:RefreshHubSelection()
   else self:Reveal(frame) end
   source.slidingMessageFrame:SetTyping(false)
   ui:RefreshChatFrameLayout(source.chatFrame);ui:RefreshChatFrameLayout(frame)

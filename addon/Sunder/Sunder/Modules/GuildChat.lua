@@ -65,7 +65,7 @@ function G:OnGuildMessage(sender,guid,closedLine)
   if accessible(guid) and own and guid==own then return end
   if closedLine then self.closedUnreadLine=closedLine end
   local h=self.room
-  if h and h.hub:IsShown() and not h.minimized and not h.collapseAnimation then self:AcknowledgeMessages();return end
+  if self:IsRoomConversationVisible() then self:AcknowledgeMessages();return end
   local previous=self.unread or 0
   self.unread=math.min(9999,previous+1);self:UpdateUnread()
   if h and self.unread>previous then Core.Components.WindowManager:PulseRoomUnread(h,h.unreadBadge) end
@@ -279,10 +279,15 @@ function G:CanOpenRoom()
   return profile().enabled and guildKey()~=nil
 end
 function G:Open(passive)
+  local inMain=self.openInMain or not passive and self.room and self.room.tabMinimized
+  self.openInMain=nil
   if not profile().enabled then self:Report(L("Enable Guild Chat in Sunder's Chat settings first."));return end
   if not guildKey() then if not passive then self:Report(L("Join a guild to open its Guild Chat room."))end;return end
   local frame=self.frame or self:SavedFrame();local created=false
-  if InCombatLockdown() and (not frame or frame:IsProtected()) then self.pendingOpen=true;self:Report(L("Guild Chat will open after combat."));return end
+  if InCombatLockdown() and (inMain or not frame or frame:IsProtected()) then
+    self.pendingOpen,self.pendingOpenInMain,self.pendingPassive=true,inMain,passive
+    self:Report(L("Guild Chat will open after combat."));return
+  end
   if not frame then
     frame=self:OpenNativeRoom()
     if not frame then return end
@@ -292,6 +297,7 @@ function G:Open(passive)
   if frame.isDocked then FCF_UnDockFrame(frame)end
   frame:Show();state().open=true
   local h=self:EnsureRoom();h.windowManuallyClosed=false
+  if inMain then return Core.Components.WindowManager:SelectRoomTab(h,passive)end
   Core.Components.WindowManager:RemoveMinimizedTab(h)
   if h.minimized then h:SetMinimized(false,true)end
   h.hub:Show();h.hubContent:Show();self:AcknowledgeMessages()
@@ -302,6 +308,7 @@ function G:Open(passive)
 end
 function G:OnWindowClosed(frame)
   if self.frame~=frame then return end
+  self:CancelRoomOpen()
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   self.historyGeneration=(self.historyGeneration or 0)+1
   self:SaveHistory(true);self.rosterGeneration=(self.rosterGeneration or 0)+1
@@ -342,7 +349,12 @@ function G:OnEnable()
     if event=="PLAYER_REGEN_DISABLED"then if self.RefreshGuildInfo then self:RefreshGuildInfo()end;return end
     if event=="PLAYER_REGEN_ENABLED" then
       if self.pendingRestore then self.pendingRestore=nil;self:RestoreWindow()end
-      if self.pendingOpen then self.pendingOpen=nil;self:Open()end
+      if self.pendingOpen then
+        local passive=self.pendingPassive
+        self.openInMain=self.pendingOpenInMain
+        self.pendingOpen,self.pendingOpenInMain,self.pendingPassive=nil,nil,nil
+        self:Open(passive)
+      end
       if self.pendingLayout and self.frame then self.pendingLayout=nil;Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
       if self.pendingReceiverRepair then self:ScheduleReceiverRepair()end
       if self.RefreshGuildInfo then self:RefreshGuildInfo()end
@@ -367,7 +379,7 @@ function G:OnEnable()
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function()
     if self.frame then self:LayoutRoomChrome();Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
   end)
-  Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER,function()if self.room then if self.room.hub:IsShown() and self.room.minimized then self.room:SetMinimized(false,true)end;self.room.hubOverlay:Show()end end)
+  Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER,function()if self.room and not self.room.tabMinimized then if self.room.hub:IsShown() and self.room.minimized then self.room:SetMinimized(false,true)end;self.room.hubOverlay:Show()end end)
   Core:Subscribe(Constants.EVENTS.LOCK_MOVER,function()
     if self.room then self.room:StopHubMove();self.room.hubResize:FinishResize();self.room.hubOverlay:Hide()end
   end)
@@ -383,6 +395,7 @@ Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=functi
     open=G:RoomOpenOption(2),
     enabled={type="toggle",name="Enable Guild Chat",order=1,get=function()return profile().enabled end,set=function(_,v)
       profile().enabled=v
+      if not v then G:CancelRoomOpen() end
       if G.frame then
         if not v then G:CloseRoom();G.frame:Hide();if G.panel then G.panel:Hide();G.column:Hide();G.surface:Hide()end end
         Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame)

@@ -25,7 +25,7 @@ local function setTextColor(text, highlighted)
 end
 
 local function isSelected(chatFrame)
-  return chatFrame and chatFrame.isDocked and GENERAL_CHAT_DOCK.selected == chatFrame
+  return not Core.Components.WindowManager.activeRoomTab and chatFrame and chatFrame.isDocked and GENERAL_CHAT_DOCK.selected == chatFrame
 end
 
 
@@ -213,11 +213,13 @@ end
 function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
   local child = self.scrollFrame.child
   local totalWidth, offsets = self.nativeTabWidth, self.nativeTabOffsets
+  local room = self.roomOverflow
+  if room then totalWidth = room.tabX + room.tabWidth end
   local titleInset = (self.windowTitleInset or Core.Components.WindowManager:HeaderTitleInset()) + lead
   self.scrollFrame:SetPoint("LEFT", self, "LEFT", titleInset, 0)
   local dockWidth = math.max(1,self:GetWidth()-(self.windowActionWidth or 0)-titleInset)
   local overflowWidth = self.overflowButton.width or self.overflowButton:GetWidth() or 16
-  local hasOverflow = totalWidth > dockWidth
+  local hasOverflow = room ~= nil or totalWidth > dockWidth
   local availableWidth = dockWidth
 
   if hasOverflow then
@@ -236,8 +238,8 @@ function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
   local trim = 0
   if keepSelectedVisible ~= false then
     local selectedFrame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
-    local selectedOffset = offsets[selectedFrame]
-    local selectedTab = selectedFrame and _G[selectedFrame:GetName().."Tab"]
+    local selectedOffset = room and room.tabX or offsets[selectedFrame]
+    local selectedTab = room or selectedFrame and _G[selectedFrame:GetName().."Tab"]
     if selectedOffset and selectedTab then
       local selectedWidth = selectedTab:GetWidth()
       if selectedWidth >= availableWidth or selectedOffset < scrollOffset then

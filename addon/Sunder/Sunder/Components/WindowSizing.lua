@@ -6,6 +6,12 @@ local names = {main="General", messages="Whispers", guild="Guild", party="Party 
 Manager.standardWindowNames = names
 local function label(text) return Core.Localize and Core:Localize(text) or text end
 
+-- The room keeps its floating size even while its shell fills General.
+-- A transition can change the frame anchors before the tab flags settle.
+function Manager:UsesMainGeometry(host)
+  return host and (host.inMain or host.dockTransition)
+end
+
 -- A descriptor is a short-lived view of the existing owner. Never open a
 -- workspace to enumerate it, or retain its shell as a saved identifier.
 function Manager:SizeWindows()
@@ -109,7 +115,7 @@ function Manager:ReadWindowSize(window)
   local restore = window.state.roomRestore
   local settings = restore or window.settings
   local width, height = settings.hubWidth, settings.hubHeight
-  if not restore and shown(frame) and not host.tabMinimized then
+  if not restore and not self:UsesMainGeometry(host) and shown(frame) and not host.tabMinimized then
     width = dimension(frame, "GetWidth", width)
     if not host.minimized and not host.collapseAnimation then height = dimension(frame, "GetHeight", height) end
   end
@@ -149,8 +155,9 @@ local function stop(window)
       finish(dock.roomResize)
     end
   elseif host and host.hub then
-    host:StopHubMove()
     if host.peopleDivider then host.peopleDivider:Refresh() end
+    if Manager:UsesMainGeometry(host) then return end
+    host:StopHubMove()
     finish(host.hubResize)
     finish(host.roomResize)
   end
@@ -191,6 +198,7 @@ function Manager:WriteWindowSize(window, width, height, following)
     if whispers.records and whispers.records[frame] then whispers:Save() end
   else
     local hub = window.frame
+    if self:UsesMainGeometry(host) then hub = nil end
     local restore = state.roomRestore
     if restore and following then
       restore.hubWidth, restore.hubHeight = width, height
@@ -199,6 +207,10 @@ function Manager:WriteWindowSize(window, width, height, following)
     if hub then
       if host.finishCollapse then host.finishCollapse() end
       self:ClearMaximized(host)
+    elseif self:UsesMainGeometry(host) then
+      -- A direct size command replaces the floating restore rectangle too.
+      -- Leave General's anchors, size and header alone until pop-out.
+      host.maximized, settings.maximized, settings.roomRestore = false, false, nil
     end
     if restore and restore.hubPoint then
       settings.hubPoint, settings.hubX, settings.hubY = restore.hubPoint, restore.hubX, restore.hubY
@@ -219,6 +231,7 @@ end
 
 local function refreshHeader(window)
   local host=window.host
+  if Manager:UsesMainGeometry(host) then return end
   local header=host and host.nativeHeader or window.window and window.window.detachedLayout.dock
   if header and header.windowControls and header.windowControls.fitMainActions then
     header.windowControls.fitMainActions(true)

@@ -141,9 +141,11 @@ function Manager:RefreshWindowMinimums()
   for _,room in pairs(self.chatRooms or {})do if room.room then hosts[room.room]=true end end
   for host in pairs(hosts)do
     local cfg=host:HubSettings()
-    cfg.hubWidth,cfg.hubHeight=self:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,host)
-    if host.hub and not host.minimized and not host.collapseAnimation then
-      host.hub:SetSize(self:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,host));host:LayoutHub()
+    if not host.inMain then
+      cfg.hubWidth,cfg.hubHeight=self:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,host)
+      if host.hub and not host.minimized and not host.collapseAnimation then
+        host.hub:SetSize(cfg.hubWidth,cfg.hubHeight);host:LayoutHub()
+      end
     end
   end
   for _,window in pairs(ui and ui.state and ui.state.windows or {})do
@@ -426,6 +428,11 @@ function Manager:RetirePaint(region)
     if Core.Components.PaintGradientTexture then Core.Components.PaintGradientTexture(region,{r=0,g=0,b=0},0,false)else region:SetColorTexture(0,0,0,0)end
   end
 end
+local function mountedRoom()
+  local room=Manager.activeRoomTab
+  return room and room.inMain and room or nil
+end
+
 function Manager:ApplyNativeSurface(root,header)
   header:SetFrameStrata(root:GetFrameStrata());header:SetFrameLevel(root:GetFrameLevel()+3)
   if header.scrollFrame then header.scrollFrame:SetFrameStrata(header:GetFrameStrata());header.scrollFrame:SetFrameLevel(header:GetFrameLevel()+1)end
@@ -441,7 +448,10 @@ function Manager:ApplyNativeSurface(root,header)
     if header.windowControls.fitMainActions then header.windowControls.fitMainActions() end
     header.windowControls.lock:Refresh()
   end
-  return self:ApplySurface(root,{bottomExtent=not root.mainBodyClipped and root.windowContentExtent,bodyVisible=not root.mainBodyHidden})
+  local room=mountedRoom()
+  if room and root~=Core:GetModule("UIManager").container then room=nil end
+  return self:ApplySurface(root,{bottomExtent=not root.mainBodyClipped and root.windowContentExtent,
+    bodyVisible=not root.mainBodyHidden,sidebarWidth=room and room.inMainSidebar,listTop=room and room.inMainListTop})
 end
 function Manager:RegisterNativeSurface(root,header)
   root.containsChatEditor=true
@@ -555,9 +565,15 @@ local function findOpacityState(region)
   end
 end
 
+local function opacityExempt(state)
+  -- Combat Log can remain Blizzard's selected frame behind a mounted room.
+  if state.id=="main" and mountedRoom() then return false end
+  return state.exempt and state.exempt()
+end
+
 function Manager:IsChatIdleDimEnabled(region)
   local state = findOpacityState(region)
-  return state and not (state.exempt and state.exempt()) and self:GetChatIdleDim(state.id)
+  return state and not opacityExempt(state) and self:GetChatIdleDim(state.id)
 end
 
 local function activeKeyboardWindow()
@@ -600,7 +616,7 @@ function Manager:ApplyChatWindowOpacity(state, settings, keyboardWindow, pointer
   local keyboardActive = state == keyboardWindow
   if keyboardActive then state.attention = nil end
   local alpha = state.baseAlpha
-  if not (state.exempt and state.exempt()) then
+  if not opacityExempt(state) then
     local active = clampOpacity(settings.activeOpacity, 1, .01, 1)
     local hovered
     if settings.wakeOnHover ~= false then
@@ -720,6 +736,8 @@ function Manager:GetChatWindowBaseAlpha(root)
 end
 
 function Manager:SetChatWindowBaseAlpha(root, alpha)
+  local room=mountedRoom()
+  if room and room.hub==root then alpha=1 end
   local state = root.chatOpacityState
   if not state then root:SetAlpha(alpha); return end
   if state.baseAlpha == alpha then return end
@@ -810,7 +828,7 @@ function Manager:MoveDriver(owner)
   owner.windowMoveDriver:Show();return owner.windowMoveDriver
 end
 function Manager:StartNativeMove(owner,frame,update,stop)
-  if owner.windowMoveTarget then return end
+  if owner.inMain or owner.windowMoveTarget then return end
   owner.windowMoveTarget=frame;frame.windowMoveStop=stop
   if not frame.windowMoveHideHook then
     frame.windowMoveHideHook=true
@@ -842,7 +860,7 @@ function Manager:ClearRoomDrop(host)
 end
 function Manager:CanDropRoom(host)
   local ui=Core:GetModule("UIManager")
-  return not host.previewActive and not host.isolatedRoom and not host.transientSettings
+  return not host.inMain and not host.previewActive and not host.isolatedRoom and not host.transientSettings
     and not InCombatLockdown() and ui.container and ui.container:IsVisible()
     and host.hubActionButtons and host.hubActionButtons.Minimize and self:CanMove(host:HubSettings())
 end
@@ -1121,6 +1139,17 @@ function Manager:CreateNativeHeader(header,options)
   end
   add("Settings","settings",options.settingsAction)
   add("Dock","dock",options.dockAction)
+  if options.host then
+    local pop=add("PopOut","popOut",function()
+      local room=mountedRoom()
+      if room and not room.dockTransition then self:PopOutRoomTab(room) end
+    end)
+    pop.windowAvailable=mountedRoom
+    pop.windowEnabled=function()return mountedRoom()~=nil and not InCombatLockdown()end
+    pop:RegisterEvent("PLAYER_REGEN_DISABLED")
+    pop:RegisterEvent("PLAYER_REGEN_ENABLED")
+    pop:SetScript("OnEvent",function()pop:SetEnabled(pop.windowEnabled())end)
+  end
   add("Search","search",options.searchAction)
   local close=add("Close","close",options.closeAction)
   if close then
@@ -1136,17 +1165,28 @@ function Manager:CreateNativeHeader(header,options)
   controls.buttons={controls.lock}
   for _,button in pairs(host.hubActionButtons) do table.insert(controls.buttons,button) end
   for _,button in ipairs(controls.buttons) do button.windowSource=options.source end
+  if controls.popOut then
+    -- Do not redirect a held click to a different room after a tab switch.
+    controls.popOut.windowSource=mountedRoom
+    if controls.search then controls.search.windowSource=function()return mountedRoom() or host end end
+  end
   self:RaiseNativeActions(header)
-  local lastWidth,lastMinimized,lastLocked,lastEdge,lastClose
+  local lastWidth,lastMinimized,lastLocked,lastEdge,lastClose,lastRoom,lastReserve
   function controls.fitMainActions(force)
     local current=settings()
     if not current then return end
     local width,locked,edge=header:GetWidth(),current.movementLocked,self:CollapseEdge(host)
     local available=not options.closeAvailable or options.closeAvailable()
+    local room=host.isMainHeader and mountedRoom()
+    -- Leave room for the title and capped counts on both the bubbles and
+    -- the selected tab. Keep actions stable as messages arrive or are read.
+    local reserve=56
+    if room then reserve=reserve+self:WindowTitleSize()*(room.roomController and 7 or 9) end
     if not force and width==lastWidth and host.minimized==lastMinimized and locked==lastLocked
-        and edge==lastEdge and available==lastClose then return end
+        and edge==lastEdge and available==lastClose and room==lastRoom and reserve==lastReserve then return end
+    lastRoom,lastReserve=room,reserve
     lastWidth,lastMinimized,lastLocked,lastEdge,lastClose=width,host.minimized,locked,edge,available
-    local span=self:LayoutHeaderActions(host,controls,2,56)
+    local span=self:LayoutHeaderActions(host,controls,2,reserve)
     controls:SetWidth(span)
     header.windowActionWidth=span+6
   end
@@ -1197,9 +1237,8 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   local self=host
   if not self.hub then return end
   minimized = not not minimized
-  if not minimized and host.tabMinimized then
-    Manager:RemoveMinimizedTab(host);host.hub:Show()
-  end
+  if host.inMain or host.dockTransition then return end
+  if not minimized and host.tabMinimized then return Manager:SelectRoomTab(host) end
   if self.minimized == minimized and not self.collapseAnimation then return end
   if minimized then self:SaveHubGeometry() end
   self:StopHubMove()
@@ -1364,6 +1403,7 @@ Manager.windowActions={
   Info={icon="info",tooltip=L("Guild information"),enabled=function(host)return not host.minimized end},
   Roster={icon="roster",tooltip=L("Show member roster"),enabled=function()return true end},
   Dock={icon="dock",tooltip=L("Return to General")},
+  PopOut={icon="detach",tooltip=L("Pop out room")},
   Search={icon="search",tooltip=L("Search messages"),enabled=function(host)return not host.previewActive end},
 }
 function Manager:CanCloseWindow(host)
@@ -1455,7 +1495,7 @@ end
 
 -- Rightmost first. Fold less frequent commands into the menu before
 -- sacrificing text, pointer targets or the native tab's drag region.
-local headerOrder={"Close","Lock","Dock","CollapseTop","CollapseBottom","Minimize","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
+local headerOrder={"Close","Lock","Dock","PopOut","CollapseTop","CollapseBottom","Minimize","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
 local foldOrder={"Search","Roster","Dock","Minimize","CollapseTop","CollapseBottom","Close"}
 function Manager:LayoutHeaderActions(host,parent,right,reserved)
   self:RefreshRoomActions(host)
@@ -1512,6 +1552,7 @@ function Manager:LayoutHeaderActions(host,parent,right,reserved)
   return right,minimum
 end
 function Manager:CollapseToward(host,edge)
+  if host.inMain then return end
   if host.finishCollapse then host.finishCollapse()end
   if host.minimized then host:SetMinimized(false);return end
   host:HubSettings().minimizeEdge=edge;host:SetMinimized(true)
@@ -1521,6 +1562,7 @@ function Manager:MaximizedSize(minWidth,minHeight)
   return math.max(width,minWidth or 0,math.min(1100,UIParent:GetWidth()-32)), math.max(height,minHeight or 0,math.min(720,UIParent:GetHeight()-64))
 end
 function Manager:ToggleMaximized(host,storage)
+  if host.inMain then return end
   if not self:CanMove(host:HubSettings())then return end
   if host.finishCollapse then host.finishCollapse()end
   if host.minimized then host:SetMinimized(false,true)end
@@ -1545,6 +1587,7 @@ function Manager:ToggleMaximized(host,storage)
   self:WindowControlsChanged()
 end
 function Manager:ClearMaximized(host)
+  if host.inMain then return end
   host.maximized=false
   local cfg=host:HubSettings();cfg.maximized=false;cfg.roomRestore=nil
   if host.roomController and host.roomController.RoomGeometry then
@@ -1593,10 +1636,44 @@ function Manager:NativeWindowMenu(owner,host)
   local source=host.isMainHeader and "main" or host.nativeSource and host.nativeSource()
   local window=self:SizeWindow(source)
   if not window then return end
+  local room=host.isMainHeader and mountedRoom()
+  local function current()
+    return not host.isMainHeader or room==mountedRoom()
+  end
   Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
+    if not current() then return end
+    if room then
+      if menu.CreateTitle then menu:CreateTitle(room:WorkspaceName())end
+      self:AddMountedRoomActions(menu,room)
+      if menu.CreateDivider then menu:CreateDivider()end
+    end
     if menu.CreateTitle then menu:CreateTitle(window.name)end
-    self:AddRoomMenuActions(menu,host,window)
+    self:AddRoomMenuActions(menu,host,window,current)
   end)
+end
+
+-- Keep the main window's geometry controls separate from the selected
+-- room's content commands. A menu may outlive its room or native slot.
+function Manager:AddMountedRoomActions(menu,room)
+  local frame=room.roomController and room.roomController.frame
+  local function add(id,label)
+    local button=room.hubActionButtons[id]
+    if not button or not button.windowCommand then return end
+    local function allowed()
+      return mountedRoom()==room and not room.dockTransition and not InCombatLockdown()
+        and (not room.roomController or room.roomController.frame==frame)
+        and room.hubActionButtons[id]==button and self:CanUseAction(button)
+    end
+    local item=menu:CreateButton(label or button.windowTooltip or self.windowActions[id].tooltip,function()
+      if allowed() then button.windowCommand(button,"LeftButton") end
+    end)
+    if item and item.SetEnabled then item:SetEnabled(allowed()) end
+  end
+  add("Roster")
+  add("Info")
+  add("Archive")
+  add("Settings")
+  add("Close",L("Close room"))
 end
 
 -- Resolve options, menu items and title glyphs against the same owner.
@@ -1607,6 +1684,7 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
   if not sample then window=window or self:SizeWindow(host) end
   local settings=host:HubSettings()
   local function current()
+    if host.inMain then return false end
     if ownerCurrent and not ownerCurrent() then return false end
     if sample then return settings==host:HubSettings() and (host.previewActive or host.isolatedRoom) end
     if not window then return not host.nativeHeader and not host.previewActive end
@@ -1684,10 +1762,12 @@ end
 
 -- Surface animation is independent of conversation-list presentation.
 function Manager:UpdateRoomSurfaceGeometry(host)
+  if host.inMain then return end
   local surface=host.hub and host.hub.windowSurface
   if surface then surface.bodyFrame:SetHeight(math.max(1,host.hub:GetHeight()-(surface.bodyTop or host:HeaderHeight())+(surface.bottomExtent or 0)))end
 end
 function Manager:PresentRoomSurface(host,shown,alpha)
+  if host.inMain then return end
   local surface=host.hub and host.hub.windowSurface
   if surface then
     self:UpdateRoomSurfaceGeometry(host)

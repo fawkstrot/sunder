@@ -210,7 +210,9 @@ function G:LayoutGuildInfo(sidebar,top,height)
   end
   self:LayoutGuildDashboard(width,pad,size)
   local minimum=self.room.minimumContentHeight
-  if minimum and height<minimum then self.room.hub:SetHeight(minimum);p:SetHeight(minimum-top) end
+  if minimum and height<minimum and not wm():UsesMainGeometry(self.room) then
+    self.room.hub:SetHeight(minimum);p:SetHeight(minimum-top)
+  end
   self:RefreshGuildInfo()
   if p.scroll.UpdateScrollChildRect then p.scroll:UpdateScrollChildRect()end
   return replace and 0 or width,replace

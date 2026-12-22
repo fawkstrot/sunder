@@ -67,8 +67,9 @@ function Adapter:PageTranscript(direction)
   if direction < 0 then self.chatFrame:PageUp() else self.chatFrame:PageDown() end
 end
 
-function Adapter:ApplyCombatLogVisibility()
+function Adapter:ApplyCombatLogVisibility(selected)
   local shown = self.chatFrame:IsShown() and not Core.db.profile.combatLogHidden
+  if self.chatFrame.isDocked and (WM.activeRoomTab or selected==false) then shown = false end
   self:SetShown(shown)
   if self.detachedContainer then self.detachedContainer:SetShown(shown) end
   -- Do not hide/re-show the native frame: that executes its restricted filter lifecycle.

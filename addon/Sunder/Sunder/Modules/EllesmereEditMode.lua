@@ -51,8 +51,12 @@ local function geometryChanged(frame)
   notifying[frame]=nil
 end
 
-local function unavailableRoom(host)
+local function temporaryRoom(host)
   return host.previewActive or host.previewWindowState or host.transientSettings
+end
+
+local function unavailableRoom(host)
+  return temporaryRoom(host) or Core.Components.WindowManager:UsesMainGeometry(host)
 end
 
 local function maximized(frame)
@@ -68,12 +72,13 @@ local function maximized(frame)
 end
 
 local function useNormalSize(host)
-  return host.minimized or host.tabMinimized or host.collapseAnimation or not host.hub:IsShown()
+  return Core.Components.WindowManager:UsesMainGeometry(host)
+    or host.minimized or host.tabMinimized or host.collapseAnimation or not host.hub:IsShown()
 end
 
 local function editSize(frame)
   local host=frame.sunderWindowHost
-  if host and not unavailableRoom(host) and useNormalSize(host) then
+  if host and not temporaryRoom(host) and useNormalSize(host) then
     local w,h=Core.Components.WindowManager:WindowSize(frame)
     if w then return w,h end
   end
@@ -243,7 +248,7 @@ function E:RefreshEditElements()
     local room=host.roomController
     local key=room and room.editKey or "Sunder_Whispers_"..id
     if host.hub and unavailableRoom(host) then
-      -- Unregistering a real mover during preview would prune its external links.
+      -- Removing a mover during preview or docking would prune its external links.
       seen[key]=true
     elseif host.hub and (room or W:Settings().enabled)then
       local frame=host.hub;seen[key]=true
@@ -251,6 +256,8 @@ function E:RefreshEditElements()
         self.editSession.views[host]={key=key,shown=frame:IsShown(),alpha=frame:GetAlpha(),
           minimized=host.minimized,tabMinimized=host.tabMinimized,closed=host.windowManuallyClosed}
         if host.finishCollapse then host.finishCollapse()end
+        -- Edit the floating rectangle without selecting a tab in General.
+        if host.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(host)end
         if host.minimized then host:SetMinimized(false,true)end
       end
       self:AddEditElement(key,host:WorkspaceName(),frame,room and room.roomSettings or "whispers",
@@ -308,7 +315,7 @@ function E:OnEllesmereEditSession(active,action)
     local W=Core:GetModule("Whispers");W.restoringWindowState=session.restoring
     for host,view in pairs(session.views)do
       local entry=view.key and self.editElements[view.key]
-      if not view.key or (entry and entry.frame==host.hub and not entry.element.isHidden()) then
+      if not unavailableRoom(host) and (not view.key or (entry and entry.frame==host.hub and not entry.element.isHidden())) then
         if view.tabMinimized then Core.Components.WindowManager:SetTabMinimized(host,true)
         elseif view.minimized then host:SetMinimized(true,true)end
         host.windowManuallyClosed=view.closed;host.hub:SetAlpha(view.alpha);host.hub:SetShown(view.shown)

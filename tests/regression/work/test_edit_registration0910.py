@@ -69,6 +69,28 @@ blocked(room)
 assert(cfg.hubWidth==870 and cfg.hubHeight==530 and cfg.hubX==rx,"preview edited real geometry")
 W.previewActive=nil;eui:RefreshEditElements()
 assert(registry.Sunder_Whispers_messages==room and not room.isHidden())
+-- A stale room mover can receive callbacks while General owns its frame.
+-- Keep the registration (and its links) but expose only the floating size.
+do
+ local wm=Core.Components.WindowManager
+ local w,h=W.hub:GetWidth(),W.hub:GetHeight()
+ W.minimized=nil
+ for _,mode in ipairs({"dockTransition","inMain"})do
+  W[mode]=true
+  eui:RefreshEditElements()
+  assert(registry.Sunder_Whispers_messages==room and room.isHidden() and not main.isHidden())
+  assert(not eui:WindowMatchKey(W.hub) and not wm:CanPositionWindow("messages"))
+  assert(wm:SetWindowLocked("messages",true) and wm:SetWindowLocked("messages",false))
+  blocked(room);room.applyPosition()
+  local fw,fh=room.getSize()
+  assert(fw==870 and fh==530 and cfg.hubX==rx,"mover sampled or edited General's rectangle")
+  assert(W.hub:GetWidth()==w and W.hub:GetHeight()==h,"stale mover changed the docked frame")
+  W[mode]=nil
+ end
+ W.minimized=true
+ eui:RefreshEditElements()
+ assert(registry.Sunder_Whispers_messages==room and not room.isHidden())
+end
 room.setWidth(room.key,rw);room.setHeight(room.key,rh)
 local wm=Core.Components.WindowManager
 -- Expanding for Edit UI temporarily takes a minimized room off General.
@@ -78,7 +100,7 @@ ui.container=ui.container or CreateFrame("Frame",nil,UIParent)
 wm:SetTabMinimized(W,true)
 for _,action in ipairs({"discard","save"})do
  eui:OnEllesmereEditSession(true)
- assert(not W.minimized and W.hub:IsShown())
+ assert(not W.minimized and W.hub:IsShown() and not W.inMain and not W.tabMinimized)
  room.setHeight(room.key,471)
  eui:OnEllesmereEditSession(false,action)
  assert(W.tabMinimized and wm.minimizedHosts[W] and W.minimized and not W.hub:IsShown(),"Edit UI lost the General tab on "..action)

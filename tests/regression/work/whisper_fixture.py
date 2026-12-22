@@ -166,6 +166,7 @@ ui.dock=CreateFrame("Frame",nil,ui.container)
 ui.dock.scrollFrame=CreateFrame("ScrollFrame",nil,ui.dock)
 ui.dock.scrollFrame.child=CreateFrame("Frame",nil,ui.dock.scrollFrame)
 function ui.dock:UpdateTabOrder() end
+function ui.dock:UpdateTabVisualStates() self.visualRefreshes=(self.visualRefreshes or 0)+1 end
 ''')
     lua.execute('Core:GetModule("Config").Pages={messages=function() return {args={section1={args={}}}} end}')
     for name in ['utils.lua','Components/WindowManager.lua','Components/RoomAccess.lua','Components/PeopleDivider.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
@@ -200,6 +201,7 @@ function conversation(name,target,chatType)
   local smf=CreateFrame("Frame",nil,ui.container);smf.state={scrollAtBottom=true}
   function smf:SetLayout(parent,width,height,editBox) self:SetParent(parent);self.input=editBox;self.layoutWidth=width;self.layoutHeight=height end
   function smf:RefreshLayout() end
+  function smf:SetSunderShown(shown) self:SetShown(shown) end
   function smf:UpdateAlwaysVisible() end
   frame.editBox=edit
   local window={active=true,chatFrame=frame,tab=tab,editBox=edit,slidingMessageFrame=smf}

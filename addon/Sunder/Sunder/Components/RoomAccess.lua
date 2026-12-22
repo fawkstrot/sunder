@@ -7,31 +7,191 @@ local L=Core.Translate or string.format
 Manager.MINIMIZED_TAB_MIN_WIDTH=44
 Manager.MINIMIZED_TAB_GAP=1
 Manager.MINIMIZED_TAB_PADDING=8
+-- The native dock keeps its real selection. Only the foreground room lends
+-- its existing hub to the main frame. A tab owns no renderer or editor.
+local function roomFrame(host)
+  return host.roomController and host.roomController.frame or host.selected
+end
+
+local function available(host)
+  local controller=host.roomController
+  if controller then
+    return controller.room==host and controller:IsRoomEnabled()
+      and (not controller.CanOpenRoom or controller:CanOpenRoom())
+  end
+  local whispers=Core:GetModule("Whispers")
+  return whispers:Settings().enabled and (host==whispers or
+    whispers.workspaces and whispers.workspaces[host.hostId]==host and host:HubSettings()~=nil)
+end
+
+-- A real click supersedes a selection waiting for combat or a roster.
+-- Passive startup, automatic join and saved window restore are independent.
+function Manager:CancelRoomSelection()
+  self.pendingRoomAction=nil
+  for _,controller in pairs(self.chatRooms or {}) do
+    if controller.pendingOpenInMain then controller:CancelRoomOpen() end
+  end
+end
+
+local function refreshDock(manager)
+  local ui=Core:GetModule("UIManager")
+  local dock=ui.dock
+  if ui.RefreshRoomTabPresentation then ui:RefreshRoomTabPresentation() end
+  if dock and dock.windowControls then dock.windowControls.fitMainActions(true) end
+  if dock and dock.UpdateTabOrder then dock:UpdateTabOrder() else manager:RefreshMinimizedTabs() end
+  if ui.container and ui.container.windowSurfaceRegistered then
+    manager:ApplyNativeSurface(ui.container,dock)
+    manager:UpdateChatWindowOpacity(ui.container)
+  end
+  manager:RefreshRoomToasts()
+end
+
+local function waitForCombat(manager)
+  if not manager.tabStateEvents then
+    local events=CreateFrame("Frame")
+    manager.tabStateEvents=events
+    events:SetScript("OnEvent",function(frame)
+      frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+      local pending,action,drafts=manager.pendingTabStates,manager.pendingRoomAction,manager.pendingNativeDrafts
+      manager.pendingTabStates,manager.pendingRoomAction,manager.pendingNativeDrafts={},nil,nil
+      -- A disabled or closed room must always give the frame back, even
+      -- if a newer selection was queued and then cancelled during combat.
+      if manager.activeRoomTab and not manager.activeRoomTab.tabMinimized then manager:LeaveRoomTab() end
+      for owner,wanted in pairs(pending or {}) do
+        if available(owner) then manager:SetTabMinimized(owner,wanted) end
+      end
+      if action and action.profile==Core.db.profile then action.run() end
+      if drafts then for _,finish in pairs(drafts) do finish() end end
+    end)
+  end
+  manager.tabStateEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+
+-- The most recent click wins selection, but each protected editor keeps
+-- its own draft. A repeated click on an empty box cannot replace that draft.
+function Manager:DeferNativeDraft(editor,finish)
+  self.pendingNativeDrafts=self.pendingNativeDrafts or {}
+  self.pendingNativeDrafts[editor]=finish
+  waitForCombat(self)
+end
+
+local function deferAction(host,run)
+  Manager.pendingRoomAction={profile=Core.db.profile,host=host,run=run}
+  waitForCombat(Manager)
+end
+
+function Manager:RefreshRoomTabBody()
+  local host=self.activeRoomTab
+  if not host or not host.tabMinimized or host.dockTransition or self.refreshingRoomBody then return end
+  if not available(host) then self:RemoveMinimizedTab(host);return end
+  local ui=Core:GetModule("UIManager")
+  local root,hub=ui.container,host.hub
+  if root.mainBodyHidden then
+    host.dockWasHidden=true
+    ui:ReleaseMessageInput(roomFrame(host))
+    hub:Hide()
+    return
+  end
+  self.refreshingRoomBody=true
+  -- During a collapse the main window clips the full-height room as one
+  -- piece. Reflow only when the expanded geometry changes.
+  local height=root.mainBodyClipped and Core.db.profile.frameHeight or root:GetHeight()
+  if hub:GetWidth()~=root:GetWidth() or hub:GetHeight()~=height then
+    hub:SetSize(root:GetWidth(),height)
+  end
+  hub:Show()
+  host:PresentWindowBody(true,1)
+  host:SyncWorkspacePresentation()
+  host.hubChrome:Hide()
+  if host.roomResize then host.roomResize:Hide() end
+  if hub.windowSurface then hub.windowSurface.frame:Hide() end
+  if root.windowResizeGrip then self:RaiseWindowResizer(root,host.hubContent) end
+  if host.dockWasHidden and not root.mainBodyClipped then
+    host.dockWasHidden=nil
+    local controller=host.roomController
+    if controller then
+      if controller:IsRoomConversationVisible() then controller:AcknowledgeMessages() end
+    elseif host.selected then
+      local whispers=Core:GetModule("Whispers")
+      if whispers:IsReading(host.selected) then whispers:MarkRead(host.selected);whispers:UpdateBadges() end
+      whispers:UpdateMinimizedWhispers()
+    end
+  end
+  self.refreshingRoomBody=nil
+end
+
+local function unmount(manager)
+  local host=manager.activeRoomTab
+  if not host then return end
+  local hub,home=host.hub,host.dockHome
+  local ui=Core:GetModule("UIManager")
+  ui:ReleaseMessageInput(roomFrame(host))
+  host.dockTransition=true
+  if host.peopleDivider then host.peopleDivider:Hide() end
+  hub:Hide()
+  manager.activeRoomTab=nil
+  host.inMain,host.inMainSidebar,host.inMainListTop,host.dockWasHidden=nil,nil,nil,nil
+  host.minimized=true
+  hub:ClearAllPoints()
+  hub:SetParent(home.parent)
+  hub:SetFrameStrata(home.strata)
+  hub:SetFrameLevel(home.level)
+  hub:SetToplevel(true)
+  hub:SetClampedToScreen(true)
+  hub:EnableMouse(true)
+  local settings=host:HubSettings()
+  hub:SetSize(settings and settings.hubWidth or home.width,home.height)
+  hub:SetPoint(unpack(home.anchor))
+  if hub.windowSurface then hub.windowSurface.frame:Show() end
+  host.hubChrome:Show()
+  if home.opacity then manager:RegisterChatOpacity(hub,home.opacity.id,home.opacity.exempt) end
+  host.dockHome,host.dockTransition=nil,nil
+  if not settings then return end
+  if not host.roomController then host:ApplyWorkspaceMetrics() end
+  host:PresentWindowBody(false,1)
+  host:PresentCollapsedHeader()
+  if host.tabMinimized then host:SaveMessageWindowState() end
+end
+
+function Manager:LeaveRoomTab(afterCombat)
+  local host=self.activeRoomTab
+  if not host then return end
+  if InCombatLockdown() then
+    deferAction(host,function()
+      if self.activeRoomTab~=host then return end
+      self:LeaveRoomTab()
+      if afterCombat then afterCombat() end
+    end)
+    return
+  end
+  unmount(self)
+  refreshDock(self)
+end
+
 function Manager:RemoveMinimizedTab(host)
+  if self.pendingRoomAction and self.pendingRoomAction.host==host then self.pendingRoomAction=nil end
   if self.pendingTabStates then self.pendingTabStates[host]=nil end
   if not host.tabMinimized and not (self.minimizedHosts and self.minimizedHosts[host]) then return end
   host.tabMinimized=nil
   if self.minimizedHosts then self.minimizedHosts[host]=nil end
   if host.minimizedTab then host.minimizedTab:Hide() end
+  if host.inMain then
+    if not InCombatLockdown() then self:LeaveRoomTab();return end
+    host.hub:Hide()
+    waitForCombat(self)
+  end
   self:RefreshMinimizedTabs()
 end
 function Manager:SetTabMinimized(host,value)
   if not host or not host.hub or value and (host.previewActive or host.isolatedRoom) then return end
   if InCombatLockdown() then
     self.pendingTabStates=self.pendingTabStates or {};self.pendingTabStates[host]=not not value
-    if not self.tabStateEvents then
-      self.tabStateEvents=CreateFrame("Frame")
-      self.tabStateEvents:SetScript("OnEvent",function(frame)
-        frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        local pending=self.pendingTabStates;self.pendingTabStates={}
-        for owner,wanted in pairs(pending)do self:SetTabMinimized(owner,wanted)end
-      end)
-    end
-    self.tabStateEvents:RegisterEvent("PLAYER_REGEN_ENABLED");return
+    waitForCombat(self);return
   end
   if value then
     local ui=Core:GetModule("UIManager")
     if not ui.container then return end
+    if host.inMain then self:LeaveRoomTab();return end
     if host.finishCollapse then host.finishCollapse()end
     host:SetMinimized(true,true)
     host.tabMinimized=true;host.windowManuallyClosed=false
@@ -41,12 +201,73 @@ function Manager:SetTabMinimized(host,value)
     host.hub:Hide()
   else
     self:RemoveMinimizedTab(host)
-    host:SetMinimized(false,true);host.hub:Show();self:SetChatWindowBaseAlpha(host.hub, 1);host:LayoutHub()
+    host:SetMinimized(false,true)
+    local cfg=host:HubSettings()
+    if cfg.hubPoint then
+      host.hub:ClearAllPoints()
+      host.hub:SetPoint(cfg.hubPoint,UIParent,cfg.hubPoint,cfg.hubX,cfg.hubY)
+    end
+    host.hub:Show();self:SetChatWindowBaseAlpha(host.hub, 1);host:LayoutHub()
     if host.roomController then host.roomController:SelectInput()
     elseif host.selected then Core:GetModule("Whispers"):SelectConversation(host.selected,false)end
   end
   host:SaveMessageWindowState();self:RefreshMinimizedTabs()
   if host.UpdateMinimizedWhispers and not host.roomController then host:UpdateMinimizedWhispers()end
+end
+
+function Manager:SelectRoomTab(host,skipInput)
+  if not host or not host.hub or host.previewActive or host.transientSettings or host.isolatedRoom then return false end
+  local ui=Core:GetModule("UIManager")
+  local root,hub=ui.container,host.hub
+  if not root or not ui.dock or not available(host) then return false end
+  self:CancelRoomSelection()
+  if InCombatLockdown() then
+    local settings=host:HubSettings()
+    deferAction(host,function()
+      if host:HubSettings()==settings then self:SelectRoomTab(host,skipInput) end
+    end)
+    return false
+  end
+  if self.pendingTabStates then self.pendingTabStates[host]=nil end
+  if ui.mainControls and ui.mainControls.minimized then ui:SetMainMinimized(false,true) end
+  if self.activeRoomTab~=host then
+    if not host.tabMinimized then self:SetTabMinimized(host,true) end
+    unmount(self)
+    host.dockHome={parent=hub:GetParent(),anchor={hub:GetPoint(1)},width=hub:GetWidth(),height=hub:GetHeight(),
+      strata=hub:GetFrameStrata(),level=hub:GetFrameLevel(),opacity=hub.chatOpacityState}
+    host.dockTransition=true
+    self.activeRoomTab=host
+    host.inMain,host.minimized,host.windowManuallyClosed=true,false,false
+    self:RegisterChatOpacity(hub,nil)
+    hub:ClearAllPoints()
+    hub:SetClampedToScreen(false)
+    hub:SetToplevel(false)
+    hub:EnableMouse(false)
+    hub:SetParent(root)
+    hub:SetFrameStrata(root:GetFrameStrata())
+    hub:SetFrameLevel(root:GetFrameLevel()+1)
+    hub:SetPoint("TOPLEFT",root,"TOPLEFT")
+    host.hubChrome:Hide()
+    if hub.windowSurface then hub.windowSurface.frame:Hide() end
+    host.dockTransition=nil
+    if not host.roomController then host:ApplyWorkspaceMetrics() end
+  end
+  self:RefreshRoomTabBody()
+  refreshDock(self)
+  local controller=host.roomController
+  if controller then
+    if controller:IsRoomConversationVisible() then controller:AcknowledgeMessages() end
+    if not skipInput then controller:SelectInput() end
+  elseif host.selected and not skipInput then
+    Core:GetModule("Whispers"):SelectConversation(host.selected,false)
+  end
+  host:SaveMessageWindowState()
+  return true
+end
+
+function Manager:PopOutRoomTab(host)
+  if not host or host~=self.activeRoomTab or host.dockTransition or InCombatLockdown() then return end
+  self:SetTabMinimized(host,false)
 end
 
 local function isOpen(host)
@@ -117,11 +338,17 @@ function Manager:CycleUnreadRooms()
     local room=list[(start+step-1)%#list+1]
     local unread,frame=unreadRoom(room,true)
     if unread>0 then
+      self:CancelRoomSelection()
       local controller=room.controller
       if controller then
         if controller.historyMode then controller:ToggleHistory(false) end
+        controller.openInMain=not isOpen(room.host)
         if controller:Open() then self.lastUnreadRoom=room.id;return true end
       elseif frame and Core:GetModule("UIManager"):GetChatWindow(frame) then
+        if not isOpen(room.host) and not room.host.tabMinimized then
+          room.host.selected=frame
+          self:SelectRoomTab(room.host,true)
+        end
         room.host:SelectConversation(frame,false)
         self.lastUnreadRoom=room.id
         return true
@@ -145,16 +372,27 @@ end
 -- Resolve the owner again at click time. A profile, workspace or room may
 -- have disappeared while a menu was open or a mouse button was down.
 local function openRoom(id,host,controller,saved)
+  if InCombatLockdown() then
+    Manager:CancelRoomSelection()
+    deferAction(host,function()openRoom(id,host,controller,saved)end)
+    return
+  end
   for _,room in ipairs(rooms(Manager,true)) do
     if room.id==id and room.host==host and room.controller==controller
       and (room.group and room.group.saved)==saved then
+      Manager:CancelRoomSelection()
       if host and host.tabMinimized then
-        Manager:SetTabMinimized(host,false)
+        Manager:SelectRoomTab(host)
       elseif controller then
+        controller.openInMain=not isOpen(host)
         controller:Open()
       else
         local workspace=host or Core:GetModule("Whispers"):GetWorkspace(id)
-        workspace:OpenMessages()
+        if isOpen(workspace) then workspace:OpenMessages()
+        else
+          workspace:EnsureHub()
+          Manager:SelectRoomTab(workspace)
+        end
       end
       return
     end
@@ -178,7 +416,7 @@ function Manager:ShowRoomMenu(owner)
       local host,controller,id=room.host,room.controller,room.id
       local saved=room.group and room.group.saved
       local live=host and host.tabMinimized
-      local state=live and L("Minimized") or isOpen(host) and L("Open") or L("Closed")
+      local state=host and host.inMain and L("Open") or live and L("Minimized") or isOpen(host) and L("Open") or L("Closed")
       local count=live and unreadRoom(room) or 0
       local suffix=count>0 and ("  ·  "..L("%d unread messages",count)) or ""
       menu:CreateButton(tabLabel(room).."  ·  "..state..suffix,function()
@@ -212,7 +450,7 @@ local function tooltip(button)
     if button.roomID=="guild" then GameTooltip:AddLine(L("%d members online",button.controller.onlineCount or 0),.75,.8,.85) end
     if button.unreadCount>0 then GameTooltip:AddLine(L("%d unread messages",button.unreadCount),1,.8,.4) end
     if hints then
-      GameTooltip:AddLine(L("Restore window"),.75,.8,.85)
+      GameTooltip:AddLine(L("Select room"),.75,.8,.85)
       if button.unreadCount>0 then Manager:ShowRoomShortcutHint(_G.ChatFrame1Tab) end
     end
   end
@@ -224,6 +462,10 @@ local function styleTab(button)
   local label=button:GetFontString()
   local hover=button.hovered
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
+  local active=button.host and button.host.inMain and not button.launcher
+  local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
+  Manager:StyleTitleLine(button,active,padding,padding,
+    accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
   if hover then
     label:SetTextColor(1,.95,.82)
   elseif button.launcher then
@@ -293,17 +535,18 @@ end
 
 local function placeTab(manager,button,x,parent)
   local width,height=button.tabWidth,manager:HeaderRowHeight()
-  local pad,reserve=manager.MINIMIZED_TAB_PADDING,button.reserve
+  local pad,reserve=button.compactPadding or manager.MINIMIZED_TAB_PADDING,button.reserve
   local level=parent:GetFrameLevel()+1
   if button:GetFrameLevel()~=level then button:SetFrameLevel(level) end
-  if button.tabX~=x or button.layoutWidth~=width or button.layoutReserve~=reserve then
+  if button.tabX~=x or button.layoutWidth~=width or button.layoutReserve~=reserve or button.layoutPad~=pad then
+    button.layoutPad=pad
     button.tabX,button.layoutWidth,button.layoutReserve=x,width,reserve
     button:ClearAllPoints();button:SetPoint("LEFT",parent,"LEFT",x,0)
     button:SetSize(width,height)
     local font=button:GetFontString()
     font:ClearAllPoints();font:SetPoint("LEFT",pad,0);font:SetPoint("RIGHT",-pad-reserve,0)
     -- Reanchoring can leave the label's own width at the previous font size.
-    font:SetWidth(width-pad*2-reserve)
+    font:SetWidth(math.max(1,width-pad*2-reserve))
     font:SetJustifyH(reserve>0 and "LEFT" or "CENTER")
   end
   styleTab(button)
@@ -348,16 +591,17 @@ local function shortcutSize(manager,dock,button,size)
   return lead,start-left
 end
 
--- Prefer unread rooms, other minimized rooms and then quiet shortcuts.
+-- The selected tab stays visible. Prefer unread rooms, then background
+-- rooms and finally quiet shortcuts for any space left beside it.
 -- If the overflow badge needs space, retire the last admitted button first.
 local function fitTabs(manager,list,available,size)
   local shortcut,gap=manager.roomShortcut,manager.MINIMIZED_TAB_GAP
   local admitted,visible={},{}
   local total,hidden=0,0
-  for priority=1,3 do
+  for priority=0,3 do
     for _,button in ipairs(list) do
       if button.priority==priority then
-        if total+gap+button.tabWidth<=available then
+        if priority==0 or total+gap+button.tabWidth<=available then
           admitted[#admitted+1]=button
           visible[button]=true
           total=total+gap+button.tabWidth
@@ -375,7 +619,7 @@ local function fitTabs(manager,list,available,size)
       shortcut.unreadCount=hidden
     end
     badgeWidth=hidden>0 and shortcut.badge:GetWidth()+manager.HEADER_TITLE_GAP or 0
-    if #admitted==0 or total+badgeWidth<=available then break end
+    if #admitted==0 or admitted[#admitted].priority==0 or total+badgeWidth<=available then break end
     local last=table.remove(admitted)
     visible[last]=nil
     total=total-gap-last.tabWidth
@@ -388,6 +632,7 @@ end
 function Manager:LayoutRoomTabs(dock,nativeWidth,available)
   local shortcut=self.roomShortcut
   if not shortcut or shortcut:GetParent()~=dock then return 0 end
+  dock.roomOverflow=nil
   self.roomNativeWidth,self.roomAvailable=nativeWidth,available
   local parent=dock.scrollFrame.child
   local size,gap=self:WindowTitleSize(),self.MINIMIZED_TAB_GAP
@@ -396,7 +641,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available)
   for _,room in ipairs(rooms(self,false)) do
     local button=prepareTab(self,room,parent,size)
     list[#list+1]=button
-    button.priority=button.launcher and 3 or button.unreadCount>0 and 1 or 2
+    button.priority=button.launcher and 3 or button.host.inMain and 0 or button.unreadCount>0 and 1 or 2
   end
   local visible,badgeWidth=fitTabs(self,list,available-nativeWidth-lead,size)
   lead=lead+badgeWidth
@@ -404,14 +649,23 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available)
     shortcut.hitWidth=inset+lead
     shortcut:SetSize(shortcut.hitWidth,self:HeaderButtonSize())
   end
-  -- Keep the visual order stable as counts arrive. Visible live rooms
-  -- precede quiet launchers regardless of which happened to be unread.
+  -- Admission changes under pressure, but a tab never jumps to the left
+  -- of another visible room just because it changed from closed to open.
   local x=nativeWidth
-  for pass=1,2 do
-    for _,button in ipairs(list) do
-      if visible[button] and button.launcher==(pass==2) then
-        x=placeTab(self,button,x+gap,parent)
+  for _,button in ipairs(list) do
+    if visible[button] then
+      button.compactPadding=nil
+      if button.priority==0 and x+gap+button.tabWidth>available-lead then
+        -- Keep the active room at the end of the scrolling row, leaving
+        -- the native overflow control free to select General or Combat Log.
+        local overflow=dock.overflowButton
+        local width=available-lead-(overflow and (overflow.width or overflow:GetWidth()) or 16)-5
+        button.tabWidth=math.max(1,math.min(button.tabWidth,width))
+        button.compactPadding=math.max(1,math.min(self.MINIMIZED_TAB_PADDING,
+          math.floor((button.tabWidth-button.textWidth-button.reserve)/2)))
+        dock.roomOverflow=button
       end
+      x=placeTab(self,button,x+gap,parent)
     end
   end
   for _,button in pairs(self.roomLaunchers) do if not visible[button] then button:Hide() end end
@@ -456,8 +710,18 @@ function Manager:EnableRoomTabs()
   if dock.windowControls then self:RaiseNativeActions(dock) end
   local general=_G.ChatFrame1Tab
   if general and general.UpdateTextLayout then general:UpdateTextLayout() end
+  -- Frame notifications can arrive after a settings change. Keep both
+  -- paths synchronous without laying the room out twice at the same size.
+  local function syncSize()
+    local room=self.activeRoomTab
+    if not room or root.mainBodyClipped then return end
+    if room.hub:GetWidth()~=root:GetWidth() or room.hub:GetHeight()~=root:GetHeight() then
+      self:RefreshRoomTabBody()
+    end
+  end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
     if key=="framePosition" then self:RefreshRoomToasts()
+    elseif key=="frameWidth" or key=="frameHeight" then syncSize()
     elseif not key or key=="font" or key=="messageFontSize" then
       self.roomTabFontRevision=(self.roomTabFontRevision or 0)+1
       self:RefreshMinimizedTabs()
@@ -466,15 +730,25 @@ function Manager:EnableRoomTabs()
     end
   end)
   root:HookScript("OnHide",function()self:RefreshRoomToasts()end)
+  root:HookScript("OnSizeChanged",syncSize)
   root:HookScript("OnShow",function()self:RefreshMinimizedTabs();self:RefreshRoomToasts()end)
 end
 
 function Manager:RefreshMinimizedTabs()
   if not self.roomShortcut or not self.roomNativeWidth then return end
+  local host=self.activeRoomTab
+  if host and host.tabMinimized and not host.dockTransition and not available(host) then
+    self:RemoveMinimizedTab(host)
+    return
+  end
   local dock=self.roomShortcut:GetParent()
-  local previous=self.roomLead
+  local previous,overflow=self.roomLead,dock.roomOverflow
+  local width=overflow and overflow.tabWidth
   local lead=self:LayoutRoomTabs(dock,self.roomNativeWidth,self.roomAvailable)
-  if previous~=lead and dock.LayoutTabViewport then dock:LayoutTabViewport(lead,not dock.tabDrag) end
+  if (previous~=lead or overflow~=dock.roomOverflow or overflow and width~=overflow.tabWidth)
+    and dock.LayoutTabViewport then
+    dock:LayoutTabViewport(lead,not dock.tabDrag)
+  end
 end
 
 function Manager:MinimizedToastAnchor(host)

@@ -57,6 +57,64 @@ function UIManager:GetVisibleSlidingMessageFrame(preferredChatFrame)
   end
 end
 
+-- IM deactivation can clear the draft in either the previous or next box.
+-- Restore only a cleared field. Never put text into another editor.
+local function saveDraft(input)
+  local text=input:GetText()
+  if (_G.canaccessvalue and not canaccessvalue(text)) or not text or text=="" then return end
+  local cursor=input.GetCursorPosition and input:GetCursorPosition()
+  return function()
+    local now=input:GetText()
+    if (_G.canaccessvalue and not canaccessvalue(now)) or now~="" then return end
+    input:SetText(text)
+    if (not _G.canaccessvalue or canaccessvalue(cursor)) and cursor and input.SetCursorPosition then
+      input:SetCursorPosition(cursor)
+    end
+  end
+end
+
+-- Retire just the editor owned by the outgoing body before claiming another.
+local function parkEditor(input)
+  if not input or (InCombatLockdown() and input:IsProtected()) then return end
+  local util=_G.ChatFrameUtil
+  if util and util.GetActiveWindow and util.GetActiveWindow()==input and util.DeactivateChat then
+    local restore=saveDraft(input)
+    util.DeactivateChat(input)
+    if restore then restore() end
+  elseif input:HasFocus() then
+    input:ClearFocus()
+  end
+  if input:IsShown() then input:Hide() end
+end
+
+-- Keep the native receiver and selected dock frame intact. Only the
+-- presentation directly parented to main chat yields to a room.
+function UIManager:RefreshRoomTabPresentation()
+  local dock=_G.GENERAL_CHAT_DOCK
+  if not dock or not self.container or self.refreshingRoomTab then return end
+  self.refreshingRoomTab=true
+  local active=Core.Components.WindowManager.activeRoomTab
+  for _,frame in ipairs(dock.DOCKED_CHAT_FRAMES or {}) do
+    local window=self:GetChatWindow(frame)
+    local renderer=window and window.slidingMessageFrame
+    if renderer and renderer:GetParent()==self.container then
+      local selected=not active and dock.selected==frame
+      if not selected then
+        local input=self:GetLayoutEditBox(window)
+        if input and input.sunderParent==self.container then parkEditor(input) end
+      end
+      if renderer.nativeCombatLog then
+        renderer:ApplyCombatLogVisibility(selected)
+      else
+        renderer:SetShown(selected and not (frame==_G.ChatFrame2 and Core.db.profile.combatLogHidden))
+      end
+    end
+  end
+  if self.combatLogBar then self.combatLogBar:UpdateVisibility() end
+  if self.dock and self.dock.UpdateTabVisualStates then self.dock:UpdateTabVisualStates() end
+  self.refreshingRoomTab=nil
+end
+
 function UIManager:CanSelectMessageInput()
   if Core.sunderMoverUnlocked or Core.sunderEllesmereEditing then return false end
   local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
@@ -77,6 +135,65 @@ function UIManager:SelectMessageInput(chatFrame,plainClick)
     return not not whispers:SelectConversation(chatFrame,false)
   end
   return self:ClaimMessageInput(chatFrame)
+end
+
+local function nativeInputGuard(self,frame)
+  local window=self:GetChatWindow(frame)
+  if not window or not window.editBox or not frame.isDocked then return end
+  local editor,kind=window.editBox,frame.chatType
+  local whispers=Core:GetModule("Whispers",true)
+  local guard,recipient
+  if whispers and whispers:IsWhisper(frame) then
+    if whispers.records and whispers.records[frame] then
+      guard=whispers:ConversationGuard(frame)
+    else
+      recipient=select(2,whispers:GetInputDestination(frame))
+      if not recipient then return end
+    end
+  end
+  return function()
+    return frame.isDocked and self:GetChatWindow(frame)==window and window.editBox==editor
+      and frame.chatType==kind and (not guard or guard())
+      and (not recipient or recipient==select(2,whispers:GetInputDestination(frame)))
+  end,editor
+end
+
+-- Bracket the native tab click without changing Blizzard's click or input
+-- handlers. In IM mode the click can also show a box under the active room.
+function UIManager:PreserveNativeDraft(frame)
+  local current,editor=nativeInputGuard(self,frame)
+  if not current then return end
+  local restore=saveDraft(editor)
+  local wm=Core.Components.WindowManager
+  local function finish()
+    if not current() then return end
+    if wm.activeRoomTab and editor.sunderParent==self.container then parkEditor(editor) end
+    if restore then restore() end
+  end
+  return function()
+    if InCombatLockdown() and editor:IsProtected() then
+      if restore then wm:DeferNativeDraft(editor,finish) end
+    else
+      finish()
+    end
+  end
+end
+
+-- Blizzard selects the native receiver immediately, even when combat
+-- delays the body swap. Respect slot reuse and newer input selections.
+function UIManager:DeferredNativeInput(frame)
+  local valid=nativeInputGuard(self,frame)
+  if not valid then return end
+  local previous=self.inputFrame
+  return function()
+    if GENERAL_CHAT_DOCK.selected~=frame or not valid() or not self:IsMessageInputAvailable(frame) then return end
+    -- Without input bindings, releasing the room claims General as a
+    -- fallback. Preserve an actual newer choice in another window.
+    local current=self.inputFrame
+    local fallback=not self.chatInputBindingsInstalled and current==_G.ChatFrame1
+    if current and current~=previous and current~=frame and not fallback then return end
+    self:SelectMessageInput(frame)
+  end
 end
 
 function UIManager:ApplyMessageInputDestination(frame,input)
@@ -112,7 +229,9 @@ function UIManager:ClaimMessageInput(frame)
     local util=_G.ChatFrameUtil
     local setLast=util and util.SetLastActiveWindow or _G.ChatEdit_SetLastActiveWindow
     if setLast then
+      local restore=saveDraft(input)
       setLast(input)
+      if restore then restore() end
       self:ApplyMessageInputDestination(frame,input)
     end
   end
@@ -126,7 +245,8 @@ function UIManager:IsMessageInputAvailable(frame)
   local room=Core.Components.WindowManager:GetChatRoom(frame)
   if room then
     local host=room.room
-    return host and host.hub:IsShown() and not host.minimized and not host.tabMinimized
+    return host and host.hub:IsShown() and not host.minimized
+      and (not host.tabMinimized or host==Core.Components.WindowManager.activeRoomTab)
       and (not room.CanSend or room:CanSend())
   end
   local whispers=Core:GetModule("Whispers",true)
@@ -140,6 +260,11 @@ function UIManager:OpenMessageInput(frame,command)
   local window=self:GetChatWindow(frame)
   local input=window and window.editBox
   if not input or input.disableActivate or (InCombatLockdown() and input:IsProtected()) then return false end
+  local wm=Core.Components.WindowManager
+  if frame==_G.ChatFrame1 and wm.activeRoomTab then
+    wm:LeaveRoomTab()
+    if wm.activeRoomTab then return false end
+  end
   local util=_G.ChatFrameUtil
   local activate=util and util.ActivateChat or _G.ChatEdit_ActivateChat
   if not activate then
@@ -235,7 +360,11 @@ function UIManager:ReleaseMessageInput(frame)
   if self.inputFrame==frame then self.inputFrame=nil end
   local window=self:GetChatWindow(frame)
   local input=window and self:GetLayoutEditBox(window)
-  if input and input:HasFocus() and not (InCombatLockdown() and input:IsProtected()) then input:ClearFocus()end
+  if input and Core.Components.WindowManager.activeRoomTab and input:HasFocus() then
+    parkEditor(input)
+  elseif input and input:HasFocus() and not (InCombatLockdown() and input:IsProtected()) then
+    input:ClearFocus()
+  end
   if _G.SELECTED_CHAT_FRAME==frame then
     _G.SELECTED_CHAT_FRAME=_G.ChatFrame1
     if not self.chatInputBindingsInstalled and _G.ChatFrame1 and frame~=_G.ChatFrame1 then
@@ -505,6 +634,7 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
   root.mainBodyHidden = false
   root.mainBodyClipped = true
   root:SetClipsChildren(true)
+  if not minimized and wm.activeRoomTab then wm:RefreshRoomTabBody() end
   self:RefreshMainResizeGrips()
   if self.combatLogBar then self.combatLogBar:UpdateVisibility() end
   wm:ApplyNativeSurface(root, dock)
@@ -519,6 +649,7 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
       wm:AnchorMainContainer(root,self.moverFrame)
     end
     root:SetClipsChildren(minimized)
+    if wm.activeRoomTab then wm:RefreshRoomTabBody() end
     self:RefreshMainResizeGrips()
     if self.combatLogBar then self.combatLogBar:UpdateVisibility() end
     wm:ApplyNativeSurface(root, dock)
@@ -603,6 +734,8 @@ function UIManager:InstallMainControls()
       local search=Core:GetModule("ChatCopy")
       local dock=_G.GENERAL_CHAT_DOCK
       local selected=dock and dock.selected
+      local room=wm.activeRoomTab
+      if room then selected=room.roomController and room.roomController.frame or room.selected end
       if selected and selected~=_G.ChatFrame1 then search:ShowSearch(selected)
       else search:ShowAllSearch(_G.ChatFrame1)end
     end,
