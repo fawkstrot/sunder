@@ -551,7 +551,7 @@ function G:LayoutWindow(window)
   self.compact=self.autoCompact or not profile().rosterShown
   local hasRoster=not options.hasRoster or options.hasRoster(G)
   local showCaption=not options.showCaption or options.showCaption(G)
-  local panelWidth=hasRoster and (self.compact and 26 or Core.Components.WindowManager:PeopleSidebarWidth(width)) or 0
+  local panelWidth=hasRoster and (self.compact and 26 or Core.Components.WindowManager:PeopleSidebarWidth(width,h)) or 0
   self.panel:ClearAllPoints();self.panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-header);self.panel:SetPoint("BOTTOMLEFT",h.hubContent,"BOTTOMLEFT");self.panel:SetWidth(math.max(1,panelWidth));self.panel:SetShown(hasRoster)
   local input=Core:GetModule("UIManager"):GetLayoutEditBox(window)
   if self.CanSend and not self:CanSend()then input=nil end

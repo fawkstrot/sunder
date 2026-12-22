@@ -470,6 +470,7 @@ from work.motion_cases import bind_motion, exercise_motion
 bind_motion(lua)
 for name in ('FadingFrame', 'MessageLine', 'SlidingMessageFrame', 'SlidingMessageFrameLayout', 'SlidingMessageFrameNative'):
     lua.execute(root.joinpath(f'Components/{name}.lua').read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
+lua.execute(root.joinpath('Modules/WhisperPeople.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute('''
 local profile=Core.db.profile
 profile.bodyPadding=8;profile.frameWidth=210;profile.frameHeight=168
@@ -601,8 +602,46 @@ assert(not state.prevEasingHandle and state.slideOffset==0 and state.scrollAtBot
 assert(not Core.Libs.LibEasing.frame:GetScript("OnUpdate"))
 assert(state.messages[#state.messages]:GetAlpha()==1)
 verifyChain()
+
+-- Reuse the full renderer and saturated row pool in a Whispers room.
+cfg.mode="hub";cfg.conversationLayout="list";cfg.enabled=true
+local frame,window=conversation("ChatFrameDivider","Divider-Realm")
+W:OnWindowOpened(frame);W:MoveToWorkspace(frame,"messages");W:OpenMessages()
+W.hub:SetSize(440,300)
+-- Simulate the native resolution of the two content anchors.
+function W.hubContent:GetWidth()return W.hub:GetWidth()-self.points.TOPLEFT.x end
+renderer.hooks[renderer.chatFrame].Hide=renderer.chatFrame.Hide
+function renderer.overlay:UpdateFrame()end
+window.slidingMessageFrame=renderer
+W:LayoutHub();tick(.017)
+local recycled=state.messages[1]
+add(string.rep("Wrapped message ",12));tick(.017)
+add("Latest");tick(.017)
+assert(state.messages[#state.messages-1]==recycled and recycled.sunderHeight>12)
+renderer:SetScrollPosition(2,3)
+add("Unread");tick(.017)
+local height=recycled.sunderHeight
+assert(W.hub:GetWidth()==440 and renderer.slider:GetWidth()>220)
+local function verifyReadback()
+ assert(state.messages[#state.messages-state.scrollIndex+1]==recycled and state.messageOffset==3 and state.unreadMessages,
+  "divider reflow moved the readback anchor or cleared unread")
+end
+verifyReadback()
+local divider=assert(W.peopleDivider,"Whispers divider missing")
+cursorX,mouseDown=W.hub:GetLeft()+W:ConversationListWidth(),true
+divider:GetScript("OnMouseDown")(divider,"LeftButton")
+cursorX=cursorX+300
+divider:GetScript("OnUpdate")(divider,.017)
+assert(W.hub:GetWidth()==440 and renderer.slider:GetWidth()==220 and renderer.viewport:GetWidth()==220)
+verifyReadback()
+mouseDown=false
+divider:GetScript("OnMouseUp")(divider,"LeftButton")
+tick(.017)
+assert(recycled.text:GetWidth()==201 and recycled.sunderHeight>height,"reused message failed to wrap")
+verifyReadback()
+verifyChain()
 ''')
-print('Live General regression passed native arrival bursts, wrapping and reuse, bounded easing, protected rows, readback and wheel recovery.')
+print('Live General regression passed native arrival bursts, wrapping and reuse, bounded easing, protected rows, readback, wheel recovery and Whispers divider reflow.')
 
 from work.room_fixture import lua, root
 bind_motion(lua)

@@ -86,6 +86,30 @@ rail:GetScript("OnMouseUp")(rail)
 mouseDown,cursorY=oldMouse,oldY
 assert(scroll:GetVerticalScroll()==rail.maximum and shown("Archive600-Realm"),"rail did not populate the last saved row")
 assert(#W.savedFavoriteRows<=math.ceil(scroll:GetHeight()/step)+3,"one control was allocated per archived contact")
+-- Reflow the visible pool while reading older contacts. A horizontal drag
+-- must not scan the entire saved archive on every cursor update.
+do
+ local divider=W.peopleDivider
+ local history=Core:GetModule("WhisperTabs")
+ local import,reads=history.ImportArchive,0
+ function history:ImportArchive(...)reads=reads+1;return import(self,...)end
+ local x,held=cursorX,mouseDown
+ local row=shown("Archive600-Realm")
+ local width=row:GetWidth()
+ cursorX,mouseDown=200,true
+ divider:GetScript("OnMouseDown")(divider,"LeftButton")
+ for step=1,3 do
+  cursorX=cursorX+10
+  divider:GetScript("OnUpdate")(divider,.016)
+  assert(row:GetWidth()==width+10*step and row==shown("Archive600-Realm"))
+  assert(scroll:GetVerticalScroll()==rail.maximum and W.selected==selected)
+ end
+ divider:GetScript("OnMouseUp")(divider,"LeftButton")
+ assert(reads==0,"divider reread saved contacts "..reads.." times")
+ history.ImportArchive=import
+ cursorX,mouseDown=x,held
+ divider:GetScript("OnDoubleClick")(divider,"LeftButton")
+end
 local previousMenu,previousPopup,previousDialogs=MenuUtil,StaticPopup_Show,StaticPopupDialogs
 local actions,deleteName={}
 MenuUtil={CreateContextMenu=function(owner,build)

@@ -1,5 +1,11 @@
 # Shared window management
 
+## Resize a people list
+
+In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. It lights up and shows a horizontal resize indicator and a tooltip. Drag left or right to change the list width without resizing the window. Release to save the width for that window. Double-click the line to restore automatic sizing.
+
+Automatic width starts at 130 UI units and grows with larger interface text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers width travels with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
+
 ## Settings, rooms and utility windows
 
 - `Features.lua` defines the Sunder settings tree. Ellesmere Edit UI element links use the registered `preSelectFn` to open the relevant page through `Config:OpenSettings`. The minimap's **Chat windows** submenu offers bulk visibility, size and layout editing. The command reads **Finish editing layout** while editing.
@@ -157,11 +163,7 @@ Roster search is a shared showSearch descriptor capability. Guild retains search
 WindowManager owns shared Inspect actions: resolve existing units, check eligibility/range/combat, recheck identity on click. Never target players or send background inspections. UIManager.ReleaseMessageInput retires closed/read-only selected rooms without moving or clearing drafts.
 
 
-Expanded people lists use WindowManager.PeopleSidebarWidth: one PEOPLE_SIDEBAR_WIDTH=130 px value and 220 px conversation reserve. Only narrow windows shrink below this width; hidden/compact roster modes remain explicit. Features do not supply competing width policies. Rows/actions/scroll indicators remain shared.
-
-
-Current people width: WindowManager.PEOPLE_SIDEBAR_WIDTH=130 is the one source of truth for all expanded lists. PeopleSidebarWidth applies it with narrow-window fallback. This replaces the older 190 px minimum and feature-specific preferred/max/percentage rules; removed width controls cannot override it.
-
+WindowManager.PeopleSidebarWidth applies the shared automatic or saved width and conversation reserve. Rows, actions and scroll indicators remain shared.
 
 Selected person star/pin actions use filled accent artwork alone, without a selected plate or native hover background. WindowManager.RefreshAction owns this policy across all adapters; other action types retain their own feedback. Toaster favorite badges use the filled star and include favorite state in their bounded visible-row cache.
 
@@ -232,7 +234,7 @@ WindowManager supplies the fixed title geometry and the shared surface owns its 
 
 Shared minimum width and height default to 360 × 220. WindowManager's MinimumWindowSize and ClampWindowSize combine them with typography, header action width and content requirements. WindowSizing reads normal geometry, WindowMatching handles per-axis ownership and combat replay, and WindowPosition handles anchored recovery. The resize grip, native restore, room restore, fields and Edit UI use the same policy. The inspector refreshes live dimensions after completed changes. Global changes defer in combat and collapse animations are exempt.
 
-PeopleSidebarWidth now targets 130 px, with PEOPLE_TRANSCRIPT_RESERVE naming the separate 220 px transcript-width reserve. RosterExpandedHeight owns the minimum space needed to show expanded roster controls. Equal pixel values with other purposes are unrelated.
+PEOPLE_SIDEBAR_WIDTH sets the automatic base width. PEOPLE_TRANSCRIPT_RESERVE protects space for messages. RosterExpandedHeight owns the minimum space needed to show expanded roster controls.
 
 RosterRoom:RoomSurfaceLayout delegates alternate view geometry to feature adapters. PartyHistory supplies its archive sidebar and toolbar inset so style refresh, reopen and resize preserve the root fade. The archive adds no solid inset fill or duplicate sidebar rule. Guild info inherits the same root body; its optional member-card separator is retained only beside live chat. CreateTextAction bounds labels to their controls at larger fonts.
 

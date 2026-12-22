@@ -15,6 +15,30 @@ assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:BodyPadding())
 assert(W.previewTabs[2].points.TOPLEFT.y==-W:ConversationRowStep()-W:BodyPadding())
 assert(W.previewTabs[2]:GetWidth()==W:TabWidth())
 assert(W.previewTabChild:GetHeight()==30*W:ConversationRowStep()+W:BodyPadding()*2)
+do
+ local d=assert(W.peopleDivider)
+ local x,held=cursorX,mouseDown
+ cursorX,mouseDown=200,true
+ d:GetScript("OnEnter")(d)
+ assert(d.mark:IsShown() and not d:GetScript("OnUpdate"))
+ d:GetScript("OnLeave")(d)
+ GameTooltip:Hide();drain()
+ assert(not d.mark:IsShown() and not GameTooltip:IsShown(),"tooltip appeared after leaving")
+ d:GetScript("OnEnter")(d);drain()
+ assert(GameTooltip:IsOwned(d) and GameTooltip:IsShown())
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ assert(not GameTooltip:IsShown() and d.mark:IsShown())
+ cursorX=245
+ d:GetScript("OnUpdate")(d,.016)
+ assert(W.previewTabScroll:GetWidth()==175 and W.previewBody.points.TOPLEFT.x==175+W:BodyPadding())
+ mouseDown=false
+ d:GetScript("OnUpdate")(d,.016)
+ assert(not d:GetScript("OnUpdate") and not d.mark:IsShown())
+ assert(W:HubSettings().peoplePaneWidth==175 and cfg.peoplePaneWidth==nil,"preview changed the real window")
+ d:GetScript("OnDoubleClick")(d,"LeftButton")
+ assert(W.previewTabScroll:GetWidth()==130)
+ cursorX,mouseDown=x,held
+end
 W.previewTabScroll:SetHeight(180);W.previewTabScroll:SetVerticalScroll(0)
 W.previewTabScroll:GetScript("OnMouseWheel")(W.previewTabScroll,-1);assert(W.previewTabScroll:GetVerticalScroll()>0)
 W:SelectPreviewConversation(30)
@@ -44,8 +68,96 @@ assert(window.slidingMessageFrame:GetParent()==W.hubContent)
 local favorites=W:GetWorkspace('group2');favorites:OpenMessages();favorites:RefreshHubStyle()
 assert(not favorites.contactPane and not favorites.contactScroll)
 assert(favorites:ConversationListWidth()==Core.Components.WindowManager.PEOPLE_SIDEBAR_WIDTH)
+-- A drag changes both pane bounds immediately, but saves only on release.
+local cursor,mouseDown=GetCursorPosition,IsMouseButtonDown
+local function drag(host,delta)
+  local handle=assert(host.peopleDivider,"missing Whispers people divider")
+  assert(handle:IsShown() and not handle:GetScript("OnUpdate"))
+  local hub,settings=host.hub,host:HubSettings()
+  local width,height,left,top=hub:GetWidth(),hub:GetHeight(),hub:GetLeft(),hub:GetTop()
+  local x,held=(left+130)*.75,true
+  local scale,handleScale=hub.GetEffectiveScale,handle.GetEffectiveScale
+  hub.GetEffectiveScale=function()return .75 end
+  handle.GetEffectiveScale=hub.GetEffectiveScale
+  GetCursorPosition=function()return x,(top-100)*.75 end
+  IsMouseButtonDown=function(button)return held and button=="LeftButton" end
+  handle:GetScript("OnMouseDown")(handle,"LeftButton")
+  x=x+delta*.75
+  handle:GetScript("OnUpdate")(handle,.016)
+  assert(host.tabScroll:GetWidth()==130+delta and host.hubContent.points.TOPLEFT.x==130+delta,"live split lost cursor scale")
+  assert(settings.peoplePaneWidth==nil,"drag persisted before release")
+  held=false
+  handle:GetScript("OnMouseUp")(handle,"LeftButton")
+  assert(not handle:GetScript("OnUpdate") and settings.peoplePaneWidth==130+delta)
+  assert(hub:GetWidth()==width and hub:GetHeight()==height and hub:GetLeft()==left and hub:GetTop()==top)
+  hub.GetEffectiveScale,handle.GetEffectiveScale=scale,handleScale
+  GetCursorPosition,IsMouseButtonDown=cursor,mouseDown
+end
+local function reset(host)
+  local handle=host.peopleDivider
+  handle:GetScript("OnDoubleClick")(handle,"LeftButton")
+  assert(host:HubSettings().peoplePaneWidth==nil and host.tabScroll:GetWidth()==130)
+end
+assert(favorites~=W,"expected a distinct custom group")
+drag(W,60)
+assert(favorites:ConversationListWidth()==130)
+drag(favorites,32)
+assert(W:ConversationListWidth()==190 and cfg.peoplePaneWidth==190)
+reset(favorites)
+
+local wide=W.hub:GetWidth()
+W.hub:SetWidth(380);W:LayoutHub()
+assert(W:ConversationListWidth()==160 and W.hubContent.points.TOPLEFT.x==160 and cfg.peoplePaneWidth==190)
+W.hub:SetWidth(380.25);W:LayoutHub()
+do
+ local d=W.peopleDivider
+ local x,held=cursorX,mouseDown
+ cursorX,mouseDown=110,true
+ assert(W:ConversationListWidth()==160.25)
+ for _,delta in ipairs({0,1,-1}) do
+  d:GetScript("OnMouseDown")(d,"LeftButton")
+  cursorX=cursorX+delta
+  d:GetScript("OnUpdate")(d,.016)
+  d:GetScript("OnMouseUp")(d,"LeftButton")
+  assert(cfg.peoplePaneWidth==190,"click at fractional width overwrote the saved name width")
+  assert(W:ConversationListWidth()==160.25 and not d:GetScript("OnUpdate"))
+ end
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ cursorX=80
+ d:GetScript("OnUpdate")(d,.016)
+ assert(W:ConversationListWidth()==130)
+ cursorX=110
+ d:GetScript("OnMouseUp")(d,"LeftButton")
+ assert(cfg.peoplePaneWidth==190 and W:ConversationListWidth()==160.25)
+ cursorX,mouseDown=x,held
+end
+W.hub:SetWidth(wide);W:LayoutHub()
+assert(W.hubContent.points.TOPLEFT.x==190)
+cfg.conversationLayout="tabs";W:RefreshHubStyle()
+assert(not W.peopleDivider:IsShown() and not W.peopleDivider:GetScript("OnUpdate"))
+cfg.conversationLayout="list";W:RefreshHubStyle()
+assert(W.peopleDivider:IsShown() and W.tabScroll:GetWidth()==190)
+do
+ local d=W.peopleDivider
+ local x,held=cursorX,mouseDown
+ cursorX,mouseDown=100,true
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ cursorX=101
+ d:GetScript("OnMouseUp")(d,"LeftButton")
+ assert(cfg.peoplePaneWidth==190,"a click with one unit of jitter saved a new width")
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ cursorX=130
+ d:GetScript("OnUpdate")(d,.016)
+ assert(W.tabScroll:GetWidth()>190)
+ W:SetMinimized(true,true)
+ assert(not d:IsShown() and not d:GetScript("OnUpdate") and cfg.peoplePaneWidth==190)
+ W:SetMinimized(false,true)
+ assert(d:IsShown() and W.tabScroll:GetWidth()==190 and d.points.TOPLEFT.x==190)
+ cursorX,mouseDown=x,held
+end
+reset(W)
 ''')
-print('People layout passed: shared minimum with proportional split, separate title, native/sample right-pane bounds, 30 vertical rows, wheel scrolling and selection reveal, sorting/pinning, horizontal insertion marker, edge scrolling, minimized navigation and reversible tab layout.')
+print('People layout passed: independent resizable name panes, preview isolation, reset and narrow bounds, native/sample right-pane bounds, 30 vertical rows, wheel scrolling and selection reveal, sorting/pinning, horizontal insertion marker, edge scrolling, minimized navigation and reversible tab layout.')
 
 # Exercise the complete timed scenario with the new layout loaded.
 run_timed_scenario()

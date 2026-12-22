@@ -101,6 +101,8 @@ function methods:SetTellTarget(target) self.inputTarget=target end
 function methods:IsProtected() return false end
 UIParent=CreateFrame("Frame","UIParent");UIParent:SetSize(1920,1080)
 GameTooltip=CreateFrame("GameTooltip")
+function GameTooltip:SetOwner(owner) self.owner=owner end
+function GameTooltip:IsOwned(owner) return self.owner==owner end
 timers={}
 C_Timer={After=function(_,fn) timers[#timers+1]=fn end,NewTicker=function(_,fn) return {fn=fn} end}
 function drain() local safety=0;while #timers>0 do local q=timers;timers={};for _,fn in ipairs(q) do fn() end;safety=safety+1;assert(safety<20,"timer cycle") end end
@@ -149,7 +151,7 @@ end
 ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(600,250)
 ''')
     lua.execute('Core:GetModule("Config").Pages={messages=function() return {args={section1={args={}}}} end}')
-    for name in ['utils.lua','Components/WindowManager.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
+    for name in ['utils.lua','Components/WindowManager.lua','Components/PeopleDivider.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
         lua.execute(root.joinpath(name).read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
     lua.execute('''
 Core.db.profile.whispers=clone(Core.defaults.profile.whispers)

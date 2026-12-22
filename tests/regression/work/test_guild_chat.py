@@ -98,8 +98,32 @@ local filtered=G.filtered
 assert(Core.Components.WindowManager:PeopleSidebarWidth(600)==130,"shared width drifted")
 G.room.hub:SetWidth(500);ui:RefreshChatFrameLayout(G.frame)
 assert(not G.compact and G.panel:GetWidth()<=190 and window.slidingMessageFrame.layoutWidth==500-G.panel:GetWidth())
+do
+ local divider=assert(h.peopleDivider,"expanded Guild roster needs a divider")
+ local settings,original,height=h:HubSettings(),panel:GetWidth(),h.hub:GetHeight()
+ assert(divider:IsShown() and not divider:GetScript("OnUpdate") and settings.peoplePaneWidth==nil)
+ local cursor,pressed,x=GetCursorPosition,IsMouseButtonDown,original
+ GetCursorPosition=function()return x,200 end
+ IsMouseButtonDown=function()return true end
+ divider:GetScript("OnMouseDown")(divider,"LeftButton")
+ x=x+20
+ divider:GetScript("OnUpdate")(divider,.02)
+ assert(panel:GetWidth()==x and G.column.points.TOPLEFT.x==x and smf.layoutWidth==500-x,"Guild split failed to reflow while held")
+ assert(h.hub:GetWidth()==500 and h.hub:GetHeight()==height)
+ divider:GetScript("OnMouseUp")(divider,"LeftButton")
+ assert(not divider:GetScript("OnUpdate") and settings.peoplePaneWidth==x)
+ ui:RefreshChatFrameLayout(G.frame)
+ assert(panel:GetWidth()==x)
+ divider:GetScript("OnDoubleClick")(divider,"LeftButton")
+ assert(settings.peoplePaneWidth==nil and panel:GetWidth()==original and smf.layoutWidth==500-original)
+ divider:GetScript("OnMouseDown")(divider,"LeftButton")
+ assert(divider:GetScript("OnUpdate"))
+ GetCursorPosition,IsMouseButtonDown=cursor,pressed
+end
 G:ToggleRoster();assert(G.compact and not gp.rosterShown)
+assert(not h.peopleDivider:IsShown() and not h.peopleDivider:GetScript("OnUpdate"),"compact Guild kept a live divider")
 G:ToggleRoster();assert(not G.compact and gp.rosterShown)
+assert(h.peopleDivider:IsShown())
 G.room.hub:SetWidth(340);ui:RefreshChatFrameLayout(G.frame)
 assert(not G.compact and G.panel:GetWidth()==130 and G.room.hub:GetWidth()>=Core.Components.WindowManager:MinimumWindowSize(G.room))
 G:ToggleRoster();G:ToggleRoster();assert(not G.compact and gp.rosterShown)
@@ -1078,6 +1102,7 @@ G.rosterFilters.buttons[2]:GetScript("OnClick")();assert(#G.filtered==1 and G.fi
 G:ToggleMemberFavorite(c);G:SetRosterFilter("favorites");assert(#G.filtered==1 and G.filtered[1]==c,"offline favorites disappeared")
 G:SetRosterFilter("all");G.room.hub:SetSize(1000,450)
 G:ShowGuildInfo();assert(G.infoDrawer:IsShown() and G.infoDashboardSpecs[2].label=="Class presence")
+assert(not G.room.peopleDivider:IsShown(),"Guild info retained the live transcript divider")
 assert(not G.column:IsShown() and G.infoDrawer:GetWidth()==G.room.hub:GetWidth()-G.panel:GetWidth())
 assert(G.room.hubActionButtons.Info.actionSelected)
 local whisper=W.OpenSavedFavorite;local sent=0;W.OpenSavedFavorite=function()sent=sent+1 end

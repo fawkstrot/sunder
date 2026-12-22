@@ -5,9 +5,31 @@ local W = Core:GetModule("Whispers")
 function W:IsConversationList() return self:Settings().conversationLayout ~= "tabs" end
 function W:ConversationListWidth()
   local width = self.hub and self.hub:GetWidth() or self:HubSettings().hubWidth or 540
-  return Core.Components.WindowManager:PeopleSidebarWidth(width)
+  return Core.Components.WindowManager:PeopleSidebarWidth(width,self)
 end
 function W:ConversationBodyLeft() return self:ConversationListWidth() end
+-- A horizontal drag changes no membership, order or vertical offsets. Reuse
+-- the visible saved rows instead of importing and sorting the full archive.
+function W:ResizePeoplePane()
+  if not self:LayoutHubContent() then return end
+  if self.previewActive then
+    self:PositionConversationBody()
+    self:LayoutConversationStrip(true)
+    self:LayoutPeopleRows(true)
+  else
+    self.tabChild:SetWidth(self:ConversationListWidth())
+    for _, frame in ipairs(self.hubOrder) do
+      local tab = self.hubTabs[frame]
+      if tab and tab:IsShown() then self:StyleConversationTab(tab) end
+    end
+    if self.peopleEmpty then self.peopleEmpty:SetWidth(self:TabWidth()) end
+    self.savedFirst = nil
+  end
+  self:RefreshConversationNavigation(not not self.previewActive)
+  self:ApplyRoomStructure(self:ConversationListWidth())
+  self:RefreshWorkspaceClipRects()
+end
+
 function W:ConversationRowHeight() return Core.Components.WindowManager:PersonRowHeight(self) end
 function W:ConversationRowStep() return self:ConversationRowHeight() end
 local function scrollFor(host, preview)
@@ -228,6 +250,8 @@ function W:LayoutHub()
   layout(self)
   if self:IsConversationList() and self.hub and not self.collapseAnimation then
     self:PositionConversationBody();self:LayoutConversationStrip(not not self.previewActive);self:LayoutPeopleRows(not not self.previewActive)
+    -- Restore the hit target after collapse even if the outer size is unchanged.
+    self:ApplyRoomStructure(self:ConversationListWidth())
   end
 end
 function W:PresentCollapsedHeader()

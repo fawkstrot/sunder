@@ -257,6 +257,14 @@ local function PaintWindowHeader(surface,height,bronze,band,r,g,b,alpha)
   rule:SetShown(not band and alpha>0)
   shadow:SetShown(not band and alpha>0)
 end
+-- Give the passive rule and its hit target the same root coordinates. A button
+-- anchored through a moving texture can lag behind the list during a drag.
+function Manager:AnchorPeopleDivider(region, root, width, top)
+  region:ClearAllPoints()
+  region:SetPoint("TOPLEFT", root, "TOPLEFT", width, -top-6)
+  region:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", width, 7)
+end
+
 -- One surface implementation for every chat type. Adapters supply geometry only.
 function Manager:ApplySurface(root,options)
   options=options or {}
@@ -335,7 +343,7 @@ function Manager:ApplySurface(root,options)
   paint(t.fade,color,alpha,options.fade~=false)
   t.sidebar:ClearAllPoints();t.sidebar:SetPoint("TOPLEFT",root,"TOPLEFT",1,-listTop);t.sidebar:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",1,1);t.sidebar:SetWidth(math.max(1,sidebar-1))
   t.sidebar:SetColorTexture(.025,.03,.04,alpha+(1-alpha)*math.min(.4,alpha*.7));t.sidebar:SetShown(sidebar>0)
-  t.divider:ClearAllPoints();t.divider:SetPoint("TOPLEFT",root,"TOPLEFT",sidebar,-listTop-6);t.divider:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",sidebar,7);t.divider:SetWidth(1)
+  self:AnchorPeopleDivider(t.divider,root,sidebar,listTop);t.divider:SetWidth(1)
   t.divider:SetColorTexture(.64,.69,.76,alpha>0 and .18 or 0);t.divider:SetShown(sidebar>0)
   PaintWindowHeader(t,top,bronze,band,headerRed,headerGreen,headerBlue,headerAlpha)
   ShapeWindowBacking(t,mask)
@@ -1045,6 +1053,7 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   if minimized then self:SaveHubGeometry() end
   self:StopHubMove()
   self.hubResize:FinishResize()
+  if self.peopleDivider then self.peopleDivider:Hide() end
   -- Guard adapter size callbacks before any anchoring or presentation changes.
   self.collapseAnimation = true
   self.hubContent:SetClipsChildren(true)
@@ -1563,15 +1572,6 @@ function Manager:PresentRoomBody(host,shown,alpha)
 end
 function Manager:SidebarWidth(width,preferred,minimum,maximum,reserve)
   return math.max(1,math.min(math.max(minimum,math.min(maximum,preferred)),math.max(1,width-reserve)))
-end
-
--- One width for all expanded people lists; narrow roots preserve message space.
-Manager.PEOPLE_SIDEBAR_WIDTH=130
-Manager.PEOPLE_TRANSCRIPT_RESERVE=220
-function Manager:PeopleSidebarWidth(width)
-  local typeSize=tonumber(Core.db.profile.tabFontSize) or 13
-  local preferred=self.PEOPLE_SIDEBAR_WIDTH+math.max(0,math.min(60,(typeSize-14)*7))
-  return math.max(1,math.min(preferred,width-self.PEOPLE_TRANSCRIPT_RESERVE))
 end
 
 -- Scroll owners supply a top-origin offset and range. Pointer geometry and

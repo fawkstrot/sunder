@@ -173,6 +173,33 @@ h:SetMinimized(true,true);Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");asse
 Party:OnGroupMessage("CHAT_MSG_PARTY","LocalGUID");Party:OnGroupMessage("CHAT_MSG_RAID","Other");assert(Party.unread==1 and pulses==1)
 h.hubActionButtons.Roster:GetScript("OnClick")();drain();for i=1,30 do local tick=h.hub:GetScript("OnUpdate");if tick then tick(h.hub,.02)end end;assert(not h.minimized and cfg.rosterShown and Party.unread==0)
 assert(pulses==1,"Party replay or acknowledgement pulsed unread")
+do
+ local divider=assert(h.peopleDivider,"expanded Party roster needs a divider")
+ local cursor,pressed,x=GetCursorPosition,IsMouseButtonDown,Party.panel:GetWidth()
+ local settings=h:HubSettings()
+ local locked=settings.movementLocked
+ assert(divider:IsShown() and not divider:GetScript("OnUpdate") and settings.peoplePaneWidth==nil)
+ GetCursorPosition=function()return x,200 end
+ IsMouseButtonDown=function()return true end
+ for _,guard in ipairs({"lock","combat"}) do
+  divider:GetScript("OnMouseDown")(divider,"LeftButton")
+  settings.movementLocked,combat=guard=="lock",guard=="combat"
+  x=x+20
+  divider:GetScript("OnUpdate")(divider,.02)
+  assert(not divider:GetScript("OnUpdate") and settings.peoplePaneWidth==nil,"Party divider ignored "..guard)
+  settings.movementLocked,combat=locked,false
+ end
+ divider:GetScript("OnMouseDown")(divider,"LeftButton")
+ local width=Party.panel:GetWidth()
+ x=x+16
+ divider:GetScript("OnUpdate")(divider,.02)
+ divider:GetScript("OnMouseUp")(divider,"LeftButton")
+ assert(Party.panel:GetWidth()==width+16 and settings.peoplePaneWidth==width+16)
+ assert(window.slidingMessageFrame.layoutWidth==h.hub:GetWidth()-width-16 and not divider:GetScript("OnUpdate"))
+ divider:GetScript("OnDoubleClick")(divider,"LeftButton")
+ assert(settings.peoplePaneWidth==nil and Party.panel:GetWidth()==width)
+ GetCursorPosition,IsMouseButtonDown=cursor,pressed
+end
 manager.PulseUnreadIndicator=pulse
 Party:ToggleMemberFavorite(Party.members[2]);assert(W:IsPersonFavorite("party tank"))
 W:SetPersonFavorite("party tank","Party Tank",false);assert(not Party:IsMemberFavorite(Party.members[2]))
@@ -427,6 +454,7 @@ cfg.autoOpen=automatic
 assert(Party.historyPanel.transcript.points.BOTTOMRIGHT.x==0 and Party.historyPanel.transcript.points.BOTTOMRIGHT.y==0)
 assert(Party.historyPanel:IsShown() and not Party.column:IsShown() and not Party:CanSend())
 assert(not Party.panel:IsShown() and not Party.conversationLabel:IsShown() and not Party.motdLabel:IsShown(),"live labels bleed through archive")
+assert(not Party.room.peopleDivider:IsShown(),"Party archive exposed a live roster divider")
 assert(Party.historyPanel.transcript.lines and #Party.historyPanel.transcript.lines==1)
 local show=Party.panel:GetScript("OnShow")
 Party.panel:SetScript("OnShow",function()error("archive refresh flashed live roster and rescheduled work")end)
@@ -609,6 +637,7 @@ end
 local badge=r.room.unreadBadge
 while practice.index<#practice.events do
  practice:Step()
+ assert(not r.room.peopleDivider or not r.room.peopleDivider:IsShown(),"practice exposed a live roster divider")
  if practice.lastEvent=="message" and r.kind=="Whispers" and practice.index==5 then
    assert(r.selectedMember=="Elowen" and r.records.Mira.unread==1 and r.room.minimizedWhispers[1].person==r.records.Mira)
    local hint=tooltip(badge)

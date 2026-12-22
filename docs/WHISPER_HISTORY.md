@@ -142,7 +142,9 @@ Native conversations and read-only transcripts use centered muted date labels be
 
 Known character names use the shared class-color policy in conversation labels, picker rows, cards, previews, tooltips and saved-history views. New checkpoints retain sender/class tokens per message and class metadata on archived contacts, separately from original text and receipt times. Native backfill carries these fields into the next save and renderer. Unknown legacy classes stay neutral. Class coloring does not change conversation identity, recipients, native link payloads or the plain-text copy action.
 
-Expanded people panes use the shared 130 px target. The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
+Whispers and each custom group remember their own people list width. Outside combat, unlock the window and drag the [divider beside the expanded list](WINDOW_MANAGEMENT.md#resize-a-people-list). Release to save or double-click to restore automatic sizing.
+
+The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
 Whispers workspaces can minimize into tabs above General with the shared minus action. Tabs show nonzero unread counts and restore their original window. Whispers toasters anchor above General and its tab strip while tabbed, then return to the Whispers window on restore. Per-character window state preserves tab minimization across reload; simulation restores the prior real tab state.
 

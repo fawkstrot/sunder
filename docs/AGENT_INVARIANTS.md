@@ -57,7 +57,7 @@ A favorite is a contact, not proof of conversation history. Contact-only favorit
 
 - Party/Raid duplicate suppression is a side-effect-free per-frame filter while its room is open, including minimized; never rewrite General subscriptions. Player Inspect actions share WindowManager eligibility/identity checks. Closed/read-only rooms release Enter through UIManager without moving drafts. Guild and Party dim confirmed-offline members. Whispers also dims unconfirmed presence.
 
-- Whispers/Guild/Party expanded people lists must use WindowManager.PeopleSidebarWidth (sole PEOPLE_SIDEBAR_WIDTH=130 px, shared narrow-window reserve); do not reintroduce feature-specific minimums or transcript reserves. Compact/hidden roster modes remain explicit.
+- WindowManager owns the name divider and PeopleSidebarWidth for Whispers, custom groups, Guild and Party. Keep the automatic 130-unit base, font adjustment and shared 220-unit conversation reserve. Save only the chosen width in the owning window on release. Double-click removes the override. Shrinking the window never changes the preference. Keep the drag target clear of the scrollbar and inactive in compact, hidden or alternate layouts. Reflow preserves readback and reuses the visible contact pool without rescanning history.
 
 - All-window timestamps default on with one shared master off switch; versioned upgrades must never re-enable a later explicit off choice. All-window timestamps are formatted by the shared TextProcessing processor from original receipt times, never embedded into saved text. Preserve opt-out/per-window preferences when global scope is off. Selected favorite/pin actions use filled icons without selected background plates; use the shared action styling and filled favorite toaster badge.
 

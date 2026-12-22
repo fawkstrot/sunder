@@ -177,3 +177,21 @@ Listen for the native confirmation opening. Validate both the referral and the v
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 4 | PASS | - | BASELINE | Two focused and all 36 standard roots passed with the Blizzard source comparison. The settings registry and GroupAccess lacked the requested permission and approval path. The new settings assertion failed on that absence. |
 | 1 | 4 / 4 | PASS | PASS | KEPT | The native popup callback validated the recommender and invitation twice. Synthetic tests accepted only the granted suggestion and preserved manual prompts. Two focused and 36 standard roots, 19 named tests, the Whitelist scenario against baseline, both visual checks, ZIP comparisons and dry run passed. Two independent reviewers approved. Translation work remains deferred by request. See [delivery notes](docs/CONTEXT.md). |
+
+## 2026-12-22 · Adjustable name panes
+
+Start at `d49c429` on `codex/sunder-divider` with the 36 standard regression roots, six focused roots and synthetic simulator data. The player approved dragging the divider to fit longer names, saving and resetting each window independently. Score one point per complete behavior, with no partial credit.
+
+1. Hovering the seam reveals a horizontal drag indicator and an explanatory tooltip. The list scrollbar remains independently usable.
+2. Dragging a Whispers or custom group divider updates the list, transcript and seam together without resizing the window or losing the reading position.
+3. The expanded Guild and Party rosters support the same drag, and alternate or collapsed views retain their own behavior.
+4. Release saves only that window's preference. Narrow layouts respect the 220-unit conversation reserve without replacing the preferred width. Double-click restores the shared font-aware default.
+5. The control respects locks and combat, retires on hide or cancellation, isolates previews and performs no idle drag work.
+
+Extend WindowManager's existing width policy, route both room layouts through it and exercise the real renderer. Require the focused and full suites, simulator checks in both styles, package checks, a Forever dry run and independent review. Reject any regression in stored geometry, message history, scrollbar access or name pane visibility.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 5 | PASS | - | BASELINE | Six focused and all 36 regression roots passed, including the optional Blizzard source check. The shared width used only font size and available space. The passive divider had no hover, drag, persistence or reset. |
+| 1 | 4 / 5 | FAIL | REJECT | REVERTED | The shared divider passed the original suites. Review found a click in a narrow 380.25-unit window rounded 160.25 to 160 and overwrote a saved 190. Reproduced in the Whispers fixture and restored the base. Retain the exact starting width until meaningful movement and test the profile round trip. |
+| 2 | 5 / 5 | PASS | PASS | KEPT | Keep the starting width exact until the pointer moves at least two units. Clicks, jitter and returning to the start preserved the preference after widening. Main Whispers width also survives profile transfer. Seven focused and 36 standard roots, 20 named simulator tests, both visual styles, both ZIPs and the Forever dry run passed. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |

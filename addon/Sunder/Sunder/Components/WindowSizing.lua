@@ -150,6 +150,7 @@ local function stop(window)
     end
   elseif host and host.hub then
     host:StopHubMove()
+    if host.peopleDivider then host.peopleDivider:Refresh() end
     finish(host.hubResize)
     finish(host.roomResize)
   end

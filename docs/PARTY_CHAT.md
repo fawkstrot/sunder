@@ -53,7 +53,7 @@ Open Party/Raid Chat (including minimized) filters group copies from General wit
 Pressing Enter with the room selected starts chat in the current Party, Raid, or Instance channel. Each activation restores that channel and preserves any draft. Use the slash shortcut to open General for commands.
 
 
-The expanded people-column target is 130 px, owned solely by WindowManager.PEOPLE_SIDEBAR_WIDTH and applied through PeopleSidebarWidth. This supersedes measured-name, saved maximum and percentage sizing; narrow windows still preserve transcript space.
+Outside combat, unlock the Party/Raid window and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Release to save the width for both Party and Raid. Double-click to restore automatic sizing.
 
 
 The shared TextProcessing label adapter removes the redundant native channel label only inside this registered room, retaining sender links and message text. General/other tabs keep their channel context. Saved history remains original native text.
@@ -89,6 +89,6 @@ The archive merges messages and roster entries chronologically, caches the merge
 
 Archive member previews, selected-group summaries and preview tooltips omit the viewing character. Display counts include only other names seen. GUID matching also hides the player’s former names; legacy records fall back to realm-aware exact character names. Saved rosters, messages and chronological roster events remain complete. Self-only snapshots show “No other members recorded.”
 
-Archive surfaces inherit the Party root’s body backing and edge fade. PartyHistory supplies archive sidebar and toolbar geometry through RoomSurfaceLayout, including later appearance refreshes. The archive toolbar remains above the transcript fade. Its member preview uses the shared 130 px people-pane target. The fixed header and expanded-window minimums use the same WindowManager geometry as General, Combat Log, Guild and Whispers.
+Archive surfaces inherit the Party root’s body backing and edge fade. PartyHistory supplies archive sidebar and toolbar geometry through RoomSurfaceLayout, including later appearance refreshes. The archive toolbar remains above the transcript fade. The **Previous groups** member preview always uses automatic width. The fixed header and expanded-window minimums use the same WindowManager geometry as General, Combat Log, Guild and Whispers.
 
 **Arrange window → Minimize to General** puts Party or Raid in a tab above General and shows a badge for unread messages. The receiver, group transitions, history and duplicate suppression remain active while tabbed. Automatic joins preserve this state; click the tab to restore. Directional collapse remains available separately.

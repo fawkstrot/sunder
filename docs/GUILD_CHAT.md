@@ -19,7 +19,8 @@ The header close button hides the room while retaining its native recipient/hist
 - The caption shows a slightly larger guild name with the bounded message of the day beneath it. The MOTD is excluded from the dedicated transcript/recall. Guild Info opens a responsive body drawer, sharing the window shell.
 - Search matches names, ranks and permitted public notes. Enter leaves search; Escape clears it. Offline inclusion is optional and never changes the native guild roster's global preference.
 - Left-click selects a member/card without opening a whisper. Double-click or an explicit Whisper action opens the recipient without sending. Context actions include identity-checked Inspect when a nearby unit is available. Invite or other explicit actions resolve the current identity when clicked; opening a card performs none of them.
-- All expanded people lists use the single WindowManager 130 px target and shared narrow-window reserve. Short layouts compact the roster; Show members restores enough room instead of silently doing nothing. Clicking the member count on a collapsed header restores the room and reveals the roster.
+- Outside combat, unlock Guild and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Release to save the width or double-click to restore automatic sizing.
+- Short windows compact the roster. Choose **Show members** to make room for it. Clicking the member count on a collapsed header restores the room and reveals the roster.
 
 Officer notes are discarded at the API boundary and never stored. Roster/note caches are session-only. No automatic roster editing, invitations, inspect requests or messages occur.
 
@@ -125,9 +126,6 @@ Guild and Whispers now use the same compact row component and balanced vertical 
 2026-11-14 shared favorites: Guild stars and Whispers stars now refer to the same saved person. Marking a guild member creates a saved Whispers favorite without opening chat, generating history or focusing input. Unstarring in either view refreshes both. Existing guild-only favorites migrate once before guild-change cleanup and remain personal favorites after leaving/changing guild. Pins remain independent of this change.
 
 2026-11-14 architecture: Guild shell, roster/transcript geometry, native-slot recovery/state restore and bounded recall moved into Components/RosterRoom.lua, shared with Party Chat. Guild retains native filters, guild lifecycle, roster/public notes and Info adapter. Existing user geometry/history and behaviors are preserved; all Guild regressions remain required.
-
-
-Current expanded people-column width is 130 px, owned solely by WindowManager.PEOPLE_SIDEBAR_WIDTH and applied through PeopleSidebarWidth. This supersedes measured-name, saved maximum and percentage sizing; narrow windows still preserve transcript space.
 
 
 The shared TextProcessing label adapter removes the redundant native channel label only inside this registered room, retaining sender links and message text. General/other tabs keep their channel context. Saved history remains original native text.

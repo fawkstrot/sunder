@@ -12,7 +12,7 @@ function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
     if width~=self.hub:GetWidth() or height~=self.hub:GetHeight() then self.hub:SetSize(width,height) end
   end
   local cfg=self:Settings();local unified=self:UsesChatAppearance()
-  local top=self:HeaderHeight()
+  local listTop=self:HeaderHeight()+(toolbarHeight or (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0))
   -- Practice can overlap a live room on smaller screens. Keep its private
   -- transcript legible without changing the player's chat transparency.
   local opaque=self.isolatedRoom
@@ -22,11 +22,12 @@ function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
     headerColor=not unified and cfg.hubBackgroundColor or nil,
     headerOpacity=opaque and 1 or not unified and cfg.hubHeaderOpacity or nil,
     borderOpacity=not unified and cfg.hubBorderOpacity or nil,
-    sidebarWidth=sidebarWidth,listTop=top+(toolbarHeight or (self.PeopleFilterHeight and self:PeopleFilterHeight() or 0)),
+    sidebarWidth=sidebarWidth,listTop=listTop,
     bodyVisible=not not (not self.minimized or self.collapseAnimation or self.transitionBody),
     fade=not opaque and (unified or cfg.hubUseChatFade),
   })
   self.whisperSurface=self.roomStructure.bodyFrame
+  Core.Components.WindowManager:LayoutPeopleDivider(self,sidebarWidth,listTop)
   if self.roomResize then self.roomResize:SetShown(not self.minimized and not Core.sunderMoverUnlocked)end
 end
 
@@ -509,7 +510,7 @@ function W:ScheduleHubLayout()
   C_Timer.After(0, function () self.hubLayoutPending = nil; self:LayoutHub() end)
 end
 
-function W:LayoutHub()
+function W:LayoutHubContent()
   if not self.hub or self.minimized or self.collapseAnimation then return end
   local ui = Core:GetModule("UIManager")
   local height = 0
@@ -527,7 +528,11 @@ function W:LayoutHub()
     local window = ui:GetChatWindow(frame)
     if window then self:LayoutWindow(window) end
   end
-  self:LayoutHubTabs()
+  return true
+end
+
+function W:LayoutHub()
+  if self:LayoutHubContent() then self:LayoutHubTabs() end
 end
 
 function W:LayoutWindow(window)
