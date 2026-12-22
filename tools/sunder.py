@@ -74,6 +74,12 @@ def check():
         data = addon[Path("Media/Brand") / f"{name}.tga"]
         with Image.open(io.BytesIO(data)) as im:
             assert im.size == (size, size) and im.mode == "RGBA"
+            if name == "SunderSettings":
+                alpha = im.getchannel("A")
+                assert alpha.crop((0, 0, size, 8)).getextrema() == (0, 0), "Settings emblem needs a transparent margin"
+                assert all(alpha.getpixel(p) == 0 for p in ((18, 192), (494, 192), (95, 410), (420, 410), (256, 504)))
+                assert alpha.crop((160, 150, 350, 336)).getextrema() == (255, 255), "Preserve the stone and rune"
+                assert sum(alpha.histogram()[1:255]) > size, "Antialias the shield outline"
         assert data[2] == 2, "WoW textures must be uncompressed true-color TGA"
 
     lua = LuaRuntime()

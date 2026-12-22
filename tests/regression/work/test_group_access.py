@@ -122,6 +122,50 @@ event(nil,"GROUP_ROSTER_UPDATE"); step(5); assert(resets==1 and #sent==2 and not
 fresh(); ask(); step(59); assert(#sent==1 and resets==0)
 step(1); online=false; step(2); assert(#sent==2 and sent[2]:find("canceled") and resets==0 and not timer)
 fresh(); ask(); online=nil; step(6); assert(resets==0)
+-- A request starts online. Check the actual obstruction during the next minute.
+fresh(); online=false; ask()
+assert(#sent==0 and not timer and resets==0 and notice:find("online when requesting",1,true))
+local function checkTimeout(reason)
+  assert(#sent==1 and resets==0 and timer)
+  step(1)
+  local expected="Reset canceled. "..reason
+  assert(sent[2]==expected, tostring(sent[2]).." / expected "..expected)
+  assert(notice==expected, tostring(notice))
+  online=false; leader=true; event(nil,"PARTY_LEADER_CHANGED"); step(2)
+  assert(#sent==2 and resets==0 and not timer)
+end
+local missedLead="I wasn't party leader when the requester went offline."
+fresh(); leader=false; ask(); online=false; step(59)
+checkTimeout(missedLead)
+-- A reconnect or a later promotion must not obscure the missed opportunity.
+fresh(); leader=false; ask(); online=false; step(5); online=true; step(54)
+checkTimeout(missedLead)
+fresh(); leader=false; ask(); online=false; step(5); online=true; leader=true; step(54)
+checkTimeout(missedLead)
+fresh(); leader=false; ask(); step(59)
+checkTimeout("I wasn't party leader when the request timed out.")
+fresh(); ask(); step(59)
+checkTimeout("The requester was still online after 60 seconds.")
+fresh(); ask(); online=nil; step(59)
+checkTimeout("I couldn't confirm the requester went offline in time.")
+-- An unreadable role must never authorize a reset or get reported as missing.
+local savedLeader=UnitIsGroupLeader
+fresh(); ask(); online=false
+UnitIsGroupLeader=function() return "secret" end
+step(59)
+checkTimeout("I couldn't confirm party leadership in time.")
+UnitIsGroupLeader=savedLeader
+-- Remembering an earlier disconnect is only for feedback. A later reset still
+-- requires both live conditions and may run once before the deadline.
+fresh(); leader=false; ask(); online=false; step(2)
+online=true; leader=true; event(nil,"PARTY_LEADER_CHANGED"); step(55)
+assert(#sent==1 and resets==0)
+online=false; event(nil,"UNIT_CONNECTION"); step(4)
+assert(resets==1 and #sent==1)
+online=true; step(4); assert(resets==1 and #sent==2 and not timer)
+-- Both conditions first hold at the deadline. The strict cutoff still wins.
+fresh(); ask(); step(59); online=false
+checkTimeout("The 60-second window expired.")
 fresh(); ask(); online=false; step(1); online=true; step(4)
 assert(resets==1 and sent[2]=="Ada Vale-Home: No instance reset was confirmed.")
 fresh(); ask(); online=false; step(306); online=true; event(nil,"UNIT_CONNECTION"); assert(#sent==1 and not timer)

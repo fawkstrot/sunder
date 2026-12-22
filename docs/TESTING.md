@@ -1,5 +1,9 @@
 # Testing Sunder
 
+For `Sunder Reset`, run `test --focus group_access`. The fixture advances a synthetic clock through the 60-second deadline. It checks matching party and local explanations for missing leadership, a reconnect after a missed transfer, a requester still online, unavailable status and readiness at expiry. A prior disconnect must never authorize a reset while the requester is online.
+
+The asset check requires a clear margin, antialiased outline and opaque center in the [settings shield](BRANDING.md). After an artwork change, compare the 42-unit emblem on Home and 32-unit emblem in Quick access against their menu backgrounds. Rebuild with `tools/build_icons.py` and check the output is repeatable.
+
 Use `test --focus fonts settings094 entry_points` for [Home and navigation](INTERFACE_REVIEW.md#home-and-navigation). Check pooled tree alignment after refresh and release, shortcut hover and press, disabled activation and reuse at different widths. The simulator checks rendered Home labels after Ace finishes its relative-width layout.
 
 With Ellesmere loaded, check that **Sunder → Settings → Quick access** has one **Open Sunder settings** button and that individual Sunder options stay out of Ellesmere search. Click the button and verify Ellesmere closes and Sunder opens at Home. Type `/sunder` while Quick access is visible and check that it closes. Repeat from a different Ellesmere page and check that it stays open. Compare menu shortcuts and Edit UI element links. Check their destinations, mover sizing, save and discard. Verify that unskinned settings return to the AceGUI pool and that an active skin stays on the retained window. Repeat direct navigation without Ellesmere and check the Blizzard Settings category.

@@ -96,3 +96,20 @@ The player approved implementation in the [design](docs/superpowers/specs/2026-1
 | 12 | 23 / 25 | PASS | PASS | KEPT | From bcec8d0. Case 23 approved. Matched 1,320 keys per translation across nine catalogs, exercised all page builders, checked both hosts and corrected the clipped French selector. CJK screenshots use substitute fonts. 20 focused and 36 standard roots passed with 161 resources. Next inspect all settings. |
 | 13 | 24 / 25 | PASS | PASS | KEPT | From a489eeb. Reviewed 25 settings pages, 21 secondary paths and 13 compact cases per host. Corrected layout, refresh on blur, room labels and editor sizing. Empty editors fit and tall content scrolled. 22 focused and all 36 standard roots passed with 162 resources. Next window scenes and final checks. |
 | 14 | 25 / 25 | PASS | PASS | KEPT | From e0a4fe8. Reviewed window scenes, action states and 14 menu paths with and without Ellesmere. One settings window, approved panels and seven follow-ups passed independent candidate and whole-change review. Player approved local installation after the joint review. All 24 focused and 36 standard roots passed with 162 resources, plus 19 named simulator tests. Six scenarios added no errors against baseline. Both ZIPs matched source and the Forever dry run passed. See [delivery notes](docs/CONTEXT.md) for installation and live status. |
+
+## 2026-12-22 · Sunder Reset feedback and settings emblem
+
+Player feedback on the installed interface. Base `d599f5f964e897e65363ab164f734da664323a1b` in the isolated `codex/sunder-interface` worktree. Use the synthetic party event clock and the preserved master. One point per complete outcome, with no tolerance for missing cases.
+
+1. A missing leader role gets a specific explanation, including after an observed disconnect and reconnect.
+2. With leadership in place, a requester still online at expiry is distinct from an unconfirmed connection.
+3. A late readiness event reports expiry without inventing a blocker. Party and local feedback agree.
+4. Home in standalone and skinned Sunder shows the original shield without its square background.
+5. Ellesmere Quick access shows the same transparent emblem. Rebuilding the settings texture preserves the other derivatives.
+
+Keep the online request check, one acknowledgement, strict deadline, explicit offline and leadership gate, roster and permission checks, and single reset and report. Require the focused and full suite, unchanged master and unrelated icons, simulator review in both styles, package and deployment checks and independent approval. Hypothesis: attributing the timeout to observed state and masking only the menu texture will remove both reported defects. Any change in reset eligibility or loss of dark stone disproves the approach.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 5 | PASS | - | BASELINE | Group access and all 36 standard roots passed, including the optional Blizzard reference, with 162 resources. The unconditional timeout cited both prerequisites and printed only Timed out locally. Settings alpha was 255 everywhere in the 512 × 512 texture used by both views. |
+| 1 | 5 / 5 | PASS | PASS | KEPT | From d599f5f. The timeout now distinguishes leadership, connection and late readiness while preserving the live reset checks. The settings mask keeps all RGB values and leaves other assets alone. Confirmed Home in both styles and Ellesmere Quick access. All four focused and 36 standard roots, repeat texture generation, both ZIP comparisons and the Forever dry run passed. Independent candidate and whole-change reviews approved. See [delivery notes](docs/CONTEXT.md) for installation and live status. |

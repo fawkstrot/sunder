@@ -18,7 +18,7 @@ Each permission starts off. You can give someone either permission or both.
 ## Resetting between runs
 
 1. Form a normal party. Make the Sunder player leader and keep them alive, outside instances and out of combat. The requester can also start as leader if leadership will transfer to the Sunder player.
-2. The authorized character sends `sunder reset` as the entire party message. Capitalization does not matter. The Party Chat window can be closed. Whispers, raids and instance groups do not trigger it.
+2. While online, the authorized character sends `sunder reset` as the entire party message. Capitalization does not matter. The Party Chat window can be closed. Whispers, raids and instance groups do not trigger it.
 3. Sunder addresses the requester by name in party chat. The requester can log out immediately without leaving the party. Sunder waits up to a minute for confirmed offline status and leadership. Revoking the permission or removing the character cancels pending work.
 4. As soon as both conditions hold, Sunder records the server clock and calls Reset All Instances once. It collects system notices for four seconds and keeps the results until the same requester returns within five minutes.
 5. Once the requester has been back online for three consecutive seconds and the collection window has closed, Sunder posts one party summary. A brief disconnect restarts the three-second wait. The time beside each success is the time Sunder performed the reset. Failures are included. If no result was recognized, Sunder says no reset was confirmed. Long summaries prioritize hourly warnings and refer to the leader's chat for additional results.
@@ -28,6 +28,8 @@ For example, if Roan asks at 14:05 and the reset runs at 14:06:18, the party see
 > Roan Lake: All instances will be reset when you log off. Waiting to see you go offline...
 >
 > Roan Lake: Maraudon was reset at 14:06:18 server time.
+
+If the minute runs out, Sunder explains the cancellation in party chat and locally. If the requester went offline while someone else had lead, Sunder remembers the missing leadership even if the requester has since returned. Make the Sunder player leader before trying again. If the Sunder player already had lead and the requester stayed online, the message explains that the wait for logout expired.
 
 Only one request can run at a time. New requests have a 15-second cooldown. Membership changes, leaving the world or reloading discard pending work. Avoid manual resets during the four-second collection window because system messages have no request ID.
 

@@ -20,11 +20,13 @@ local function party(text)
   return ok and result ~= false
 end
 
-local function cancel(reason)
+local function cancel(reason, announce)
   if not pending then return end
   local attempted = pending.attempted
   pending = nil
-  notice((attempted and "Reset report canceled. " or "Reset canceled. ")..reason)
+  local message = (attempted and "Reset report canceled. " or "Reset canceled. ")..reason
+  if announce then party(message) end
+  notice(message)
 end
 
 Access:RegisterPermission("acceptInvite", "Auto-accept group invites", function(key, enabled)
@@ -80,6 +82,18 @@ local function report(job)
   if not party(text) then notice("Could not send the reset report. "..text) end
 end
 
+local function timeoutReason(job, online)
+  if job.waitedForLeader then
+    return "I wasn't party leader when the requester went offline."
+  end
+  local leader = UnitIsGroupLeader("player")
+  if not public(leader) or leader == nil then return "I couldn't confirm party leadership in time." end
+  if not leader then return "I wasn't party leader when the request timed out." end
+  if online == true then return "The requester was still online after "..LOGOUT_TIMEOUT.." seconds." end
+  if online ~= false then return "I couldn't confirm the requester went offline in time." end
+  return "The "..LOGOUT_TIMEOUT.."-second window expired."
+end
+
 local function advance(job)
   if pending ~= job then return end
   local now = GetTime()
@@ -105,11 +119,15 @@ local function advance(job)
   end
   local reason = blocked()
   if reason then return cancel(reason) end
-  if now >= job.deadline then
-    party("Reset canceled. Requester must be offline and I must be party leader.")
-    return cancel("Timed out.")
+  if now >= job.deadline then return cancel(timeoutReason(job, online), true) end
+  if online ~= false then return end
+  local leader = UnitIsGroupLeader("player")
+  if not public(leader) or leader == nil then return end
+  if not leader then
+    -- Remember the blocker for feedback if the requester reconnects before timeout.
+    job.waitedForLeader = true
+    return
   end
-  if online ~= false or not UnitIsGroupLeader("player") then return end
   -- Arm capture first. Native system messages can arrive during the call.
   job.attempted = now
   job.report = Groups:NewResetReport(job.guid, job.name)

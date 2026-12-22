@@ -1,5 +1,8 @@
 # Unreleased
 
+- If `Sunder Reset` times out, party chat and local chat now explain what blocked it. If the requester went offline before you had party lead, the message remembers that even after they reconnect.
+- The shield on Home and Ellesmere Quick access now has a transparent background.
+
 - Editing a pasted profile string now disables both import actions until you click **Accept** again. A pending confirmation can no longer apply an earlier string. After editing the name, press Enter before choosing **Import as new**.
 - The colored edge in Whispers marks only the selected person. Unread conversations keep their badges. Guild and Party leave more room for messages below the caption.
 - The minimap’s **Chat windows** menu groups General’s actions under its name. Visibility explains which windows dim, Messages names phrase filters in the menu, and Stun Meters identifies your current target and optional focus.
