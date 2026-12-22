@@ -6,6 +6,17 @@ def run():
     lua = settings_runtime()
     lua.execute("""
     local home=options.args.home.args
+    local cfg=core.db.profile.whispers
+    local enabled,layout=cfg.enabled,cfg.conversationLayout
+    cfg.enabled=false
+    assert(type(home.whispers.desc)=="function" and type(home.favorites.desc)=="function",
+           "Unavailable Home actions must explain their current requirements on hover")
+    assert(home.whispers.desc()==home.whisperHelp.name() and home.favorites.desc()==home.whispers.desc())
+    cfg.enabled,cfg.conversationLayout=true,"tabs"
+    assert(home.whispers.desc()==nil and home.favorites.desc():find("People list",1,true))
+    cfg.conversationLayout="list"
+    assert(home.favorites.desc()=="Show favorite contacts" and home.search.desc=="Search all history")
+    cfg.enabled,cfg.conversationLayout=enabled,layout
     local profile=core.db:GetCurrentProfile()
     assert(home.windows and home.appearance, "Home needs direct layout and style links")
     assert(home.windows.width==home.whispers.width and home.appearance.width==home.whispers.width,

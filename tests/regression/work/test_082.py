@@ -42,15 +42,59 @@ assert(counter:GetFontString().points.LEFT.x==counterWidth+3 and counter:GetWidt
 assert(W.hubTitle.points.LEFT.x==counter.points.LEFT.x+counter:GetWidth()+3)
 local singleWidth=counter:GetWidth()
 assert(W.hubTitle:GetText()==W:WorkspaceName(),"title duplicates the unread count")
-assert(W.hubTabs[f].unread.unreadPlate:IsShown(),"unread row missing visible badge")
+local tab=W.hubTabs[f]
+local function checkRowFill(row)
+  assert(#row.backgroundRegions==1 and row.backgroundRegions[1]==row.selection,"extra blanket over conversation list")
+end
+checkRowFill(tab)
+local badge=tab.unread
+assert(badge.unreadGlow and badge.unreadGlow:IsShown() and badge.unreadGlow.atlas and not badge.unreadPlate,"unread row missing soft gold badge")
+assert(unreadTab.counter.unreadGlow and unreadTab.counter.unreadGlow:IsShown(),"unread filter missing glow")
 W:MarkRead(f);W:UpdateBadges();drain()
-assert(W.conversationNavigation.all:GetText()=="0" and not W.hubTabs[f].unread.unreadPlate:IsShown(),"read counter stayed stale")
+assert(not badge.unreadIdentity, "read badge kept a stale person")
+assert(W.conversationNavigation.all:GetText()=="0" and not badge.unreadGlow:IsShown() and not unreadTab.counter.unreadGlow:IsShown(),"read counter stayed stale")
 checkIdle()
 W.records[f].unread=4;W:UpdateBadges();drain()
 assert(unreadTab.unreadTotal==4 and unreadTab.counter:GetText()=="4")
 unreadTab:GetScript("OnClick")();assert(W.peopleFilter=="unread" and W.hubTabs[f]:IsShown())
 W.records[f].unread=0;W:UpdateBadges();drain()
 assert(unreadTab.counter:GetText()=="0" and not W.hubTabs[f]:IsShown())
+-- The first unread is invisible until a deferred filter refresh. Count only
+-- true arrivals, and only on the row that still owns the live conversation.
+local other=conversation("TabGlowPerson","Glow Person");W:OnWindowOpened(other);drain();W:MoveToWorkspace(other,"messages");drain()
+W:SetPeopleFilter("unread")
+assert(not W.hubTabs[f]:IsShown() and not W.hubTabs[other]:IsShown(),"filter must start empty")
+local wm=Core.Components.WindowManager
+local original=wm.PulseUnreadText
+local pulses={}
+function wm:PulseUnreadText(label)
+ if label and label:IsVisible() and label.headerUnreadCount and label.headerUnreadCount>0 then pulses[label]=(pulses[label] or 0)+1 end
+end
+local row1,row2=W.hubTabs[f].unread,W.hubTabs[other].unread
+for _,frame in ipairs({f,other})do
+ W.records[frame].unread=1;W:UpdateBadges();W:PulseHeaderUnread(W.records[frame])
+end
+drain()
+assert(pulses[row1]==1 and pulses[row2]==1 and pulses[unreadTab.counter]==1,"deferred arrival missed the filter or person")
+pulses={};W:UpdateBadges();W:LayoutPeopleRows(false);drain()
+assert(not next(pulses),"refresh started a new pulse")
+W.records[f].unread=2;W:UpdateBadges();W:PulseHeaderUnread(W.records[f])
+W:MarkRead(f);W:MarkRead(other);W:UpdateBadges();drain()
+assert(not pulses[row1] and not pulses[unreadTab.counter],"read before layout still pulsed")
+-- Acknowledge a single message before its deferred refresh, then receive
+-- the same total. The queued snapshot must reflect the final read state.
+W.records[f].unread=1;W:UpdateBadges();W:PulseHeaderUnread(W.records[f])
+W:MarkRead(f);W:UpdateBadges();drain()
+assert(unreadTab.counter:GetText()=="0" and not W.hubTabs[f]:IsShown(),"quick read did not retire the row: "..unreadTab.counter:GetText()..","..tostring(W.hubTabs[f]:IsShown()))
+pulses={};W.records[f].unread=1;W:UpdateBadges();W:PulseHeaderUnread(W.records[f]);drain()
+assert(unreadTab.counter:GetText()=="1" and W.hubTabs[f]:IsShown(),"repeated total after a quick read was dropped")
+assert(pulses[row1]==1 and pulses[unreadTab.counter]==1,"new unread lost its arrival cue")
+W:MarkRead(f);W:UpdateBadges();drain()
+W:SetPeopleFilter("favorites");pulses={}
+W.records[f].unread=1;W:UpdateBadges();W:PulseHeaderUnread(W.records[f]);drain()
+assert(not pulses[row1] and pulses[unreadTab.counter],"a filtered-out row pulsed or total was missed")
+wm.PulseUnreadText=original
+W:MarkRead(f);W:UpdateBadges();drain();W:SetPeopleFilter("unread")
 W.records[f].unread=123;W:UpdateBadges();drain()
 assert(unreadTab.unreadTotal==123 and unreadTab.counter:GetText()=="99+")
 assert(counter:GetWidth()>singleWidth and counter:GetText()=="99+")
@@ -61,13 +105,48 @@ local pulseCount=0
 function wm:PulseUnreadIndicator(button) assert(button==counter);pulseCount=pulseCount+1 end
 W:PulseHeaderUnread()
 assert(pulseCount==1)
+-- Switching to preview on a live arrival must not lend the sample a pulse.
+local running=true
+unreadTab.counter.unreadPulse={IsPlaying=function()return running end,Stop=function()running=false end}
 W:StartPreview();for _,p in ipairs(W.previewConversations) do p.unread=0 end
+assert(not running, "preview inherited a live arrival")
+unreadTab.counter.unreadPulse=nil
+checkRowFill(W.previewTabs[1])
 W.previewConversations[1].unread=7;W:LayoutConversationStrip(true)
 assert(unreadTab.unreadTotal==7,"sample count drifted from visible data")
 W:RefreshConversationNavigation(true);W:PulseHeaderUnread()
 assert(not W.conversationNavigation:IsShown() and W.previewNavigation:IsShown())
 assert(W.previewNavigation.all:GetText()=="7" and counter:GetText()=="99+" and pulseCount==1)
 wm.PulseUnreadIndicator=pulse
+do
+ local cfg=Core.db.profile
+ local old={cfg.windowMinWidth,cfg.tabFontSize,cfg.memberListFontSize,cfg.bodyPadding}
+ cfg.windowMinWidth,cfg.tabFontSize,cfg.memberListFontSize=280,18,18
+ for _,pad in ipairs({8,32}) do
+  cfg.bodyPadding=pad
+  W.hub:SetWidth(280);W:LayoutConversationStrip(true)
+  for _,count in ipairs({0,1,87,172,0}) do
+   W.previewConversations[1].unread=count
+   W:UpdatePreviewBadges();W:LayoutPeopleRows(true)
+   local filter=unreadTab.counter
+   local lead=unreadTab.icon:IsShown() and 17 or 0
+   local group=lead+unreadTab:GetFontString():GetWidth()+5+filter:GetWidth()
+   assert(group<=unreadTab:GetWidth()-4,"Unread label or digits crossed another filter")
+   assert(filter:GetText()==(count>99 and "99+" or tostring(count)))
+   if lead>0 then assert(math.abs(unreadTab.icon.points.LEFT.x+group/2)<1,"filter count drifted on refresh") end
+   local row=W.previewTabs[1]
+   local width=row:GetWidth()
+   assert(width>=38 and row:GetFontString():GetWidth()>=width-12,"a narrow unread count hid its sender")
+   assert(row.points.TOPLEFT.x+width<=W:ConversationListWidth()-11,"narrow sender overlaps the scrollbar")
+   assert(row:GetHeight()==W:ConversationRowStep() and row.pinControl:GetHeight()>=16)
+   if count>0 then
+     assert(row.unread.points.TOPLEFT and row.unread:GetWidth()<=width-4,"narrow badge lost its own line")
+     assert(not row.personDetails:IsShown(),"metadata crossed the count")
+   end
+  end
+ end
+ cfg.windowMinWidth,cfg.tabFontSize,cfg.memberListFontSize,cfg.bodyPadding=unpack(old,1,4)
+end
 for _,width in ipairs({480,680,1000}) do
  W.hub:SetWidth(width);W:ApplyWorkspaceMetrics();W:LayoutConversationStrip(true)
  for _,b in ipairs(bar.buttons) do assert(b.icon:GetWidth()==12 and b:GetText()~=" ") end
@@ -96,8 +175,12 @@ for _,width in ipairs({481,680,1000})do
   W:SetPeopleFilter(active)
   for _,button in ipairs(bar.buttons)do
    assert((button.indicator.rgba[4]>0)==(button.key==active),"selection indicator disagrees with filter")
-   button:GetScript("OnEnter")();button:GetScript("OnMouseDown")()
-   button:GetScript("OnHide")()
+   button:GetScript("OnEnter")(button)
+   button:GetScript("OnMouseDown")(button,"RightButton");assert(not button.pressed,"right-click depressed a filter")
+   button:GetScript("OnMouseDown")(button,"LeftButton")
+   assert(button.pressed and button.icon:GetAlpha()<1 and button:GetFontString():GetAlpha()==button.icon:GetAlpha())
+   button:GetScript("OnHide")(button)
+   assert(button:GetFontString():GetAlpha()==1)
    assert(not button.hovered and not button.pressed and button.icon:GetAlpha()==1,"hidden tab retained hover/press styling")
    assert(button.plate.rgba[4]==(button.key==active and .075 or 0),"inactive tab retained selected-looking fill")
   end

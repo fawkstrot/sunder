@@ -18,6 +18,7 @@ local UNREAD_VERTICAL_PADDING = 8
 function NewMessageAlertFrameMixin:UpdateLayout()
     local lineHeight = self.text:GetLineHeight() or Core.db.profile.messageFontSize
     local rowHeight = math.max(MIN_UNREAD_ROW_HEIGHT, math.ceil(lineHeight + UNREAD_VERTICAL_PADDING))
+    self:SetUnread(self.unread)
     self:SetHeight(rowHeight)
     self:GetParent():SetUnreadRowHeight(rowHeight)
 end
@@ -36,7 +37,12 @@ end
 
 function NewMessageAlertFrameMixin:SetUnread(unread)
     self.unread = unread
-    self.text:SetText(L(unread and "Unread messages" or "Jump to latest"))
+    local manager = Core.Components.WindowManager
+    local size = Core.db.profile.messageFontSize
+    manager:UpdateUnreadBadge(self.badge, unread or 0, size, true)
+    self.text:ClearAllPoints()
+    self.text:SetPoint("LEFT", unread and self.badge or self:GetParent().icon, "RIGHT", unread and 8 or 5, 0)
+    self.text:SetPoint("RIGHT", self, "RIGHT", -5, 0)
 end
 
 function NewMessageAlertFrameMixin:Init()
@@ -49,9 +55,11 @@ function NewMessageAlertFrameMixin:Init()
     if self.text == nil then
       self.text = self:CreateFontString(nil, "ARTWORK", "SunderMessageFont")
     end
-    self.text:ClearAllPoints()
-    self.text:SetPoint("BOTTOMLEFT", self:GetParent().icon, "BOTTOMRIGHT", 5, -2)
-    self:SetUnread(false)
+    self.text:SetText(L("Jump to latest"))
+    self.text:SetWordWrap(false)
+    self.text:SetJustifyH("LEFT")
+    self.badge = self:CreateFontString(nil, "OVERLAY", "SunderMessageFont")
+    self.badge:SetPoint("LEFT", self:GetParent().icon, "RIGHT", 8, 0)
     self:SetHighlighted(false)
     self:UpdateLayout()
 

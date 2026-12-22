@@ -4,6 +4,8 @@ Use the simulator for repeatable addon startup, Lua-error discovery, screenshots
 
 ## Current validation
 
+`11_chat_feedback.lua` samples both rises and the resting light over a complete animation. It checks that the glyph and hit area stay steady, then tests hide, read, Reduced and Off. The second case queues eight identical incoming messages in a synthetic temporary whisper frame. It checks the arriving row, filter and title, notification clearance and the exact target after layout and batch processing. `04_native_input.lua` covers reading back and `05_home_navigation.lua` checks disabled shortcut help. Report simulator behavior separately from client timing and visual inspection.
+
 See [Testing Sunder](TESTING.md) for test ownership and [the dated results](CONTEXT.md) for the latest baseline comparison. Use `tests --wsl` to exercise the native controls and separate `smoke` runs to compare structured diagnostics. A named run must report a positive count with every test passing. A Sunder callback error in the log fails the run even with a green summary. An explicit scenario execution error fails screenshots too. Keep the PNG and logs for diagnosis.
 
 Run the named checks, then replay all six smoke scenarios against a fresh Blizzard-only baseline. The Auctions smoke test passes synthetic price levels through the live scan and ranking code. It checks the leading candidate, lot size, all eleven rows and prior sample count. Its simulated auction house closes before display. No transaction is sent.

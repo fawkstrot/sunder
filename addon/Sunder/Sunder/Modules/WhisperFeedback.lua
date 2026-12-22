@@ -75,7 +75,7 @@ function W:OpenMinimizedWhisper(entry)
     if not host or not host.previewActive then return self:DismissMinimizedWhisper(entry.person) end
   else
     local record=W.records[entry.person]
-    if not record or not entry.person.inUse then return self:DismissMinimizedWhisper(entry.person) end
+    if record~=entry.record or not record or not entry.person.inUse then return self:DismissMinimizedWhisper(entry.person) end
     if InCombatLockdown() and entry.person:IsProtected() then return end
     host=W:HubFor(entry.person)
   end
@@ -86,7 +86,7 @@ function W:OpenMinimizedWhisper(entry)
   if entry.sample then
     for i,c in ipairs(host.previewConversations) do if c==entry.person then host:SelectPreviewConversation(i);break end end
   else W:SelectConversation(entry.person,false) end
-  host.pendingWhisperToast=entry
+  host:ScheduleWhisperJump(entry)
   -- Opening a person acknowledges their waiting notifications in every group.
   -- Retain the clicked entry separately so the exact-message jump still works.
   local hosts={[self]=true,[host]=true}
@@ -96,49 +96,148 @@ function W:OpenMinimizedWhisper(entry)
     if workspace.minimizedWhispers then workspace:DismissMinimizedWhisper(entry.person) end
   end
 end
+local activeFlash
+local function stopFlash(flash)
+  if activeFlash~=flash then return end
+  activeFlash=nil
+  flash:SetScript("OnUpdate",nil)
+  if Core.chatTransitions then Core.chatTransitions[flash]=nil end
+  local row=flash:GetParent()
+  if flash.owner~=row then row.whisperJumpFlash=nil end
+  if flash:IsShown() then flash:Hide() end
+end
+
+local function nativeTarget(entry,state)
+  local messages=state.messages
+  if entry.nativeToken then
+    for i=#messages,1,-1 do
+      local row=messages[i]
+      if row.sourceFrame==entry.person and row.whisperSourceToken==entry.nativeToken then return i end
+    end
+  elseif entry.nativeIndex and accessible(entry.raw) and type(entry.raw)=="string" then
+    local ok,count=pcall(entry.person.GetNumMessages,entry.person)
+    if not ok or not accessible(count) or type(count)~="number" then return end
+    local i=#messages-(count-entry.nativeIndex)
+    local row=messages[i]
+    if row and row.sourceFrame==entry.person and accessible(row.sourceText) and row.sourceText==entry.raw then return i end
+  end
+end
+
+-- The most recent click owns the jump, including while another room is
+-- expanding. A pooled renderer embeds AceHook, so listen on its plain viewport.
+local pendingHost
+local function cancelPending(view)
+  if not pendingHost then return end
+  local entry=pendingHost.pendingWhisperToast
+  if view and entry and (not entry.renderer or entry.renderer.viewport~=view) then return end
+  pendingHost.pendingWhisperToast,pendingHost=nil,nil
+end
+
+function W:ScheduleWhisperJump(entry)
+  cancelPending()
+  if not entry.sample then
+    local window=Core:GetModule("UIManager"):GetChatWindow(entry.person)
+    local smf=window and window.slidingMessageFrame
+    if not smf or not entry.record then return end
+    local view=smf.viewport
+    if view and not view.watchesWhisperJumps then
+      view:HookScript("OnHide",cancelPending)
+      view.watchesWhisperJumps=true
+    end
+    entry.renderer,entry.workspace,entry.placement=smf,entry.record.workspace,entry.record.placement
+  end
+  entry.waitUntil=GetTime()+1
+  pendingHost,self.pendingWhisperToast=self,entry
+end
+
 function W:JumpToWhisperToast(entry)
+  cancelPending()
+  if activeFlash then stopFlash(activeFlash) end
+  if W.previewJumpHost then W.previewJumpHost:ClearPreviewJump() end
   if entry.sample then
-    if not self.previewBody then return end
-    self.previewJumpLine=entry.line;self:RenderPreview()
+    if not self.previewActive or self.previewConversations[self.previewSelected]~=entry.person then return end
     for i,line in ipairs(entry.person.lines or {}) do
       if line==entry.line then
+        if not Core.GetChatMotion or Core:GetChatMotion()=="normal" then
+          W.previewJumpHost=self
+          self.previewJumpLine,self.previewJumpPerson,self.previewJumpUntil=line,entry.person,GetTime()+.8
+          if Core.chatTransitions then Core.chatTransitions[self.previewBody]=function() self:ClearPreviewJump() end end
+        end
+        self:RenderPreview()
         if self.previewBody.SetScrollOffset then
           self.previewBody:SetScrollOffset((self.previewRenderedRows or #entry.person.lines)-(line.renderedRow or i))
           self.previewBody:RefreshScrollRail()
         end
-        self:FlashWhisperMessage(self.previewBody)
         return
       end
     end
-  else
-    local window=Core:GetModule("UIManager"):GetChatWindow(entry.person)
-    local smf=window and window.slidingMessageFrame
-    if smf and smf.state then
-      for i=#smf.state.messages,1,-1 do local message=smf.state.messages[i]
-        if message.sourceFrame==entry.person and (entry.nativeToken and message.whisperSourceToken==entry.nativeToken or not entry.nativeToken and message.sourceText==entry.raw and entry.nativeIndex and (#smf.state.messages-i == entry.person:GetNumMessages()-entry.nativeIndex)) then
-          smf:SetScrollPosition(#smf.state.messages-i+1,0);self:FlashWhisperMessage(message);return
-        end
+    return
+  end
+  local window=Core:GetModule("UIManager"):GetChatWindow(entry.person)
+  local smf=window and window.slidingMessageFrame
+  if not smf or not smf.state or not entry.record or W.records[entry.person]~=entry.record then return end
+  local i=nativeTarget(entry,smf.state)
+  if i then
+    local rows=smf.state.messages
+    local row=rows[i]
+    smf:SetScrollPosition(#rows-i+1,0)
+    self:FlashWhisperMessage(row,smf)
+  elseif entry.nativeToken and W:IsConversationDisplayed(entry.person,true) then
+    -- The pre-hook can deliver the toast before the renderer drains its batch.
+    for _,args in ipairs(smf.state.incomingMessages or {}) do
+      if args==entry.nativeToken then
+        if not entry.waitUntil then return self:ScheduleWhisperJump(entry) end
+        pendingHost,self.pendingWhisperToast=self,entry
+        return
       end
     end
   end
 end
-local function stopFlash(flash)
-  flash:Hide()
-  flash:SetScript("OnUpdate",nil)
-  if Core.chatTransitions then Core.chatTransitions[flash]=nil end
+local function fadeFlash(flash,dt)
+  flash.elapsed=flash.elapsed+dt
+  if flash.elapsed>=.8 then stopFlash(flash);return end
+  flash:SetAlpha(1-flash.elapsed/.8)
 end
 
-function W:FlashWhisperMessage(parent)
+function W:FlashWhisperMessage(row,renderer)
+  if activeFlash then stopFlash(activeFlash) end
   if Core.GetChatMotion and Core:GetChatMotion()~="normal" then return end
-  -- A brief wash confirms navigation without changing the message renderer.
-  local flash=parent.whisperJumpFlash
+  renderer=renderer or row.sunderRenderer or row
+  local flash=renderer.whisperJumpFlash
   if not flash then
-    flash=CreateFrame("Frame",nil,parent);parent.whisperJumpFlash=flash;flash:SetAllPoints();flash:EnableMouse(false)
-    local texture=flash:CreateTexture(nil,"OVERLAY");texture:SetAllPoints();texture:SetColorTexture(1,.78,.22,.08)
+    flash=CreateFrame("Frame",nil,row)
+    renderer.whisperJumpFlash=flash
+    flash.owner=renderer
+    flash.StopJump=stopFlash
+    flash:EnableMouse(false)
+    flash:SetScript("OnHide",stopFlash)
+    local wash=flash:CreateTexture(nil,"BACKGROUND")
+    flash.wash=wash
+    wash:SetAllPoints()
+    if wash.SetGradient and CreateColor then
+      wash:SetColorTexture(1,1,1,1)
+      wash:SetGradient("HORIZONTAL",CreateColor(1,.76,.28,.12),CreateColor(1,.76,.28,0))
+    else
+      wash:SetColorTexture(1,.76,.28,.06)
+    end
+    local edge=flash:CreateTexture(nil,"ARTWORK")
+    flash.edge=edge
+    edge:SetPoint("TOPLEFT",flash,"TOPLEFT")
+    edge:SetPoint("BOTTOMLEFT",flash,"BOTTOMLEFT")
+    edge:SetWidth(2)
+    edge:SetColorTexture(1,.8,.38,.8)
   end
-  local elapsed=0;flash:SetAlpha(1);flash:Show()
+  flash:ClearAllPoints()
+  flash:SetParent(row)
+  flash:SetPoint("TOPLEFT",row,"TOPLEFT",0,-(row.sunderDateHeight or 0))
+  flash:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT")
+  row.whisperJumpFlash=flash
+  activeFlash=flash
+  flash.elapsed=0
+  flash:SetAlpha(1)
+  flash:Show()
   if Core.chatTransitions then Core.chatTransitions[flash]=stopFlash end
-  flash:SetScript("OnUpdate",function(_,dt) elapsed=elapsed+dt;flash:SetAlpha(math.max(0,1-elapsed/.8));if elapsed>=.8 then stopFlash(flash) end end)
+  flash:SetScript("OnUpdate",fadeFlash)
 end
 function W:PageWhisperToasts(delta)
   self.whisperToastOffset=(self.whisperToastOffset or 0)+delta
@@ -156,6 +255,28 @@ function W:EnsureMinimizedWhisperTray()
     if tray:GetScript("OnUpdate") then tray:SetScript("OnUpdate",nil);tray.stamp=nil end
   end)
 end
+local PAGER_HEIGHT,ROW_GAP=22,4
+local function toastLimit(space,height,count,limit)
+  local stride=height+ROW_GAP
+  if count<=limit and count*stride-ROW_GAP<=space then return limit end
+  return math.min(limit,math.floor((space+ROW_GAP-PAGER_HEIGHT)/stride))
+end
+
+-- Clamp whole rows before WoW clamps the stack over its own title bar. The
+-- strip lives above General, so a stack below it must clear General as well.
+local function fitToasts(host,anchor,inset,height,count,limit)
+  local top=anchor:GetTop()
+  if not accessible(top) or not top then return limit end
+  local scale=UIParent:GetEffectiveScale()
+  local above=UIParent:GetTop()-top*anchor:GetEffectiveScale()/scale-inset
+  local rows=toastLimit(above,height,count,limit)
+  if rows>=1 then return rows end
+  local lower=host.tabMinimized and Core:GetModule("UIManager").container or anchor
+  local bottom=lower:GetBottom()
+  if not accessible(bottom) or not bottom then return 1 end
+  local below=bottom*lower:GetEffectiveScale()/scale-UIParent:GetBottom()-inset
+  return math.max(1,toastLimit(below,height,count,limit)),lower
+end
 function W:UpdateMinimizedWhispers()
   local now=GetTime();local cfg=self:Settings()
   local queue=self.minimizedWhispers or {}
@@ -167,22 +288,35 @@ function W:UpdateMinimizedWhispers()
     if displayed or expired or not record or entry.record and entry.record~=record or entry.sample and not entry.person.host then table.remove(queue,i) end
   end
   local limit=clamp(tonumber(cfg.minimizedPreviewRows) or 5,1,10)
-  self.whisperToastOffset=clamp(self.whisperToastOffset or 0,0,math.max(0,#queue-limit))
-  local offset=self.whisperToastOffset
   local count=cfg.enabled and (self.hub:IsShown() or self.tabMinimized and Core.Components.WindowManager:MinimizedToastAnchor(self):IsShown() or not self.tabMinimized and self==W and cfg.singleToasterStack) and cfg.minimizedPreviews~=false and math.min(#queue,limit) or 0
   if count==0 and not self.minimizedWhisperTray then return end
   self:EnsureMinimizedWhisperTray()
   local tray=self.minimizedWhisperTray
   local inset=self.simulationStatus and self.simulationStatus:IsShown() and W.previewSimulation and self.simulationStatus:GetHeight()+12 or 6
   local anchor=Core.Components.WindowManager:MinimizedToastAnchor(self)
-  if tray.anchorInset~=inset or tray.anchorWindow~=anchor then
-    tray.anchorInset=inset;tray.anchorWindow=anchor;tray:ClearAllPoints()
-    tray:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",0,inset);tray:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,inset)
+  local padding=self:BodyPadding()
+  local rowHeight=math.max(40,self:InterfaceTextSize()*2+padding*2+8)
+  local lower=tray.below
+  if count>0 then
+    limit,lower=fitToasts(self,anchor,inset,rowHeight,#queue,limit)
+    count=math.min(count,limit)
+  end
+  tray.pageSize=limit
+  self.whisperToastOffset=clamp(self.whisperToastOffset or 0,0,math.max(0,#queue-limit))
+  local offset=self.whisperToastOffset
+  if tray.anchorInset~=inset or tray.anchorWindow~=anchor or tray.below~=lower then
+    tray.anchorInset,tray.anchorWindow,tray.below=inset,anchor,lower
+    tray:ClearAllPoints()
+    if lower then
+      tray:SetPoint("TOPLEFT",lower,"BOTTOMLEFT",0,-inset);tray:SetPoint("TOPRIGHT",lower,"BOTTOMRIGHT",0,-inset)
+    else
+      tray:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",0,inset);tray:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,inset)
+    end
   end
   if not tray.navigation then
-    local nav=CreateFrame("Frame",nil,tray);tray.navigation=nav;nav:SetHeight(22);nav:SetPoint("BOTTOMLEFT");nav:SetPoint("BOTTOMRIGHT")
-    nav.previous=self:IconButton(nav,"left","Newer whispers",function() self:PageWhisperToasts(-(tonumber(self:Settings().minimizedPreviewRows) or 5)) end);nav.previous:SetPoint("LEFT",4,0)
-    nav.next=self:IconButton(nav,"right","Older whispers",function() self:PageWhisperToasts(tonumber(self:Settings().minimizedPreviewRows) or 5) end);nav.next:SetPoint("RIGHT",-4,0)
+    local nav=CreateFrame("Frame",nil,tray);tray.navigation=nav;nav:SetHeight(PAGER_HEIGHT);nav:SetPoint("BOTTOMLEFT");nav:SetPoint("BOTTOMRIGHT")
+    nav.previous=self:IconButton(nav,"left","Newer whispers",function() self:PageWhisperToasts(-tray.pageSize) end);nav.previous:SetPoint("LEFT",4,0)
+    nav.next=self:IconButton(nav,"right","Older whispers",function() self:PageWhisperToasts(tray.pageSize) end);nav.next:SetPoint("RIGHT",-4,0)
     nav.label=nav:CreateFontString(nil,"OVERLAY","SunderChatDockFont");nav.label:SetPoint("CENTER");self:WorkspaceFont(nav.label,self:InterfaceTextSize())
     tray.setRailOffset=function(owner,value)
       self.whisperToastOffset=math.floor(owner.scrollRail.maximum-value+.5)
@@ -190,12 +324,11 @@ function W:UpdateMinimizedWhispers()
     end
     tray:EnableMouseWheel(true);tray:SetScript("OnMouseWheel",function(_,delta) self:PageWhisperToasts(-delta) end)
   end
-  local navHeight=#queue>limit and count>0 and 22 or 0
+  local navHeight=#queue>limit and count>0 and PAGER_HEIGHT or 0
   tray.navigation:SetShown(navHeight>0)
   tray.navigation.previous:SetEnabled(offset>0);tray.navigation.next:SetEnabled(offset+limit<#queue)
   tray.navigation.label:SetText(string.format("%d–%d / %d",offset+1,offset+count,#queue))
   local bg=Core.db.profile.chatBackgroundColor or {}
-  local padding=self:BodyPadding()
   local stamp=tostring(padding)..":"..tostring(bg.r)..tostring(bg.g)..tostring(bg.b)..tostring(bg.a)..tostring(count)..":"..offset..":"..#queue..":"..self:InterfaceTextSize()..":"..anchor:GetWidth()
   for i=1,count do
     local entry=queue[i+offset]
@@ -204,8 +337,7 @@ function W:UpdateMinimizedWhispers()
   end
   if tray.stamp==stamp then return end
   tray.stamp=stamp
-  local rowHeight=math.max(40,self:InterfaceTextSize()*2+padding*2+8)
-  local spacing=4
+  local spacing=ROW_GAP
   local r,g,b=self:InterfaceAccent()
   for i=1,10 do
     local row=tray.rows[i]
@@ -220,9 +352,18 @@ function W:UpdateMinimizedWhispers()
         row.snippet=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
         row.snippet:SetPoint("TOPLEFT",10,-22);row.snippet:SetPoint("TOPRIGHT",-12,-22);row.snippet:SetJustifyH("LEFT");row.snippet:SetWordWrap(false)
         row.close=self:IconButton(row,"close","Dismiss this whisper preview",function() if row.entry then self:DismissMinimizedWhisper(row.entry.person,row.entry) end end)
+        -- One arrival can rebind every visible row before mouse-up.
+        row.close.windowSource=function() return row.revision end
         row.close:SetSize(18,18);row.close.icon:SetSize(10,10);row.close:SetPoint("TOPRIGHT",-3,-3)
         row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");row:GetHighlightTexture():SetVertexColor(r,g,b,.06)
-        row:SetScript("OnClick",function() self:OpenMinimizedWhisper(row.entry) end)
+        row:SetScript("OnMouseDown",function(_,button)
+          if button=="LeftButton" then row.pressedRevision=row.revision end
+        end)
+        row:SetScript("OnClick",function()
+          local pressed=row.pressedRevision
+          row.pressedRevision=nil
+          if row.entry and (not pressed or pressed==row.revision) then self:OpenMinimizedWhisper(row.entry) end
+        end)
         row:SetScript("OnEnter",function()
           GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(row.entry and row.entry.name or L("Whisper")),1,1,1)
           GameTooltip:AddLine(L("Click to open this message. Mouse-wheel for older whispers."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
@@ -230,6 +371,10 @@ function W:UpdateMinimizedWhispers()
         row:SetScript("OnLeave",function() GameTooltip:Hide() end)
       end
       local entry=queue[i+offset];local changed=row.entry~=entry
+      if changed then
+        row.revision=(row.revision or 0)+1
+        if GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+      end
       row.entry=entry;row:SetHeight(rowHeight);row:SetWidth(anchor:GetWidth())
       row.fromY=row.currentY or (i-1)*(rowHeight+spacing);row.targetY=navHeight+(i-1)*(rowHeight+spacing)
       row.fromAlpha=changed and 0 or row:GetAlpha()
@@ -250,7 +395,9 @@ function W:UpdateMinimizedWhispers()
       row:Show()
     elseif row then row.retiring=row:IsShown();row.fromAlpha=row:GetAlpha();row.entry=nil;row:Disable() end
   end
-  local from=tray:GetHeight();local target=count>0 and count*(rowHeight+spacing)-spacing+navHeight or 1
+  local target=count>0 and count*(rowHeight+spacing)-spacing+navHeight or 1
+  local from=tray:GetHeight()
+  if count>0 and from>target and #queue>limit then from=target end
   local fromAlpha=tray:GetAlpha();local elapsed=0
   Core.Components.WindowManager:UpdateScrollRail(tray,navHeight>0,math.min(from,target)-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset)
   tray:Show()
@@ -279,8 +426,28 @@ end
 local tick=W.Tick
 function W:Tick()
   tick(self)
-  for _,host in pairs(W.workspaces or {}) do if host.pendingWhisperToast and not host.collapseAnimation then local entry=host.pendingWhisperToast;host.pendingWhisperToast=nil;host:JumpToWhisperToast(entry) end
-    if host.minimizedWhispers or host.minimizedWhisperTray then host:UpdateMinimizedWhispers() end end
+  local preview=W.previewJumpHost
+  if preview and GetTime()>=preview.previewJumpUntil then preview:ClearPreviewJump() end
+  local host=pendingHost
+  local entry=host and host.pendingWhisperToast
+  if host and (not entry or GetTime()>=entry.waitUntil) then
+    cancelPending()
+  elseif entry and not host.collapseAnimation then
+    cancelPending()
+    if entry.sample then
+      if host.previewActive and host.previewBody:IsVisible() then host:JumpToWhisperToast(entry) end
+    else
+      local record=W.records[entry.person]
+      local window=Core:GetModule("UIManager"):GetChatWindow(entry.person)
+      if record==entry.record and record.workspace==entry.workspace and record.placement==entry.placement
+        and window and window.slidingMessageFrame==entry.renderer and W:IsConversationDisplayed(entry.person,true) then
+        host:JumpToWhisperToast(entry)
+      end
+    end
+  end
+  for _,workspace in pairs(W.workspaces or {}) do
+    if workspace.minimizedWhispers or workspace.minimizedWhisperTray then workspace:UpdateMinimizedWhispers() end
+  end
 end
 local minimize=W.SetMinimized
 function W:SeedWaitingWhispers()
@@ -317,7 +484,7 @@ function W:StopPreview()
   for _,host in ipairs(W.previewDetachedHosts or {}) do hosts[host]=true end
   for host in pairs(hosts) do
     if host.pendingWhisperToast and host.pendingWhisperToast.sample then host.pendingWhisperToast=nil end
-    host.previewJumpLine=nil
+    host:ClearPreviewJump()
     for i=#(host.minimizedWhispers or {}),1,-1 do if host.minimizedWhispers[i].sample then table.remove(host.minimizedWhispers,i) end end
     if host.minimizedWhisperTray then host:UpdateMinimizedWhispers() end
   end

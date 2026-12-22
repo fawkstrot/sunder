@@ -20,9 +20,9 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 
 - **All** includes open conversations and closed ones with saved messages. A starred contact with no messages appears only in **Favorites** until your first exchange.
 - The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
-- **Unread** shows people with unread messages. The number in the title briefly pulses for new unread whispers.
+- **Unread** shows people with unread messages. New unread messages give the gold numbers in the title, list and filter two soft pulses. A burst shares one cycle. Reduced and Off keep the light steady.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
-- Click the title's unread count to find an open conversation in that window. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
+- Click the speech bubbles or the count beside them to find an open conversation in that window. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
 
 Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
@@ -45,7 +45,9 @@ Drag the title or empty header space to move a window. Drag the lower-right corn
 
 The arrow collapses the body to the title. Choose the fixed edge for the next collapse under **Window behavior** for Whispers or **Whisper groups…** for each custom group. Open the window menu and choose **Arrange window → Minimize to General** to put a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
 
-Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with five visible by default. Scroll for older entries. Click a notification to open its conversation and clear that person's waiting alerts. Dismissing a notification leaves the message unread. Open **Notification options…** and turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. New messages can still count as unread until you return to the bottom.
+Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
+
+Dismissing a notification leaves the message unread. Open **Notification options…** and turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. The number beside **Jump to latest** shows how many new messages arrived while you were reading back. Click it to catch up.
 
 Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior → Idle timer…**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
 

@@ -133,7 +133,8 @@ end
 function SlidingMessageFrameMixin:PageTranscript(direction)
   local rail=self.scrollRail
   if not rail then return end
-  local page=math.max(1,self.config.height-24-Core.Components.WindowManager:BodyPadding()*2)
+  local readback=self.config.height-self.overlay:GetUnreadRowHeight()-Core.Components.WindowManager:BodyPadding()*2
+  local page=math.max(1,readback-Core.Components.TranscriptDates:PinHeight(readback))
   setTranscriptOffset(self,math.max(0,math.min(rail.maximum,rail.offset+direction*page)))
 end
 function SlidingMessageFrameMixin:ScrollTranscriptWheel(delta)

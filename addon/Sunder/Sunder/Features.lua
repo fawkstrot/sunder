@@ -62,7 +62,12 @@ function Core:BuildOptions()
   local config = self:GetModule("Config")
   local function shortcut(key, order, brief)
     local action = config:CommandAction(key)
-    return {type = "execute", name = brief or action.label, desc = brief and action.label,
+    local description = brief and action.label
+    local desc = description
+    if action.unavailable then
+      desc = function() return action.unavailable() or description end
+    end
+    return {type = "execute", name = brief or action.label, desc = desc,
       -- Preserve pairs as Ace Flow resizes. SunderAction wraps long labels.
       func = action.run, order = order, arg = "openWindow", width = "relative", relWidth = .49,
       disabled = action.unavailable and function () return action.unavailable() ~= nil end}

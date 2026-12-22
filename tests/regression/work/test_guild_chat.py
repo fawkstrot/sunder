@@ -681,7 +681,8 @@ assert(not counter.icon and mark.points.LEFT.x==12 and countInset==12 and counte
 assert(inset==32 and counter:GetWidth()==14 and not label:IsShown(),"zero took up header space")
 assert(counter:GetText()=="0" and label.textColor[4]<1)
 local group={plays=0,playing=false,animations={}}
-function label:CreateAnimationGroup()return group end
+function label:CreateAnimationGroup() error("the digits must stay fully lit") end
+function group:SetScript(event,callback) self[event]=callback end
 function group:CreateAnimation(kind)
  assert(kind=="Alpha")
  local animation={}
@@ -700,18 +701,39 @@ local width=counter:GetWidth()
 assert(wm:StyleUnreadIndicator(counter,150),"count width did not grow for its displayed text")
 assert(counter:GetText()=="99+" and label.textColor[1]==1 and label.textColor[2]==.82 and counter:GetWidth()>width)
 assert(label:IsShown() and label.points.LEFT.x==17 and counter:GetWidth()>=29,"count overlaps bubbles")
-assert(group.plays==0,"style refresh started a pulse")
+local glow=label.unreadGlow
+assert(glow and glow:IsShown() and glow.atlas=="BonusChest-CircleGlow" and not glow.autoSize,"missing count glow")
+assert(glow.points.LEFT.relative==label and glow.points.RIGHT.relative==label and glow:GetHeight()<=wm:HeaderHeight(),"glow must follow only the digits")
+function glow:CreateAnimationGroup()return group end
+assert(label:GetAlpha()==1 and group.plays==0,"style refresh dimmed the digits or started a pulse")
 wm:PulseUnreadIndicator(counter);wm:PulseUnreadIndicator(counter)
-assert(group.plays==1 and #group.animations==2,"an in-flight pulse restarted or allocated again")
-assert(group.animations[1].Duration+group.animations[2].Duration==1.6 and group.animations[2].ToAlpha==1)
+assert(group.plays==1 and #group.animations==4,"an in-flight pulse restarted or allocated again")
+local base=glow:GetAlpha()
+assert(base>0 and base<.3)
+for i,a in ipairs(group.animations)do
+ assert(a.Order==i and a.Smoothing=="IN_OUT" and a.Duration>=.9 and a.Duration<1.8,"abrupt motion")
+ assert(a.FromAlpha==(i==1 and base or group.animations[i-1].ToAlpha),"jump in glow intensity")
+ if i%2==0 then assert(a.ToAlpha==base)else assert(a.ToAlpha>base+.15 and a.ToAlpha<.6)end
+end
+assert(group.animations[3].ToAlpha<group.animations[1].ToAlpha,"second pulse must settle")
+wm:StyleUnreadIndicator(counter,2)
+assert(label.unreadGlow==glow and group.plays==1 and group.playing and label:GetAlpha()==1)
+group.playing=false;group:OnFinished()
+assert(not Core.chatTransitions or not Core.chatTransitions[group])
+wm:PulseUnreadIndicator(counter);assert(group.plays==2)
 counter:Hide();wm:PulseUnreadIndicator(counter)
-assert(not group.playing and group.plays==1,"hidden counter animated")
+assert(not group.playing and group.plays==2,"hidden counter animated")
 counter:Show();wm:PulseUnreadIndicator(counter)
-assert(group.plays==2,"a later visible arrival did not pulse")
+assert(group.plays==3,"a later visible arrival did not pulse")
 wm:StyleUnreadIndicator(counter,0)
-assert(not group.playing and counter:GetText()=="0" and label.textColor[4]<1 and counter:GetWidth()==width,"reading did not settle the badge")
+assert(not group.playing and counter:GetText()=="0" and label.textColor[4]<1 and counter:GetWidth()==width and not glow:IsShown(),"reading did not settle the badge")
 assert(not label:IsShown() and wm:StyleUnreadIndicator(counter,1) and label:IsShown(),"single unread did not expand")
 assert(wm:StyleUnreadIndicator(counter,0) and not label:IsShown() and counter:GetWidth()==width)
+local atlas=C_Texture;C_Texture=nil
+local plain=wm:CreateUnreadIndicator(parent)
+wm:StyleUnreadIndicator(plain,5);wm:PulseUnreadIndicator(plain)
+assert(plain:GetText()=="5" and plain:GetFontString().textColor[2]==.82 and not plain:GetFontString().unreadGlow)
+C_Texture=atlas
 """)
 print("Title counts passed: compact lead, hidden zero, gold cap, and one bounded arrival pulse with hide/read cancellation.")
 
@@ -801,6 +823,25 @@ assert(button.actionSelected and button.selectedIconKey=="favorite-filled" and b
 button:GetScript("OnEnter")();assert(button.plate.rgba[4]==0,"selected favorite hover painted a plate");button:GetScript("OnLeave")()
 assert(button.actionSelected and button.icon:GetAlpha()==1 and button.plate.rgba[4]==0,"selected favorite retained a background")
 wm:SetActionSelected(button,false,"favorite");assert(not button.actionSelected and button.plate.rgba[4]==0)
+for _,key in ipairs({"favorite","pin"}) do
+ local b=W:IconButton(UIParent,key,key,function()end)
+ local highlight=b:GetHighlightTexture()
+ function b:GetHighlightTexture()return highlight end
+ function highlight:SetVertexColor(...)self.tint={...}end
+ function b.icon:SetVertexColor(...)self.tint={...}end
+ wm:SetActionSelected(b,false,key)
+ b:GetScript("OnEnter")(b)
+ assert(b.icon:GetAlpha()==1 and b.plate.rgba[4]==0 and highlight.tint[4]==0,"hover boxed "..key)
+ b:GetScript("OnLeave")(b)
+ wm:SetActionSelected(b,true,key)
+ local blue=b.icon.tint[3]
+ b:GetScript("OnEnter")(b);W:StyleWindowIcon(b)
+ assert(b.icon.tint[3]>blue and b.plate.rgba[4]==0 and highlight.tint[4]==0,"selected hover lost "..key)
+ b:Disable();b:GetScript("OnEnter")(b)
+ assert(b.icon:GetAlpha()==.25 and b.plate.rgba[4]==0 and highlight.tint[4]==0,"disabled emphasis")
+ b:Hide();b:Enable();b:Show()
+ assert(not b.hovered and b.actionSelected and b.icon.tint[3]==blue,"pooled icon retained hover")
+end
 local cfg={movementLocked=false}
 local lock=wm:CreateLock(UIParent,function()return cfg end,function()end)
 lock:GetScript("OnClick")();assert(cfg.movementLocked and lock.actionSelected and lock.selectedIconKey=="lock-filled")
@@ -1194,6 +1235,32 @@ G:ShowGuildInfo();assert(G.infoDrawer:IsShown() and G.infoDashboardSpecs[2].labe
 assert(not G.room.peopleDivider:IsShown(),"Guild info retained the live transcript divider")
 assert(not G.column:IsShown() and G.infoDrawer:GetWidth()==G.room.hub:GetWidth()-G.panel:GetWidth())
 assert(G.room.hubActionButtons.Info.actionSelected)
+local function exerciseFilter(button)
+ local label=button:GetFontString()
+ local base=button.indicator.rgba[4]
+ local tooltip=GameTooltip
+ local owns,hidden=true,0
+ GameTooltip=setmetatable({IsOwned=function(_,owner)return owner==button and owns end,Hide=function()hidden=hidden+1 end},{__index=tooltip})
+ button:GetScript("OnEnter")(button)
+ assert(button.hovered and button:GetScript("OnMouseDown"),"missing filter feedback")
+ button:GetScript("OnMouseDown")(button,"RightButton")
+ assert(not button.pressed and label:GetAlpha()==1)
+ button:GetScript("OnMouseDown")(button,"LeftButton")
+ assert(button.pressed and label:GetAlpha()<1 and button.indicator.rgba[4]==base)
+ if button.icon then assert(button.icon:GetAlpha()==label:GetAlpha())end
+ button:GetScript("OnMouseUp")(button,"LeftButton")
+ assert(not button.pressed and label:GetAlpha()==1 and button.hovered)
+ button:GetScript("OnMouseDown")(button,"LeftButton")
+ button:GetScript("OnLeave")(button)
+ assert(not button.pressed and not button.hovered and label:GetAlpha()==1 and hidden==1)
+ button:GetScript("OnEnter")(button)
+ button:GetScript("OnMouseDown")(button,"LeftButton")
+ owns=false
+ button:GetScript("OnHide")(button)
+ assert(not button.pressed and not button.hovered and label:GetAlpha()==1 and hidden==1,"stale press or foreign tooltip closed")
+ GameTooltip=tooltip
+end
+exerciseFilter(filters.buttons[3]);exerciseFilter(G.infoDrawer.tabs[1])
 local whisper=W.OpenSavedFavorite;local sent=0;W.OpenSavedFavorite=function()sent=sent+1 end
 G:ShowMemberCard(a);assert(sent==0 and G.infoDrawer.title:GetText()==Core.Components.WindowManager:FormatPersonName("Alpha",a))
 combat=true;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_DISABLED");assert(G.infoDrawer.whisper.disabled and G.infoDrawer.invite.disabled)

@@ -38,15 +38,14 @@ function W:UpdatePeopleScrollIndicator(scroll,child)
   Core.Components.WindowManager:UpdateListScrollIndicator(scroll,child,not self.minimized)
 end
 
-local function button(parent, text, width, action)
+-- Both samples and live tabs leave the resting fill to the row selection.
+function W:CreateConversationTab(parent, action)
   local b = CreateFrame("Button", nil, parent)
-  b:SetSize(width, 22)
+  b:SetSize(self:TabWidth(), self:ConversationTabHeight())
   b:SetNormalFontObject("SunderChatDockFont")
-  b:SetText(text ~= "" and text or " ")
-  local bg = b:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints(); bg:SetColorTexture(1, 1, 1, 0.06)
+  b:SetText(" ")
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
-  b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.12)
+  b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
   b:SetScript("OnClick", action)
   return b
 end
@@ -358,7 +357,7 @@ function W:AddHubTab(frame)
   self:EnsureHub()
   if self.hubTabs[frame] then return end
   local tab = self.retiredHubTabs and self.retiredHubTabs[frame]
-    or button(self.tabChild, "", self:TabWidth(), function () self:SelectConversation(frame, false) end)
+    or self:CreateConversationTab(self.tabChild, function () self:SelectConversation(frame, false) end)
   if self.retiredHubTabs then self.retiredHubTabs[frame] = nil end
   tab:Show()
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
@@ -604,10 +603,6 @@ function W:UpdateBadges()
     if tab then
       local text = W:ConversationLabel(frame)
       if tab.lastLabel ~= text then tab.label:SetText(text); tab.lastLabel = text end
-      local badge = (self:Settings().unreadBadges and r.unread > 0
-        and (r.unread > 99 and "99+" or tostring(r.unread)) or "")
-      if tab.lastBadge ~= badge then tab.unread:SetText(badge); tab.lastBadge = badge end
-      tab.unread:SetShown(self:Settings().unreadBadges and r.unread > 0)
       Core.Components.WindowManager:SetActionSelected(tab.favoriteButton,W:IsFavorite(frame),"favorite")
       host:SetTabAppearance(tab, host.selected == frame, r.unread > 0)
       if not host.IsConversationList or not host:IsConversationList() then host:StyleConversationTab(tab) end
@@ -632,6 +627,8 @@ function W:UpdateBadges()
         W:IsFavorite(host.selected) and 0.76 or 0.8, W:IsFavorite(host.selected) and 0.28 or 0.88)
       host.pinButton.plate:SetColorTexture(0.84, 0.66, 0.38, r and r.pinned and 0.25 or (host:UsesChatAppearance() and 0 or 0.035))
       if host.previewActive then host:UpdatePreviewActions() else host:RefreshConversationNavigation(false) end
+      local picker=host.conversationPicker
+      if picker and picker:IsVisible() and not picker.preview then host:RefreshConversationPicker() end
     end
   end
 end

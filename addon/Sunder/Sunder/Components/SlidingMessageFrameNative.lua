@@ -279,7 +279,8 @@ function SlidingMessageFrameMixin:InitializeScrollFrame()
     end)
   end
   if self.slider == nil then
-    self.slider = CreateFrame("Frame", nil, self.viewport)
+    self.messageClip = Core.Components.TranscriptDates:CreateClip(self.viewport)
+    self.slider = CreateFrame("Frame", nil, self.messageClip)
   end
   self.slider:SetWidth(self.config.width)
 
@@ -335,7 +336,7 @@ function SlidingMessageFrameMixin:HookNativeMessages(chatFrame, chatFrameWasShow
       if character then person={battleNetCharacter=character} end
     end
     if not self.state.isCombatLog then Utils.trackReceipt(chatFrame,select(2,...),receipt,nil,person) end
-    local queued = self:AddMessageAt(receipt, ...)
+    local queued = self:AddLiveMessageAt(receipt, ...)
     local tab = queued and not self.state.isCombatLog and _G[chatFrame:GetName().."Tab"]
     if tab and tab.AddUnreadMessage then tab:AddUnreadMessage() end
     local wm = Core.Components.WindowManager

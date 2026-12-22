@@ -75,3 +75,43 @@ async_test("Home shortcuts show left-aligned icons and hover feedback after Ace 
         end)
     end)
 end)
+
+test("Disabled Home shortcuts explain the current requirement and stay inert", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local c, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
+    local cfg = core.db.profile.whispers
+    local enabled, layout = cfg.enabled, cfg.conversationLayout
+    local function check(key)
+        c:OpenSettings()
+        local function find(widget)
+            if widget.type == "SunderAction" and widget:GetUserData("option") == c.options.args.home.args.favorites then
+                return widget.frame
+            end
+            for _, child in ipairs(widget.children or {}) do
+                local found = find(child)
+                if found then return found end
+            end
+        end
+        local window = dialog.OpenFrames.Sunder
+        local row = assert(find(window), "Missing Favorites shortcut")
+        assertFalse(row:IsEnabled())
+        assertTrue(row:GetMotionScriptsWhileDisabled())
+        row:GetScript("OnEnter")(row)
+        assertTrue(dialog.tooltip:IsOwned(row))
+        assertEquals(core:Localize(c:CommandAction(key).unavailable()), AceConfigDialogTooltipTextLeft2:GetText())
+        row:Click()
+        assertTrue(window.frame:IsVisible() and not row:IsEnabled())
+        row:GetScript("OnLeave")(row)
+        window:Hide()
+        assertFalse(row:GetMotionScriptsWhileDisabled())
+    end
+    local ok, failure = pcall(function()
+        cfg.enabled = false
+        check("messages")
+        cfg.enabled, cfg.conversationLayout = true, "tabs"
+        check("favorites")
+    end)
+    cfg.enabled, cfg.conversationLayout = enabled, layout
+    if dialog.OpenFrames.Sunder then dialog.OpenFrames.Sunder:Hide() end
+    assert(ok, failure)
+end)

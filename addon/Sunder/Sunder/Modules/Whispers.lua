@@ -413,7 +413,7 @@ end
 
 local function PulseWhisperUnread(self,record)
   if record.placement=="hub" then
-    self:HubFor(record.frame):PulseHeaderUnread()
+    self:HubFor(record.frame):PulseHeaderUnread(record)
   else
     local window=Core:GetModule("UIManager"):GetChatWindow(record.frame)
     if window and window.tab then Core.Components.WindowManager:PulseUnreadText(window.tab.unreadText)end

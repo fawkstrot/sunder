@@ -143,8 +143,13 @@ end
 function SlidingMessageFrameMixin:UpdatePinnedDate()
   local messages=self.state.messages
   local index=#messages-self.state.scrollIndex+1
-  local remaining=self.slider:GetHeight()+(self.state.slideOffset or 0)-(self.state.messageOffset or 0)
-  local visible=not self.state.scrollAtBottom and #messages>0
+  local dates=Core.Components.TranscriptDates
+  local readback=not self.state.scrollAtBottom and #messages>0
+  local height=self.slider:GetHeight()
+  local inset=readback and dates:PinHeight(height) or 0
+  -- The bottom-anchored message moves down with a positive message offset.
+  local remaining=height-inset+(self.state.messageOffset or 0)-(self.state.slideOffset or 0)
+  local visible=inset>0
   while visible and index>0 do
     local height=messages[index].sunderHeight
     if not height then visible=false;break end
@@ -153,7 +158,9 @@ function SlidingMessageFrameMixin:UpdatePinnedDate()
     index=index-1
   end
   local message=messages[index]
-  Core.Components.TranscriptDates:Pinned(self,self.viewport,message and message.receivedAt,visible,self:GetLayoutWidth())
+  visible=visible and message and dates:NeedsPin(messages,index,remaining+inset)
+  self.messageClip:SetInsets(visible and inset or 0,readback and height>1 and Core.Components.WindowManager:BodyPadding() or 0)
+  dates:Pinned(self,self.viewport,message and message.receivedAt,visible,self:GetLayoutWidth())
 end
 
 function SlidingMessageFrameMixin:SetSlideOffset(offset)
@@ -394,7 +401,19 @@ function SlidingMessageFrameMixin:CreateMessageFrame(messageArgs)
 end
 
 function SlidingMessageFrameMixin:AddMessage(...)
-  self:AddMessageAt(GetServerTime(), ...)
+  return self:AddLiveMessageAt(GetServerTime(), ...)
+end
+
+-- Count at acceptance. Queued history and live batches may render after the
+-- reader has jumped to the bottom or started another readback.
+function SlidingMessageFrameMixin:AddLiveMessageAt(receivedAt, ...)
+  if not self:AddMessageAt(receivedAt, ...) then return end
+  local state = self.state
+  if not state.scrollAtBottom and not state.isCombatLog then
+    state.unreadMessages = math.min(100, (state.unreadMessages or 0) + 1)
+    self.overlay:ShowNewMessageAlert(state.unreadMessages)
+  end
+  return true
 end
 
 function SlidingMessageFrameMixin:RemovePreviewMessages()
@@ -735,10 +754,7 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
     end
   else
     self:UpdateViewportHeight()
-    -- Otherwise show "Unread messages" notification
-    self.state.unreadMessages = true
     self.overlay:Show()
-    self.overlay:ShowNewMessageAlert()
     if not self.state.mouseOver and not self.state.editBoxVisible then
       self.overlay:HideDelay(Core.db.profile.chatHoldTime)
     end
@@ -805,7 +821,7 @@ local function CreateSlidingMessageFramePool(parent)
       if smf.overlay then
         smf.overlay:QuickHide()
         if smf.overlay.newMessageAlertFrame then
-          smf.overlay.newMessageAlertFrame:QuickHide()
+          smf.overlay.newMessageAlertFrame:SetUnread(false)
         end
       end
 

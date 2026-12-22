@@ -803,21 +803,49 @@ function Manager:TextWidth(label,text,size)
   end
   return math.ceil(size*.72*#text)
 end
-function Manager:UpdateUnreadBadge(label,count,size,compact)
-  count=math.max(0,tonumber(count)or 0)
-  if not label.unreadPlate then
-    label.unreadPlate=label:GetParent():CreateTexture(nil,"BACKGROUND")
-    label.unreadPlate:SetPoint("TOPLEFT",label,"TOPLEFT",-3,2);label.unreadPlate:SetPoint("BOTTOMRIGHT",label,"BOTTOMRIGHT",3,-2)
-    label.unreadPlate:SetColorTexture(.24,.12,.025,.85)
+-- The texture surrounds the count, never the button. Keep the glyphs fully
+-- lit, including while the warm light rises and falls behind them.
+local UNREAD_ATLAS="BonusChest-CircleGlow"
+local UNREAD_REST=.15
+local function forgetPulse(pulse)
+  if Core.chatTransitions then Core.chatTransitions[pulse]=nil end
+end
+local function stopPulse(pulse)
+  if not pulse then return end
+  forgetPulse(pulse)
+  if pulse:IsPlaying() then pulse:Stop() end
+end
+local function styleUnreadGlow(label,shown)
+  local glow=label.unreadGlow
+  if not shown then
+    stopPulse(label.unreadPulse)
+    if glow then glow:Hide() end
+    return
   end
-  local text=count>0 and (count>99 and "99+" or tostring(count))or ""
-  label:SetText(text)
+  if not glow then
+    if not (C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(UNREAD_ATLAS)) then return end
+    glow=label:GetParent():CreateTexture(nil,"BORDER")
+    label.unreadGlow=glow
+    glow:SetAtlas(UNREAD_ATLAS,false)
+    -- Temper the center of the atlas so small gold digits stay distinct at peak.
+    glow:SetVertexColor(.57,.345,.02)
+    glow:SetPoint("LEFT",label,"LEFT",-7,0)
+    glow:SetPoint("RIGHT",label,"RIGHT",7,0)
+    glow:SetHeight(24)
+    glow:SetAlpha(UNREAD_REST)
+  end
+  glow:Show()
+end
+
+function Manager:UpdateUnreadBadge(label,count,size,compact,identity)
+  local text=self:StyleUnreadText(label,count,nil,identity)
+  local shown=label.headerUnreadCount>0
   local width=math.max(18,(size or 12)*2.2)
-  if compact and count>0 then
+  if compact and shown then
     width=math.max(size or 12,self:TextWidth(label,text,size or 12))
   end
-  label:SetWidth(width);label:SetHeight((size or 12)+4);label:SetJustifyH("CENTER")
-  label:SetShown(count>0);label.unreadPlate:SetShown(count>0)
+  label:SetWidth(width);label:SetHeight((size or 12)+4);label:SetJustifyH("CENTER");label:SetWordWrap(false)
+  label:SetShown(shown)
   return width
 end
 
@@ -878,12 +906,17 @@ function Manager:RefreshAction(button)
     paintHeaderAction(self,button,selected,disabled,accent)
     return
   end
-  button.icon:SetVertexColor(active and accent.r or .65,active and accent.g or .7,active and accent.b or .78)
-  button.icon:SetAlpha(disabled and .25 or active and 1 or button.iconOpacity or 1)
   local iconOnly=button.actionKey=="favorite" or button.actionKey=="pin"
-  button.plate:SetColorTexture(accent.r,accent.g,accent.b,not disabled and not (iconOnly and selected) and (selected and .13 or hovered and .07 or 0) or 0)
+  local r,g,b=.65,.7,.78
+  if active then
+    r,g,b=accent.r,accent.g,accent.b
+    if iconOnly and selected and hovered then r,g,b=.72*r+.28,.72*g+.28,.72*b+.28 end
+  end
+  button.icon:SetVertexColor(r,g,b)
+  button.icon:SetAlpha(disabled and .25 or active and 1 or button.iconOpacity or 1)
+  button.plate:SetColorTexture(r,g,b,not iconOnly and active and (selected and .13 or .07) or 0)
   local highlight=iconOnly and button.GetHighlightTexture and button:GetHighlightTexture()
-  if highlight then highlight:SetVertexColor(accent.r,accent.g,accent.b,selected and 0 or .08)end
+  if highlight then highlight:SetVertexColor(1,1,1,0) end
 end
 function Manager:SetActionSelected(button,selected,key)
   if not button then return end
@@ -1156,15 +1189,16 @@ function Manager:CreateUnreadIndicator(parent)
   button:SetNormalFontObject("SunderWindowTitleFont")
   button:SetText("0")
   self:StyleUnreadIndicator(button,0)
-  button:HookScript("OnHide",function()
-    local pulse=button:GetFontString().unreadPulse
-    if pulse then pulse:Stop()end
-  end)
   return button
 end
 
-function Manager:StyleUnreadText(label,count,owner)
+function Manager:StyleUnreadText(label,count,owner,identity)
   count=math.max(0,tonumber(count) or 0)
+  if count==0 then identity=nil end
+  if label.unreadIdentity~=identity then
+    if count>0 then stopPulse(label.unreadPulse) end
+    label.unreadIdentity=identity
+  end
   label.headerUnreadCount=count
   local text=count>99 and "99+" or tostring(count)
   owner=owner or label
@@ -1172,9 +1206,10 @@ function Manager:StyleUnreadText(label,count,owner)
   if count>0 then
     label:SetTextColor(1,.82,0,1)
   else
-    if label.unreadPulse then label.unreadPulse:Stop()end
     label:SetTextColor(.68,.64,.57,.72)
   end
+  styleUnreadGlow(label,count>0)
+  return text
 end
 
 function Manager:StyleUnreadIndicator(button,count)
@@ -1188,29 +1223,45 @@ function Manager:StyleUnreadIndicator(button,count)
   end
 end
 
-local function stopPulse(pulse)
-  if pulse:IsPlaying() then pulse:Stop() end
+local function swell(group,order,from,to,duration)
+  local alpha=group:CreateAnimation("Alpha")
+  alpha:SetFromAlpha(from);alpha:SetToAlpha(to)
+  alpha:SetDuration(duration);alpha:SetOrder(order);alpha:SetSmoothing("IN_OUT")
 end
 
 function Manager:PulseUnreadText(label)
   if Core.GetChatMotion and Core:GetChatMotion() ~= "normal" then return end
-  if not label or not label.headerUnreadCount or label.headerUnreadCount==0
-    or not label:IsVisible() or not label.CreateAnimationGroup then return end
+  if not label or not label.headerUnreadCount or label.headerUnreadCount==0 or not label:IsVisible() then return end
   local pulse=label.unreadPulse
   if not pulse then
-    pulse=label:CreateAnimationGroup()
+    local glow=label.unreadGlow
+    if not (glow and glow.CreateAnimationGroup) then return end
+    pulse=glow:CreateAnimationGroup()
     label.unreadPulse=pulse
-    local dim=pulse:CreateAnimation("Alpha")
-    dim:SetFromAlpha(1);dim:SetToAlpha(.74);dim:SetDuration(.65);dim:SetOrder(1);dim:SetSmoothing("IN_OUT")
-    local brighten=pulse:CreateAnimation("Alpha")
-    brighten:SetFromAlpha(.74);brighten:SetToAlpha(1);brighten:SetDuration(.95);brighten:SetOrder(2);brighten:SetSmoothing("IN_OUT")
+    -- Two breaths, the second softer. Bursts share one bounded cycle.
+    swell(pulse,1,UNREAD_REST,.48,.95)
+    swell(pulse,2,.48,UNREAD_REST,1.35)
+    swell(pulse,3,UNREAD_REST,.36,1.05)
+    swell(pulse,4,.36,UNREAD_REST,1.45)
+    pulse:SetScript("OnFinished",forgetPulse)
+    label:GetParent():HookScript("OnHide",function() stopPulse(pulse) end)
   end
-  if Core.chatTransitions then Core.chatTransitions[pulse] = stopPulse end
-  if not pulse:IsPlaying() then pulse:Play()end
+  if pulse:IsPlaying() then return end
+  if Core.chatTransitions then Core.chatTransitions[pulse]=stopPulse end
+  pulse:Play()
 end
 
 function Manager:PulseUnreadIndicator(button)
   self:PulseUnreadText(button:GetFontString())
+end
+
+-- Resolve the visible destination after the count and tab strip refresh.
+function Manager:PulseRoomUnread(host,button)
+  if host.tabMinimized then
+    if host.minimizedTab then self:PulseUnreadText(host.minimizedTab.badge) end
+  elseif button then
+    self:PulseUnreadIndicator(button)
+  end
 end
 
 -- Semantic window commands are capabilities; glyphs never select behavior.
@@ -1556,7 +1607,7 @@ function Manager:PresentRoomSurface(host,shown,alpha)
   end
 end
 -- One button covers the existing mark and any visible digits. The label is
--- inset inside it so the mark keeps its own tint and only the number pulses.
+-- inset inside it so the mark keeps its own tint outside the glow.
 function Manager:LayoutUnreadIndicator(button)
   local label=button:GetFontString()
   local font,size,flags=label:GetFont()
@@ -1879,12 +1930,45 @@ function Manager:StylePersonDetail(host,label,person,available,memberDetail)
   return text~=""
 end
 
+-- Filters keep their full hit area and selection line fixed while held.
+function Manager:BindFilterButton(button,refresh,tooltip)
+  local function clear()
+    button.hovered,button.pressed=nil,nil
+    if GameTooltip.IsOwned and GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    refresh(button)
+  end
+  button:SetScript("OnEnter",function()
+    button.hovered=true
+    refresh(button)
+    if tooltip then tooltip(button) end
+  end)
+  button:SetScript("OnMouseDown",function(_,mouse)
+    if mouse~="LeftButton" or button.IsEnabled and not button:IsEnabled() then return end
+    button.pressed=true
+    refresh(button)
+  end)
+  button:SetScript("OnMouseUp",function(_,mouse)
+    if button.pressed and mouse=="LeftButton" then button.pressed=nil;refresh(button) end
+  end)
+  button:SetScript("OnLeave",clear)
+  button:SetScript("OnHide",clear)
+  button:HookScript("OnDisable",clear)
+end
+
 function Manager:StyleFilterButton(button,active,hover,r,g,b)
   if button.key=="favorites"then button.icon:SetTexture(ICONS..(active and "favorite-filled" or "favorite")..".tga")end
   button.plate:SetColorTexture(active and r or 1,active and g or 1,active and b or 1,active and .075 or hover and .035 or 0)
   button.indicator:SetColorTexture(r,g,b,active and .8 or 0)
-  if button.icon then button.icon:SetVertexColor(active and r or hover and .9 or .58,active and g or hover and .92 or .63,active and b or hover and .96 or .70) end
-  button:GetFontString():SetTextColor(active and .97 or .68,active and .88 or .72,active and .67 or .78)
+  local alpha=button.pressed and .72 or 1
+  if button.icon then
+    button.icon:SetVertexColor(active and r or hover and .9 or .58,active and g or hover and .92 or .63,active and b or hover and .96 or .70)
+    button.icon:SetAlpha(alpha)
+  end
+  local label=button:GetFontString()
+  label:SetAlpha(alpha)
+  if active then label:SetTextColor(1,hover and .94 or .88,hover and .8 or .67)
+  elseif hover then label:SetTextColor(.94,.91,.84)
+  else label:SetTextColor(.68,.72,.78) end
 end
 
 function Manager:StyleInsetPanel(panel,host)
@@ -1933,15 +2017,18 @@ end
 function Manager:PersonPriority(favorite,pinned)
   return favorite and (pinned and 0 or 1) or (pinned and 2 or 3)
 end
-local function memberRowMetrics(self)
+local function memberRowMetrics(self,width)
   local size=self:MemberListSize()
   local detail=math.min(size-1,detailSize(size))
-  return size+detail+9,size,detail
+  -- A very narrow conversation row needs a separate line for its actions.
+  -- Reserve it for the whole list so arrivals never change anyone's position.
+  local narrow=width and width<14+size*3.5
+  return size+detail+9+(narrow and 18 or 0),size,detail,narrow
 end
-function Manager:PersonRowHeight() return (memberRowMetrics(self)) end
+function Manager:PersonRowHeight(host) return (memberRowMetrics(self,host and host:TabWidth())) end
 function Manager:LayoutPersonRow(host,row,options)
   row.personRowOptions=options
-  local height,size,detail=memberRowMetrics(self)
+  local height,size,detail,narrow=memberRowMetrics(self,options.unreadCount and row:GetWidth())
   row:SetHeight(height)
   local label=options.label or row:GetFontString()
   if not row.personDetails then row.personDetails=row.details or row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
@@ -1984,7 +2071,7 @@ function Manager:LayoutPersonRow(host,row,options)
       control:ClearAllPoints()
       if compact then
         control:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",-right,1)
-        control:SetSize(18,height-size-3)
+        control:SetSize(18,narrow and 18 or height-size-3)
       else
         control:SetPoint("RIGHT",row,"RIGHT",-right,0)
         control:SetSize(18,height-2)
@@ -1994,16 +2081,20 @@ function Manager:LayoutPersonRow(host,row,options)
       right=right+18
     end
   end
-  local detailWidth=math.max(1,row:GetWidth()-right-9)
+  local detailWidth=math.max(1,row:GetWidth()-(narrow and 2 or right)-9)
   local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth,detail)
   local stacked=compact and right>2
   if stacked then right=2 end
   if row.unread then
     local count=options.unreadCount or 0
-    self:ApplyMemberFont(row.unread,size)
-    local badgeWidth=self:UpdateUnreadBadge(row.unread,count,size,true)
+    local badgeSize=narrow and math.max(8,math.min(detail,math.floor((row:GetWidth()-6)/2.2))) or size
+    self:ApplyMemberFont(row.unread,badgeSize)
+    local badgeWidth=self:UpdateUnreadBadge(row.unread,count,badgeSize,true,options.identity)
     row.unread:ClearAllPoints()
-    if shown or stacked then
+    if narrow then
+      if count>0 then secondary:Hide() end
+      row.unread:SetPoint("TOPLEFT",row,"TOPLEFT",4,-size-2)
+    elseif shown or stacked then
       -- Reserve the count on the first line only. Class and level can use
       -- the entire second line up to the two action buttons.
       row.unread:SetHeight(size)
@@ -2011,7 +2102,7 @@ function Manager:LayoutPersonRow(host,row,options)
     else
       row.unread:SetPoint("RIGHT",row,"RIGHT",-right-2,0)
     end
-    if count>0 then right=right+badgeWidth+5 end
+    if count>0 and not narrow then right=right+badgeWidth+5 end
   end
   self:ApplyMemberFont(label,size)
   -- Native font glyphs sit below their line-box center. Raise the identity block

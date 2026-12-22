@@ -23,9 +23,13 @@ local function filterButton(parent,label,callback)
   b.indicator=b:CreateTexture(nil,"OVERLAY");b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
   function b:Refresh()wm():StyleFilterButton(self,self.selected,self.hovered,theme():InterfaceAccent())end
   b:SetScript("OnClick",callback)
-  b:SetScript("OnEnter",function()b.hovered=true;b:Refresh();if b.tip then GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(b.tip, .8,.83,.88,true);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end end)
-  b:SetScript("OnLeave",function()b.hovered=nil;b:Refresh();GameTooltip:Hide()end)
-  b:SetScript("OnHide",function()b.hovered=nil;b:Refresh()end)
+  wm():BindFilterButton(b,b.Refresh,function()
+    if not b.tip then return end
+    GameTooltip:SetOwner(b,"ANCHOR_TOP")
+    GameTooltip:AddLine(b.tip,.8,.83,.88,true)
+    Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+    GameTooltip:Show()
+  end)
   return b
 end
 function G:SetGuildDashboardTab(tab)

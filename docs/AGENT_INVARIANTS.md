@@ -115,6 +115,10 @@ Nameplates.lua owns optional native friendly-nameplate preferences through capab
 
 ## Navigation, resizing and search
 
+WindowManager owns unread text, the steady gold glow and the single bounded animation behind it. Keep the digits fully opaque. A live arrival can animate only the visible owner. Preserve the Unread filter zero and hide other zero counts. Clear animation and identity on read or reuse. Give sample and live filters distinct identities, even at equal counts. Do not start animation on refresh, replay, selection or transfer.
+
+Count only accepted live arrivals while reading older messages. Jump to latest clears the count. Keep clipping separate from input and leave space for pinned days during paging. Notification jumps belong to the newest click and its exact message. Never match repeated text alone. Cancel stale presses on recycled notification rows and prevent old cues from following a new recipient.
+
 Minimized-to-General tabs use measured label/badge widths and compact standard room names, never fixed 180 px columns or stretching to consume the row. Keep full names and Guild online-count context in tooltips; preserve readable badges and wrap at available width. The shared unread badge supports compact measured sizing for this strip without changing person-list badge geometry. Font changes, unread changes and resizing must remeasure; custom titles remain bounded.
 
 Detached resizing must synchronously notify UIManager:RefreshDetachedLayoutSize using the native size owner; do not rely only on anchored-shell OnSizeChanged delivery. Keep native and shell notifications guarded to the currently bound renderer. Validate held viewport/rail geometry without synthesizing a shell event. Shared RoomHeaderMinimumWidth measures room chrome; Whispers people-list mode must not reserve hidden inline tabs/navigation. Zero-unread minimized labels center with symmetric insets; badges reserve space only when visible.

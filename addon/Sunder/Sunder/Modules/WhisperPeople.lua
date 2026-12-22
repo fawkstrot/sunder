@@ -8,14 +8,23 @@ function W:ConversationListWidth()
   return Core.Components.WindowManager:PeopleSidebarWidth(width,self)
 end
 function W:ConversationBodyLeft() return self:ConversationListWidth() end
--- A horizontal drag changes no membership, order or vertical offsets. Reuse
--- the visible saved rows instead of importing and sorting the full archive.
+-- Keep a name and both 18-unit actions usable when the 220-unit transcript
+-- reserve leaves less space than the preferred horizontal padding.
+function W:PeopleRowInset()
+  local width=self:ConversationListWidth()
+  local space=width-40
+  return math.max(0,math.min(self:BodyPadding(),math.floor(space/2),space-Core.Components.WindowManager:ScrollRightInset(0))),width
+end
+-- Only a change of row height or inset needs new positions. Reuse the
+-- current ordering during a drag without importing or sorting the archive.
 function W:ResizePeoplePane()
   if not self:LayoutHubContent() then return end
   if self.previewActive then
     self:PositionConversationBody()
     self:LayoutConversationStrip(true)
     self:LayoutPeopleRows(true)
+  elseif self.tabChild.rowStep~=self:ConversationRowStep() or self.tabChild.rowInset~=self:PeopleRowInset() then
+    self:LayoutPeopleRows(false,true)
   else
     self.tabChild:SetWidth(self:ConversationListWidth())
     for _, frame in ipairs(self.hubOrder) do
@@ -30,7 +39,7 @@ function W:ResizePeoplePane()
   self:RefreshWorkspaceClipRects()
 end
 
-function W:ConversationRowHeight() return Core.Components.WindowManager:PersonRowHeight() end
+function W:ConversationRowHeight() return Core.Components.WindowManager:PersonRowHeight(self) end
 function W:ConversationRowStep() return self:ConversationRowHeight() end
 local function scrollFor(host, preview)
   if preview then return host.previewTabScroll,host.previewTabChild end
@@ -44,7 +53,11 @@ function W:SingleRowHeader() return not self:IsConversationList() and singleRow(
 function W:ContentTop() return self:IsConversationList() and 0 or contentTop(self) end
 function W:PreviewTop() return self:IsConversationList() and 0 or previewTop(self) end
 function W:PreviewBodyTop() return self:IsConversationList() and self:HeaderHeight() or previewBodyTop(self) end
-function W:TabWidth() return self:IsConversationList() and self:ConversationListWidth() - self:BodyPadding() - Core.Components.WindowManager:ScrollRightInset(self:BodyPadding()) or tabWidth(self) end
+function W:TabWidth()
+  if not self:IsConversationList() then return tabWidth(self) end
+  local inset,width=self:PeopleRowInset()
+  return math.max(1,width-inset-Core.Components.WindowManager:ScrollRightInset(inset))
+end
 
 local strip = W.LayoutConversationStrip
 function W:LayoutConversationStrip(preview)
@@ -108,10 +121,11 @@ function W:LayoutPeopleRows(preview)
   if not child then return end
   local list = listFor(self, preview) or {}
   local pad, step = self:BodyPadding(), self:ConversationRowStep()
+  child.rowStep,child.rowInset=step,self:PeopleRowInset()
   for i, value in ipairs(list) do
     local tab = preview and self.previewTabs[i] or self.hubTabs[value]
     if tab then
-      tab:ClearAllPoints(); tab:SetPoint("TOPLEFT", child, "TOPLEFT", pad, -pad-(i-1)*step)
+      tab:ClearAllPoints(); tab:SetPoint("TOPLEFT", child, "TOPLEFT", child.rowInset, -pad-(i-1)*step)
       self:StyleConversationTab(tab)
     end
   end

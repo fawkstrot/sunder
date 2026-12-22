@@ -82,6 +82,7 @@ function W:EnsurePreviewFrame()
   end
   body:HookScript("OnSizeChanged",body.RefreshScrollRail)
   body:HookScript("OnShow",body.RefreshScrollRail)
+  body:HookScript("OnHide",function() self:ClearPreviewJump() end)
   body:EnableMouseWheel(true)
   body:SetScript("OnMouseWheel", function (_, delta)
     if delta > 0 then body:ScrollUp() else body:ScrollDown() end
@@ -140,14 +141,9 @@ function W:StartPreview()
     end
     self.previewConversations[i] = conversation
     if not self.previewTabs[i] then
-      local tab = CreateFrame("Button", nil, self.previewTabChild)
-      tab:SetSize(self:TabWidth(), self:ConversationTabHeight())
-      tab:SetPoint("TOPLEFT", self.previewTabChild, "TOPLEFT", (i - 1) * self:TabStep(), 0)
-      tab:SetNormalFontObject("SunderChatDockFont")
-      tab:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
-      tab:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.1)
       local index = i
-      tab:SetScript("OnClick", function () self:SelectPreviewConversation(index) end)
+      local tab = self:CreateConversationTab(self.previewTabChild, function () self:SelectPreviewConversation(index) end)
+      tab:SetPoint("TOPLEFT", self.previewTabChild, "TOPLEFT", (i - 1) * self:TabStep(), 0)
       self.previewTabs[i] = tab
     end
   end
@@ -198,6 +194,7 @@ local function stopOnePreview(self)
     self.hub:SetSize(geometry.width,geometry.height)
     self.previewGeometry=nil
   end
+  self:ClearPreviewJump(true)
   self.previewActive = nil
   self.lastTitle = nil
   for _, sample in ipairs(self.previewConversations or {}) do
@@ -249,6 +246,7 @@ function W:SelectPreviewConversation(index)
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
   if self.minimized then self:SetMinimized(false) end
   if not self.previewActive or not self.previewConversations[index] then return end
+  if self.previewSelected~=index then self:ClearPreviewJump(true) end
   self.previewSelected = index
   local c = self.previewConversations[index]
   c.readMarker = c.unread > 0 and math.max(1, #c.lines - c.unread + 1) or nil
@@ -257,12 +255,32 @@ function W:SelectPreviewConversation(index)
   self:RenderPreview()
 end
 
+function W:ClearPreviewJump(skipRender)
+  if W.previewJumpHost~=self then return end
+  W.previewJumpHost=nil
+  self.previewJumpLine,self.previewJumpPerson,self.previewJumpUntil=nil,nil,nil
+  local body=self.previewBody
+  if Core.chatTransitions then Core.chatTransitions[body]=nil end
+  if skipRender or not self.previewActive then return end
+  local offset=body.GetScrollOffset and body:GetScrollOffset()
+  self:RenderPreviewLines()
+  if offset then body:SetScrollOffset(offset);body:RefreshScrollRail() end
+end
+
 function W:RenderPreview()
   if not self.previewActive then return end
   if IsMouseButtonDown and IsMouseButtonDown("LeftButton") and self.hub:IsMouseOver() then
     self.previewRenderPending=true;return
   end
   self.previewRenderPending=nil
+  if self.previewJumpPerson and self.previewConversations[self.previewSelected]~=self.previewJumpPerson then
+    self:ClearPreviewJump(true)
+  end
+  self:RenderPreviewLines()
+  self:UpdatePreviewBadges()
+end
+
+function W:RenderPreviewLines()
   local cfg = self:Settings()
   if self.previewBody then self.previewBody:Clear() end
   self:ApplyPreviewFont(self.previewBody)
@@ -283,7 +301,6 @@ function W:RenderPreview()
     self.previewBody:AddMessage(marker..(line==self.previewJumpLine and "|cffffc738›|r " or "")..stamp..(line.outgoing and "" or sender..": ")..line.text, differentiate and replyColor[1] or 0.94, differentiate and replyColor[2] or 0.9, differentiate and replyColor[3] or 0.95)
   end
   self.previewBody:RefreshScrollRail()
-  self:UpdatePreviewBadges()
 end
 
 function W:UpdatePreviewBadges()

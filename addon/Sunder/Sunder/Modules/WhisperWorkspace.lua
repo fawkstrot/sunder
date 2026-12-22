@@ -930,11 +930,35 @@ function W:UpdateConversationCounter(nav,count,unread,hidden)
   end
 end
 
-function W:PulseHeaderUnread()
-  local nav = self.conversationNavigation
-  if not self.previewActive and nav and nav:IsVisible() then
-    Core.Components.WindowManager:PulseUnreadIndicator(nav.all)
+function W:PulseHeaderUnread(record)
+  if self.previewActive then return end
+  local nav=self.conversationNavigation
+  local manager=Core.Components.WindowManager
+  manager:PulseRoomUnread(self,nav and nav.all)
+  if not record or self.minimized or self.tabMinimized or not self.hub or not self.hub:IsVisible() then return end
+  if Core.GetChatMotion and Core:GetChatMotion()~="normal" then return end
+  if self.unifiedPeopleRefreshPending then
+    -- A person can enter the Unread filter for the first time on this tick.
+    self.unifiedPeopleRefreshPending[record]=self.peopleFilter or "all"
+  elseif self:PulseConversationRow(record) and self.peopleFilters then
+    manager:PulseUnreadText(self.peopleFilters.unread)
   end
+end
+
+function W:PulseConversationRow(record)
+  local frame=record.frame
+  local tab=self.hubTabs and self.hubTabs[frame]
+  if self.minimized or self.tabMinimized or self.previewActive or not tab or tab.pinRecord~=record
+    or W.records[frame]~=record or record.placement~="hub" or record.unread<=0 then return end
+  local manager=Core.Components.WindowManager
+  if self:Settings().unreadBadges then manager:PulseUnreadText(tab.unread) end
+  local picker=self.conversationPicker
+  if picker and picker:IsVisible() and not picker.preview then
+    for _,row in ipairs(picker.rows) do
+      if row.entry and row.entry.value==frame then manager:PulseUnreadText(row.badge);break end
+    end
+  end
+  return true
 end
 
 function W:ShowConversationPicker(preview, owner)
@@ -964,7 +988,10 @@ function W:ShowConversationPicker(preview, owner)
       local row = CreateFrame("Button", nil, picker)
       row:SetSize(276, 27); row:SetPoint("TOPLEFT", 12, -66 - (i - 1) * 28)
       row:SetNormalFontObject("SunderChatDockFont"); row:SetText(" ")
-      row:GetFontString():SetJustifyH("LEFT"); row:GetFontString():SetWidth(264)
+      local name=row:GetFontString()
+      name:ClearAllPoints();name:SetPoint("LEFT",6,0);name:SetJustifyH("LEFT")
+      row.badge=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
+      row.badge:SetPoint("RIGHT",-6,0)
       if i==1 then
         picker.selection=row:CreateTexture(nil,"BACKGROUND")
         picker.selection:SetAllPoints()
@@ -1035,9 +1062,13 @@ function W:RenderConversationPicker()
     if entry then
       manager:ApplyMemberFont(row:GetFontString(),nameSize)
       row:GetFontString():SetWordWrap(false)
+      local size=math.min(nameSize,16)
+      manager:ApplyMemberFont(row.badge,size)
+      local width=manager:UpdateUnreadBadge(row.badge,entry.unread,size,true,entry.value)
+      row:GetFontString():SetWidth(row:GetWidth()-12-(entry.unread>0 and width+8 or 0))
       local flags = (entry.favorite and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\favorite.tga:12|t " or "")
         ..(entry.pinned and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\pin.tga:12|t " or "")
-      row:SetText(flags..Core.Components.WindowManager:FormatPersonName(entry.name)..(entry.unread > 0 and "  |cffffcc66("..entry.unread..")|r" or ""))
+      row:SetText(flags..manager:FormatPersonName(entry.name))
     end
   end
   Core.Components.WindowManager:UpdateScrollRail(picker,#matches>page,page*28,#matches,page,picker.offset,picker.setRailOffset,62)
@@ -1216,7 +1247,7 @@ function W:StyleConversationTab(tab)
   end
   if tab.unread then
     if inline then manager:ApplyWindowTitle(tab.unread) else self:WorkspaceFont(tab.unread,fontSize) end
-    manager:UpdateUnreadBadge(tab.unread,self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0,fontSize)
+    manager:UpdateUnreadBadge(tab.unread,self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0,fontSize,false,tab.pinRecord)
   end
   if tab.pinControl then
     local pin = tab.pinControl

@@ -288,7 +288,7 @@ function P:OnGroupMessage(event,guid)
   if h and h.hub:IsShown() and not self.historyMode and not h.minimized and not h.collapseAnimation then self:AcknowledgeMessages();return end
   local previous=self.unread or 0
   self.unread=math.min(9999,previous+1);self:UpdateUnread()
-  if h and h.unreadBadge and self.unread>previous then Core.Components.WindowManager:PulseUnreadIndicator(h.unreadBadge)end
+  if h and self.unread>previous then Core.Components.WindowManager:PulseRoomUnread(h,h.unreadBadge) end
 end
 function P:AcceptEvent(event)
   -- Raid Chat also receives the player's party. The editor still sends to

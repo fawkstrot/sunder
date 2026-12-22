@@ -40,6 +40,12 @@ function Dates:Label(receipt)
   if date("%Y",receipt)~=date("%Y",now) then return date("%b %d, %Y",receipt) end
   return date("%a, %b %d",receipt)
 end
+-- An inline divider can be fully visible after an exact message jump.
+-- Only pin the day when its own divider has passed the viewport edge.
+function Dates:NeedsPin(rows,index,top)
+  if top<=0 then return true end
+  return index>1 and self:Day(rows[index].receivedAt)==self:Day(rows[index-1].receivedAt)
+end
 function Dates:Boundary(receipt,previous,first,frame)
   if first or self:Day(receipt)~=self:Day(previous) then return self:Label(receipt) end
   if type(receipt)=="number" and type(previous)=="number" and receipt-previous>=3600 then
@@ -49,6 +55,37 @@ function Dates:Boundary(receipt,previous,first,frame)
       and not profile.timestampAllWindows and profile.whispers then format=profile.whispers.timestampFormat end
     return date(format or "[%H:%M]",receipt)
   end
+end
+-- Measure away from restricted row geometry. A fixed date needs room for
+-- at least one line underneath it, even with large chat fonts.
+local function dateMetrics()
+  if not dateMeasure then
+    dateMeasure=UIParent:CreateFontString(nil,"BACKGROUND","SunderMessageFont")
+    dateMeasure:Hide()
+  end
+  dateMeasure:SetFontObject("SunderMessageFont")
+  local font,size,flags=dateMeasure:GetFont()
+  size=math.max(9,(size or 12)*.78)
+  return math.ceil(size+14),font,size,flags
+end
+function Dates:PinHeight(available)
+  local height=dateMetrics()
+  return available>=height+(Core.db.profile.messageFontSize or 13) and height or 0
+end
+
+-- Clip the moving text, not the input viewport. A painted backing would
+-- become transparent with the window and reveal letters through the date.
+function Dates:CreateClip(parent)
+  local clip=CreateFrame("Frame",nil,parent)
+  function clip:SetInsets(top,bottom)
+    if top==self.clipTop and bottom==self.clipBottom then return end
+    self.clipTop,self.clipBottom=top,bottom
+    self:SetPoint("TOPLEFT",parent,"TOPLEFT",0,-top)
+    self:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",0,bottom)
+    self:SetClipsChildren(top>0 or bottom>0)
+  end
+  clip:SetInsets(0,0)
+  return clip
 end
 function Dates:Create(parent,pinned)
   local marker=CreateFrame("Frame",nil,parent)
@@ -65,23 +102,11 @@ function Dates:Create(parent,pinned)
   marker.left:SetPoint("RIGHT",marker.label,"LEFT",-7,0)
   marker.right:SetPoint("LEFT",marker.label,"RIGHT",7,0)
   marker.right:SetPoint("RIGHT",marker,"RIGHT")
-  if pinned then
-    marker:SetFrameLevel(parent:GetFrameLevel()+20)
-    marker.backing=marker:CreateTexture(nil,"BACKGROUND")
-    marker.backing:SetAllPoints()
-    marker.backing:SetColorTexture(.025,.03,.04,.95)
-  end
+  if pinned then marker:SetFrameLevel(parent:GetFrameLevel()+20) end
   function marker:Present(label,width)
     self:SetShown(label~=nil)
     if not label then return 0 end
-    -- Date dividers inherit geometry from rows chained to restricted chat.
-    if not dateMeasure then
-      dateMeasure=UIParent:CreateFontString(nil,"BACKGROUND","SunderMessageFont")
-      dateMeasure:Hide()
-    end
-    dateMeasure:SetFontObject("SunderMessageFont")
-    local font,size,flags=dateMeasure:GetFont()
-    size=math.max(9,(size or 12)*.78)
+    local height,font,size,flags=dateMetrics()
     self.label:SetFontObject("SunderMessageFont")
     if font then
       dateMeasure:SetFont(font,size,flags)
@@ -98,7 +123,6 @@ function Dates:Create(parent,pinned)
     self.left:SetShown(width>=64);self.right:SetShown(width>=64)
     self.label:SetWidth(labelWidth)
     self.label:SetText(label)
-    local height=math.ceil(size+14)
     self:SetHeight(height)
     return height
   end
@@ -106,15 +130,17 @@ function Dates:Create(parent,pinned)
   return marker
 end
 function Dates:Pinned(owner,parent,receipt,visible,width)
-  if not owner.datePin and not visible then return end
+  if not visible then
+    if owner.datePin then owner.datePin:Hide() end
+    return
+  end
   if not owner.datePin then
     owner.datePin=self:Create(parent,true)
-    owner.datePin:SetPoint("TOPLEFT",parent,"TOPLEFT",Core.Components.WindowManager:BodyPadding(),0)
   end
   local pad=Core.Components.WindowManager:BodyPadding()
   owner.datePin:ClearAllPoints()
   owner.datePin:SetPoint("TOPLEFT",parent,"TOPLEFT",pad,0)
-  owner.datePin:Present(visible and self:Label(receipt) or nil,
+  owner.datePin:Present(self:Label(receipt),
     math.max(1,width-pad-Core.Components.WindowManager:ScrollRightInset(pad)))
 end
 
@@ -397,6 +423,9 @@ function MessageLineMixin:UpdateFrame()
     dateHeight=self.dateDivider:Present(self.sunderDateLabel,textWidth)
   end
   self.sunderDateHeight=dateHeight
+  if self.whisperJumpFlash then
+    self.whisperJumpFlash:SetPoint("TOPLEFT",self,"TOPLEFT",0,-dateHeight)
+  end
   self.sunderHeight = textHeight and textHeight + padding * 2 + dateHeight or nil
 
   -- Measurement must not place an unlinked row over the pinned message.
@@ -435,6 +464,8 @@ local function CreateMessageLinePool(parent,renderer)
     function () return CreateMessageLine(parent,renderer) end,
     function (_, message)
       -- Reset all animations and timers
+      if message.whisperJumpFlash then message.whisperJumpFlash:StopJump() end
+      message.whisperSourceToken=nil
       message:QuickHide()
       message:SetScript("OnEnter",nil);message:SetScript("OnLeave",nil)
       message.text:ClearText()

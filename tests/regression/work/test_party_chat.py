@@ -961,14 +961,24 @@ assert(tabConfigChanged,"minimized tabs did not subscribe to typography changes"
 assert(guild.tabMinimized and guild.minimized and not guild.hub:IsShown())
 assert(Core.db.char.guildChat.open and Core.db.char.guildChat.tabMinimized,"minimize was saved as close")
 assert(guild.minimizedTab:IsShown() and wm.minimizedStrip.points.BOTTOMLEFT.relative==ui.container)
-G.unread=8;G.onlineCount=12;G:UpdateUnread()
+local targets,oldPulse={},wm.PulseUnreadText
+function wm:PulseUnreadText(label) targets[#targets+1]=label end
+G.unread=7;G.onlineCount=12;G:UpdateUnread()
+assert(#targets==0)
+G:OnGuildMessage("Guildie","Other")
+assert(#targets==1 and targets[1]==guild.minimizedTab.badge,"guild arrival missed the visible tab")
 assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=="Guild · 12")
 assert(guild.minimizedTab:GetFontString().points.RIGHT.x==-(guild.minimizedTab.badge:GetWidth()+wm.MINIMIZED_TAB_PADDING*2),"tab label overlaps its unread badge")
 guild.hub:Show();assert(not guild.hub:IsShown(),"automatic presentation escaped the minimized tab")
 local stamp=guild.minimizedTab.layoutStamp;wm:RefreshMinimizedTabs();assert(stamp==guild.minimizedTab.layoutStamp)
 wm:RemoveMinimizedTab(guild);G:RestoreWindow();assert(guild.tabMinimized and not guild.hub:IsShown(),"reload restore lost minimized tab state")
 assert(wm.minimizedStrip:GetParent()==UIParent,"General collapse would clip the tab strip")
-wm:SetTabMinimized(party,true);Party.unread=3;Party:UpdateUnread()
+wm:SetTabMinimized(party,true);Party.unread=2;Party:UpdateUnread()
+assert(#targets==1,"restoring a minimized tab flashed it")
+local wasGrouped=Party.grouped;Party.grouped=true
+Party:OnGroupMessage("CHAT_MSG_PARTY","Other")
+Party.grouped=wasGrouped
+assert(#targets==2 and targets[2]==party.minimizedTab.badge,"party arrival missed the visible tab")
 assert(party.minimizedTab.badge:GetText()=="3")
 Party.unread=0;Party:UpdateUnread()
 assert(party.minimizedTab:GetFontString().justifyH=="CENTER" and not party.minimizedTab.badge:IsShown(),"empty unread slot or off-center tab label")
@@ -978,6 +988,9 @@ assert(Party:FilterMessage(ChatFrame1,"CHAT_MSG_PARTY")==not not Party.grouped,"
 local oldSelected=W.selected;W.selected=nil
 wm:SetTabMinimized(W,true)
 assert(W.tabMinimized and not W.hub:IsShown() and wm:MinimizedToastAnchor(W)==wm.minimizedStrip)
+W:PulseHeaderUnread()
+assert(#targets==3 and targets[3]==W.minimizedTab.badge,"whispers arrival missed the visible tab")
+wm.PulseUnreadText=oldPulse
 assert(Core.db.char.messageWindowStates.messages.tabMinimized,"Whispers did not persist its tab state")
 W:BeginMessageWindowRestore();wm:RemoveMinimizedTab(W);W:RestoreMessageWindows()
 assert(W.tabMinimized and not W.hub:IsShown(),"Whispers reload restore expanded the tab")

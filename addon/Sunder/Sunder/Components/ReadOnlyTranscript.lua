@@ -11,17 +11,22 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
   function owner:GetLayoutWidth()
     return math.max(1, scroll:GetWidth())
   end
-  local pool = Core.Components.CreateMessageLinePool(child, owner)
+  local dates = Core.Components.TranscriptDates
+  scroll.messageClip = dates:CreateClip(child)
+  local pool = Core.Components.CreateMessageLinePool(scroll.messageClip, owner)
   local lines, tops = {}, {}
   local renderedWidth,renderedDay
 
   local function updateDate()
     local maximum=math.max(0,child:GetHeight()-scroll:GetHeight())
+    local offset=scroll:GetVerticalScroll()
+    local inset=offset>=manager:BodyPadding() and offset<maximum and dates:PinHeight(scroll:GetHeight()) or 0
     local index=1
-    while index<#tops and tops[index+1]<=scroll:GetVerticalScroll() do index=index+1 end
+    while index<#tops and tops[index+1]<=offset+inset do index=index+1 end
     local line=lines[index]
-    Core.Components.TranscriptDates:Pinned(scroll,scroll,line and line.receivedAt,
-      line~=nil and maximum>0 and scroll:GetVerticalScroll()<maximum,owner:GetLayoutWidth())
+    local visible=line and inset>0 and tops[index] and dates:NeedsPin(lines,index,tops[index]-offset)
+    scroll.messageClip:SetInsets(visible and offset+inset or 0,0)
+    dates:Pinned(scroll,scroll,line and line.receivedAt,visible,owner:GetLayoutWidth())
   end
   scroll:SetScript("OnVerticalScroll",updateDate)
 
@@ -132,7 +137,11 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
       scroll:SetScript("OnUpdate", scroll.Render)
     end
   end
-  manager:RegisterTranscriptKeys(scroll,function(direction)updateScroll(scroll:GetVerticalScroll()+direction*math.max(1,scroll:GetHeight()-24))end)
+  manager:RegisterTranscriptKeys(scroll,function(direction)
+    local height=scroll:GetHeight()
+    local page=math.max(1,height-math.max(24,dates:PinHeight(height)))
+    updateScroll(scroll:GetVerticalScroll()+direction*page)
+  end)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, delta)
     updateScroll(scroll:GetVerticalScroll() - delta * 36)

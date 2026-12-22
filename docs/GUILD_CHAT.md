@@ -70,7 +70,7 @@ Drag the title or an empty part of the header when unlocked. Shared edge fades p
 
 ### Quiet minimized Guild activity
 
-The header offers upward and downward collapse actions, sharing the same cancelable transition and saved collapse edge as Whispers. The gold number between the bubbles and name tracks incoming guild messages while the room is closed or minimized. Each increase pulses once. Click the bubbles or number to restore the room and acknowledge messages. The number disappears when caught up. Own messages are excluded when the native sender GUID is available. The tooltip also shows how many members are online. Counter state resets on reload or guild change.
+The header offers upward and downward collapse actions, sharing the same cancelable transition and saved collapse edge as Whispers. The gold number between the bubbles and name tracks incoming guild messages while the room is closed or minimized. A new message makes the light behind the visible count swell twice. Rapid messages share a pulse. Click the bubbles or number to restore the room and acknowledge messages. The number disappears when caught up. Own messages are excluded when the native sender GUID is available. The tooltip also shows how many members are online. Counter state resets on reload or guild change.
 
 Common action rendering and position-lock policy now come from Components/WindowManager.lua. Native chat adapters preserve native tabs and combat filters; Guild extends the common controls with roster, collapse direction, expanded view and unread behavior.
 

@@ -1,5 +1,10 @@
 # Unreleased
 
+- Unread counts glow gold. The light brightens twice on new messages, then settles. The numbers stay steady and readable. Reduced and Off skip the pulse.
+- **Jump to latest** shows how many messages arrived while you were reading back. Day labels stay clear of the text.
+- Whisper notifications fit around the window. Click one to find the message, even when the same words appear more than once. In Normal motion an amber marker briefly highlights the line.
+- Pins and stars light up on hover. The conversation picker shows unread counts. Home explains unavailable shortcuts on hover, and the Appearance preview uses your title icon and underline.
+
 - Whispers, Guild and Party/Raid now match General’s title spacing and underline. The new overlapping bubbles replace the zero when there are no unread messages. Click the bubbles or a visible count to open the Whispers picker, restore a room or mark its messages read.
 
 # 0.10.0-alpha.5 (2026-12-22)

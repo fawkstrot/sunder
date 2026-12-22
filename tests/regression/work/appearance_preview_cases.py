@@ -23,7 +23,10 @@ def run():
     function frame:SetJustifyV() end
     function frame:GetParent() return self.parent end
     function frame:SetGradient() end
-    function frame:SetVertexColor() end
+    function frame:SetVertexColor(...) self.tint={...} end
+    function frame:SetColorTexture(...) self.fill={...} end
+    function frame:SetTexture(path) self.texture=path end
+    function frame:IsShown() return self.shown~=false end
     function CreateColor(...) return {...} end
     function frame:SetShown(value) self.shown=value end
     function frame:Show() self:fire("OnShow") end
@@ -47,6 +50,29 @@ def run():
     local p=core.db.profile
     local function change(key) core:Dispatch(vars[2].ACTIONS.UpdateConfig(key)) end
     assert(view.title.text=="Chat preview" and view.title.font=="windowTitleFont")
+    local wm=core.Components.WindowManager
+    local chrome,mark=view.hubChrome,view.hubMark
+    assert(mark and mark.texture==wm.CHAT_TITLE_TEXTURE, "missing live title mark")
+    local line=chrome.selectionLine
+    assert(chrome.height==wm:HeaderHeight() and view.title.parent==chrome)
+    assert(mark.point[4]==12 and view.title.point[4]==30 and view.title.point[5]==0)
+    assert(line.shown and line.point[2]==view.title and line.point[4]==-18)
+    assert(line.width==18+view.title:GetStringWidth() and line.fill[1]==view.title.color[1])
+    p.chatTitleIconSize,p.chatTitleIconGap,p.chatTitleIconOpacity=17,10,.32
+    change("chatHeaderStyle")
+    assert(mark.width==17 and mark.alpha==.32 and view.title.point[4]==39)
+    p.windowFrameStyle="bronze"
+    change("windowFrameStyle")
+    assert(mark.tint[1]==.95 and mark.alpha==.85)
+    p.windowFrameStyle="current"
+    change("windowFrameStyle")
+    assert(mark.tint[1]==.74 and mark.alpha==.32)
+    p.chatTitleIcons,p.chatSelectionIndicator=false,false
+    change("chatHeaderStyle")
+    assert(not mark.shown and not line.shown and view.title.point[4]==12)
+    p.chatTitleIcons,p.chatSelectionIndicator=true,true
+    change("chatHeaderStyle")
+    assert(mark.shown and line.shown and line.point[4]==-27)
     assert(view.member and view.member.text=="Mira" and view.member.font=="memberListFont")
     assert(view.member.shown and view.windowSurface.divider.shown)
     local function checkInset(sample, inset)
@@ -91,15 +117,24 @@ def run():
     assert(-view.member.point[5]+view.member.height<=view.height)
     widget:OnRelease()
     p.bodyPadding=4
+    p.textLeftPadding=7
+    change("textLeftPadding")
+    assert(mark.point[4]==12)
     change("bodyPadding")
     checkInset(view,19)
     widget:OnAcquire()
     checkInset(view,4)
+    assert(mark.point[4]==15 and view.title.point[4]==42)
     assert(not view.scripts.OnUpdate)
     view:Show()
     view:SetWidth(184)
     widget:OnWidthSet()
     assert(view.incoming.width==176)
+    widget:SetText(string.rep("Long title ",5))
+    assert(line.width==27+view.title.width and view.title.width+42<=184)
+    widget:SetText("Hi")
+    assert(line.width==27+16)
+    widget:SetText("Chat preview")
     assert(not view.member.shown and not view.windowSurface.divider.shown)
     view:SetWidth(350)
     widget:OnWidthSet()
@@ -113,6 +148,8 @@ def run():
       view:Show()
     end
     assert(#listeners==count)
+    assert(view.hubMark==mark and view.hubChrome.selectionLine==line)
+    assert(not chrome.scripts.OnUpdate and not chrome.scripts.OnMouseDown)
     p.bodyPadding=8
     change("bodyPadding")
     checkInset(view,8)

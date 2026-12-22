@@ -17,12 +17,6 @@ end
 local function favorite(item,preview) return preview and item.favorite or not preview and W:IsFavorite(item) end
 local function unread(item,preview) return preview and (item.unread or 0) or (W.records[item] or {}).unread or 0 end
 
-local tabWidth=W.TabWidth
-function W:TabWidth()
-  if self:UsesUnifiedPeople() then return self:ConversationListWidth()-self:BodyPadding()-Core.Components.WindowManager:ScrollRightInset(self:BodyPadding()) end
-  return tabWidth(self)
-end
-
 function W:OpenFavoritesView()
   if not W:IsConversationList() or not W:OpenMessages() then return false end
   W:SetPeopleFilter("favorites")
@@ -43,11 +37,6 @@ function W:StylePeopleFilter(button)
   local hover=button.hovered
   local r,g,b=self:InterfaceAccent()
   Core.Components.WindowManager:StyleFilterButton(button,active,hover,r,g,b)
-  button.icon:SetAlpha(button.pressed and .65 or 1)
-  if button.counter then
-    local hasUnread=(button.unreadTotal or 0)>0
-    button.counter:SetTextColor(hasUnread and 1 or .45,hasUnread and .80 or .50,hasUnread and .30 or .57)
-  end
 end
 function W:EnsurePeopleFilters()
   if self.peopleFilters then return end
@@ -66,31 +55,51 @@ function W:EnsurePeopleFilters()
     b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexture(ICONS..icon..".tga");b.icon:SetSize(12,12)
     if key=="unread" then
       b.counter=b:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-      b.counter:SetText("0");b.counter:SetJustifyH("LEFT")
+      b.counter:SetText("0");b.counter:SetJustifyH("CENTER");b.counter:SetWordWrap(false);bar.unread=b.counter
     end
     b:SetScript("OnClick",function() self:SetPeopleFilter(key) end)
-    b:SetScript("OnEnter",function()
-      b.hovered=true;self:StylePeopleFilter(b)
+    Core.Components.WindowManager:BindFilterButton(b,function() self:StylePeopleFilter(b) end,function()
       GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(label,1,1,1)
       if key=="unread" then GameTooltip:AddLine(L("%d unread messages", b.unreadTotal or 0),1,.8,.35) end
       GameTooltip:AddLine(key=="all" and L("Open conversations and saved messages. Favorites and pins appear first.") or key=="unread" and L("People with messages you have not read.") or L("Starred people and saved contacts."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
     end)
-    b:SetScript("OnLeave",function() b.hovered=nil;b.pressed=nil;self:StylePeopleFilter(b);GameTooltip:Hide() end)
-    b:SetScript("OnMouseDown",function() b.pressed=true;self:StylePeopleFilter(b) end)
-    b:SetScript("OnMouseUp",function() b.pressed=nil;self:StylePeopleFilter(b) end)
-    b:SetScript("OnHide",function() b.hovered=nil;b.pressed=nil;self:StylePeopleFilter(b) end)
   end
+end
+-- Recenter only the contents when a count changes. Keep the three equal
+-- hit areas and the active underline fixed, even in the narrowest window.
+local function positionFilter(button)
+  local size=button.filterSize
+  if not size then return end
+  local manager=Core.Components.WindowManager
+  local label,counter=button:GetFontString(),button.counter
+  local available=math.max(1,button:GetWidth()-6)
+  local tail=0
+  if counter then
+    local width=manager:TextWidth(counter,counter:GetText(),size-1)
+    counter:SetSize(width,size+2)
+    tail=width+5
+  end
+  local width=manager:TextWidth(label,button:GetText(),size)+1
+  local lead=width+17+tail<=available and 17 or 0
+  width=math.max(1,math.min(width,available-lead-tail))
+  local x=-(lead+width+tail)/2
+  button.icon:SetShown(lead>0)
+  button.icon:SetPoint("LEFT",button,"CENTER",x,0)
+  label:ClearAllPoints();label:SetPoint("LEFT",button,"CENTER",x+lead,0)
+  label:SetSize(width,size+2);label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE")
+  if counter then counter:SetPoint("LEFT",label,"RIGHT",5,0) end
 end
 function W:RefreshPeopleFilterCounts()
   if not self.peopleFilters then return end
-  local list=data(self,not not self.previewActive)
+  local preview=not not self.previewActive
+  local list=data(self,preview)
   local total=0
-  for _,person in ipairs(list) do total=total+unread(person,not not self.previewActive) end
+  for _,person in ipairs(list) do total=total+unread(person,preview) end
   for _,button in ipairs(self.peopleFilters.buttons) do
-    if button.counter then
-      button.unreadTotal=total
-      button.counter:SetText(total>99 and "99+" or tostring(total))
-      self:StylePeopleFilter(button)
+    if button.counter and (button.unreadTotal~=total or button.unreadPreview~=preview) then
+      button.unreadTotal,button.unreadPreview=total,preview
+      Core.Components.WindowManager:StyleUnreadText(button.counter,total,nil,preview)
+      positionFilter(button)
     end
   end
 end
@@ -109,23 +118,19 @@ function W:LayoutConversationStrip(preview)
   bar:SetShown(not self.minimized)
   self:RefreshPeopleFilterCounts()
   local width=bar:GetWidth()/3
+  -- Leave space for a 12-unit icon, two gaps and a three-character count.
+  local size=math.max(10,math.min(18,self:InterfaceTextSize()-1,math.floor((width-20)/6)))
   for i,b in ipairs(bar.buttons) do
     local left=math.floor((i-1)*width);local right=i==3 and bar:GetWidth() or math.floor(i*width)
     b:ClearAllPoints();b:SetPoint("TOPLEFT",left,0);b:SetSize(right-left,bar:GetHeight())
-    local size=math.max(10,self:InterfaceTextSize()-1)
-    local text=b:GetFontString()
-    self:WorkspaceFont(text,size)
+    b.filterSize=size
+    self:WorkspaceFont(b:GetFontString(),size)
     b:SetText(b.key=="all" and L("All") or b.key=="unread" and L("Unread") or L("Favorites"))
-    local labelWidth=text.GetUnboundedStringWidth and text:GetUnboundedStringWidth() or text.GetStringWidth and text:GetStringWidth() or #text:GetText()*size*.55
-    local counterWidth=0
     if b.counter then
       self:WorkspaceFont(b.counter,size-1)
-      counterWidth=(b.counter.GetStringWidth and b.counter:GetStringWidth() or #b.counter:GetText()*(size-1)*.55)+6
+      Core.Components.WindowManager:StyleUnreadText(b.counter,b.unreadTotal,nil,b.unreadPreview)
     end
-    local total=12+5+labelWidth+counterWidth
-    b.icon:ClearAllPoints();b.icon:SetPoint("LEFT",b,"CENTER",-total/2,0)
-    text:ClearAllPoints();text:SetPoint("LEFT",b.icon,"RIGHT",5,0);text:SetWidth(labelWidth+1);text:SetHeight(size+2);text:SetJustifyH("LEFT");text:SetJustifyV("MIDDLE")
-    if b.counter then b.counter:ClearAllPoints();b.counter:SetPoint("LEFT",text,"RIGHT",5,0) end
+    positionFilter(b)
     self:StylePeopleFilter(b)
   end
 end
@@ -173,7 +178,7 @@ function W:OpenSavedFavorite(contact)
   end) end
 end
 function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
-  local pad=self:BodyPadding()
+  local pad=self:PeopleRowInset()
   local b=self.savedFavoriteRows[savedRowIndex]
   if not b then
     b=CreateFrame("Button",nil,child);self.savedFavoriteRows[savedRowIndex]=b
@@ -318,18 +323,7 @@ function W:RefreshSavedPeopleRows()
   retireSavedRows(self,used)
 end
 
-local layout=W.LayoutPeopleRows
-function W:LayoutPeopleRows(preview)
-  if not self:UsesUnifiedPeople() then
-    self.peopleRows=nil
-    if self.peopleEmpty then self.peopleEmpty:Hide() end
-    retireSavedRows(self,0)
-    return layout(self,preview)
-  end
-  if not not preview~=not not self.previewActive then return end
-  local list,tabs,scroll,child=data(self,preview)
-  self:RefreshPeopleFilterCounts()
-  if not child then return end
+local function orderedPeople(self,preview,list,tabs)
   local filter=self.peopleFilter or "all"
   local active,groups={},{}
   for i,item in ipairs(list) do
@@ -353,15 +347,37 @@ function W:LayoutPeopleRows(preview)
       nextSaved=nextSaved+1
     end
   end
+  return rows
+end
+
+local layout=W.LayoutPeopleRows
+function W:LayoutPeopleRows(preview,reflow)
+  if not self:UsesUnifiedPeople() then
+    self.peopleRows=nil
+    if self.peopleEmpty then self.peopleEmpty:Hide() end
+    retireSavedRows(self,0)
+    return layout(self,preview)
+  end
+  if not not preview~=not not self.previewActive then return end
+  local list,tabs,scroll,child=data(self,preview)
+  self:RefreshPeopleFilterCounts()
+  if not child then return end
+  local rows=reflow and not preview and self.peopleRows or orderedPeople(self,preview,list,tabs)
+  local filter=self.peopleFilter or "all"
   self.peopleOffsets,self.peopleVisualOrder={},{}
   self.savedFavoriteRows=self.savedFavoriteRows or {}
   self.peopleRows=not preview and rows or nil
   self.savedFirst,self.savedLast=nil,nil
   local pad,step=self:BodyPadding(),self:ConversationRowStep()
   local height=math.max(#rows==0 and 60 or 1,#rows*step+pad)
+  local position=scroll:GetVerticalScroll()
+  if child.rowStep and child.rowStep~=step and position>pad then
+    position=pad+(position-pad)*step/child.rowStep
+  end
+  child.rowStep,child.rowInset=step,self:PeopleRowInset()
   child:SetSize(self:ConversationListWidth(),height)
   scroll:SetHorizontalScroll(0)
-  scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScroll(),height-scroll:GetHeight())))
+  scroll:SetVerticalScroll(math.max(0,math.min(position,height-scroll:GetHeight())))
   for i,entry in ipairs(rows) do
     if entry.index then
       local y=pad+(i-1)*step
@@ -369,7 +385,7 @@ function W:LayoutPeopleRows(preview)
       self.peopleVisualOrder[#self.peopleVisualOrder+1]={index=entry.index,y=y}
       local row,record=entry.tab,entry.record
       if row then
-        row:ClearAllPoints();row:SetPoint("TOPLEFT",child,"TOPLEFT",pad,-y);row:SetWidth(self:TabWidth());row:Show()
+        row:ClearAllPoints();row:SetPoint("TOPLEFT",child,"TOPLEFT",child.rowInset,-y);row:SetWidth(self:TabWidth());row:Show()
         self:LayoutPersonDetails(row,preview and record.name or record.target or record.key,preview and record or nil)
         if row.separator then row.separator:SetShown(i<#rows) end
       end
@@ -377,7 +393,7 @@ function W:LayoutPeopleRows(preview)
   end
   if preview then retireSavedRows(self,0) else self:RefreshSavedPeopleRows() end
   if not self.peopleEmpty then self.peopleEmpty=child:CreateFontString(nil,"OVERLAY","SunderChatDockFont") end
-  local empty=self.peopleEmpty;empty:SetParent(child);empty:ClearAllPoints();empty:SetPoint("TOPLEFT",pad,-pad)
+  local empty=self.peopleEmpty;empty:SetParent(child);empty:ClearAllPoints();empty:SetPoint("TOPLEFT",child.rowInset,-pad)
   empty:SetWidth(self:TabWidth());empty:SetJustifyH("LEFT");empty:SetTextColor(.48,.53,.61)
   self:WorkspaceFont(empty,math.max(10,self:InterfaceTextSize()-1))
   empty:SetText(filter=="unread" and L("No unread whispers.") or filter=="favorites" and L("No favorites yet.\nStar a conversation to save it here.") or L("Your conversations appear here."))
@@ -534,21 +550,31 @@ function W:UpdateBadges()
   end
   for key,name in pairs(Core.db.char.whisperFavorites or {}) do parts[#parts+1]=key..":"..tostring(name) end
   local stamp=table.concat(parts,";")
-  if W.unifiedPeopleStamp==stamp or W.unifiedPeopleRefreshPending then return end
-  W.unifiedPeopleStamp=stamp;W.unifiedPeopleRefreshPending=true
+  if W.unifiedPeopleStamp==stamp then return end
+  -- The coalesced refresh draws the latest counts, including reads on this tick.
+  W.unifiedPeopleStamp=stamp
+  if W.unifiedPeopleRefreshPending then return end
+  local arrivals={}
+  W.unifiedPeopleRefreshPending=arrivals
   C_Timer.After(0,function()
     W.unifiedPeopleRefreshPending=nil
-    if W:UsesUnifiedPeople() and not W.previewActive then W:LayoutPeopleRows(false);W:RefreshConversationNavigation(false) end
+    if not W:UsesUnifiedPeople() or W.previewActive then return end
+    W:LayoutPeopleRows(false);W:RefreshConversationNavigation(false)
+    local pulseFilter
+    for record,filter in pairs(arrivals) do
+      if filter==(W.peopleFilter or "all") and W:PulseConversationRow(record) then pulseFilter=true end
+    end
+    if pulseFilter and W.peopleFilters then Core.Components.WindowManager:PulseUnreadText(W.peopleFilters.unread) end
   end)
 end
 
 local openToast=W.OpenMinimizedWhisper
 function W:OpenMinimizedWhisper(entry)
   local r=entry and not entry.sample and W.records[entry.person]
-  if r and r.placement~="hub" and entry.person.inUse then
+  if r and r==entry.record and r.placement~="hub" and entry.person.inUse then
     if InCombatLockdown() and entry.person:IsProtected() then return end
     W:SelectConversation(entry.person,false)
-    W.pendingWhisperToast=entry
+    W:ScheduleWhisperJump(entry)
     for _,host in pairs(W.workspaces or {}) do if host.minimizedWhispers then host:DismissMinimizedWhisper(entry.person) end end
     return
   end

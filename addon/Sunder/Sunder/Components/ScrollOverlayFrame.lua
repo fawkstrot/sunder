@@ -155,9 +155,11 @@ function ScrollOverlayFrame:SetScript(name, callback)
   super(self).SetScript(self, name, callback)
 end
 
-function ScrollOverlayFrame:ShowNewMessageAlert()
-  self.newMessageAlertFrame:SetUnread(true)
+function ScrollOverlayFrame:ShowNewMessageAlert(count)
+  self.newMessageAlertFrame:SetUnread(count)
+  if not self:IsShown() then self:Show() end
   self.newMessageAlertFrame:Show()
+  Core.Components.WindowManager:PulseUnreadText(self.newMessageAlertFrame.badge)
 end
 
 function ScrollOverlayFrame:HideNewMessageAlert()

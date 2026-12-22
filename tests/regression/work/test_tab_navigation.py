@@ -18,6 +18,17 @@ W:SelectPreviewConversation(30);assert(W.previewSelected==30)
 W:ShowConversationPicker(true,nav.all)
 assert(#W.conversationPicker.matches==30 and W.conversationPicker.rows[9]:IsShown())
 local picker=W.conversationPicker
+local first=picker.rows[1]
+local saved=first.entry.unread
+first.entry.unread=147;W:RenderConversationPicker()
+assert(first.badge and first.badge:GetText()=="99+" and first.badge:IsShown(),"picker count lost in text")
+assert(first.badge.unreadGlow:IsShown() and not first.badge.unreadPulse,"opening picker replayed an alert")
+local text=first:GetFontString()
+assert(text.points.LEFT and text:GetWidth()+first.badge:GetWidth()+14<=first:GetWidth(),"picker did not reserve unread width")
+local fitted=text:GetWidth()
+first.entry.unread=0;W:RenderConversationPicker()
+assert(not first.badge:IsShown() and not first.badge.unreadGlow:IsShown() and text:GetWidth()>fitted)
+first.entry.unread=saved
 picker.search:SetText("Dorian");W:RefreshConversationPicker()
 assert(#picker.matches==1,"picker did not filter all 30 conversations")
 local chosen=picker.matches[1];W:ChoosePickerConversation(chosen)
@@ -45,6 +56,9 @@ W.tabScroll:GetScript("OnMouseWheel")(W.tabScroll,-1);assert(W.tabScroll:GetHori
 W:ShowConversationPicker(false,W.conversationNavigation.all)
 picker.search:SetText("Native Person 3");W:RefreshConversationPicker()
 assert(#picker.matches==1 and picker.matches[1].value==native[3])
+W.records[native[3]].unread=5;W:UpdateBadges()
+assert(first.badge:IsShown() and first.badge:GetText()=="5" and not first.badge.unreadPulse,"open picker kept a stale count")
+W:MarkRead(native[3]);W:UpdateBadges();assert(not first.badge:IsShown())
 W:ChoosePickerConversation(picker.matches[1])
 assert(W.selected==native[3] and not picker:IsShown())
 for _,frame in ipairs(native)do FCF_Close(frame)end

@@ -297,3 +297,28 @@ Test one shared WindowManager layout for the lead, button and underline. Reject 
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 3 | PASS | - | BASELINE | Nine focused and all 36 standard roots and 21 named tests passed. In both styles General measured 12 and 30 with its line 3 units above the seam. Rooms measured 4 and 34, with a visible zero at 19, no title underline and no button on the mark. Verified the installed base against both packages. |
 | 1 | 3 / 3 | PASS | PASS | KEPT | Shared title and click geometry matched General in both styles. Idle, positive counts and clearing, click actions and narrow labels passed. Nine focused and 36 standard roots, 21 named cases, both host smokes, both ZIPs and the Forever dry run passed. Six WSL scenarios added no errors. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Gold unread counts and interface feedback
+
+On `codex/golden-unreads` from `31daa0b` (the verified Forever install), test whether restrained, event-driven emphasis makes arrivals, reading position and available actions easier to find. Keep the player's two bubbles, title spacing, readable zero state in Unread, hidden header zero, bindings, room selection, saved options, message routing and window geometry. Preserve Reduced and Off motion. Keep presentation out of saved data. All four worktrees started clean and all other branch tips in worktrees were contained in the base.
+
+### Design and implementation plan
+
+One point per complete observable outcome below. No partial points. Run behavior tests first for each owner. Compare 1600 × 1000 Forever simulator views with synthetic data in standalone and Ellesmere, including empty, 1, 87, 99+, compact and recycled controls. Keep matching geometry to within one unit and require a distinct peak with no dimming of digits. A regression in previously passing cases, new Lua errors, stale hidden animation, lost clicks or idle polling disqualifies a gain.
+
+1. WindowManager draws a soft, localized, steady gold glow behind positive unread numbers and a slow, finite swell on real arrivals. No glow on zero, no pulsing the glyph or resetting the cycle on bursts, and no motion under Reduced or Off.
+2. Room, native tab and minimized-to-General arrivals reach the visible count. A refresh, restore, transfer or replay cannot animate it. Reading and hiding stop the animation.
+3. Whispers filter, person and conversation counts share the gold treatment, recognize live arrivals through deferred layout and stay quiet on ordinary selection, preview and reuse.
+4. The shared return-to-latest control keeps its action and shows how much arrived during readback. Count accepted new messages only. Preserve positioning, history and the native Combat Log.
+5. Following a whisper notification identifies the target line and clears the cue on timeout, another jump, hide or reuse. Do not wash the whole preview or cover dates.
+6. Stars and pins respond to hover and selection using the glyph alone. Disabled, pressed and recycled states stay truthful.
+7. People and Guild filters share left-press, release, leave and hide feedback with stationary selection and owned tooltips.
+8. The Appearance sample matches live title art, placement, indicator and saved typography even on a narrow or recycled panel.
+9. Unavailable Home shortcuts explain why on hover without accepting a click. Active controls recover their own descriptions after reuse.
+
+Use one visual feedback pass with independent fixtures for each area. Check the integrated candidate with focused and full tests, named simulator cases, controlled smoke comparisons, both package variants and the local dry run. Require independent whole-change review before installation. Keep publishing separate.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 9 | PASS | - | BASELINE | 14 focused, all 36 roots and 21 named tests passed. Matches both packages and the local install. The old pulse dimmed the digits for 1.6 seconds. Tabbed rooms addressed hidden headers. No row glow, readback count or precise reusable target cue. Inactive stars still painted a hover box, filters handled presses differently, the preview omitted the mark and line and disabled Home actions lacked availability reasons. |
+| 1 | 9 / 9 | PASS | PASS | KEPT | Two independent whole-change approvals. Both verified the 48 files and candidate diff c20f4dde. The pulse kept digits steady for 4.8 seconds and receipt identity survived a repeated-text burst. Passed 14 focused, 36 full, 24 named, 6 WSL and 2 Windows comparisons, both ZIP checks and dry run. [Details](docs/CONTEXT.md). |

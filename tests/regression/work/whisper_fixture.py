@@ -83,7 +83,16 @@ function methods:GetTop() return 800 end
 function methods:GetBottom() return self:GetTop()-self:GetHeight() end
 function methods:GetRect() return self:GetLeft(),self:GetBottom(),self:GetWidth(),self:GetHeight() end
 function methods:GetCenter() return 350,500 end
-function methods:CreateTexture() return object("Texture",nil,self) end
+function methods:CreateTexture(_, layer)
+  local texture = object("Texture",nil,self)
+  if layer=="BACKGROUND" then
+    self.backgroundRegions = self.backgroundRegions or {}
+    table.insert(self.backgroundRegions, texture)
+  end
+  return texture
+end
+C_Texture={GetAtlasInfo=function(name) if name=="BonusChest-CircleGlow" then return {} end end}
+function methods:SetAtlas(name,autoSize) self.atlas=name;self.autoSize=autoSize end
 function methods:CreateFontString() return object("FontString",nil,self) end
 function methods:GetFontString() if not self.fs then self.fs=self:CreateFontString() end;return self.fs end
 function methods:SetText(t) self.text=t;if self.kind=="Button" then self:GetFontString():SetText(t) end end

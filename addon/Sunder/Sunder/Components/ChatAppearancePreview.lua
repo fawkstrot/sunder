@@ -15,20 +15,24 @@ local function refresh(self)
   local sidebar = width >= 240 and manager:SidebarWidth(width, 3*memberSize + 2*inset, 72, 160, 120) or 0
   manager:ApplySurface(self, {sidebarWidth=sidebar})
 
-  local accent = Core:GetThemeColor("tabHighlightTextColor")
+  local mark, chrome = self.hubMark, self.hubChrome
+  local size = manager:TitleIconSize()
+  chrome:SetHeight(top)
+  mark:SetSize(size, size)
+  mark:SetShown(profile.chatTitleIcons ~= false)
+  manager:StyleTitleIcon(mark, false)
+  local left, right = manager:LayoutTitleLead(chrome, nil, mark)
+  manager:LayoutRoomTitle(self, left, right)
+  self.title:SetTextColor(self:InterfaceAccent())
+  manager:UpdateRoomTitle(self, self.title:GetText() or "")
+
   -- A FontString can keep the size copied from its original FontObject.
   -- Use the font owner's size-specific families even when the widget is pooled.
   local fonts = Core:GetModule("Fonts")
-  manager:ApplyWindowTitle(self.title)
   manager:ApplyMemberFont(self.member)
   fonts:ApplyLabel(self.incoming, profile.messageFontSize, "messageFont")
   fonts:ApplyLabel(self.outgoing, profile.messageFontSize, "messageFont")
   self.incoming:SetTextColor(1,1,1)
-  self.title:SetTextColor(accent.r, accent.g, accent.b, accent.a or 1)
-  self.title:ClearAllPoints()
-  self.title:SetPoint("LEFT", self, "TOPLEFT", manager:HeaderTitleInset(), -top/2)
-  self.title:SetWidth(math.max(1, self:GetWidth() - 2*manager:HeaderTitleInset()))
-  manager:CenterHeaderLabel(self.title)
 
   local r,g,b = Core:GetModule("TextProcessing"):WhisperReplyStyle(self, nil, true)
   self.outgoing:SetTextColor(r or 1, g or 1, b or 1)
@@ -59,6 +63,8 @@ local keys = {
   messageFont=true,
   font=true, messageFontSize=true, messageLeading=true, messageLinePadding=true,
   tabFontSize=true, bodyPadding=true, backgroundFade=true, windowFrameStyle=true,
+  chatHeaderStyle=true, textLeftPadding=true, chatSelectionIndicator=true,
+  chatTitleIcons=true, chatTitleIconSize=true, chatTitleIconGap=true, chatTitleIconOpacity=true,
   tabHighlightTextColor=true, headerBackgroundColor=true, chatBackgroundColor=true, whispers=true,
 }
 local listening
@@ -82,8 +88,8 @@ function Core.Components.CreateChatAppearancePreview(parent)
   frame.Refresh = refresh
   frame:SetHeight(height)
   if frame.SetClipsChildren then frame:SetClipsChildren(true) end
-  local function sample(text, font)
-    local label = frame:CreateFontString(nil, "OVERLAY")
+  local function sample(text, font, owner)
+    local label = (owner or frame):CreateFontString(nil, "OVERLAY")
     label:SetFontObject(font or "SunderMessageFont")
     label:SetJustifyH("LEFT")
     label:SetJustifyV("MIDDLE")
@@ -91,7 +97,20 @@ function Core.Components.CreateChatAppearancePreview(parent)
     label:SetText(text)
     return label
   end
-  frame.title = sample(Core:Localize("Chat preview"), "SunderWindowTitleFont")
+  -- Supply just the room title regions, without any buttons or unread state.
+  local chrome = CreateFrame("Frame", nil, frame)
+  chrome:SetPoint("TOPLEFT")
+  chrome:SetPoint("TOPRIGHT")
+  chrome:SetFrameLevel(frame:GetFrameLevel() + 3)
+  frame.hub, frame.hubChrome = frame, chrome
+  frame.hubMark = chrome:CreateTexture(nil, "ARTWORK")
+  frame.hubMark:SetTexture(Core.Components.WindowManager.CHAT_TITLE_TEXTURE)
+  frame.title = sample(Core:Localize("Chat preview"), "SunderWindowTitleFont", chrome)
+  frame.hubTitle = frame.title
+  function frame:InterfaceAccent()
+    local accent = Core:GetThemeColor("tabHighlightTextColor")
+    return accent.r, accent.g, accent.b
+  end
   frame.member = sample("Mira")
   frame.incoming = sample(Core:Localize("Mira: Ready to go?"))
   frame.outgoing = sample(Core:Localize("You: Meet you at the gate."))
@@ -109,7 +128,7 @@ if gui and gui.RegisterWidgetType then
     local widget = {type="SunderChatPreview", frame=frame}
     function widget:OnAcquire() frame:Refresh() end
     function widget:OnRelease() frame:Hide() end
-    function widget:SetText(name) frame.title:SetText(name) end
+    function widget:SetText(name) Core.Components.WindowManager:UpdateRoomTitle(frame, name or "") end
     -- AceConfigDialog sets the description font after SetText. Retain chat typography.
     function widget:SetFontObject() end
     function widget:OnWidthSet() frame:Refresh() end

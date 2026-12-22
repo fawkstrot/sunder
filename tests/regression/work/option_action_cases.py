@@ -15,6 +15,7 @@ def run():
     function frame:SetVertexColor(...) self.tint={...} end
     function frame:SetTextColor(...) self.tint={...} end
     function frame:SetEnabled(enabled) self.enabled=enabled end
+    function frame:SetMotionScriptsWhileDisabled(value) self.disabledMotion=value end
     function frame:Show() self.shown=true end
     function frame:Hide() self.shown=false; self:fire("OnHide") end
     local gui=core.Libs.AceGUI
@@ -95,7 +96,14 @@ def run():
     local row=widget.frame
     local option
     function widget:GetUserData(key) assert(key=="option"); return option end
-    function widget:Fire(event) if event=="OnClick" then option.func() end end
+    local tooltip
+    function widget:Fire(event)
+      if event=="OnClick" then option.func()
+      elseif event=="OnEnter" then
+        tooltip=option.desc
+        if type(tooltip)=="function" then tooltip=tooltip() end
+      elseif event=="OnLeave" then tooltip=nil end
+    end
     for _,key in ipairs({"whispers","favorites","guild","party","search","history","windows","appearance"}) do
       option=home[key]
       assert(option.dialogControl==widget.type and option.width=="relative" and option.relWidth==.49)
@@ -118,11 +126,24 @@ def run():
     assert(calls==1)
     core.db.profile.whispers.enabled=false
     widget:SetDisabled(option.disabled())
+    if row.enabled or row.disabledMotion then row:fire("OnEnter") end
+    assert(tooltip==home.whisperHelp.name() and row.fill.alpha==0,"Disabled Whispers must receive hover")
+    row:fire("OnLeave")
+    assert(not tooltip)
     row:fire("OnClick","LeftButton")
     assert(calls==1 and not row.enabled and not row.hover and row.fill.alpha==0)
     core.db.profile.whispers.enabled=true
     widget:SetDisabled(option.disabled())
     assert(row.enabled and row.fill.alpha==0)
+    widget:OnRelease()
+    assert(not row.disabledMotion)
+    option=home.search
+    widget:OnAcquire()
+    widget:SetText(option.name)
+    widget:SetCustomData(option.arg)
+    row:fire("OnEnter")
+    assert(tooltip=="Search all history")
+    row:fire("OnLeave")
     widget:OnRelease()
 
     local fields=options.args.chat.args.windows.args.inspector.args

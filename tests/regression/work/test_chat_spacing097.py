@@ -139,7 +139,9 @@ function renderer:SetSlideOffset()end
 renderer.gapBackground=CreateFrame("Frame",nil,renderer)
 renderer.overlay=CreateFrame("Frame",nil,renderer);renderer.overlay.UpdateFrame=function()end
 renderer:InitializeScrollFrame()
-assert(renderer.slider:GetParent()==renderer.viewport and renderer.viewport:GetParent()==renderer)
+assert(renderer.messageClip and renderer.messageClip:GetParent()==renderer.viewport
+ and renderer.slider:GetParent()==renderer.messageClip and renderer.viewport:GetParent()==renderer,
+ "readback content needs a separate clip under the input viewport")
 -- Party directly above General: neither clicks on blank space nor wheel events
 -- can extend below the visible transcript into the next window's title bar.
 for _,latest in ipairs({true,false,true}) do
@@ -249,12 +251,15 @@ local panel=CreateFrame("Frame",nil,UIParent);panel:SetSize(260,140)
 local view=Core.Components.CreateReadOnlyTranscript(panel,ChatFrame1);view:SetSize(220,100)
 view:SetLines({{string.rep("Long linked message ",20),1,1,1,typeID=3}})
 assert(#rows==1 and rows[1].text.wordWrap and rows[1].sunderHeight>24)
+assert(view.datePin:IsShown() and rows[1]:GetParent()==view.messageClip and view.messageClip.clipsChildren)
+assert(view.messageClip.points.TOPLEFT.y==-view.datePin:GetHeight(),"archive text paints through dimmed date")
 assert(rows[1]:GetScript("OnHyperlinkClick") and not rows[1]:GetScript("OnMouseDown"),"archive stole live editor or lost links")
 assert(rows[1].text:GetWidth()==209,"archive applied extra horizontal clearance at zero padding")
 assert(rows[1].points.TOPLEFT.relative==view.child and rows[1].text.points.TOPLEFT.relative==rows[1],
  "archive row or its glyph was unplaced")
 Core.db.profile.bodyPadding=20
 view:SetLines({{string.rep("A",240)}, {string.rep("B",320)}})
+assert(not view.datePin:IsShown(),"an inline date was duplicated above the archive")
 local firstHeight=rows[1].sunderHeight
 view:SetVerticalScroll(20+firstHeight+3)
 view:SetSize(140,80);view:SetSize(130,75)
@@ -262,9 +267,16 @@ assert(view:GetScript("OnUpdate") and rows[1].text:GetWidth()==180,"archive rebu
 view:GetScript("OnUpdate")(view)
 assert(rows[1].text:GetWidth()==90 and rows[1].text.points.TOPLEFT.x==20)
 assert(view:GetVerticalScroll()==20+rows[1].sunderHeight+3 and not view:GetScript("OnUpdate"))
+assert(view.messageClip.points.TOPLEFT.y==-view:GetVerticalScroll()-view.datePin:GetHeight(),"archive clip did not move with scroll")
+local page=Core.Components.WindowManager.keyboardViews[view]
+local offset=view:GetVerticalScroll()
+page(-1)
+assert(offset-view:GetVerticalScroll()<=view:GetHeight()-view.datePin:GetHeight(),"archive page skipped text")
+page(1);assert(view:GetVerticalScroll()==offset)
 local first=rows[1];view:SetHeight(2000)
 assert(rows[1]==first and not view:GetScript("OnUpdate") and view:GetVerticalScroll()==0)
 assert(view.scrollRail:IsShown() and not view.scrollRail.thumb:IsShown())
+assert(not view.datePin:IsShown() and not view.messageClip.clipsChildren,"archive clip outlived the pin")
 view:SetHeight(75);assert(view.scrollRail.thumb:IsShown())
 view:Hide();assert(not view.scrollRail:IsShown());view:Show();assert(view.scrollRail.thumb:IsShown())
 local log={{string.rep("Wrapped practice line ",35)}}
@@ -277,6 +289,10 @@ view:SetLines({{"Roster recorded",groupChange={kind="baseline",joined={{name="Sa
 assert(rows[1]:GetScript("OnEnter") and rows[1]:GetScript("OnLeave"),"roster event has no detail tooltip")
 view:SetLines({{"Ordinary message"}})
 assert(not rows[1]:GetScript("OnEnter") and not rows[1]:GetScript("OnLeave"),"recycled message inherited roster tooltip")
+view:SetLines({{"First",receivedAt=1700215200-86400},{string.rep("Next ",60),receivedAt=1700215200}})
+view:SetVerticalScroll(Core.db.profile.bodyPadding+rows[1].sunderHeight-8)
+view:GetScript("OnVerticalScroll")(view)
+assert(rows[2].dateDivider:IsShown() and not view.datePin:IsShown(),"archive repeated its new-day divider")
 local oldSecret=secret;secret="Restricted archive row"
 view:SetLines({{"Normal archive row"},{secret}})
 local protected=rows[2]
@@ -355,8 +371,38 @@ assert(older.sunderDateLabel==d:Label(today-86400) and row.sunderDateLabel==d:La
 
 renderer:UpdatePinnedDate()
 assert(renderer.datePin:IsShown() and renderer.datePin.label:GetText()==d:Label(today))
+local clip=renderer.messageClip
+local pad=Core.Components.WindowManager:BodyPadding()
+assert(clip.clipsChildren and clip.points.TOPLEFT.y==-renderer.datePin:GetHeight(),"message ink crosses pinned date")
+assert(clip.points.BOTTOMRIGHT.y==pad,"next message leaks into the jump row")
+assert(renderer.datePin:GetParent()==renderer.viewport and renderer.slider:GetParent()==clip)
+local height=renderer.slider:GetHeight()
+local before=renderer.state.scrollIndex
+renderer:SetAlpha(.35);renderer:UpdatePinnedDate()
+assert(clip.clipsChildren and clip.points.TOPLEFT.y==-renderer.datePin:GetHeight())
+assert(renderer.slider:GetHeight()==height and renderer.state.scrollIndex==before)
+local oldHeight=row.sunderHeight;row.sunderHeight=nil;renderer:UpdatePinnedDate()
+assert(not renderer.datePin:IsShown() and clip.points.TOPLEFT.y==0,"unknown row geometry carried a date")
+-- Moving the bottom-anchored row down reveals an earlier day at the top.
+row.sunderHeight=height+1
+local pan=renderer.datePin:GetHeight()+6
+renderer.state.messageOffset=pan;renderer:UpdatePinnedDate()
+assert(renderer.datePin.label:GetText()==d:Label(today-86400),"partial scroll pinned the wrong day")
+renderer:SetSlideOffset(pan)
+assert(renderer.datePin.label:GetText()==d:Label(today),"slide offset moved the date the wrong way")
+renderer.state.messageOffset=0;renderer:SetSlideOffset(0)
+-- An exact notification target can leave enough room for its own inline
+-- calendar rule. The pin must not repeat it.
+row.sunderHeight=height-8
+renderer:UpdatePinnedDate()
+assert(not renderer.datePin:IsShown() and row.dateDivider:IsShown(),"pinned date duplicated a visible day")
+row.sunderHeight=oldHeight
+renderer.slider:SetHeight(10);renderer:UpdatePinnedDate()
+assert(not renderer.datePin:IsShown(),"date covered a very short transcript")
+renderer.slider:SetHeight(height);renderer:UpdatePinnedDate()
 renderer.state.scrollAtBottom=true;renderer:UpdatePinnedDate()
 assert(not renderer.datePin:IsShown(),"pinned date covered the newest conversation")
+assert(not clip.clipsChildren,"latest message slide space was clipped")
 renderer.messageFramePool:Release(row)
 row=renderer.messageFramePool:Acquire()
 assert(not row.sunderDateLabel and not row.dateDivider:IsShown(),"pooled row retained the previous date")
@@ -435,6 +481,15 @@ LibStub={NewLibrary=function()
 end}
 local methods=getmetatable(UIParent).__index
 function methods:StopAnimating()end
+function methods:SetTexCoord()end
+function Core:GetThemeColor()return {r=1,g=1,b=1} end
+function methods:SetVertexColor()end
+function Core:Localize(text)return text end
+function Core.Components.CreateSeparatorFrame(parent)
+ local sep=CreateFrame("Frame",nil,parent)
+ function sep:SetSeparatorColor()end
+ return sep
+end
 local createFrame=CreateFrame
 function CreateFrame(kind,...)
  local frame=createFrame(kind,...)
@@ -468,7 +523,7 @@ end
 lua.execute(root.parent.joinpath('libs/LibEasing/LibEasing.lua').read_text(encoding='utf-8'))
 from work.motion_cases import bind_motion, exercise_motion
 bind_motion(lua)
-for name in ('FadingFrame', 'MessageLine', 'SlidingMessageFrame', 'SlidingMessageFrameLayout', 'SlidingMessageFrameNative'):
+for name in ('FadingFrame', 'NewMessageAlertFrame', 'ScrollOverlayFrame', 'MessageLine', 'SlidingMessageFrame', 'SlidingMessageFrameLayout', 'SlidingMessageFrameNative'):
     lua.execute(root.joinpath(f'Components/{name}.lua').read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
 lua.execute(root.joinpath('Modules/WhisperPeople.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute('''
@@ -497,11 +552,10 @@ renderer.hooks={}
 renderer:ResetForChatFrame(native)
 renderer.sharedFullSurface=true
 renderer.gapBackground=CreateFrame("Frame",nil,renderer)
-renderer.overlay=CreateFrame("Frame",nil,renderer)
-function renderer.overlay:ShowNewMessageAlert()self.alert=true end
-function renderer.overlay:HideNewMessageAlert()self.alert=false end
-function renderer.overlay:HideDelay()end
+profile.unreadMessageBackgroundColor={a=.5}
+profile.textLeftPadding=8
 renderer:InitializeScrollFrame()
+function renderer.overlay:HideDelay()end
 renderer:HookNativeMessages(native,true)
 assert(renderer.viewport.clipsChildren,"live rows have no clipping viewport")
 
@@ -531,6 +585,18 @@ for index=1,40 do add("Initial General line "..index)end
 for _=1,3 do tick(.017)end
 tick(1)
 assert(#state.messages==40 and #state.incomingMessages==0 and not ui.renderScheduled)
+local alert=renderer.overlay.newMessageAlertFrame
+renderer:SetScrollPosition(2,0)
+local rail=renderer.scrollRail
+local original=rail.offset
+renderer:PageTranscript(-1)
+local page=renderer.slider:GetHeight()-renderer.datePin:GetHeight()
+assert(original-rail.offset>0 and original-rail.offset<=page,"paging skipped text behind the date")
+renderer:PageTranscript(1)
+assert(rail.offset==original,"page down did not return to the same message")
+renderer:BackFillMessage(native,"Older");tick(.017)
+assert(#state.messages==41 and not alert.badge:IsShown(),"reverse insertion counted as live")
+renderer:SetScrollPosition(1,0)
 add("Ordinary General arrival")
 tick(.017)
 assert(state.slideOffset<0,"ordinary arrival lost smooth scrolling")
@@ -576,14 +642,20 @@ verifyChain()
 secret=oldSecret
 
 renderer:SetScrollPosition(4,2)
+assert(alert.badge and not alert.badge:IsShown(),"readback needs a hidden count before arrival")
 local pinned=state.messages[#state.messages-3]
+add("  ");tick(.017)
+renderer:AddMessageAt(1,native,"History");tick(.017)
+assert(not alert.badge:IsShown(),"history or a blank line counted as live")
 add("Visible only after reading back");tick(.017)
+assert(alert.badge:IsShown() and alert.badge:GetText()=="1" and alert.text:GetText()=="Jump to latest")
 assert(state.messages[#state.messages-state.scrollIndex+1]==pinned and state.messageOffset==2 and state.unreadMessages,
  "live arrival moved a readback anchor or acknowledged unread")
 verifyChain()
 renderer:SetScrollPosition(#state.messages,3)
 local evicted=state.messages[1]
 add("Arrival that recycles the pinned row");tick(.017)
+assert(alert.badge:GetText()=="2")
 assert(state.messages[#state.messages]==evicted,"fixture did not reuse the evicted row")
 assert(state.scrollIndex==#state.messages and state.messageOffset==0,"readback retained an offset from the recycled row")
 verifyChain()
@@ -591,6 +663,18 @@ renderer:GetScript("OnMouseWheel")(renderer,-#state.messages)
 assert(state.scrollAtBottom and state.slideOffset==0 and not state.unreadMessages,"wheel-down could not reach the latest live row")
 verifyChain()
 tick(1)
+assert(not alert.badge:IsShown())
+renderer:SetScrollPosition(3,0)
+for i=1,101 do add("Burst "..i)end
+assert(alert.badge:GetText()=="99+")
+local oldSize=profile.messageFontSize
+profile.messageFontSize=32;alert:UpdateLayout()
+assert(alert.badge:GetText()=="99+" and not alert.text.wordWrap)
+assert(alert.text.points.LEFT.relative==alert.badge and alert.text.points.RIGHT.relative==alert)
+profile.messageFontSize=oldSize;alert:UpdateLayout()
+renderer:SnapToBottom()
+for i=1,10 do tick(.1)end
+assert(not alert.badge:IsShown() and state.scrollAtBottom)
 add("Transition in progress");tick(.017)
 assert(state.prevEasingHandle and state.slideOffset<0)
 Core:SetChatMotion("off")
@@ -611,7 +695,6 @@ W.hub:SetSize(440,300)
 -- Simulate the native resolution of the two content anchors.
 function W.hubContent:GetWidth()return W.hub:GetWidth()-self.points.TOPLEFT.x end
 renderer.hooks[renderer.chatFrame].Hide=renderer.chatFrame.Hide
-function renderer.overlay:UpdateFrame()end
 window.slidingMessageFrame=renderer
 W:LayoutHub();tick(.017)
 local recycled=state.messages[1]
@@ -623,6 +706,7 @@ add("Unread");tick(.017)
 local height=recycled.sunderHeight
 assert(W.hub:GetWidth()==440 and renderer.slider:GetWidth()>220)
 local function verifyReadback()
+ assert(alert.badge:GetText()=="1","divider reflow changed readback count")
  assert(state.messages[#state.messages-state.scrollIndex+1]==recycled and state.messageOffset==3 and state.unreadMessages,
   "divider reflow moved the readback anchor or cleared unread")
 end
