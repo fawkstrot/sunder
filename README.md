@@ -4,7 +4,9 @@ Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conver
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[0.10.0-alpha.6](addon/Sunder/CHANGELOG.md#0100-alpha6-2026-12-22)** targets WoW Forever 1.60.1. See the [upload history](docs/RELEASING.md#upload-history) for verified builds. Other clients still require direct validation.
+**[Download Alpha 6 for WoW Forever 1.60.1](https://www.curseforge.com/wow/addons/sunder-forever/files/10532397)** · [Release notes for 0.10.0-alpha.6](addon/Sunder/CHANGELOG.md#0100-alpha6-2026-12-22) · [Upload history](docs/RELEASING.md#upload-history)
+
+The CurseForge project is unlisted. Share the direct download page above. Other clients still require testing.
 
 Unread counts now glow gold. While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the message that prompted it. For a steady glow, open **Chat → Visibility** and set **Motion** to **Reduced** or **Off**.
 

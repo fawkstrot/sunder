@@ -64,3 +64,16 @@ API reference: [CurseForge Upload API](https://support.curseforge.com/support/so
 - Manual upgrade ZIP SHA-256 `9b3b48d8bf52c373218648d64d274b9f561e86858c33773076e1668eb14f4370`
 
 The [project](https://www.curseforge.com/wow/addons/sunder-forever) remains **Unlisted**. At 07:29 UTC, the signed-out [Alpha 5 file page](https://www.curseforge.com/wow/addons/sunder-forever/files/10519418) showed the Download link, file ID 10519418, Alpha channel and Forever 1.60.1. The default Files view hides alphas. Share the direct file link.
+
+### 0.10.0-alpha.6 · 2026-12-22
+
+CurseForge accepted [file 10532397](https://www.curseforge.com/wow/addons/sunder-forever/files/10532397) as **Alpha** for WoW Forever **1.60.1** at 18:57 UTC. [Tag v0.10.0-alpha.6](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.6) points to `0fc3a33`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/51141972217), [tag check](https://github.com/fawkstrot/sunder/actions/runs/51141972060), [rehearsal](https://github.com/fawkstrot/sunder/actions/runs/51142122187) and [upload](https://github.com/fawkstrot/sunder/actions/runs/51142331611) passed. The rehearsal skipped the upload. The second run sent only the clean ZIP, once. Keep the GitHub prerelease in draft and the tag fixed.
+
+The [curated notes](../addon/Sunder/CHANGELOG.md#0100-alpha6-2026-12-22) matched the draft. Both archives matched the tagged files byte for byte. The final hashes matched the rehearsal, and the upload log identified the same clean archive. Use these hashes for distribution.
+
+| Archive | Files | SHA-256 |
+| --- | ---: | --- |
+| `Sunder-0.10.0-alpha.6.zip` | 265 | `eaf88e4ed601ba9f6bb6dd7ab2dbc4a6bb019d51da4a97cef8fda761d420421f` |
+| `Sunder-0.10.0-alpha.6-upgrade.zip` | 266 | `50408e97f1a363cc0f4509d01a542bba09a6c87885d24536b0791e55b145490c` |
+
+After an initial 404, the signed-out file page offered **Download** for `Sunder-0.10.0-alpha.6.zip` at 19:05 UTC and showed the correct channel, game version and notes. See [CurseForge status](CURSEFORGE.md) for listing details and [context](CONTEXT.md) for the installed copy and outstanding client checks.

@@ -1,13 +1,15 @@
 # CurseForge project setup
 
-The latest upload for project **1798860** is **0.10.0-alpha.5** for WoW Forever **1.60.1**, file **10519418** from commit `0dfb620`. CurseForge accepted the upload. The [project](https://www.curseforge.com/wow/addons/sunder-forever) remains **Unlisted**. At 07:29 UTC, the signed-out [Alpha 5 file page](https://www.curseforge.com/wow/addons/sunder-forever/files/10519418) showed the Download link, file ID 10519418, Alpha channel and Forever 1.60.1. The default Files view hides alphas. Share the direct file link. See [release history](RELEASING.md#upload-history) for the checksums and workflow runs.
+CurseForge accepted **0.10.0-alpha.6** for WoW Forever **1.60.1** as [file 10532397](https://www.curseforge.com/wow/addons/sunder-forever/files/10532397) from commit `0fc3a33`. The [project](https://www.curseforge.com/wow/addons/sunder-forever) is **Unlisted**. In **Files**, enable **Show alpha files** to include prereleases. See [release history](RELEASING.md#upload-history) for checksums and workflow runs.
+
+Share the direct file link above. On December 22, the first signed-out check at 18:57 UTC returned 404. At 19:05 UTC the same page showed **Download**, **Install Via App**, the Alpha channel, Forever 1.60.1 and the release notes.
 
 ## Project checklist
 
 1. Use existing project **1798860** in the Authors dashboard. Do not create a duplicate.
 2. The listing is named **Sunder Forever**; runtime/repository branding remains **Sunder**. Suggested short summary: **Smooth chat, unified Whispers, item protection, and modular quality-of-life tools.**
 3. Upload `assets/branding/Sunder-project-icon.png` (512×512 PNG). It satisfies the published minimum 400×400 project-icon guidance.
-4. Start with the Chat & Communication category, and choose other offered categories only when the project actually implements them. Select MIT as the license; bundled notices remain included.
+4. Use categories that describe shipped features. On December 22 the [public listing](https://www.curseforge.com/wow/addons/sunder-forever) showed **All Rights Reserved**. The [repository](../LICENSE) and [packaged license](../addon/Sunder/LICENSE) say **MIT**. The release did not change that field. Confirm the intended project label with the owner before editing it. Preserve the bundled notices.
 5. Review the [listing draft](CURSEFORGE_DESCRIPTION.md) against the tagged build before updating the public description. The release workflow updates file notes only. Use verified in-game screenshots cleared of private information.
 6. Source: `https://github.com/fawkstrot/sunder`. External issues: `https://github.com/fawkstrot/sunder/issues` (saved). Leave CurseForge issue tags/templates empty; GitHub owns them.
 7. Target **WoW Forever 1.60.1**. The manual GitHub workflow resolves that selected name against the live CurseForge version API. Use a new version for each upload. Only add client tags after direct validation.
