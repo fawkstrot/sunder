@@ -818,6 +818,8 @@ Core:RegisterInterfaceTranslations("ptBR", {
   ["Unlock position and size"] = "Desbloquear posição e tamanho",
   ["Dock"] = "Acoplar",
   ["Minimize to General"] = "Minimizar para Geral",
+  ["Click General’s icon for the next unread room."] = "Clique no ícone de Geral para ir à próxima sala com mensagens não lidas.",
+  ["Drag this title onto General to minimize."] = "Arraste este título para Geral para minimizar a janela.",
   ["Settings for this window"] = "Configurações desta janela",
   ["Window menu"] = "Menu da janela",
   ["Maximize window"] = "Maximizar janela",

@@ -817,6 +817,8 @@ Core:RegisterInterfaceTranslations("koKR", {
   ["Unlock position and size"] = "위치와 크기 잠금 해제",
   ["Dock"] = "고정",
   ["Minimize to General"] = "일반 탭으로 최소화",
+  ["Click General’s icon for the next unread room."] = "일반 탭의 아이콘을 클릭하면 읽지 않은 메시지가 있는 다음 대화방으로 이동합니다.",
+  ["Drag this title onto General to minimize."] = "이 제목을 일반 탭으로 끌어 창을 최소화하세요.",
   ["Settings for this window"] = "이 창의 설정",
   ["Window menu"] = "창 메뉴",
   ["Maximize window"] = "창 최대화",

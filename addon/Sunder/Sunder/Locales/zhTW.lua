@@ -804,6 +804,8 @@ Core:RegisterInterfaceTranslations("zhTW", {
   ["Unlock position and size"] = "解除位置與大小鎖定",
   ["Dock"] = "停駐",
   ["Minimize to General"] = "最小化至「一般」",
+  ["Click General’s icon for the next unread room."] = "點擊「一般」的圖示，前往下一個有未讀訊息的聊天室。",
+  ["Drag this title onto General to minimize."] = "將此標題拖曳至「一般」即可最小化。",
   ["Settings for this window"] = "此視窗的設定",
   ["Window menu"] = "視窗選單",
   ["Maximize window"] = "最大化視窗",

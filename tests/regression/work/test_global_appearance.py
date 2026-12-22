@@ -140,10 +140,14 @@ config:RefreshWindowSizeOptions()
 print("Shared dimension settings passed: one exposed width/height pair and live numeric AceConfig bounds.")
 
 print('Global appearance schema passed: retired title controls, shared Chat/Whispers appearance, preserved profile values and scope-safe resets.')
-# Use the existing frame mock, then load actual ChatTab methods without initializing native handlers.
+# Exercise ChatTab layout and native click hooks on the existing frame mock.
 exec(open('work/test_whispers.py',encoding='utf-8').read())
 lua.execute('''
 Core.Libs.AceHook={}
+function FCF_StopAlertFlash()end
+function IsShiftKeyDown()return shift end
+function IsAltKeyDown()return alt end
+function IsControlKeyDown()return control end
 local accent={r=.2,g=.5,b=.8,a=1}
 function Core:GetThemeColor() return accent end
 Constants.COLORS={apache={r=.8,g=.6,b=.3}}
@@ -247,6 +251,58 @@ tab.conversationIcon:Hide()
 tab:SetUnreadCount(0);assert(not tab.unreadText:IsShown() and tab.Text.points.LEFT.x==22)
 ChatFrame2=CreateFrame("Frame","ChatFrame2",UIParent)
 local combat=makeTab(ChatFrame2);combat:UpdateTextLayout();assert(combat.titleIcon.texture:find("read.tga",1,true))
+local wm=Core.Components.WindowManager
+local oldCycle,oldModule=wm.CycleUnreadRooms,Core.GetModule
+local cycles,selections,copies,drags=0,0,0,0
+local available=true
+function wm:CycleUnreadRooms()cycles=cycles+1;return available end
+local dock={windowControls={},UpdateTabOrder=function()end,SaveSelectedTab=function()end}
+function dock:GetScript(key)return function()drags=drags+1 end end
+function Core:GetModule(name)
+ if name=="UIManager" then return {SelectMessageInput=function()selections=selections+1 end} end
+ if name=="ChatCopy" then return {Show=function()copies=copies+1 end} end
+ if name=="Fonts" then return {StyleTooltip=function()end,ApplyLabel=function()end} end
+ return oldModule(self,name)
+end
+local cursor=5
+local function initTab(t)
+ t.name=t.chatFrame:GetName().."Tab"
+ t.subscriptions={}
+ function t:SetPushedTextOffset()end
+ function t.sunderHooks:IsHooked(_,key)return key~="OnClick" and key~="OnLeave" end
+ function t.sunderHooks:SecureHookScript(owner,key,fn)owner:HookScript(key,fn)end
+ function t:IsMouseOver(top,bottom,left,right)return cursor>=left and cursor<self:GetWidth()+right end
+ t:Init({chatFrame=t.chatFrame},dock)
+end
+initTab(tab);initTab(combat)
+local function click(t,button)t:GetScript("OnClick")(t,button or "LeftButton")end
+click(tab)
+assert(cycles==1 and selections==0,"General bubbles must cycle without reclaiming Enter")
+available=false;click(tab);available=true
+assert(cycles==2 and selections==1,"empty cycle must keep ordinary tab selection")
+cursor=23;click(tab);cursor=5
+shift=true;click(tab);shift=false
+alt=true;click(tab);alt=false
+control=true;click(tab);control=false
+click(tab,"RightButton");click(combat)
+Core.db.profile.chatTitleIcons=false;tab:UpdateTextLayout();click(tab)
+assert(cycles==2 and selections==7 and copies==1,"ordinary tab actions changed")
+Core.db.profile.chatTitleIcons=true;tab:UpdateTextLayout()
+tab:GetScript("OnDragStart")(tab,"LeftButton");tab:GetScript("OnDragStop")(tab,"LeftButton")
+assert(drags==2 and cycles==2)
+local hint
+function GameTooltip:AddLine(line)if line:find("unread",1,true)then hint=line end end
+Core.db.profile.chatTabTooltips=true
+tab:GetScript("OnEnter")(tab);assert(hint,"missing unread room hint")
+GENERAL_CHAT_DOCK.selected=ChatFrame1
+tab:GetScript("OnDoubleClick")(tab,"LeftButton")
+available=false
+tab:GetScript("OnDoubleClick")(tab,"LeftButton")
+assert(cycles==4,"fast bubble clicks must stay on the shortcut after the last unread room")
+Core.db.profile.chatTitleIconSize=18;tab:UpdateTextLayout()
+cursor=21;click(tab);assert(cycles==5,"hit target lost the larger visible icon")
+Core.db.profile.chatTitleIconSize=nil
+wm.CycleUnreadRooms,Core.GetModule=oldCycle,oldModule
 ''')
 print('Chat decorations passed: measured icon spacing, accent/idle/hover states, native conversation identity, per-tab overrides, Guild/combat roles and text-only mode.')
 # Verify shared edge-fade rendering without touching text or window alpha.

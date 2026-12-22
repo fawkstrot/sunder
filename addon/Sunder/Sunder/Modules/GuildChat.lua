@@ -48,12 +48,22 @@ function G:UpdateUnread(skipTitleLayout)
   end
 end
 function G:AcknowledgeMessages()
+  self.closedUnreadLine=nil
   self.unread=0;self:UpdateUnread()
 end
-function G:OnGuildMessage(sender,guid)
-  if not profile().enabled then return end
+function G:CanRecallUnread()
+  if not self.closedUnreadLine or not profile().remember then return false end
+  local saved=Core.db.char.guildRoomHistory
+  if saved and saved.key==guildKey() then
+    for _,line in ipairs(saved.lines) do if line==self.closedUnreadLine then return true end end
+  end
+  return false
+end
+function G:OnGuildMessage(sender,guid,closedLine)
+  if not profile().enabled or not (self.frame or closedLine) then return end
   local own=UnitGUID and UnitGUID("player")
   if accessible(guid) and own and guid==own then return end
+  if closedLine then self.closedUnreadLine=closedLine end
   local h=self.room
   if h and h.hub:IsShown() and not h.minimized and not h.collapseAnimation then self:AcknowledgeMessages();return end
   local previous=self.unread or 0
@@ -96,6 +106,7 @@ function G:RecordClosedMessage(body,sender,lineID,guid)
       break
     end
   end
+  return lines[#lines]
 end
 function G:RefreshRoster()
   self.rosterGeneration=(self.rosterGeneration or 0)+1
@@ -264,6 +275,9 @@ function G:ConfigureFrame(frame,created)
   self:RestoreHistory()
   return true
 end
+function G:CanOpenRoom()
+  return profile().enabled and guildKey()~=nil
+end
 function G:Open(passive)
   if not profile().enabled then self:Report(L("Enable Guild Chat in Sunder's Chat settings first."));return end
   if not guildKey() then if not passive then self:Report(L("Join a guild to open its Guild Chat room."))end;return end
@@ -278,7 +292,7 @@ function G:Open(passive)
   if frame.isDocked then FCF_UnDockFrame(frame)end
   frame:Show();state().open=true
   local h=self:EnsureRoom();h.windowManuallyClosed=false
-  if h.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(h)end
+  Core.Components.WindowManager:RemoveMinimizedTab(h)
   if h.minimized then h:SetMinimized(false,true)end
   h.hub:Show();h.hubContent:Show();self:AcknowledgeMessages()
   Core:GetModule("UIManager"):RefreshChatFrameLayout(frame)
@@ -318,8 +332,8 @@ function G:OnEnable()
   events:SetScript("OnEvent",function(_,event,unit,...)
     if event=="CHAT_MSG_GUILD" then
       local sender,_,_,_,_,_,_,_,_,lineID,guid=...
-      self:RecordClosedMessage(unit,sender,lineID,guid)
-      self:OnGuildMessage(sender,guid)
+      local closedLine=self:RecordClosedMessage(unit,sender,lineID,guid)
+      self:OnGuildMessage(sender,guid,closedLine)
       return
     end
     if event=="UPDATE_CHAT_WINDOWS" then self:ScheduleReceiverRepair();return end

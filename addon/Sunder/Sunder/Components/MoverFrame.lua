@@ -82,6 +82,7 @@ function MoverFrameMixin:StartDragging()
   if wm and self.layoutContainer then
     self.nativeDragTarget=self.layoutContainer
     wm:StartNativeMove(self,self.nativeDragTarget,function()
+      wm:PositionRoomTabs()
       local manager=Core:GetModule("UIManager",true)
       if manager then for _,window in pairs(manager.state.windows)do
         local smf=window.slidingMessageFrame
@@ -113,6 +114,7 @@ function MoverFrameMixin:StopDragging()
     if target.mainBottomAnchored then topOffset=topOffset+target:GetHeight()-Core.db.profile.frameHeight end
     self:SetDragPosition(target:GetLeft(),target:GetTop()-topOffset-self:GetHeight())
     Core.Components.WindowManager:AnchorMainContainer(target,self)
+    Core.Components.WindowManager:PositionRoomTabs()
     local point,_,_,xOfs,yOfs=self:GetPoint(1)
     Core:Dispatch(SaveFramePosition({point=point,xOfs=xOfs,yOfs=yOfs}))
     return

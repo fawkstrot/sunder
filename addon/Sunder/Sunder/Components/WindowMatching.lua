@@ -414,6 +414,7 @@ end
 -- Availability changes can reconnect a whole path of suspended links.
 -- Re-evaluate the chain even when the returning room has no visible hub.
 function Manager:WindowAvailabilityChanged()
+  self:RefreshMinimizedTabs()
   self:WindowGeometryChanged()
   self:WindowControlsChanged()
 end

@@ -76,7 +76,7 @@ Core.Components.CreateRoomChrome=function(self,hub)
   rule:SetColorTexture(0.84, 0.66, 0.38, 0.35)
   self.hubHeaderFill, self.hubRule = headerFill, rule
   self.hubTitle = title
-  Core.Components.WindowManager:BindDrag(chrome,function()self:BeginHubMove(true)end,function()self:UpdateHubMove();self:StopHubMove()end)
+  Core.Components.WindowManager:BindDrag(chrome,function()self:BeginHubMove(true)end,function()self:StopHubMove(true)end)
   self:CreateWindowControls(chrome)
 end
 
@@ -171,12 +171,14 @@ function W:EnsureHub()
     if self.tabMinimized then hub:Hide();return end
     if not W.restoringWindowState then self.windowManuallyClosed = false end
     self:SaveMessageWindowState()
+    wm:RefreshMinimizedTabs()
   end)
   hub:SetScript("OnHide", function ()
     self:StopHubMove(); self.hubResize:FinishResize()
     if self.finishCollapse then self.finishCollapse() end
     if self.previewActive and (not W.previewSimulation or self.windowManuallyClosed) then self:StopPreview() end
     self:SaveMessageWindowState()
+    if self.hubReady then wm:RefreshMinimizedTabs() end
   end)
   hub:Hide()
   -- Own the surfaces so opacity controls affect only backgrounds, never text.
@@ -254,11 +256,12 @@ function W:BeginHubMove(always)
   local x, y = GetCursorPosition()
   local scale = self.hub:GetEffectiveScale()
   self.hubMoving = {x = x, y = y, left = self.hub:GetLeft(), top = self.hub:GetTop(), scale = scale, always = always}
+  if always then self.hubMoving.anchor={self.hub:GetPoint(1)} end
   -- Let the engine move the whole frame tree and invalidate its clipping regions.
   -- Reanchoring the root every tick leaves stale child scissors on this client.
   if self.hub.StartMoving and self.hub.StopMovingOrSizing then
     self.hubMoving.native=true
-    Core.Components.WindowManager:StartNativeMove(self,self.hub,function()self:UpdateHubMove()end,function()self:StopHubMove()end)
+    Core.Components.WindowManager:StartNativeMove(self,self.hub,function()self:UpdateHubMove()end,function(released)self:StopHubMove(released)end)
     self.hubMoveDriver=self.windowMoveDriver
     return
   end
@@ -266,7 +269,7 @@ function W:BeginHubMove(always)
   self.hubMoveDriver=driver
   driver:SetScript("OnUpdate",function()
     self:UpdateHubMove()
-    if not IsMouseButtonDown("LeftButton")then self:StopHubMove()end
+    if not IsMouseButtonDown("LeftButton")then self:StopHubMove(true)end
   end)
 end
 
@@ -274,6 +277,9 @@ function W:UpdateHubMove()
   local state = self.hubMoving
   if not state then return end
   if not state.always and not Core.sunderMoverUnlocked then self:StopHubMove(); return end
+  local manager=Core.Components.WindowManager
+  if not self.hub:IsVisible() or not manager:CanMove(self:HubSettings()) then self:StopHubMove();return end
+  if state.always then state.drop=manager:UpdateRoomDrop(self) end
   if state.native then
     self:RefreshWorkspaceClipRects()
     return
@@ -288,12 +294,23 @@ function W:UpdateHubMove()
     state.top + (y - state.y) / state.scale - UIParent:GetTop() * parentScale)
 end
 
-function W:StopHubMove()
-  if not self.hubMoving then return end
-  if self.hubMoving.native then Core.Components.WindowManager:StopNativeMove(self,self.hub)end
+function W:StopHubMove(released)
+  if released then self:UpdateHubMove() end
+  local state=self.hubMoving
+  if not state then return end
   self.hubMoving = nil
+  local manager=Core.Components.WindowManager
+  if state.always then manager:ClearRoomDrop(self) end
+  if state.native then manager:StopNativeMove(self,self.hub) end
   if self.hubMoveDriver then self.hubMoveDriver:SetScript("OnUpdate", nil);self.hubMoveDriver:Hide(); self.hubMoveDriver = nil end
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
+  if released and state.drop then
+    -- The strip is a command target. Keep the floating anchor for restore.
+    self.hub:ClearAllPoints()
+    self.hub:SetPoint(unpack(state.anchor))
+    manager:SetTabMinimized(self,true)
+    return
+  end
   self:SaveHubGeometry()
   self:SyncWorkspacePresentation()
   Core.Components.WindowManager:WindowPositionChanged()
@@ -636,6 +653,7 @@ end
 function W:OpenMessages()
   if not W:Settings().enabled then return false end
   self:EnsureHub()
+  Core.Components.WindowManager:RemoveMinimizedTab(self)
   self:SetMinimized(false, true)
   self.windowManuallyClosed = false
   self.hubOpenedAt = GetTime()

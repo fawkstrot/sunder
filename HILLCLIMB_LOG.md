@@ -357,3 +357,26 @@ Measure in synthetic Forever windows. Allow less than 0.01 UI unit between the t
 | 0 | 1 / 4 | PASS | - | BASELINE | Only existing behavior passed. At 1× the bronze Whispers and Combat Log accents painted one pixel below the artwork. The plain rules missed by three units. The filter met its divider. Passed 9 focused, 36 full and 24 named checks before adding coverage. The no-addon run recorded two distinct Blizzard SocialToast errors. |
 | 1 | 3 / 4 | FAIL | - | REVERTED | Cropping the artwork and using the header center fixed all sampled anchors. The new checks failed first on four regression roots and two named cases, then 9 focused, 36 full and 24 named passed. At 80% scale a one-unit stroke fell between pixels on both headers. Preserved the trial and restored the base. Use a one-pixel minimum on both strokes, then compare actual pixels again. |
 | 2 | 4 / 4 | PASS | PASS | KEPT | Two independent reviewers approved `4dbe5430`. A shared one-pixel minimum kept all 28 header pairs on the same painted row in 11 captures. Standalone matched A exactly. Passed 9 focused and 36 full groups, 24 named checks and all 6 baseline comparisons. Both ZIPs, their contents and the Forever deployment preview passed. |
+
+## 2026-12-22 · One-click chat rooms and Party startup
+
+Base `cbc321b` on `codex/room-access`, including the installed header alignment. Give Whispers, Guild and Party or Raid direct access from General without changing keybindings. Separate joining from startup and extend the existing WindowManager presentation. A new floating window on solo login, lost unread state, changed drafts, focus theft, broken movement or an idle polling loop defeats the gain.
+
+Score one point per complete case, no tolerance for behavioral differences, using synthetic Forever fixtures and the simulator.
+
+1. Solo startup stays quiet, including a recovered native slot after Close.
+2. Grouped startup respects saved open, collapsed, minimized and closed states. Real joins honor automatic and manual opening.
+3. Live rooms offer visible minimize with a compact menu fallback.
+4. Closed rooms have subdued one-click shortcuts. Expanded rooms have no duplicate.
+5. Minimized tabs receive, show unread counts, pulse on arrival and restore the original window.
+6. General's title mark cycles unread rooms while preserving ordinary native tab input.
+7. Dropping a room title onto General minimizes with feedback and preserves prior floating placement. Cancellations and ordinary movement stay safe.
+8. The strip fits above or below General as space changes and keeps notifications clear.
+
+Reproduce the failures first. Split startup, title input and dragging from strip layout and routing. Exercise each with regression tests, check both standalone and Ellesmere renders, then verify the integrated diff with the full suite, simulator comparisons, packages, dry run and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 8 | PASS | - | BASELINE | Only case 5 passed. Menu minimization received one Party message and restored with zero unread. The button was hidden. Solo startup reopened a saved window and a closed recovered slot. Roster changes reopened closed or tabbed rooms. No shortcuts, click cycle, drop target or edge fallback. Passed 12 focused, 36 full and 24 named checks. The no-addon baseline had two distinct Blizzard SocialToast errors. |
+| 1 | 6 / 8 | PASS | REJECT | REVERTED | Shared access passed 12 focused, 36 full, 26 named, six smoke and eight visual checks. Review of 762f54d3 exposed two misses. An early roster without saved group identity could bypass manual-only or undo Close. Cycling could open an empty Party room without a receiver. Restored base. Distinguish fresh joins, cancel stale opens and verify message availability. |
+| 2 | 8 / 8 | PASS | PASS | KEPT | Reserved late restore for saved identities, respected Close through combat and skipped unreachable counts while preserving Guild recall. Both independent reviewers approved a4a1254d. Passed 12 focused and 36 full groups, 26 named checks, six baseline comparisons, eight renders, both ZIPs and the dry run. The 256-case startup probe and both previously rejected cases passed. |

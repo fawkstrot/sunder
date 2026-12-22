@@ -507,10 +507,14 @@ function W:CreateWindowControls(chrome)
     if nav and not self.minimized and not nav.all:IsShown() and (nav.total or 0)>0 then
       GameTooltip:AddLine(L("Click to find a conversation"), 0.7, 0.75, 0.8)
     end
-    GameTooltip:AddLine(L("Drag to move • Double-click to maximize • Right-click for window actions"), 0.7, 0.75, 0.8); Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    GameTooltip:AddLine(L("Drag to move • Double-click to maximize • Right-click for window actions"), 0.7, 0.75, 0.8)
+    if Core.Components.WindowManager:CanDropRoom(self) then
+      GameTooltip:AddLine(L("Drag this title onto General to minimize."), 0.7, 0.75, 0.8)
+    end
+    Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   rename:SetScript("OnLeave", function () GameTooltip:Hide() end)
-  Core.Components.WindowManager:BindDrag(rename,function()self:BeginHubMove(true)end,function()self:UpdateHubMove();self:StopHubMove()end)
+  Core.Components.WindowManager:BindDrag(rename,function()self:BeginHubMove(true)end,function()self:StopHubMove(true)end)
 end
 
 function W:RenameWorkspace(value)

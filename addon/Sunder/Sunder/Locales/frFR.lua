@@ -820,6 +820,8 @@ Core:RegisterInterfaceTranslations("frFR", {
   ["Unlock position and size"] = "Déverrouiller la position et la taille",
   ["Dock"] = "Ancrer",
   ["Minimize to General"] = "Réduire dans Général",
+  ["Click General’s icon for the next unread room."] = "Cliquez sur l’icône de Général pour accéder au prochain salon avec des messages non lus.",
+  ["Drag this title onto General to minimize."] = "Faites glisser ce titre sur Général pour réduire la fenêtre.",
   ["Settings for this window"] = "Options de cette fenêtre",
   ["Window menu"] = "Menu de la fenêtre",
   ["Maximize window"] = "Agrandir la fenêtre",

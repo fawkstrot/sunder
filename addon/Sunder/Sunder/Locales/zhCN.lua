@@ -804,6 +804,8 @@ Core:RegisterInterfaceTranslations("zhCN", {
   ["Unlock position and size"] = "解锁位置和大小",
   ["Dock"] = "停靠",
   ["Minimize to General"] = "最小化到综合窗口",
+  ["Click General’s icon for the next unread room."] = "点击综合窗口的图标，前往下一个有未读消息的聊天室。",
+  ["Drag this title onto General to minimize."] = "将此标题拖到综合窗口即可最小化。",
   ["Settings for this window"] = "此窗口的设置",
   ["Window menu"] = "窗口菜单",
   ["Maximize window"] = "最大化窗口",

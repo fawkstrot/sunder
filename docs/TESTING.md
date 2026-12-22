@@ -1,5 +1,18 @@
 # Testing Sunder
 
+## Room access and Party startup
+
+Run `test --focus party_chat guild_chat favorites095 global_appearance chat_spacing097 editors_bounds chat_window_opacity chat_input settings094 edit_registration0910 sunder_platform entry_points` through the [project CLI](DEVELOPMENT.md#change--check--deploy--observe), then run the full suite.
+
+- `test_party_chat.py` exercises solo and grouped startup, slot recovery, delayed and incomplete identity data, group formation and joining in either order with the roster, replay, manual-only, combat and drafts. Separate the saved presentation from the roster fingerprint that controls recall. Vary having a saved group, a short solo reading after the first roster and a group change during combat. Check Close again on the next restore.
+- Its nested `room_access_cases.py` checks one-click shortcuts and disabled rooms, Party/Raid labels without allocating a shell, live tabs, fitting notifications above or below, cycling through three conversations while reading older lines, recipient reuse and cancellation of pending minimization. A count with no usable receiver must not intercept a reachable conversation.
+- `test_guild_chat.py` covers header actions and a held title over General, release, original anchor, cancellation and normal native and fallback movement. It also tests incoming Guild recall with no slot, recording disabled and an evicted message. `test_global_appearance.py` exercises the General mark, label, modifiers, rapid clicks and native tab ownership.
+- Run the [named simulator suite and six smoke comparisons](SIMULATOR.md#current-validation). In fresh synthetic standalone and Ellesmere sessions compare dim shortcuts, live unread tabs and the drag hint. At width 293 with title size 18, put General at the top using the window position command. Check both rows clear the lower border. A normal width of 600 should fit the three standard rooms on one row.
+
+Actual login event timing, hardware drag and click delivery, protected behavior and font rendering still require the Forever client.
+
+## Other focused checks
+
 For a [numbered release](RELEASING.md#cut-a-release), start with `test --focus release workflow migration entry_points sunder_platform`. Check both manifests, the in-game news order, version comparisons and the one-time data loader. Run the full suite and prepare the matching channel. Compare the extracted notes with just the new changelog section and check both archives against the intended source. Record any simulator baseline differences separately from live client observations.
 
 For [arrival and reading feedback](INTERFACE_REVIEW.md#arrival-and-reading-feedback), run `test --focus sunder_platform party_chat guild_chat favorites095 global_appearance chat_input chat_spacing097 settings094 fonts edit_registration0910 archive chat_window_opacity message_search entry_points`. Within `favorites095`, check the filter, picker, native and sample row reuse, a held click during notification paging, message identity, the queue deadline and motion cancellation. Check accepted arrivals during readback, date clipping, page overlap, return to bottom and renderer reuse in `chat_spacing097`. Compare idle and active counts across both frame styles, plus hidden, 1, 87 and 99+ at narrow widths. Verify Home's disabled tooltip, the Appearance sample and the [named simulator cases](SIMULATOR.md#current-validation).

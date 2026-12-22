@@ -262,7 +262,29 @@ G:Open();assert(not G.frame and printMessage:find("slots",1,true))
 Core.db.char.guildChat.frameID=3;nativeNames[3]="User's private window"
 assert(not G:SavedFrame(),"adopted an unrelated native window")
 Core.db.char.guildChat.frameID=nil;FCF_OpenNewWindow=opener
-G:OnEnable();combat=true;G:Open();assert(G.pendingOpen and not G.frame)
+G:OnEnable()
+do
+ local wm=Core.Components.WindowManager
+ local function receive(body)
+   G.events:GetScript("OnEvent")(G.events,"CHAT_MSG_GUILD",body,"Test Guild Member")
+ end
+ gp.remember=false;receive("history off");gp.remember=true
+ receive("|Krestricted|k")
+ assert(not wm:CycleUnreadRooms() and not G.frame,"old history made discarded Guild events selectable")
+ receive("new closed message")
+ assert(G.unread==1,"discarded events inflated later Guild unread")
+ local retained=table.remove(Core.db.char.guildRoomHistory.lines)
+ assert(not wm:CycleUnreadRooms() and not G.frame,"evicted Guild line remained selectable")
+ table.insert(Core.db.char.guildRoomHistory.lines,retained)
+ gp.remember=false
+ assert(not wm:CycleUnreadRooms() and not G.frame,"disabled Guild history opened an empty slot")
+ gp.remember=true
+ assert(wm:CycleUnreadRooms() and G.frame and G.unread==0,"stored Guild message was unreachable")
+ drain()
+ assert(G.frame.history[#G.frame.history].text:find("new closed message",1,true),"cycle opened without the saved line")
+ G:OnWindowClosed(G.frame)
+end
+combat=true;G:Open();assert(G.pendingOpen and not G.frame)
 combat=false;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");drain();assert(G.frame)
 """)
 print('Guild room passed: isolated native slot/filters, GUILD input, stable draft/channel, rank/note/color model, online/offline counts, searchable virtual roster, bounded/cancelable scans, responsive layout, shell reuse, history isolation/timestamps, slot exhaustion and combat deferral.')
@@ -879,7 +901,7 @@ for _,host in ipairs({W,G.room})do
  assert(actions.Maximize.actionKey=="maximize" and actions.CollapseTop.actionKey=="collapse-up" and actions.CollapseBottom.actionKey=="collapse-down")
  local lock=host.movementLockButton
  assert(not actions.Settings:IsShown() and not actions.Maximize:IsShown() and not lock:IsShown())
- assert(actions.CollapseTop:IsShown() and not actions.CollapseBottom:IsShown() and not actions.Minimize:IsShown())
+ assert(actions.CollapseTop:IsShown() and not actions.CollapseBottom:IsShown() and actions.Minimize:IsShown())
  assert(actions.Close:IsShown() and actions.Windows:IsShown() and actions.Search:IsShown())
  local primary=0
  for _,button in pairs(actions)do
@@ -894,7 +916,7 @@ for _,host in ipairs({W,G.room})do
      end
    end
  end
- assert(primary==(host==W and 4 or 5),"excess primary room actions "..primary)
+ assert(primary==(host==W and 5 or 6),"excess primary room actions "..primary)
  local closeX=actions.Close.points.RIGHT.x
  assert(closeX>actions.CollapseTop.points.RIGHT.x and actions.CollapseTop.points.RIGHT.x>actions.Windows.points.RIGHT.x)
  assert(wm:SetWindowLocked(host,true))
@@ -914,6 +936,57 @@ for _,host in ipairs({W,G.room})do
  if host.finishCollapse then host.finishCollapse()end
  assert(not actions.CollapseTop:IsShown() and actions.CollapseBottom:IsShown() and actions.CollapseBottom.windowTooltip=="Restore window" and actions.CollapseBottom.actionKey=="collapse-up")
  host:SetMinimized(false,true)
+end
+do
+ local h=G.room
+ local oldHover,oldDown=ui.dock.hovered,mouseDown
+ local function drag(host,title)
+   ui.dock.hovered,mouseDown=true,true
+   title:GetScript("OnDragStart")(title)
+   host.hubMoveDriver:GetScript("OnUpdate")()
+   assert(wm.roomDropHint and wm.roomDropHint:IsVisible(),"held title did not highlight General")
+ end
+ local title=h.hubTitleButton
+ drag(h,title);h.hub:Hide();h.hub:Show()
+ assert(not wm.roomDropHint:IsShown() and not h.tabMinimized and not h.hubMoving,"hide committed a drop")
+ drag(h,title);wm:SetWindowLocked(h,true)
+ assert(not wm.roomDropHint:IsShown() and not h.tabMinimized and not h.hubMoving,"lock committed a drop")
+ wm:SetWindowLocked(h,false)
+ drag(h,title);combat=true;title:GetScript("OnDragStop")(title);combat=false
+ assert(not h.tabMinimized and not (wm.pendingTabStates and wm.pendingTabStates[h]),"combat queued a drop")
+ Core.sunderMoverUnlocked=true;h:BeginHubMove();h:UpdateHubMove();h:StopHubMove(true)
+ assert(not wm.roomDropHint:IsShown() and not h.tabMinimized,"edit overlay minimized a room")
+ Core.sunderMoverUnlocked=false
+ for _,key in ipairs({"previewActive","isolatedRoom"})do
+   local old=h[key];h[key]=true
+   assert(not wm:UpdateRoomDrop(h) and not wm.roomDropHint:IsShown(),"ineligible room offered a drop")
+   h[key]=old
+ end
+ drag(h,title);ui.container:Hide();title:GetScript("OnDragStop")(title);ui.container:Show()
+ assert(not wm.roomDropHint:IsShown() and not h.tabMinimized,"hidden General received a drop")
+ drag(h,title);ui.dock.hovered=false;title:GetScript("OnDragStop")(title)
+ assert(not wm.roomDropHint:IsShown() and not h.tabMinimized,"release over the transcript committed a stale drop")
+ -- Resolve TOPLEFT offsets so a dropped anchor cannot pass as the fixture's fixed position.
+ h:HubSettings().minimizeEdge="TOP"
+ h.hub.GetLeft=function(frame)return UIParent:GetLeft()+select(4,frame:GetPoint(1)) end
+ h.hub.GetTop=function(frame)return UIParent:GetTop()+select(5,frame:GetPoint(1)) end
+ h.hub:ClearAllPoints();h.hub:SetPoint("TOPLEFT",UIParent,"TOPLEFT",30,-90)
+ drag(h,title)
+ h.hub:ClearAllPoints();h.hub:SetPoint("TOPLEFT",UIParent,"TOPLEFT",70,-50)
+ mouseDown=false;h.hubMoveDriver:GetScript("OnUpdate")()
+ assert(h.tabMinimized and not h.hubMoving and not h.windowMoveDriver:GetScript("OnUpdate"))
+ local strip=wm.minimizedStrip
+ assert(strip:IsVisible() and not wm.roomDropHint:IsShown())
+ local start=W.hub.StartMoving;W.hub.StartMoving=false
+ drag(W,W.hubChrome);ui.dock.hovered=false;strip.hovered=true
+ W.hubChrome:GetScript("OnDragStop")(W.hubChrome)
+ assert(W.tabMinimized and not W.hubMoving,"fallback release over the visible strip failed")
+ W.hub.StartMoving=start;strip.hovered=false
+ for _,host in ipairs({W,h})do host.minimizedTab:GetScript("OnClick")(host.minimizedTab,"LeftButton") end
+ assert(h.hub:IsShown() and W.hub:IsShown() and not strip:IsShown())
+ assert(h.hub:GetLeft()==UIParent:GetLeft()+30 and h.hub:GetTop()==UIParent:GetTop()-90,"restore lost floating position")
+ h.hub.GetLeft=nil;h.hub.GetTop=nil
+ ui.dock.hovered,mouseDown=oldHover,oldDown
 end
 assert(W.hubActionButtons.Windows.actionKey=="window-menu")
 assert(G.room.hubActionButtons.Roster.actionKey=="roster")

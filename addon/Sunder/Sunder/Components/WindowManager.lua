@@ -813,7 +813,7 @@ function Manager:StartNativeMove(owner,frame,update,stop)
   local driver=self:MoveDriver(owner)
   driver:SetScript("OnUpdate",function()
     if update then update()end
-    if not IsMouseButtonDown("LeftButton")then stop()end
+    if not IsMouseButtonDown("LeftButton")then stop(true)end
   end)
 end
 function Manager:StopNativeMove(owner,frame)
@@ -822,6 +822,53 @@ function Manager:StopNativeMove(owner,frame)
   self:UpdateChatWindowOpacity(frame)
   if owner.windowMoveDriver then owner.windowMoveDriver:SetScript("OnUpdate",nil);owner.windowMoveDriver:Hide()end
 end
+
+-- Only intentional title drops qualify. Crossing the message area while
+-- positioning a floating room must never tuck it away.
+function Manager:ClearRoomDrop(host)
+  local hint=self.roomDropHint
+  if hint and hint.owner==host then
+    hint.owner,hint.target=nil,nil
+    hint:Hide()
+  end
+end
+function Manager:CanDropRoom(host)
+  local ui=Core:GetModule("UIManager")
+  return not host.previewActive and not host.isolatedRoom and not host.transientSettings
+    and not InCombatLockdown() and ui.container and ui.container:IsVisible()
+    and host.hubActionButtons and host.hubActionButtons.Minimize and self:CanMove(host:HubSettings())
+end
+function Manager:UpdateRoomDrop(host)
+  local target
+  if self:CanDropRoom(host) then
+    local ui=Core:GetModule("UIManager")
+    local strip=self.minimizedStrip
+    if ui.dock and ui.dock:IsVisible() and ui.dock:IsMouseOver() then target=ui.dock
+    elseif strip and strip:IsVisible() and strip:IsMouseOver() then target=strip end
+  end
+  if not target then self:ClearRoomDrop(host);return false end
+  local hint=self.roomDropHint
+  if not hint then
+    hint=CreateFrame("Frame",nil,UIParent);self.roomDropHint=hint
+    hint:SetFrameStrata("DIALOG")
+    local fill=hint:CreateTexture(nil,"BACKGROUND")
+    fill:SetAllPoints();fill:SetColorTexture(.12,.075,.03,.95)
+    hint.rule=hint:CreateTexture(nil,"OVERLAY")
+    hint.rule:SetPoint("BOTTOMLEFT");hint.rule:SetPoint("BOTTOMRIGHT");hint.rule:SetHeight(1)
+    hint.label=hint:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
+    hint.label:SetPoint("LEFT",6,0);hint.label:SetPoint("RIGHT",-6,0)
+    hint.label:SetJustifyH("CENTER");hint.label:SetWordWrap(false)
+    hint.label:SetText(L("Minimize to General"));hint.label:SetTextColor(1,.88,.63)
+  end
+  if hint.owner~=host or hint.target~=target then
+    hint.owner,hint.target=host,target
+    hint:ClearAllPoints();hint:SetAllPoints(target)
+    hint.rule:SetColorTexture(host:InterfaceAccent())
+    self:ApplyWindowTitle(hint.label);hint:Show()
+  end
+  return true
+end
+
 -- Use the label's current text. Restricted measurements fall back to a bounded estimate.
 function Manager:TextWidth(label,text,size)
   local measure=label.GetUnboundedStringWidth or label.GetStringWidth
@@ -1349,8 +1396,9 @@ end
 
 -- Secondary commands are also the adapters for menu activation. A utility
 -- shell without a window menu keeps its own visible buttons.
-local secondaryActions={Favorite=true,Pin=true,Settings=true,Maximize=true,Minimize=true,Info=true,Archive=true,Reply=true,Detach=true}
+local secondaryActions={Favorite=true,Pin=true,Settings=true,Maximize=true,Info=true,Archive=true,Reply=true,Detach=true}
 local function primary(host,id,button)
+  if id=="Minimize" and host.previewActive then return false end
   if id=="Close" and not Manager:CanCloseWindow(host) then return false end
   if id=="CollapseTop" or id=="CollapseBottom" then
     return (id=="CollapseBottom")==(Manager:CollapseEdge(host)=="BOTTOM")
@@ -1395,8 +1443,8 @@ end
 
 -- Rightmost first. Fold less frequent commands into the menu before
 -- sacrificing text, pointer targets or the native tab's drag region.
-local headerOrder={"Close","Lock","Dock","CollapseTop","CollapseBottom","Windows","Roster","Search","Settings","Maximize","Minimize","Info","Archive","Detach","Reply"}
-local foldOrder={"Search","Roster","Dock","CollapseTop","CollapseBottom","Close"}
+local headerOrder={"Close","Lock","Dock","CollapseTop","CollapseBottom","Minimize","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
+local foldOrder={"Search","Roster","Dock","Minimize","CollapseTop","CollapseBottom","Close"}
 function Manager:LayoutHeaderActions(host,parent,right,reserved)
   self:RefreshRoomActions(host)
   local size,gap=self:HeaderButtonSize(),self:HeaderButtonGap()
@@ -2239,134 +2287,6 @@ function Manager:RememberSender(name,guid)
 end
 function Manager:StylePersonName(label,r,g,b,online)
   label:SetTextColor(r,g,b,online==false and .45 or 1)
-end
-
--- Minimized rooms remain live receivers. This strip owns presentation only;
--- each host retains its existing geometry, history, editor and unread policy.
-Manager.MINIMIZED_TAB_HEIGHT=26
-Manager.MINIMIZED_TAB_MIN_WIDTH=48
-Manager.MINIMIZED_TAB_GAP=2
-Manager.MINIMIZED_TAB_PADDING=7
-function Manager:RemoveMinimizedTab(host)
-  if self.pendingTabStates then self.pendingTabStates[host]=nil end
-  host.tabMinimized=nil
-  if self.minimizedHosts then self.minimizedHosts[host]=nil end
-  if host.minimizedTab then host.minimizedTab:Hide() end
-  self:RefreshMinimizedTabs()
-end
-function Manager:SetTabMinimized(host,value)
-  if not host or not host.hub or value and (host.previewActive or host.isolatedRoom) then return end
-  if InCombatLockdown() then
-    self.pendingTabStates=self.pendingTabStates or {};self.pendingTabStates[host]=not not value
-    if not self.tabStateEvents then
-      self.tabStateEvents=CreateFrame("Frame")
-      self.tabStateEvents:SetScript("OnEvent",function(frame)
-        frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        local pending=self.pendingTabStates;self.pendingTabStates={}
-        for owner,wanted in pairs(pending)do self:SetTabMinimized(owner,wanted)end
-      end)
-    end
-    self.tabStateEvents:RegisterEvent("PLAYER_REGEN_ENABLED");return
-  end
-  if value then
-    local ui=Core:GetModule("UIManager")
-    if not ui.container then return end
-    if host.finishCollapse then host.finishCollapse()end
-    host:SetMinimized(true,true)
-    host.tabMinimized=true;host.windowManuallyClosed=false
-    self.minimizedHosts=self.minimizedHosts or {};self.minimizedHosts[host]=true
-    local frame=host.roomController and host.roomController.frame or host.selected
-    if frame then ui:ReleaseMessageInput(frame)end
-    host.hub:Hide()
-  else
-    self:RemoveMinimizedTab(host)
-    host:SetMinimized(false,true);host.hub:Show();self:SetChatWindowBaseAlpha(host.hub, 1);host:LayoutHub()
-    if host.roomController then host.roomController:SelectInput()
-    elseif host.selected then Core:GetModule("Whispers"):SelectConversation(host.selected,false)end
-  end
-  host:SaveMessageWindowState();self:RefreshMinimizedTabs()
-  if host.UpdateMinimizedWhispers and not host.roomController then host:UpdateMinimizedWhispers()end
-end
-function Manager:RefreshMinimizedTabs()
-  local ui=Core:GetModule("UIManager");local root=ui.container
-  if not root then return end
-  local hosts={}
-  for host in pairs(self.minimizedHosts or {})do if host.tabMinimized then hosts[#hosts+1]=host end end
-  table.sort(hosts,function(a,b)return (a.hostId or "")<(b.hostId or "")end)
-  if #hosts==0 then if self.minimizedStrip then self.minimizedStrip:Hide()end;return end
-  local strip=self.minimizedStrip
-  if not strip then
-    strip=CreateFrame("Frame",nil,UIParent);self.minimizedStrip=strip
-    strip:SetFrameStrata(root:GetFrameStrata())
-    strip:SetPoint("BOTTOMLEFT",root,"TOPLEFT",0,2);strip:SetPoint("BOTTOMRIGHT",root,"TOPRIGHT",0,2)
-    strip:SetFrameLevel(root:GetFrameLevel()+20)
-    if root.AddHoverRegion then root:AddHoverRegion(strip)end
-    root:HookScript("OnSizeChanged",function()self:RefreshMinimizedTabs()end)
-    root:HookScript("OnHide",function()strip:Hide()end)
-    root:HookScript("OnShow",function()self:RefreshMinimizedTabs()end)
-    Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
-      if key=="font" or key=="messageFontSize" then self:RefreshMinimizedTabs()end
-    end)
-  end
-  local available=math.max(1,root:GetWidth());local size=self:WindowTitleSize()
-  local height=math.max(self.MINIMIZED_TAB_HEIGHT,size+12)
-  local x,y=0,0
-  local W=Core:GetModule("Whispers")
-  for index,host in ipairs(hosts)do
-    local button=host.minimizedTab
-    if not button then
-      button=CreateFrame("Button",nil,strip);host.minimizedTab=button
-      button:SetNormalFontObject("SunderChatDockFont")
-      button.plate=button:CreateTexture(nil,"BACKGROUND");button.plate:SetAllPoints()
-      button.indicator=button:CreateTexture(nil,"OVERLAY");button.indicator:SetPoint("BOTTOMLEFT");button.indicator:SetPoint("BOTTOMRIGHT");button.indicator:SetHeight(1)
-      button.badge=button:CreateFontString(nil,"OVERLAY","SunderChatDockFont");button.badge:SetPoint("RIGHT",-self.MINIMIZED_TAB_PADDING,0)
-      button:SetScript("OnClick",function()self:SetTabMinimized(host,false)end)
-      button:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(button,"ANCHOR_TOP");GameTooltip:AddLine(host:WorkspaceName(),1,1,1)
-        if host.hostId=="guild" and host.roomController then GameTooltip:AddLine(L("%d members online",host.roomController.onlineCount or 0),.75,.8,.85)end
-        if (button.unreadCount or 0)>0 then GameTooltip:AddLine(L("%d unread messages",button.unreadCount),1,.8,.4)end
-        GameTooltip:AddLine(L("Restore window"),.75,.8,.85);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-      end)
-      button:SetScript("OnLeave",function()GameTooltip:Hide()end)
-      button:SetScript("OnHide",function()GameTooltip:Hide()end)
-    end
-    local controller=host.roomController;local unread=controller and controller.unread or 0
-    if not controller then for _,frame in ipairs(host.hubOrder or {})do unread=unread+(W.records[frame] and W.records[frame].unread or 0)end end
-    local label
-    if host.hostId=="guild" and controller then
-      label=L("Guild").." · "..tostring(controller.onlineCount or 0)
-    elseif host.hostId=="party" and controller then
-      label=controller.raid and L("Raid") or L("Party")
-    else
-      label=host:WorkspaceName()
-    end
-    -- Measure the current font, not a fixed column or the previous constrained width.
-    button:SetText(label);button.unreadCount=unread;self:ApplyWindowTitle(button.badge);self:UpdateUnreadBadge(button.badge,unread,size,true)
-    local font=button:GetFontString();self:ApplyWindowTitle(font)
-    font:SetWordWrap(false)
-    local measured=font.GetUnboundedStringWidth and font:GetUnboundedStringWidth() or font:GetStringWidth()
-    local pad=self.MINIMIZED_TAB_PADDING
-    local reserve=unread>0 and button.badge:GetWidth()+pad or 0
-    local width=math.min(available,math.max(self.MINIMIZED_TAB_MIN_WIDTH,math.ceil(measured)+pad*2+reserve))
-    if x>0 and x+width>available then x=0;y=y+height end
-    local r,g,b=host:InterfaceAccent()
-    local stamp=table.concat({label,unread,index,x,y,width,height,size,r,g,b},":")
-    if button.layoutStamp~=stamp then
-      button.layoutStamp=stamp;button:ClearAllPoints();button:SetPoint("TOPLEFT",x,-y);button:SetSize(width,height-2)
-      font:ClearAllPoints();font:SetPoint("LEFT",pad,0);font:SetPoint("RIGHT",-(unread>0 and button.badge:GetWidth()+pad*2 or pad),0);font:SetWordWrap(false);font:SetJustifyH(unread>0 and "LEFT" or "CENTER")
-      self:StyleFilterButton(button,unread>0,false,host:InterfaceAccent())
-      button.plate:SetColorTexture(.04,.05,.045,.94)
-    end
-    if not button:IsShown()then button:Show()end
-    x=x+width+self.MINIMIZED_TAB_GAP
-  end
-  local stripHeight=y+height
-  if strip.layoutHeight~=stripHeight then strip.layoutHeight=stripHeight;strip:SetHeight(stripHeight)end
-  if root:IsShown() and not strip:IsShown()then strip:Show()end
-end
-function Manager:MinimizedToastAnchor(host)
-  if host.tabMinimized and self.minimizedStrip then return self.minimizedStrip end
-  return host.hub
 end
 
 -- One keyboard router for native conversations and read-only transcripts.

@@ -43,7 +43,11 @@ Choose **New whisper group** from the Whispers window menu. Once you have a grou
 
 Drag the title or empty header space to move a window. Drag the lower-right corner to resize. Double-click the title to maximize or restore. The lock protects both position and size. Use `/sunder lock` to start or finish editing the chat layout. If the main Whispers window is hard to find, use **Window settings → Reset position**. Unlock the window first.
 
-The arrow collapses the body to the title. Choose the fixed edge for the next collapse under **Window behavior** for Whispers or **Whisper groups…** for each custom group. Open the window menu and choose **Arrange window → Minimize to General** to put a tab above General. Click it to restore the window. Whispers and named groups remember their open, closed and minimized states per character.
+The arrow collapses the room to its title. Choose the fixed edge under **Window behavior** for Whispers or **Whisper groups…** for each custom group.
+
+The minus button minimizes the room to a tab beside General. You can also drag an unlocked title onto General’s header or use **Arrange window → Minimize to General**. Click the tab to restore the room. Each character remembers which rooms were open, closed or minimized.
+
+When you close the main Whispers room, click its dim shortcut beside General to reopen it. Click General’s chat icon to cycle through rooms with unread messages. Sunder visits one conversation at a time and keeps your place if you are reading older messages.
 
 Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
 

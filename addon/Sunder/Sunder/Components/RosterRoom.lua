@@ -423,11 +423,16 @@ function G:EnsureRoom()
   self:UpdateUnread()
   W.CreateHubOverlay(h)
   hub:SetScript("OnSizeChanged",function()if self.roomReady and not h.collapseAnimation then self:LayoutRoomChrome();h:LayoutHub()end end)
-  hub:SetScript("OnShow",function()if h.tabMinimized then hub:Hide();return end;self:SaveRoomState();self:ScheduleRoster(true)end)
+  hub:SetScript("OnShow",function()
+    if h.tabMinimized then hub:Hide();return end
+    self:SaveRoomState();self:ScheduleRoster(true)
+    if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
+  end)
   hub:SetScript("OnHide",function()
     h:StopHubMove();h.hubResize:FinishResize()
     if h.finishCollapse then h.finishCollapse()end
     self.rosterGeneration=(self.rosterGeneration or 0)+1;self:SaveRoomState()
+    if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
     local window=self.frame and Core:GetModule("UIManager"):GetChatWindow(self.frame)
     local input=window and Core:GetModule("UIManager"):GetLayoutEditBox(window)
     if input and input.HasFocus and input:HasFocus()then input:ClearFocus()end
@@ -774,16 +779,17 @@ function G:SavedFrame()
   end
   if candidate then return candidate,true end
 end
-function G:RestoreWindow()
+function G:RestoreWindow(requestedOpen)
   if not profile().enabled then return end
   local wasOpen=state().open;local wasMinimized=state().minimized;local wasTabbed=state().tabMinimized;local frame,recovered=self:SavedFrame()
-  if recovered then wasOpen=true end
+  if requestedOpen~=nil then wasOpen=requestedOpen elseif recovered then wasOpen=true end
   if not frame then return end
   if InCombatLockdown() and frame:IsProtected() then self.pendingRestore=true;return end
   if not self:ConfigureFrame(frame,false)then return end
   frame:SetShown(not not wasOpen)
   local h=self:EnsureRoom();h.hub:SetShown(not not wasOpen)
-  if wasMinimized then h:SetMinimized(true,true)end
+  if requestedOpen==true then h:SetMinimized(not not wasMinimized,true)
+  elseif requestedOpen==nil and wasMinimized then h:SetMinimized(true,true)end
   if wasOpen and wasTabbed then Core.Components.WindowManager:SetTabMinimized(h,true)end
 end
 

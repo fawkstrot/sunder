@@ -1,6 +1,10 @@
 # Party Chat
 
-Open with `/sunder party` (or `/sunder raid`) or **Chat → Party & Raid → Open Party Chat**. Automatic opening on joining is the default. Open/closed/minimized state and geometry are remembered per character. Enable **Only open the room manually** in **Chat → Party & Raid** to suppress automatic joining behavior. This includes an automatic opening still waiting for combat to end. Explicit requests to open the room or its history are preserved. Automatic opening preserves the saved minimized state and never selects/focuses an editor. `/sunder party` explicitly opens/restores the room. A room closed during the same party stays closed on ordinary roster refresh/reload; a new party opens it again unless manual-only is enabled.
+Click **Party** or **Raid** beside General, type `/sunder party` or `/sunder raid`, or use **Chat → Party & Raid → Open Party Chat**. The command and shortcut also work solo for reading past messages.
+
+- **Login and reload** keep the room hidden while solo. When already grouped, the last open, collapsed, tabbed or closed state takes precedence over roster changes and native slot recovery.
+- **Joining or forming a group** opens Party Chat by default and preserves a minimized room. Enable **Only open the room manually** in **Chat → Party & Raid** to suppress automatic opening, including pending requests during combat. Explicit requests to open the room or its history remain available.
+- **Leaving** makes an existing room read-only. Closing it returns normal routing to General. Automatic presentation never takes editor focus.
 
 Choose **Chat → Party & Raid → Browse previous groups** in settings or **Show previous groups** in the room menu. Opening the archive waits for the room to become available and leaves unread live messages and drafts alone. The settings buttons are disabled while the room is turned off. If the client offers a reserved General or Combat Log slot, Sunder leaves it intact and reports why opening failed.
 
@@ -47,7 +51,7 @@ The CLI includes `test_party_chat.py` plus existing Guild/shared regressions. Co
 
 After a safe `/reload`, use `/sunder party` to check the solo or group layout and Enter routing. Test resizing and locking, collapse in both directions, then minimize to General. Toggle the roster and favorites. Compare class, level, role and count with the actual group. Observe an incoming message while minimized, check the prior transcript after leaving and verify that a different group starts with a clean transcript. Party-to-raid conversion, instance category and actual secure editor behavior require native-client verification. No group messages or group-management actions are automated during visual review.
 
-2026-11-14 policy correction: the previous implicit manual default migrates once to automatic opening, including the current party. Explicit manual-only choices made with the new setting are retained. The migration does not reset geometry or minimized state.
+The old implicit manual default migrates once to automatic opening on future joins. This migration preserves explicit choices and geometry. Startup restoration handles a current group separately.
 
 2026-11-14 transcript correction: message rows now bind explicitly to their renderer, including the native clipping viewport hierarchy, so text wraps to the actual conversation column and respects scrollbar clearance. This shared fix applies to ordinary/Guild/Party/Whispers rendering, not a Party-only override.
 
@@ -95,4 +99,4 @@ Archive member previews, selected-group summaries and preview tooltips omit the 
 
 Archive surfaces inherit the Party root’s body backing and edge fade. PartyHistory supplies archive sidebar and toolbar geometry through RoomSurfaceLayout, including later appearance refreshes. The archive toolbar remains above the transcript fade. The **Previous groups** member preview always uses automatic width. The fixed header and expanded-window minimums use the same WindowManager geometry as General, Combat Log, Guild and Whispers.
 
-**Arrange window → Minimize to General** puts Party or Raid in a tab above General and shows a badge for unread messages. The receiver, group transitions, history and duplicate suppression remain active while tabbed. Automatic joins preserve this state; click the tab to restore. Directional collapse remains available separately.
+Click the minus button or drag the unlocked title to General’s header. **Arrange window → Minimize to General** is also available. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) follows Party and Raid changes and shows an unread count. The receiver, group transitions, history and duplicate suppression remain active while tabbed. A later join preserves the tab. Click it to restore. The arrow collapses the room in place.

@@ -59,6 +59,7 @@ Sunder\utils.lua
 Sunder\Components\ResizeHandle.lua
 Sunder\Components\GradientBackground.lua
 Sunder\Components\WindowManager.lua
+Sunder\Components\RoomAccess.lua
 Sunder\Components\PeopleDivider.lua
 Sunder\Components\WindowSizing.lua
 Sunder\Components\WindowMatching.lua

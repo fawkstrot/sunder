@@ -7,6 +7,9 @@ local function cfg()return Core.db.profile.partyChat end
 local function state()Core.db.char.partyChat=Core.db.char.partyChat or {};return Core.db.char.partyChat end
 local function theme()return Core:GetModule("Whispers")end
 local GROUP_TYPES={"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"}
+-- Allow a late first roster after the normal one-second startup restore.
+-- Once a partial roster arrives, wait for its identities without a deadline.
+local SOLO_RESTORE_GRACE=3
 local readyLabels={ready="Ready",notready="Not ready",waiting="Waiting"}
 local function title()return P.raid and L("Raid Chat") or L("Party Chat")end
 local function grouped()
@@ -87,9 +90,11 @@ function P:FilterRoster(reset)
 end
 function P:RefreshRoster()
   local active=grouped();local raid=active and IsInRaid and IsInRaid() or false
+  local missingGUID=false
   local list,identities={},{};local online,ready=0,0;local leader;local roles={}
   local count=active and GetNumGroupMembers and GetNumGroupMembers() or 0
   if not safe(count) or type(count)~="number"then count=0 end
+  local unresolvedCount=active and count<2
   if active and count==0 then count=(GetNumSubgroupMembers and GetNumSubgroupMembers() or 0)+1 end
   count=math.min(raid and 40 or 5,math.max(0,count))
   for i=1,count do
@@ -111,19 +116,50 @@ function P:RefreshRoster()
       roles[role]=(roles[role]or 0)+1
       if connected then online=online+1 end
       local guid=UnitGUID and text(UnitGUID(unit))or ""
+      if guid=="" and UnitGUID then missingGUID=true end
       identities[#identities+1]=guid~="" and guid or name:lower()
       list[#list+1]={name=name,key=name:lower(),guid=guid,unit=unit,online=connected,class=text(class),classFile=text(token),level=level,
         rank=rank,rankIndex=isLeader and 0 or role=="TANK" and 1 or role=="HEALER" and 2 or 3,note="",zone="",status=status}
     end
   end
-  self.rosterComplete=not active or #list==count
-  if active and not self.groupInitialized and state().fingerprint and #list<count then
+  -- A transient solo observation during login is not a departure. Expire
+  -- this exception on the next event, without starting a polling timer.
+  if self.starting and self.grouped and not active and not self.leftSinceRefresh then
+    self.awaitingGroup=true
+  end
+  if self.awaitingGroup and self.restoreUntil and not self.waitingForRoster and GetTime()>self.restoreUntil then
+    self.awaitingGroup=nil
+  end
+  local initial=not self.groupInitialized or self.awaitingGroup
+  self.rosterComplete=active and not unresolvedCount and #list==count or not active and not self.awaitingGroup
+  table.sort(identities);local fingerprint=table.concat(identities,";")
+  local saved=state()
+  if missingGUID and saved.fingerprint and saved.fingerprint~=fingerprint then self.rosterComplete=false end
+  if active and initial and saved.fingerprint and not self.rosterComplete then
     self.waitingForRoster=true;self.rosterStatus=L("Waiting for party members…");return
   end
+  -- A stable solo-to-group transition can arrive as a roster update alone.
+  -- A matching first roster, even after a replayed join, is a restore.
+  local returning=initial and saved.fingerprint==fingerprint and not self.leftSinceRefresh
+  local fromSolo=self.enteredWorld and not self.starting and self.canJoin and not initial and not self.grouped
+  local joined=active and not returning and (self.joinRequested or fromSolo)
+  -- A join may arrive after the first complete roster has already selected
+  -- the session. Consume the visibility request without clearing it twice.
+  local new=active and (self.leftSinceRefresh or not self.grouped and (joined or not initial) or initial and saved.fingerprint~=fingerprint)
+  if not active and not self.joinRequested then self.canJoin=IsInGroup and not IsInGroup() end
+  if active then
+    if joined or self.starting or returning then self.canJoin=nil end
+    if self.awaitingGroup and not joined and not self.starting then self.pendingRestore=true end
+    -- Keep collapse and tab preferences, but do not carry an old Open
+    -- into a new group, a deferred slot restore or the next reload.
+    local changedAfterSolo=self.awaitingGroup and self.canJoin and not self.waitingForRoster
+    local h=self.room
+    if (joined or changedAfterSolo and not cfg().autoOpen) and not (h and (h.hub:IsShown() or h.tabMinimized)) then
+      saved.open=false
+    end
+    self.joinRequested,self.awaitingGroup=nil,nil
+  end
   self.waitingForRoster=nil
-  table.sort(identities);local fingerprint=table.concat(identities,";")
-  local saved=state();local initial=not self.groupInitialized
-  local new=active and (self.leftSinceRefresh or self.groupInitialized and not self.grouped or initial and saved.fingerprint~=fingerprint)
   if self.grouped and not active then self:SaveHistory(true)end
   if new then
     self:SaveHistory(true)
@@ -134,12 +170,19 @@ function P:RefreshRoster()
     if self.frame then
       self.frame:Clear()
       local w=Core:GetModule("UIManager"):GetChatWindow(self.frame)
-      if w and w.editBox then w.editBox:SetText("")end
+      if w and w.editBox then
+        if InCombatLockdown() then
+          local draft=w.editBox:GetText()
+          self.pendingClearDraft=safe(draft) and {frame=self.frame,editor=w.editBox,value=draft} or nil
+        else w.editBox:SetText("")end
+      end
       if w and w.slidingMessageFrame.ReloadMessagesFromChatFrame then w.slidingMessageFrame:ReloadMessagesFromChatFrame()end
     end
     self:AcknowledgeMessages()
   elseif initial then self.sessionKey=saved.lastSessionKey or "party:0";self.currentGuild=self.sessionKey end
+  local changedLabel=self.raid~=raid
   self.groupInitialized=true;self.leftSinceRefresh=nil;self.grouped=active;self.raid=raid;self.channel=channel()
+  if changedLabel and not self.room then Core.Components.WindowManager:RefreshMinimizedTabs() end
   self.members=list;self.totalCount=#list;self.onlineCount=online;self.leader=leader;self.roles=roles;self.readyCount=ready
   for _,member in ipairs(list)do member.guildKey=self.sessionKey;theme():RememberPersonDetails(member.name,member)end
   theme():QueuePersonRefresh()
@@ -152,14 +195,15 @@ function P:RefreshRoster()
     if not self:CanSend() then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)end
   end
   self:FilterRoster(false)
-  if (new or self.openOnPolicyUpgrade) and active and cfg().autoOpen and cfg().enabled then self.openOnPolicyUpgrade=nil;self:Open(true)end
+  -- A new transcript can be necessary on reload without a new join.
+  if joined and cfg().autoOpen and cfg().enabled then self:Open(true)end
 end
 function P:ScheduleRoster()
   if self.rosterScheduled then return end
   self.rosterScheduled=true
   C_Timer.After(.1,function()
     self.rosterScheduled=nil;self:RefreshRoster()
-    if not self.waitingForRoster and self.pendingRestore and not InCombatLockdown()then self.pendingRestore=nil;self:RestoreWindow()end
+    if not self.waitingForRoster and self.pendingRestore and not InCombatLockdown()then self:RestoreWindow()end
     if not self.waitingForRoster and self.pendingOpen and not InCombatLockdown()then self:ResumeOpen()end
   end)
 end
@@ -209,13 +253,28 @@ end
 local restoreWindow=P.RestoreWindow
 function P:RestoreWindow()
   if self.waitingForRoster or InCombatLockdown()then self.pendingRestore=true;return end
-  return restoreWindow(self)
+  local show=self.grouped and grouped() and state().open==true or false
+  self.pendingRestore=nil
+  if show and not self:SavedFrame() then return self:Open(true)end
+  restoreWindow(self,show)
+  Core.Components.WindowManager:RefreshMinimizedTabs()
 end
 function P:ResumeOpen()
   local automatic,passive,history=self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen
   self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=nil,nil,nil,nil
-  if automatic and not cfg().autoOpen then return end
+  if automatic and (not cfg().autoOpen or not grouped()) then return end
   self:Open(automatic,passive,history)
+end
+-- A late formation event or combat callback cannot undo a newer Close.
+-- Keep a real solo-to-group transition eligible on the next join.
+local function cancelJoinOpen(self)
+  if self.grouped or grouped() then self.canJoin,self.joinRequested=nil,nil end
+  if self.pendingAutomatic then self.pendingOpen,self.pendingAutomatic=nil,nil end
+end
+local closeRoom=P.CloseRoom
+function P:CloseRoom()
+  cancelJoinOpen(self)
+  closeRoom(self)
 end
 function P:Open(automatic,passive,history)
   if not cfg().enabled then
@@ -223,6 +282,7 @@ function P:Open(automatic,passive,history)
     return
   end
   if automatic==true and not self.grouped then return end
+  if not automatic then self.starting=nil;self.pendingRestore=nil end
   if not self.groupInitialized then self:RefreshRoster()end
   if self.waitingForRoster or InCombatLockdown() then
     -- Joining automatically must not replace an explicit archive request.
@@ -233,7 +293,8 @@ function P:Open(automatic,passive,history)
     return
   end
   local minimized=false
-  if automatic then if self.room then minimized=not not self.room.minimized else minimized=not not state().minimized end end
+  if automatic then minimized=not not state().minimized end
+  local tabbed=automatic and state().tabMinimized
   local frame=self.frame or self:SavedFrame()
   local created=false
   if not frame then
@@ -241,9 +302,14 @@ function P:Open(automatic,passive,history)
     if not frame then return end
     created=true
   end
-  if not self:ConfigureFrame(frame,created)then return end;frame:Show()
+  if not self:ConfigureFrame(frame,created)then return end
+  self.pendingRestore=nil;frame:Show()
   local h=self:EnsureRoom();h.windowManuallyClosed=false
-  if not automatic and h.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(h)end
+  if not automatic then Core.Components.WindowManager:RemoveMinimizedTab(h)end
+  if tabbed then
+    if not h.tabMinimized then Core.Components.WindowManager:SetTabMinimized(h,true)end
+    return true
+  end
   h.hub:Show()
   if history then self:ToggleHistory(true)
   elseif automatic then h:SetMinimized(minimized,true)
@@ -255,6 +321,7 @@ function P:Open(automatic,passive,history)
   h:LayoutHub()
   if not automatic and not passive and self:CanSend()then Core:GetModule("UIManager"):SelectMessageInput(frame)end
   self:SaveRoomState()
+  Core.Components.WindowManager:RefreshMinimizedTabs()
   return h.hub:IsShown()
 end
 function P:FilterMessage(frame,event)
@@ -266,13 +333,15 @@ function P:FilterMessage(frame,event)
 end
 function P:OnWindowClosed(frame)
   if self.frame~=frame then return end
+  cancelJoinOpen(self)
   Core:GetModule("UIManager"):ReleaseMessageInput(frame)
   self:SaveHistory(true);self.historyGeneration=(self.historyGeneration or 0)+1
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   state().frameID=nil;state().open=false
   if self.room then Core.Components.WindowManager:RemoveMinimizedTab(self.room);self.room.hub:Hide()end
   local window=Core:GetModule("UIManager"):GetChatWindow(frame);if window then self:ClearRoomLayout(window)end
-  self.frame=nil;self.roomFrame=nil;self.configuredType=nil
+  self.frame=nil;self.roomFrame=nil;self.configuredType=nil;self.pendingClearDraft=nil
+  self:AcknowledgeMessages()
 end
 local saveNative=P.OnNativeMessage
 function P:OnNativeMessage(frame)
@@ -280,7 +349,7 @@ function P:OnNativeMessage(frame)
   if self:IsRoom(frame) and self.conversationEmpty then self.conversationEmpty:Hide();self.conversationEmptyIcon:Hide()end
 end
 function P:OnGroupMessage(event,guid)
-  if not cfg().enabled or not self.grouped then return end
+  if not cfg().enabled or not self.grouped or not self.frame then return end
   if not self:AcceptEvent(event)then return end
   local own=UnitGUID and UnitGUID("player")
   if safe(guid) and guid and own and guid==own then return end
@@ -303,21 +372,38 @@ end
 function P:InitializeOpenPolicy()
   local options=cfg()
   if not options.autoOpenPolicyVersion then
-    if not options.autoOpenConfigured then options.autoOpen=true;self.openOnPolicyUpgrade=true end
+    if not options.autoOpenConfigured then options.autoOpen=true end
     options.autoOpenPolicyVersion=1
   end
 end
 function P:OnEnable()
   self:InitializeOpenPolicy()
+  self.starting,self.awaitingGroup=true,true
+  self.enteredWorld=false;self.canJoin=nil;self.restoreUntil=nil
   local events=CreateFrame("Frame");self.events=events
-  for _,event in ipairs({"GROUP_ROSTER_UPDATE","GROUP_JOINED","GROUP_LEFT","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","UNIT_CONNECTION","UNIT_LEVEL","UNIT_NAME_UPDATE","PLAYER_ROLES_ASSIGNED","READY_CHECK","READY_CHECK_CONFIRM","READY_CHECK_FINISHED","ZONE_CHANGED_NEW_AREA","CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_RAID_WARNING","CHAT_MSG_INSTANCE_CHAT","CHAT_MSG_INSTANCE_CHAT_LEADER"})do pcall(events.RegisterEvent,events,event)end
+  for _,event in ipairs({"GROUP_ROSTER_UPDATE","GROUP_JOINED","GROUP_FORMED","GROUP_LEFT","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","UNIT_CONNECTION","UNIT_LEVEL","UNIT_NAME_UPDATE","PLAYER_ROLES_ASSIGNED","READY_CHECK","READY_CHECK_CONFIRM","READY_CHECK_FINISHED","ZONE_CHANGED_NEW_AREA","CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_RAID_WARNING","CHAT_MSG_INSTANCE_CHAT","CHAT_MSG_INSTANCE_CHAT_LEADER"})do pcall(events.RegisterEvent,events,event)end
   events:SetScript("OnEvent",function(_,event,...)
     if event:find("^CHAT_MSG_")then self:OnGroupMessage(event,select(12,...));return end
     if event=="PLAYER_LOGOUT"then self:SaveHistory();return end
     if event=="READY_CHECK"then self.readyCheck=true elseif event=="READY_CHECK_FINISHED"then self.readyCheck=nil end
-    if event=="GROUP_LEFT"then self.leftSinceRefresh=true end
+    if event=="PLAYER_ENTERING_WORLD" then self.enteredWorld=true end
+    if event=="GROUP_LEFT"then
+      self.leftSinceRefresh=true;self.joinRequested=nil;self.awaitingGroup=nil
+      self.canJoin=true
+      if self.pendingAutomatic then self.pendingOpen,self.pendingAutomatic=nil,nil end
+    elseif (event=="GROUP_JOINED" or event=="GROUP_FORMED") and self.enteredWorld and not self.starting and self.canJoin then
+      self.joinRequested=true;self.canJoin=nil
+    end
     if event=="PLAYER_REGEN_ENABLED"then
-      if self.pendingRestore then self.pendingRestore=nil;self:RestoreWindow()end
+      local pending=self.pendingClearDraft;self.pendingClearDraft=nil
+      if pending and pending.frame==self.frame then
+        local w=Core:GetModule("UIManager"):GetChatWindow(self.frame)
+        if w and w.editBox==pending.editor then
+          local draft=w.editBox:GetText()
+          if safe(draft) and draft==pending.value then w.editBox:SetText("")end
+        end
+      end
+      if self.pendingRestore then self:RestoreWindow()end
       if self.pendingOpen then self:ResumeOpen()end
       if self.pendingConfigure and self.frame then self:ConfigureFrame(self.frame,false)end
       if self.pendingLayout and self.frame then self.pendingLayout=nil;Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
@@ -334,7 +420,13 @@ function P:OnEnable()
   Core.db.RegisterCallback(self,"OnDatabaseShutdown",function()self:SaveHistory()end)
   C_Timer.After(1,function()
     self:RefreshRoster()
-    self:RestoreWindow()
+    if self.awaitingGroup then
+      -- An open solo history window carries no group identity. It must
+      -- never override the opening preference when an actual party forms.
+      if state().fingerprint then self.restoreUntil=GetTime()+SOLO_RESTORE_GRACE
+      else self.awaitingGroup=nil end
+    end
+    if self.starting then self.starting=nil;self:RestoreWindow()end
   end)
 end
 Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=function()

@@ -823,6 +823,8 @@ Core:RegisterInterfaceTranslations("deDE", {
   ["Unlock position and size"] = "Position und Größe entsperren",
   ["Dock"] = "Andocken",
   ["Minimize to General"] = "Nach „Allgemein“ minimieren",
+  ["Click General’s icon for the next unread room."] = "Klicke auf das Symbol von „Allgemein“, um zum nächsten Fenster mit ungelesenen Nachrichten zu wechseln.",
+  ["Drag this title onto General to minimize."] = "Ziehe diese Titelleiste auf „Allgemein“, um das Fenster zu minimieren.",
   ["Settings for this window"] = "Einstellungen für dieses Fenster",
   ["Window menu"] = "Fenstermenü",
   ["Maximize window"] = "Fenster maximieren",

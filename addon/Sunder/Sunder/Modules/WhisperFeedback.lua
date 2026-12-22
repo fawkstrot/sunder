@@ -262,9 +262,14 @@ local function toastLimit(space,height,count,limit)
   return math.min(limit,math.floor((space+ROW_GAP-PAGER_HEIGHT)/stride))
 end
 
--- Clamp whole rows before WoW clamps the stack over its own title bar. The
--- strip lives above General, so a stack below it must clear General as well.
+-- Measure outside both General and its strip, whichever edge holds the tabs.
 local function fitToasts(host,anchor,inset,height,count,limit)
+  if host.tabMinimized and anchor.below then
+    local bottom=anchor:GetBottom()
+    if not accessible(bottom) or not bottom then return 1,anchor end
+    local below=bottom*anchor:GetEffectiveScale()/UIParent:GetEffectiveScale()-UIParent:GetBottom()-inset
+    return math.max(1,toastLimit(below,height,count,limit)),anchor
+  end
   local top=anchor:GetTop()
   if not accessible(top) or not top then return limit end
   local scale=UIParent:GetEffectiveScale()

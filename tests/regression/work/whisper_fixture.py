@@ -117,7 +117,7 @@ C_Timer={After=function(_,fn) timers[#timers+1]=fn end,NewTicker=function(_,fn) 
 function drain() local safety=0;while #timers>0 do local q=timers;timers={};for _,fn in ipairs(q) do fn() end;safety=safety+1;assert(safety<20,"timer cycle") end end
 W={hooks={}}
 function W:SecureHook(name,fn) self.hooks[name]=fn end
-ui={state={windows={}},dock={UpdateTabOrder=function() end}}
+ui={state={windows={}}}
 config={Print=function(_,text) printMessage=text end}
 eui={SkinWindow=function() end,IsActive=function() return false end,GetAccentColor=function() end}
 Core={defaults={profile={}},Components={},features={},Libs={LSM={HashTable=function() return {} end,
@@ -158,9 +158,11 @@ function FCF_Close(frame)
   if W.hooks.FCF_Close then W.hooks.FCF_Close(frame) end
 end
 ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(600,250)
+ui.dock=CreateFrame("Frame",nil,ui.container)
+function ui.dock:UpdateTabOrder() end
 ''')
     lua.execute('Core:GetModule("Config").Pages={messages=function() return {args={section1={args={}}}} end}')
-    for name in ['utils.lua','Components/WindowManager.lua','Components/PeopleDivider.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
+    for name in ['utils.lua','Components/WindowManager.lua','Components/RoomAccess.lua','Components/PeopleDivider.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
         lua.execute(root.joinpath(name).read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
     lua.execute('''
 Core.db.profile.whispers=clone(Core.defaults.profile.whispers)

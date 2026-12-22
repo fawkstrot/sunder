@@ -982,6 +982,8 @@ Core:RegisterInterfaceTranslations("ruRU", {
   ["Unlock position and size"] = "Разрешить перемещение и изменение размера",
   ["Dock"] = "Присоединить",
   ["Minimize to General"] = "Свернуть в общий чат",
+  ["Click General’s icon for the next unread room."] = "Щёлкните по значку общего чата, чтобы перейти к следующему чату с непрочитанными сообщениями.",
+  ["Drag this title onto General to minimize."] = "Перетащите заголовок в общий чат, чтобы свернуть окно.",
   ["Settings for this window"] = "Настройки этого окна",
   ["Window menu"] = "Меню окна",
   ["Maximize window"] = "Развернуть окно",

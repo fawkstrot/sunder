@@ -25,6 +25,7 @@ function IsMouseButtonDown() return down end
 function FCF_SavePositionAndDimensions(f) saves = saves + 1 end
 ''')
 lua.execute(base.joinpath('Components/WindowManager.lua').read_text(), 'Sunder', lua.table_from([lua.globals().Core, lua.globals().Constants]))
+lua.execute(base.joinpath('Components/RoomAccess.lua').read_text(encoding='utf-8'), 'Sunder', lua.table_from([lua.globals().Core, lua.globals().Constants]))
 lua.execute(base.joinpath('Components/ResizeHandle.lua').read_text(), 'Sunder', lua.table_from([lua.globals().Core, lua.globals().Constants]))
 lua.execute(base.joinpath('Components/DetachedChatDock.lua').read_text(), 'Sunder', lua.table_from([lua.globals().Core, lua.globals().Constants]))
 lua.execute('''

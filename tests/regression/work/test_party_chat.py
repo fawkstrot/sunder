@@ -33,7 +33,7 @@ lua.execute("""
 Core.db.profile.partyChat=clone(Core.defaults.profile.partyChat);local cfg=Core.db.profile.partyChat
 assert(cfg.autoOpen,"automatic opening is not the default")
 cfg.autoOpen=false;cfg.autoOpenConfigured=true;Core.db.char.partyChat={};combat=false
-Party:OnEnable();drain();assert(not Party.grouped and partyOpens==0 and not cfg.autoOpen)
+Party:OnEnable();Party.events:GetScript("OnEvent")(Party.events,"PLAYER_ENTERING_WORLD",true,false);drain();assert(not Party.grouped and partyOpens==0 and not cfg.autoOpen)
 local settings=Core.features.partyChat.buildOptions().args
 assert(settings.collapse.get()=="TOP" and not Party.room and partyOpens==0,"viewing settings built a manual room")
 settings.collapse.set(nil,"BOTTOM")
@@ -95,7 +95,7 @@ assert(h.hubActionButtons.CollapseTop and h.hubActionButtons.CollapseBottom and 
 assert(Core.Components.WindowManager:GetChatRoom(frame)==Party and Core.Components.WindowManager:GetChatRoom(G.frame)==G)
 Party:CloseRoom();cfg.autoOpen=true
 local selected=SELECTED_CHAT_FRAME
-partyActive=true;Party:RefreshRoster();drain()
+partyActive=true;Party.events:GetScript("OnEvent")(Party.events,"GROUP_JOINED");Party:RefreshRoster();drain()
 assert(Party.grouped and Party.totalCount==3 and Party.onlineCount==2 and Party:CanSend())
 assert(Party.room.hub:IsShown() and partyOpens==1 and SELECTED_CHAT_FRAME==selected,"automatic opening stole editor ownership or created another native slot")
 assert(window.editBox.inputType=="PARTY" and Party.conversationLabel:GetText():find("The Deadmines",1,true))
@@ -326,7 +326,7 @@ lua.execute("""
 local cfg=Core.db.profile.partyChat;local h=Party.room
 h:SetMinimized(true,true);local geometry=clone(h:HubSettings());local selected=SELECTED_CHAT_FRAME
 cfg.autoOpen=false;cfg.autoOpenConfigured=nil;cfg.autoOpenPolicyVersion=nil
-Party:InitializeOpenPolicy();assert(cfg.autoOpen and Party.openOnPolicyUpgrade,"old manual default was not migrated")
+Party:InitializeOpenPolicy();assert(cfg.autoOpen and cfg.autoOpenPolicyVersion==1,"old manual default was not migrated")
 Party:RefreshRoster();drain()
 assert(h.hub:IsShown() and h.minimized and not h.hubContent:IsShown(),"automatic policy upgrade discarded minimized state")
 assert(h:HubSettings().hubWidth==geometry.hubWidth and h:HubSettings().hubHeight==geometry.hubHeight,"automatic opening rewrote full-size geometry")
@@ -335,7 +335,7 @@ local option=Core.features.partyChat.buildOptions().args.automatic
 assert(not option.get(),"manual-only option is on by default")
 option.set(nil,true);assert(not cfg.autoOpen and cfg.autoOpenConfigured)
 cfg.autoOpenPolicyVersion=nil;Party:InitializeOpenPolicy();assert(not cfg.autoOpen,"explicit manual preference overwritten")
-Party:CloseRoom();partyActive=false;Party:RefreshRoster();partyActive=true;Party:RefreshRoster();drain()
+Party:CloseRoom();partyActive=false;Party:RefreshRoster();partyActive=true;Party.events:GetScript("OnEvent")(Party.events,"GROUP_JOINED");Party:RefreshRoster();drain()
 assert(not h.hub:IsShown(),"manual-only option opened on joining")
 option.set(nil,false);drain();assert(h.hub:IsShown() and h.minimized,"enabling automatic opening lost saved minimized state")
 """)
@@ -436,7 +436,7 @@ Party.frame.history={{text="Leader line",typeID=51},{text="Member line",typeID=5
 Party:SaveHistory()
 local records=Party:HistoryRecords();assert(#records==1 and #records[1].lines==2)
 local oldKey=records[1].key
-partyActive=false;Party:RefreshRoster();partyActive=true;Party:RefreshRoster()
+partyActive=false;Party:RefreshRoster();partyActive=true;Party.events:GetScript("OnEvent")(Party.events,"GROUP_JOINED");Party:RefreshRoster()
 assert(#records==2 and records[2].key==oldKey and #records[2].lines==2,"new party erased archive")
 assert(records[2].endedAt and records[1].changes[1].kind=="baseline","roster-only group was not recorded")
 Party.frame.history={{text="New group",typeID=50}};Party:SaveHistory()
@@ -928,6 +928,7 @@ local methods=getmetatable(UIParent).__index
 function methods:UnregisterEvent(event) self.unregisteredEvent=event end
 local ui=Core:GetModule("UIManager");local main=ui.container
 ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(610,340)
+function ui.container:GetTop() return UIParent:GetTop()-120 end
 local W=Core:GetModule("Whispers");local G=Core:GetModule("GuildChat")
 local guild,party=G.room,Party.room
 assert(not party.unreadBadge.icon and party.unreadBadge.points.LEFT.relative==party.hubChrome)
@@ -1048,9 +1049,203 @@ Party:ResumeOpen()
 assert(party.hub:IsShown() and not party.tabMinimized and not party.minimized and not claimed)
 ui.SelectMessageInput=originalClaim
 Party:CloseRoom();assert(not party.tabMinimized and not party.minimizedTab:IsShown())
-assert(not wm.minimizedStrip:IsShown() and not wm.minimizedStrip:GetScript("OnUpdate"))
+assert(wm.minimizedStrip:IsShown() and not wm.minimizedStrip:GetScript("OnUpdate"))
+assert(wm.roomLaunchers.party:IsShown() and wm.roomLaunchers.party:GetScript("OnClick"),"closed Party needs an idle clickable launcher")
 local extra=W:CreateWorkspace("Tab cleanup");wm:SetTabMinimized(extra,true);W:RemoveWorkspace(extra.hostId)
 assert(not extra.tabMinimized and not extra.minimizedTab:IsShown() and not wm.minimizedHosts[extra],"deleted workspace retained a ghost tab")
 ui.container=main;W.WorkspaceName=originalWorkspaceName
 """)
 print("Minimized tabs passed: shared actions, saved open state, automatic-show guard, unread/online labels, General toaster anchor, content-fit widths, compact 300px row, wide-window stability, narrow/large-font wrapping, long names, badge growth, combat deferral, exact restoration, close cleanup and no idle driver.")
+
+from work.room_access_cases import verify_room_access
+verify_room_access(lua)
+
+lua.execute("""
+local cfg,wm=Core.db.profile.partyChat,Core.Components.WindowManager
+local ui=Core:GetModule("UIManager")
+ui.container=ChatFrame1
+local h,frame=Party.room,Party.frame
+local function event(name,...)Party.events:GetScript("OnEvent")(Party.events,name,...)end
+local function startup(active,open,minimized,tabbed,recover)
+ Party:CloseRoom();drain()
+ Party.groupInitialized=nil;Party.grouped=nil;Party.frame=nil;Party.sessionKey=nil
+ partyActive=active;partyRaid=false
+ Core.db.char.partyChat={open=open,minimized=minimized,tabMinimized=tabbed,fingerprint="other",lastSessionKey="prior"}
+ if not recover then Core.db.char.partyChat.frameID=4 end
+ frame:Show()
+ GetChatWindowMessages=function(id)if id==4 then return "PARTY" end end
+ cfg.autoOpen=true;cfg.autoOpenPolicyVersion=nil;cfg.autoOpenConfigured=nil
+ Party:OnEnable()
+ event("GROUP_JOINED");event("PLAYER_ENTERING_WORLD",false,true)
+end
+startup(false,true,true,true,true);drain()
+assert(Party.frame==frame and not h.hub:IsShown() and not h.tabMinimized,"solo reload surfaced recovered Party slot")
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+assert(h.tabMinimized and not h.hub:IsShown(),"late startup roster lost saved tab")
+partyActive=false;event("GROUP_LEFT");drain()
+partyActive=true;event("GROUP_JOINED");drain()
+assert(h.tabMinimized and not h.hub:IsShown(),"real join expanded existing tab")
+startup(true,false,false,false,true);drain()
+assert(Party.frame==frame and not h.hub:IsShown(),"grouped reload reopened closed recovered slot")
+startup(true,true,true,false);drain()
+assert(h.hub:IsShown() and h.minimized and not h.tabMinimized,"grouped reload lost collapse")
+startup(true,true,false,false);drain()
+assert(h.hub:IsShown() and not h.minimized,"grouped reload lost floating room")
+startup(false,true,false,false);Party:Open();drain()
+assert(h.hub:IsShown(),"solo startup hid an explicit early Open")
+startup(false,false,false,false);drain()
+local editor=ui:GetChatWindow(frame).editBox
+editor:SetText("Previous draft")
+partyActive=true;combat=true;event("GROUP_JOINED");drain()
+assert(editor:GetText()=="Previous draft","join cleared the old draft during combat")
+assert(Party.pendingOpen and not h.hub:IsShown(),"join in combat mutated room")
+combat=false;event("PLAYER_REGEN_ENABLED");drain()
+assert(h.hub:IsShown() and not h.minimized and editor:GetText()=="","join did not open cleanly after combat")
+local saved=clone(Core.db.char.partyChat)
+startup(false,true,false,false)
+Core.db.char.partyChat=saved
+editor:SetText("Same group draft")
+drain();event("GROUP_ROSTER_UPDATE");drain()
+assert(not h.hub:IsShown() and saved.fingerprint,"temporary solo reading lost group identity")
+local count,subcount=GetNumGroupMembers,GetNumSubgroupMembers
+local expected=saved.fingerprint
+partyActive=true
+for _,n in ipairs({0,1})do
+ GetNumGroupMembers=function()return n end;GetNumSubgroupMembers=function()return 0 end
+ event("GROUP_ROSTER_UPDATE");drain()
+ assert(Party.waitingForRoster and saved.fingerprint==expected and editor:GetText()=="Same group draft","incomplete startup count erased saved identity")
+end
+GetNumGroupMembers,GetNumSubgroupMembers=count,subcount
+local guid=units.party2.guid;units.party2.guid=nil;event("GROUP_ROSTER_UPDATE");drain()
+assert(Party.waitingForRoster and saved.fingerprint==expected,"missing GUID replaced saved identity with a name")
+units.party2.guid=guid
+local missing=units.party2;units.party2=nil
+event("GROUP_ROSTER_UPDATE");drain()
+assert(Party.waitingForRoster and not h.hub:IsShown(),"partial roster opened the saved room")
+local beforeWait=now;now=now+30
+units.party2=missing;event("GROUP_ROSTER_UPDATE");drain()
+assert(h.hub:IsShown() and editor:GetText()=="Same group draft" and Party.sessionKey==saved.lastSessionKey,"same group lost its draft across startup")
+now=beforeWait
+-- Replaying an existing group after transient solo must not undo Close.
+local signature=saved.fingerprint
+startup(true,false,false,false)
+Core.db.char.partyChat.fingerprint=signature;Party:RefreshRoster()
+editor:SetText("Observed group")
+partyActive=false;drain()
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+assert(not h.hub:IsShown() and editor:GetText()=="Observed group","transient solo observation discarded the first roster")
+startup(false,false,false,false)
+Core.db.char.partyChat.fingerprint=signature;drain()
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+event("GROUP_JOINED");drain()
+assert(not h.hub:IsShown(),"late join replay overrode a closed room")
+startup(false,false,false,false)
+Core.db.char.partyChat.fingerprint=signature;drain()
+editor:SetText("Same group")
+partyActive=true;event("GROUP_JOINED");event("GROUP_ROSTER_UPDATE");drain()
+assert(not h.hub:IsShown() and editor:GetText()=="Same group","join replay before the first roster overrode a closed room")
+-- A previously open solo room has no saved group to restore. Joining
+-- after the startup pass must honor the opening preference immediately.
+for _,automatic in ipairs({false,true})do
+ for _,first in ipairs({"roster","join"})do
+  startup(false,not automatic,false,false)
+  cfg.autoOpen=automatic;Core.db.char.partyChat.fingerprint=nil;drain()
+  partyActive=true
+  event(first=="roster" and "GROUP_ROSTER_UPDATE" or "GROUP_JOINED");drain()
+  assert(not not h.hub:IsShown()==automatic,"early "..first.." bypassed the opening preference after solo startup")
+  if automatic then Party:CloseRoom() end
+  event(first=="roster" and "GROUP_JOINED" or "GROUP_ROSTER_UPDATE");drain()
+  assert(not h.hub:IsShown(),"delayed event reopened a settled room")
+ end
+end
+-- The last explicit choice wins even if the join arrives in a later batch.
+startup(false,false,false,false);drain()
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+Party:Open();Party:CloseRoom();event("GROUP_JOINED");drain()
+assert(not h.hub:IsShown(),"late join undid explicit Close during startup")
+startup(false,true,false,false);drain()
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+assert(h.hub:IsShown(),"late first roster did not restore the open room")
+Party:CloseRoom();event("GROUP_FORMED");drain()
+assert(not h.hub:IsShown(),"late formation undid Close of the restored room")
+-- A real group change long after solo login is governed by the join
+-- preference, even if the roster lands before its event.
+startup(false,true,false,false);cfg.autoOpen=false;drain()
+local oldNow=now;now=now+120
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain();event("GROUP_JOINED");drain()
+assert(not h.hub:IsShown(),"old startup state bypassed manual-only after a long solo session")
+now=oldNow
+-- Some transitions provide only GROUP_ROSTER_UPDATE. A settled solo to
+-- group change should open once. A later event must not undo Close.
+startup(false,false,false,false);drain()
+now=now+120
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+assert(h.hub:IsShown(),"settled solo to group roster change failed to open")
+Party:CloseRoom();editor:SetText("Current group")
+event("GROUP_ROSTER_UPDATE");event("GROUP_JOINED");drain()
+assert(not h.hub:IsShown() and editor:GetText()=="Current group","delayed join undid Close or erased the draft")
+now=oldNow
+startup(false,false,false,false)
+event("PLAYER_ENTERING_WORLD",true,false);event("GROUP_JOINED");partyActive=true;drain()
+assert(not h.hub:IsShown(),"startup join replay after entering world overrode a closed state")
+for _,join in ipairs({"GROUP_FORMED","GROUP_JOINED"})do
+ for _,late in ipairs({true,false})do
+  startup(false,false,false,false);drain()
+  partyActive=true
+  if late then event("GROUP_ROSTER_UPDATE");drain();editor:SetText("Current draft")end
+  event(join,1,"NewGroup");drain()
+  assert(h.hub:IsShown(),join.." failed to open after solo startup")
+  if late then assert(editor:GetText()=="Current draft","late join erased current draft")end
+  Party:CloseRoom();editor:SetText("Current draft")
+  local key=Party.sessionKey
+  event("GROUP_JOINED",1,"NewGroup");event("GROUP_FORMED",1,"NewGroup");drain()
+  assert(not h.hub:IsShown() and Party.sessionKey==key and editor:GetText()=="Current draft","duplicate join reopened or cleared current room")
+ end
+end
+startup(false,false,false,false);drain()
+combat=true;partyActive=true;editor:SetText("Old text");event("GROUP_JOINED");drain()
+editor:SetText("New text");combat=false;event("PLAYER_REGEN_ENABLED");drain()
+assert(editor:GetText()=="New text","deferred cleanup deleted current draft")
+startup(false,false,false,false);drain()
+combat=true;partyActive=true;event("GROUP_JOINED");drain()
+partyActive=false;combat=false;event("GROUP_LEFT");event("PLAYER_REGEN_ENABLED");drain()
+assert(not Party.pendingOpen and not Party.grouped and not h.hub:IsShown(),"stale combat request opened after leaving")
+startup(true,true,false,false);drain()
+partyActive=false;event("GROUP_LEFT");drain()
+combat=true;partyActive=true;event("GROUP_JOINED");drain()
+Party:CloseRoom();combat=false;event("PLAYER_REGEN_ENABLED");drain()
+assert(not h.hub:IsShown(),"deferred join reopened a room closed during combat")
+-- A restore that could not touch a protected slot at login may still bind
+-- the slot. Its old visibility cannot authorize a different group.
+for _,initiallyGrouped in ipairs({true,false}) do
+ startup(initiallyGrouped,true,false,false)
+ if not initiallyGrouped then Core.db.char.partyChat.fingerprint=nil end
+ combat=true;cfg.autoOpen=false;drain()
+ if initiallyGrouped then partyActive=false;event("GROUP_LEFT");drain() end
+ partyActive=true;event("GROUP_ROSTER_UPDATE");drain();event("GROUP_JOINED");drain()
+ combat=false;event("PLAYER_REGEN_ENABLED");drain()
+ assert(Party.frame==frame and not h.hub:IsShown(),"combat transferred a saved Open to a new group in manual-only mode")
+ Party:RestoreWindow()
+ assert(not h.hub:IsShown(),"next grouped reload resurrected a deferred Open")
+end
+startup(false,true,false,false);cfg.autoOpen=false;drain()
+partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+assert(not h.hub:IsShown(),"another group's late roster bypassed manual-only")
+event("GROUP_JOINED");drain()
+assert(not h.hub:IsShown(),"another group's late join bypassed manual-only")
+Party:RestoreWindow()
+assert(not h.hub:IsShown(),"next grouped reload inherited another group's Open")
+startup(true,false,false,false)
+local oldName,oldNative=nativeNames[4],ChatFrame4
+nativeNames[4]=nil;ChatFrame4=nil;drain()
+assert(not Party.frame and not h.hub:IsShown())
+Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID")
+assert((Party.unread or 0)==0 and not wm:CycleUnreadRooms() and not Party.frame,"counted a message received only in General")
+nativeNames[4],ChatFrame4=oldName,oldNative
+startup(true,true,false,false)
+local opens=partyOpens
+nativeNames[4]=nil;ChatFrame4=nil
+cfg.autoOpen=false;drain()
+assert(partyOpens==opens+1 and h.hub:IsShown(),"saved grouped room missing its slot was not restored")
+""")
+print("Party startup passed: solo and grouped restore, join and creation ordering, partial rosters, combat and draft preservation.")
