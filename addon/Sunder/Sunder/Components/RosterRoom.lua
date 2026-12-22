@@ -321,7 +321,7 @@ function G:EnsureRoom()
   end
   function h:PresentCollapsedHeader()
     Core.Components.WindowManager:RefreshRoomActions(self)
-    self.hubTitle:SetText(self:WorkspaceName())
+    Core.Components.WindowManager:UpdateRoomTitle(self)
   end
   function h:UpdateTransitionBounds()self:RefreshWorkspaceClipRects()end
   function h:EnsureHubTabVisible()end
@@ -447,12 +447,11 @@ function G:LayoutRoomChrome()
   self:UpdateUnread(true)
   h.hubMark:SetSize(icon,icon)
   h.hubMark:SetShown(Core.db.profile.chatTitleIcons~=false)
-  local titleInset=manager:LayoutTitleLead(h.hubChrome,h.unreadBadge,h.hubMark,pad)
+  local titleInset=manager:LayoutTitleLead(h.hubChrome,h.unreadBadge,h.hubMark)
   local reserved=manager:RoomHeaderMinimumWidth(h,titleInset)
   local right,minimumRight=manager:LayoutHeaderActions(h,h.hubChrome,pad,reserved)
-  h.hubTitle:ClearAllPoints();h.hubTitle:SetPoint("LEFT",h.hubChrome,"LEFT",titleInset,0);h.hubTitle:SetPoint("RIGHT",h.hubChrome,"RIGHT",-right-pad,0)
+  manager:LayoutRoomTitle(h,titleInset,right+pad)
   h.minimumWorkspaceWidth=minimumRight+reserved
-  manager:CenterHeaderLabel(h.hubTitle);manager:ApplyWindowTitle(h.hubTitle)
   h.hubRule:ClearAllPoints();h.hubRule:SetPoint("BOTTOMLEFT",h.hubChrome,"BOTTOMLEFT");h.hubRule:SetPoint("BOTTOMRIGHT",h.hubChrome,"BOTTOMRIGHT")
   h:PresentCollapsedHeader();h:ApplyHubAppearance();h.hubBackground:Show();h.hubHeaderFill:Show()
 end

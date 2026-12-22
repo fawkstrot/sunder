@@ -95,10 +95,9 @@ if Menu and Menu.ModifyMenu and MenuUtil and ToggleChannelFrame then
 end
 
 local function getLeftTextPadding()
-  return math.max(0, tonumber(Core.db.profile.textLeftPadding) or Core.defaults.profile.textLeftPadding)
+  return Core.Components.WindowManager:HeaderTextPadding()
 end
 
-local CONVERSATION_ICON_GAP = 6
 local TITLE_ICONS = {inbox=true, windows=true, read=true, reply=true, favorite=true, pin=true}
 
 function ChatTabMixin:GetUnreadWidth()
@@ -110,8 +109,7 @@ end
 function ChatTabMixin:GetIconWidth()
   local icon = self.conversationIcon
   if not (icon and icon:IsShown()) then icon = self.titleIcon end
-  local gap = self.unreadText and self.unreadText:IsShown() and Core.Components.WindowManager.HEADER_TITLE_GAP
-    or math.max(2, math.min(12, tonumber(Core.db.profile.chatTitleIconGap) or CONVERSATION_ICON_GAP))
+  local gap = Core.Components.WindowManager:HeaderIconGap(self.unreadText and self.unreadText:IsShown())
   return icon and icon:IsShown() and icon:GetWidth() + gap or 0
 end
 
@@ -141,18 +139,13 @@ function ChatTabMixin:UpdateTitleDecoration()
     manager:StyleTitleIcon(icon,hovered)
     icon:SetShown(enabled)
   end
-  if not self.selectionLine then
-    self.selectionLine = self:CreateTexture(nil, "OVERLAY")
-    self.selectionLine:SetHeight(1)
-    self.selectionLine:SetPoint("BOTTOMLEFT", getLeftTextPadding(), 0)
-    self.selectionLine:SetPoint("BOTTOMRIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
+  if not self.hoverWash then
     self.hoverWash = self:CreateTexture(nil, "BACKGROUND"); self.hoverWash:SetAllPoints()
   end
-  self.selectionLine:ClearAllPoints()
-  self.selectionLine:SetPoint("BOTTOMLEFT", getLeftTextPadding(), 0)
-  self.selectionLine:SetPoint("BOTTOMRIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
-  self.selectionLine:SetColorTexture(accent.r, accent.g, accent.b, 0.65)
-  self.selectionLine:SetShown(profile.chatSelectionIndicator ~= false and selected)
+  local line = Core.Components.WindowManager:StyleTitleLine(self, selected, accent.r, accent.g, accent.b)
+  line:ClearAllPoints()
+  line:SetPoint("BOTTOMLEFT", getLeftTextPadding(), 0)
+  line:SetPoint("BOTTOMRIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
   self.hoverWash:SetColorTexture(accent.r, accent.g, accent.b, 0.045)
   self.hoverWash:SetShown(profile.chatHoverWash and hovered or false)
 end

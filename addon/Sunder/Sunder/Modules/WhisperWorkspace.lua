@@ -35,7 +35,7 @@ function W:GetWorkspace(id)
     host.maximized = not not saved.maximized
     W.workspaces[id] = host
     -- An empty group opens without a selection or badge refresh.
-    if host.hubTitle then host.hubTitle:SetText(host:WorkspaceName()) end
+    if host.hubTitle then Core.Components.WindowManager:UpdateRoomTitle(host) end
     if host.hub then
       host.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(saved.hubWidth,saved.hubHeight,host))
       host.hub:ClearAllPoints(); host.hub:SetPoint(saved.hubPoint, UIParent, saved.hubPoint, saved.hubX, saved.hubY)
@@ -486,11 +486,27 @@ function W:CreateWindowControls(chrome)
   self.hubTitleButton = rename
   rename:SetPoint("TOPLEFT", self.hubTitle); rename:SetPoint("BOTTOMRIGHT", self.hubTitle)
   rename:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  rename:SetScript("OnClick", function (_, mouse) self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime();if mouse == "LeftButton" and self.minimized then self:SetMinimized(false) elseif mouse == "RightButton" then self:WorkspaceMenu(rename) elseif self.roomController then self.roomController:SelectInput() end end)
+  rename:SetScript("OnClick", function (_, mouse)
+    self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
+    if mouse == "LeftButton" and self.minimized then self:SetMinimized(false)
+    elseif mouse == "RightButton" then self:WorkspaceMenu(rename)
+    elseif self.roomController then self.roomController:SelectInput()
+    else
+      -- Profiles without title icons still need a way to open the picker.
+      local nav=self.headerConversationNavigation
+      if nav and not nav.all:IsShown() and (nav.total or 0)>0 then
+        self:ShowConversationPicker(nav.preview,rename)
+      end
+    end
+  end)
   rename:SetScript("OnDoubleClick", function (_, mouse) if not mouse or mouse == "LeftButton" then if self.roomController then self.roomController:ToggleMaximized()else Core.Components.WindowManager:ToggleMaximized(self)end end end)
   rename:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(rename, "ANCHOR_TOP"); GameTooltip:AddLine(self:WorkspaceName(), 1, 1, 1)
     if self.previewActive then GameTooltip:AddLine(L("Local sample conversations. No whispers are sent."), 0.7, 0.75, 0.8) end
+    local nav=self.headerConversationNavigation
+    if nav and not self.minimized and not nav.all:IsShown() and (nav.total or 0)>0 then
+      GameTooltip:AddLine(L("Click to find a conversation"), 0.7, 0.75, 0.8)
+    end
     GameTooltip:AddLine(L("Drag to move • Double-click to maximize • Right-click for window actions"), 0.7, 0.75, 0.8); Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   rename:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -1229,27 +1245,24 @@ function W:LayoutHeaderStrip()
   end
   self.hubMark:SetSize(icon, icon)
   self.hubMark:SetShown(not self:UsesChatAppearance() or Core.db.profile.chatTitleIcons ~= false)
-  local titleInset,countInset=manager:LayoutTitleLead(self.hubChrome,nav and nav.all,self.hubMark,pad)
+  local titleInset,actionInset=manager:LayoutTitleLead(self.hubChrome,nav and nav.all,self.hubMark)
   if nav then
-    nav:ClearAllPoints(); nav:SetPoint("LEFT",self.hubChrome,"LEFT",countInset,0)
+    nav:ClearAllPoints(); nav:SetPoint("LEFT",self.hubChrome,"LEFT",actionInset,0)
     nav:SetSize(nav.all:GetWidth(),manager:HeaderRowHeight())
   end
-  self.hubTitle:ClearAllPoints(); self.hubTitle:SetPoint("LEFT",self.hubChrome,"LEFT",titleInset,0)
   self.hubActionButtons.Favorite:Hide(); self.hubActionButtons.Pin:Hide()
   self.hubActionButtons.Detach:Hide(); self.hubActionButtons.Reply:Hide()
-  local reserved=manager:RoomHeaderMinimumWidth(self,titleInset)
+  local reserved,titleWidth=manager:RoomHeaderMinimumWidth(self,titleInset)
   if self:SingleRowHeader() then
-    local titleWidth=math.max(52,math.min(100,manager:WindowTitleSize()*7))
-    self.hubTitle:SetWidth(titleWidth)
+    titleWidth=math.max(52,math.min(100,manager:WindowTitleSize()*7))
     self.headerTitleEnd=titleInset+titleWidth+pad
     reserved=self.headerTitleEnd+48+pad
   end
   local actionWidth,minimumActionWidth=manager:LayoutHeaderActions(self,self.hubChrome,pad,reserved)
   self.headerActionWidth=actionWidth+pad
   self.minimumWorkspaceWidth=minimumActionWidth+reserved
-  if not self:SingleRowHeader() then
-    self.hubTitle:SetPoint("RIGHT",self.hubChrome,"RIGHT",-self.headerActionWidth,0)
-  end
+  manager:LayoutRoomTitle(self,titleInset,self.headerActionWidth,titleWidth)
+  manager:UpdateRoomTitle(self)
 end
 function W:ApplyWorkspaceMetrics()
   if not self.hubChrome then return end
@@ -1260,8 +1273,6 @@ function W:ApplyWorkspaceMetrics()
   if self.conversationPicker and self.conversationPicker:IsShown() and self.conversationPicker.matches then
     self:RenderConversationPicker()
   end
-  manager:CenterHeaderLabel(self.hubTitle)
-  manager:ApplyWindowTitle(self.hubTitle)
   if not self.minimized and not self.collapseAnimation then
     local w,h=manager:ClampWindowSize(self.hub:GetWidth(),self.hub:GetHeight(),self)
     if w~=self.hub:GetWidth() or h~=self.hub:GetHeight() then self.hub:SetSize(w,h)end

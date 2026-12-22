@@ -70,7 +70,7 @@ Drag the title or an empty part of the header when unlocked. Shared edge fades p
 
 ### Quiet minimized Guild activity
 
-The header offers upward and downward collapse actions, sharing the same cancelable transition and saved collapse edge as Whispers. The number between the icon and name tracks incoming guild messages while the room is closed or minimized. Zero is dim. A visible gold count pulses slowly once when an incoming message increases it. Restoring the room or clicking the number acknowledges messages. Own messages are excluded when the native sender GUID is available. The tooltip also shows how many members are online. Counter state resets on reload or guild change.
+The header offers upward and downward collapse actions, sharing the same cancelable transition and saved collapse edge as Whispers. The gold number between the bubbles and name tracks incoming guild messages while the room is closed or minimized. Each increase pulses once. Click the bubbles or number to restore the room and acknowledge messages. The number disappears when caught up. Own messages are excluded when the native sender GUID is available. The tooltip also shows how many members are online. Counter state resets on reload or guild change.
 
 Common action rendering and position-lock policy now come from Components/WindowManager.lua. Native chat adapters preserve native tabs and combat filters; Guild extends the common controls with roster, collapse direction, expanded view and unread behavior.
 
@@ -82,10 +82,7 @@ Guild no longer owns a separate body treatment. Main chat, detached native chat,
 
 The window audit removed the duplicate Guild surface application: roster width is supplied through its geometry adapter in the initial shared update. Stable surface updates reuse a scalar appearance/geometry cache; resized or changed-color surfaces repaint. Native legacy separator paints are retired so their rule cannot overlap the shared header rule.
 
-Collapse/restore uses the WindowManager transition shared with Whispers. Downward collapse interpolates header position and room height together before retaining the bottom anchor. The header chat icon and count share Whispers colors: neutral blue-gray at zero, theme amber when unread.
-
-
-Collapse/restore uses the WindowManager transition shared with Whispers. Downward collapse interpolates position and height together before retaining the bottom anchor. The header chat icon/count share Whispers colors: blue-gray at zero, theme accent when unread.
+Guild and Whispers share the WindowManager transition. Downward collapse moves the header as the room shrinks, then retains the bottom anchor. Both rooms use General’s title inset and underline.
 
 
 Guild and Whispers now use the same semantic header command set and transition/maximize implementation. One chevron collapses and restores. Use the member icon for the roster and the menu for window actions. Return to General is reserved for native docking. Roster visibility has persistent selected feedback and a state-specific tooltip.

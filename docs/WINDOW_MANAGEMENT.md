@@ -35,7 +35,7 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 - **Detached tabs** add **Return to General**. Close follows the native tab rules. Combat Log and other built-in tabs cannot be closed here. Native filters and tab menus remain available.
 - **Rooms** add Close where permitted. **Arrange window → Minimize to General** puts the room above General. Use the member icon and its online count to show or hide a roster. The window menu holds Guild information, Previous groups or actions for the selected conversation.
 - **Sample windows** keep arrangement commands. The sample Whispers menu can open Whispers settings, while practice keeps its own isolated controls. Neither admits size matching. Closing a preview discards its temporary geometry. Stale menu actions cannot change a different session.
-- **Unread messages** appear between the title mark and name. A dim zero stays quiet. New messages give a nonzero gold count one slow pulse.
+- **Unread messages** appear in gold between the bubbles and the room name. A new unread message pulses the count once. When all messages are read, the number and its space disappear.
 
 `CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. `StyleHeaderAction` sizes the artwork at 12 units. Ordinary chat titles share two overlapping speech bubbles with opposite tails. The clear gap between them stays visible at 12 units. Native conversation art and saved title overrides still take precedence. Chat buttons retain 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
 
@@ -96,7 +96,7 @@ Chat windows use one fixed 28-unit title bar with the title, glyphs, and control
 
 ## Interaction and work bounds
 
-Drag the title or unused title-bar space to move an unlocked window. Drag General's title to move the main window. Other docked tabs retain their reorder and detach behavior. The counter opens the conversation picker in Whispers and clears unread in an expanded roster room. It expands a collapsed room when clicked.
+Drag the title or unused title-bar space to move an unlocked window. Drag General's title to move the main window. Other docked tabs retain their reorder and detach behavior. Click the bubbles or the unread count to open the conversation picker in Whispers, acknowledge messages in a roster room or restore a collapsed room. With icons turned off and no unread messages, click the Whispers title to open the picker.
 
 Click a chat tab, conversation, or transcript to select its editor for the next Enter. Live Whispers restore their exact recipient and Guild and Party restore their own channel. Enter opens General when there is no available selection. The slash shortcut opens General for commands and keeps any previous room selection for the next Enter. Existing key assignments are honored for both actions.
 
@@ -109,7 +109,7 @@ Shared tests cover both room hosts, original dimensions after maximize, both col
 
 ## Surface/counter ownership correction - 2026-11-12
 
-PresentRoomSurface and UpdateRoomSurfaceGeometry own background height, visibility, and opacity during every room transition. PresentWindowBody delegates there even for adapters without people lists. Toggle actions refresh their selected state and tooltip after invocation. LayoutTitleLead places the compact numeric count between the existing title glyph and name. LayoutUnreadIndicator measures the displayed digits up to `99+` and keeps the full row-height click target.
+PresentRoomSurface and UpdateRoomSurfaceGeometry own background height, visibility, and opacity during every room transition. PresentWindowBody delegates there even for adapters without people lists. Toggle actions refresh their selected state and tooltip after invocation. `LayoutTitleLead` combines the same dock inset and text padding as General. The default icon starts 12 units from the left and the idle title starts at 30. `LayoutUnreadIndicator` keeps one row-height button around the mark and any visible digits up to `99+`. The selection line follows the visible title width and uses the same baseline and preference as the active native tab.
 
 Collapse presentation is geometric, with alpha fixed at 1 until completion. WindowManager clips native content and preview bodies only during transitions; the active people ScrollFrame retains its changing viewport (including filter-row inset), and preview parents remain shown. Completion hides collapsed bodies, removes temporary clipping and stops OnUpdate. Do not fade backing out ahead of the moving border.
 

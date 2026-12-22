@@ -280,3 +280,20 @@ Test whether one change to the `chat-title` branch of the existing generator is 
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 2 | PASS | - | BASELINE | Six focused and all 36 roots passed. Both previous simulator views show one bubble with a diagonal cut. At 12 units its center at (5, 5) has zero alpha and the right edge at (9, 4) is solid. All 265 installed files and the loader matched the previous packages. |
 | 1 | 2 / 2 | PASS | PASS | KEPT | The solid front, clear gap and opposite tails passed. Six focused and 36 standard roots, 21 named simulator cases, both host checks, both package checks and the dry run passed. Only the mark and Unreleased notes changed in the addon. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Match room titles to General
+
+The player chose General's left spacing and selection underline. With no unread messages, hide the zero and put its action on the bubbles. Keep the two-bubble build at `8c3bc96` as the base of `codex/header-spacing`. All four worktrees were clean. No change to the release, window positions, fonts, right-side actions or message handling.
+
+Award one point per complete case across Whispers, Guild and Party/Raid. Use General as the live reference. Require exact anchor offsets in fixtures and less than one unit of rounding error in the 1600 × 1000 standalone bronze and Ellesmere neutral simulations.
+
+1. The idle mark and name start at the same offsets as General, including saved icon size, gap and padding. No visible zero or empty count slot.
+2. The shared selection line follows the visible title from mark to text at General's baseline. It follows font, width and name changes, respects the saved preference and leaves other native tabs alone.
+3. The bubbles receive the existing picker, restore and read actions. Count changes through one digit, 99+ and back keep the lead aligned and the positive count accessible without extra pulses.
+
+Test one shared WindowManager layout for the lead, button and underline. Reject overlap, lost icon-off actions, stale counts or regressions in the focused and full suites, named tests, smoke comparison, package or deployment checks.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 3 | PASS | - | BASELINE | Nine focused and all 36 standard roots and 21 named tests passed. In both styles General measured 12 and 30 with its line 3 units above the seam. Rooms measured 4 and 34, with a visible zero at 19, no title underline and no button on the mark. Verified the installed base against both packages. |
+| 1 | 3 / 3 | PASS | PASS | KEPT | Shared title and click geometry matched General in both styles. Idle, positive counts and clearing, click actions and narrow labels passed. Nine focused and 36 standard roots, 21 named cases, both host smokes, both ZIPs and the Forever dry run passed. Six WSL scenarios added no errors. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |

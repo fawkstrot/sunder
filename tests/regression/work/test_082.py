@@ -14,18 +14,38 @@ assert(not unreadTab.dot and unreadTab.unreadTotal==0 and unreadTab.counter:GetT
 W:RefreshConversationNavigation(false)
 assert(W.conversationNavigation.total>0 and W.conversationNavigation.all:GetText()=="0","conversation count presented as unread")
 local counter=W.conversationNavigation.all
-local color=counter:GetFontString().textColor
 local counterWidth=counter:GetWidth()
-assert(not counter.icon and color[4]<1 and counter.points.LEFT.x==W.hubMark.points.LEFT.x+W.hubMark:GetWidth()+3)
-assert(W.hubTitle.points.LEFT.x==counter.points.LEFT.x+counterWidth+3)
+local function checkIdle()
+ assert(W.hubMark.points.LEFT.x==12 and W.hubTitle.points.LEFT.x==30,"idle Whispers lead differs from General")
+ assert(not counter.icon and counter:GetFontString().textColor[4]<1 and not counter:GetFontString():IsShown(),"visible zero")
+ assert(counter:IsShown() and not counter.disabled and counter.points.LEFT.x==W.hubMark.points.LEFT.x
+   and counter:GetWidth()==W.hubMark:GetWidth() and counter:GetHeight()==22,"icon lost its click action")
+ assert(W.conversationNavigation.points.LEFT.x==counter.points.LEFT.x)
+end
+checkIdle()
+local picker=W.ShowConversationPicker
+local clicked
+function W:ShowConversationPicker(preview,owner)assert(not preview);clicked=owner end
+counter:GetScript("OnClick")(counter);assert(clicked==counter,"bubble did not open the picker")
+local savedIcons=Core.db.profile.chatTitleIcons
+Core.db.profile.chatTitleIcons=false;W:LayoutHeaderStrip()
+assert(not counter:IsShown() and W.hubTitle.points.LEFT.x==12)
+W.hubTitleButton:GetScript("OnClick")(W.hubTitleButton,"LeftButton")
+assert(clicked==W.hubTitleButton,"picker unreachable with the title icon hidden")
+Core.db.profile.chatTitleIcons=savedIcons;W:LayoutHeaderStrip();checkIdle()
+W.ShowConversationPicker=picker
 W.records[f].unread=2;W:UpdateBadges();drain()
 assert(W.conversationNavigation.all:GetText()=="2" and W.hubTabs[f].unread:GetText()=="2")
-color=counter:GetFontString().textColor
-assert(color[1]==1 and color[2]>.7 and color[3]==0 and counter:GetWidth()==counterWidth)
+local color=counter:GetFontString().textColor
+assert(color[1]==1 and color[2]>.7 and color[3]==0 and counter:GetFontString():IsShown())
+assert(counter:GetFontString().points.LEFT.x==counterWidth+3 and counter:GetWidth()>counterWidth)
+assert(W.hubTitle.points.LEFT.x==counter.points.LEFT.x+counter:GetWidth()+3)
+local singleWidth=counter:GetWidth()
 assert(W.hubTitle:GetText()==W:WorkspaceName(),"title duplicates the unread count")
 assert(W.hubTabs[f].unread.unreadPlate:IsShown(),"unread row missing visible badge")
 W:MarkRead(f);W:UpdateBadges();drain()
 assert(W.conversationNavigation.all:GetText()=="0" and not W.hubTabs[f].unread.unreadPlate:IsShown(),"read counter stayed stale")
+checkIdle()
 W.records[f].unread=4;W:UpdateBadges();drain()
 assert(unreadTab.unreadTotal==4 and unreadTab.counter:GetText()=="4")
 unreadTab:GetScript("OnClick")();assert(W.peopleFilter=="unread" and W.hubTabs[f]:IsShown())
@@ -33,7 +53,7 @@ W.records[f].unread=0;W:UpdateBadges();drain()
 assert(unreadTab.counter:GetText()=="0" and not W.hubTabs[f]:IsShown())
 W.records[f].unread=123;W:UpdateBadges();drain()
 assert(unreadTab.unreadTotal==123 and unreadTab.counter:GetText()=="99+")
-assert(counter:GetWidth()>counterWidth and counter:GetText()=="99+")
+assert(counter:GetWidth()>singleWidth and counter:GetText()=="99+")
 assert(W.hubTitle.points.LEFT.x==counter.points.LEFT.x+counter:GetWidth()+3)
 local wm=Core.Components.WindowManager
 local pulse=wm.PulseUnreadIndicator

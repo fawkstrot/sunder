@@ -305,7 +305,7 @@ function W:UpdatePreviewBadges()
   end
   for i = #self.previewConversations + 1, #self.previewTabs do self.previewTabs[i]:Hide() end
   self.previewTabChild:SetWidth(math.max(1, #self.previewConversations * self:TabStep()))
-  self.hubTitle:SetText(self:WorkspaceName())
+  Core.Components.WindowManager:UpdateRoomTitle(self)
   self:UpdatePreviewActions()
   self:RefreshConversationNavigation(true)
   self:ApplyHubAppearance()

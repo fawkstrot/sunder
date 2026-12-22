@@ -132,7 +132,7 @@ WhisperWorkspace owns the open/minimized checkpoint for each workspace. Startup 
 
 Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Help & about → Practice**.
 
-The unread count sits between the Whispers icon and name. Zero is dim, unread messages are gold, and a new unread whisper slowly pulses the number once. Click the count to search and jump to a person, or to expand a collapsed window. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
+Click the speech bubbles beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the bubbles and the name. The count is also clickable and pulses once on a new unread whisper. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
 
 Battle.net conversation labels resolve the current online WoW character through the account and game-session APIs and refresh on friend presence events. If several WoW sessions are active, the received character GUID can identify the sender. Offline, ambiguous and other-game accounts use the BattleTag label. Naming changes preserve the Battle.net recipient and stable archive key. Character and Battle.net conversations remain distinct routes.
 

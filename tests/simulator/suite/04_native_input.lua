@@ -124,6 +124,13 @@ test("Open chat titles and member rows follow messages and independent size choi
         host:Settings().conversationLayout = "list"
         host:StartPreview()
         local row = host.previewTabs[1]
+        local action = host.previewNavigation.all
+        local dock = core:GetModule("UIManager").dock
+        for _, entry in ipairs(host.previewConversations) do entry.unread = 0 end
+        host:UpdatePreviewBadges()
+        local function near(a, b, message)
+            assertTrue(math.abs(a - b) < 1, message)
+        end
         local function verify(title, member)
             local face = SunderMessageFont:GetFont()
             local function check(label, expected)
@@ -136,7 +143,19 @@ test("Open chat titles and member rows follow messages and independent size choi
             assertTrue(text:GetWidth() + .5 >= text:GetUnboundedStringWidth(), "General kept its old text width")
             assertTrue(text:GetStringHeight() <= text:GetHeight() + .5, "General title wrapped")
             check(host.hubTitle, title)
-            check(host.previewNavigation.all:GetFontString(), title)
+            check(action:GetFontString(), title)
+            local left, mark = host.hubChrome:GetLeft(), host.hubMark
+            near(mark:GetLeft()-left, ChatFrame1Tab.titleIcon:GetLeft()-dock:GetLeft(), "Title icons differ")
+            near(host.hubTitle:GetLeft()-left, text:GetLeft()-dock:GetLeft(), "Empty count shifted the title")
+            assertFalse(action:GetFontString():IsShown(), "Empty count displayed")
+            assertTrue(action:IsVisible() and action:IsEnabled(), "Bubbles lost the picker")
+            near(action:GetLeft(), mark:GetLeft(), "Click target missed the icon")
+            near(action:GetRight(), mark:GetRight(), "Click target crossed the title")
+            local line = host.hubChrome.selectionLine
+            assertTrue(line:IsVisible())
+            near(line:GetLeft(), mark:GetLeft(), "Underline missed the icon")
+            near(line:GetRight(), host.hubTitle:GetLeft()+host.hubTitle:GetUnboundedStringWidth(), "Underline missed the text")
+            near(line:GetBottom()-host.hubChrome:GetBottom(), ChatFrame1Tab.selectionLine:GetBottom()-dock:GetBottom(), "Underline baseline differs")
             check(row:GetFontString(), member)
             assertTrue(select(2, row.personDetails:GetFont()) < member)
             assertEquals(core.Components.WindowManager:PersonRowHeight(), row:GetHeight())
@@ -152,6 +171,21 @@ test("Open chat titles and member rows follow messages and independent size choi
         set("memberListFontSize", 0)
         verify(18, 24)
         set("messageFontSize", 12)
+        verify(12, 12)
+        action:Click()
+        assertTrue(host.conversationPicker:IsVisible() and host.conversationPicker.preview)
+        host.conversationPicker:Hide()
+        for _, count in ipairs({1, 111}) do
+            host.previewConversations[1].unread = count
+            host:RefreshConversationNavigation(true)
+            assertTrue(action:GetFontString():IsVisible())
+            assertEquals(count == 1 and "1" or "99+", action:GetText())
+            near(action:GetLeft(), host.hubMark:GetLeft(), "Unread detached from bubbles")
+            near(action:GetFontString():GetLeft(), host.hubMark:GetRight()+3, "Count overlapped bubbles")
+            near(action:GetRight()+3, host.hubTitle:GetLeft(), "Count overlapped name")
+        end
+        host.previewConversations[1].unread = 0
+        host:RefreshConversationNavigation(true)
         verify(12, 12)
     end
     local ok, failure = pcall(exercise)

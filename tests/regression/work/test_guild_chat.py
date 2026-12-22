@@ -676,9 +676,9 @@ assert(probe.hubMark.file:match("chat%-title%.tga$"),"room title used another co
 local counter=wm:CreateUnreadIndicator(parent)
 local label=counter:GetFontString()
 local mark=parent:CreateTexture();mark:SetSize(14,14)
-local inset,countInset=wm:LayoutTitleLead(parent,counter,mark,8)
-assert(not counter.icon and mark.points.LEFT.x==8 and countInset==25 and counter.points.LEFT.x==countInset)
-assert(inset==countInset+counter:GetWidth()+3)
+local inset,countInset=wm:LayoutTitleLead(parent,counter,mark)
+assert(not counter.icon and mark.points.LEFT.x==12 and countInset==12 and counter.points.LEFT.x==countInset)
+assert(inset==32 and counter:GetWidth()==14 and not label:IsShown(),"zero took up header space")
 assert(counter:GetText()=="0" and label.textColor[4]<1)
 local group={plays=0,playing=false,animations={}}
 function label:CreateAnimationGroup()return group end
@@ -699,6 +699,7 @@ assert(group.plays==0,"an empty counter pulsed")
 local width=counter:GetWidth()
 assert(wm:StyleUnreadIndicator(counter,150),"count width did not grow for its displayed text")
 assert(counter:GetText()=="99+" and label.textColor[1]==1 and label.textColor[2]==.82 and counter:GetWidth()>width)
+assert(label:IsShown() and label.points.LEFT.x==17 and counter:GetWidth()>=29,"count overlaps bubbles")
 assert(group.plays==0,"style refresh started a pulse")
 wm:PulseUnreadIndicator(counter);wm:PulseUnreadIndicator(counter)
 assert(group.plays==1 and #group.animations==2,"an in-flight pulse restarted or allocated again")
@@ -709,8 +710,10 @@ counter:Show();wm:PulseUnreadIndicator(counter)
 assert(group.plays==2,"a later visible arrival did not pulse")
 wm:StyleUnreadIndicator(counter,0)
 assert(not group.playing and counter:GetText()=="0" and label.textColor[4]<1 and counter:GetWidth()==width,"reading did not settle the badge")
+assert(not label:IsShown() and wm:StyleUnreadIndicator(counter,1) and label:IsShown(),"single unread did not expand")
+assert(wm:StyleUnreadIndicator(counter,0) and not label:IsShown() and counter:GetWidth()==width)
 """)
-print("Title counts passed: compact lead, dim zero, gold cap, and one bounded arrival pulse with hide/read cancellation.")
+print("Title counts passed: compact lead, hidden zero, gold cap, and one bounded arrival pulse with hide/read cancellation.")
 
 lua.execute("""
 local manager=Core.Components.WindowManager
@@ -900,12 +903,29 @@ G.room:SetMinimized(false,true);assert(not action.disabled)
 
 local counter=G.room.unreadBadge
 assert(counter:GetWidth()<50 and not counter.icon)
-assert(counter.points.LEFT.x==G.room.hubMark.points.LEFT.x+G.room.hubMark:GetWidth()+3)
-assert(G.room.hubTitle.points.LEFT.x==counter.points.LEFT.x+counter:GetWidth()+3)
-local showMark=Core.db.profile.chatTitleIcons
-Core.db.profile.chatTitleIcons=false;G:LayoutRoomChrome()
-assert(counter.points.LEFT.x==G.room:HeaderPadding(),"hidden title icon still reserved space")
-Core.db.profile.chatTitleIcons=showMark;G:LayoutRoomChrome()
+local room=G.room
+G:AcknowledgeMessages();room:SetMinimized(true,true)
+assert(room.hubMark.points.LEFT.x==12 and counter.points.LEFT.x==12 and room.hubTitle.points.LEFT.x==30)
+assert(counter:IsShown() and not counter:GetFontString():IsShown() and counter:GetWidth()==room.hubMark:GetWidth())
+counter:GetScript("OnClick")(counter)
+if room.finishCollapse then room.finishCollapse() end
+assert(not room.minimized,"clicking the empty Guild bubble did not restore")
+local saved=Core.db.profile
+local showMark,size,gap,left,showLine=saved.chatTitleIcons,saved.chatTitleIconSize,saved.chatTitleIconGap,saved.textLeftPadding,saved.chatSelectionIndicator
+saved.chatTitleIconSize,saved.chatTitleIconGap,saved.textLeftPadding=17,9,2
+G:LayoutRoomChrome()
+assert(room.hubMark.points.LEFT.x==10 and room.hubTitle.points.LEFT.x==36 and counter:GetWidth()==17)
+local line=room.hubChrome.selectionLine
+assert(line and line:IsShown() and line:GetHeight()==1)
+saved.chatTitleIcons=false;saved.chatSelectionIndicator=false;G:LayoutRoomChrome()
+assert(not counter:IsShown() and room.hubTitle.points.LEFT.x==10,"hidden icon or zero still reserved space")
+assert(not line:IsShown(),"disabled selection line remained")
+G.unread=1;G:UpdateUnread()
+assert(counter:IsShown() and counter.points.LEFT.x==10 and counter:GetFontString().points.LEFT.x==0,"icon-off unread lost")
+assert(room.hubTitle.points.LEFT.x==10+counter:GetWidth()+3)
+G:AcknowledgeMessages()
+saved.chatTitleIcons,saved.chatTitleIconSize,saved.chatTitleIconGap,saved.textLeftPadding,saved.chatSelectionIndicator=showMark,size,gap,left,showLine
+G:LayoutRoomChrome();assert(line:IsShown() and line==room.hubChrome.selectionLine)
 local a=CreateFrame("Frame"):CreateTexture();local b=CreateFrame("Frame"):CreateTexture()
 wm:StyleTitleIcon(a,false);wm:StyleTitleIcon(b,false)
 assert(a:GetAlpha()==b:GetAlpha())

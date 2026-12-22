@@ -159,6 +159,7 @@ function W:EnsureHub()
   self:CreateHubOverlay()
   hub:SetScript("OnSizeChanged", function (_,width)
     if self.hubReady then
+      width=width or hub:GetWidth()
       if width~=self.lastHeaderWidth and not self.collapseAnimation then
         self.lastHeaderWidth=width
         self:LayoutHeaderStrip()
@@ -617,7 +618,10 @@ function W:UpdateBadges()
       if host.previewActive then host:UpdatePreviewBadges()
       else
         local title = host:WorkspaceName()
-        if host.lastTitle ~= title then host.hubTitle:SetText(title); host.lastTitle = title end
+        if host.lastTitle ~= title then
+          Core.Components.WindowManager:UpdateRoomTitle(host,title)
+          host.lastTitle=title
+        end
       end
       local r = host.selected and W.records[host.selected]
       for _, key in ipairs({"Reply", "Pin", "Detach", "Favorite"}) do

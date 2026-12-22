@@ -35,6 +35,13 @@ function Manager:HeaderRowInset() return (self:HeaderHeight()-self:HeaderRowHeig
 function Manager:HeaderButtonSize() return 24 end
 function Manager:HeaderButtonGap() return 1 end
 function Manager:HeaderTitleInset() return 8 end
+function Manager:HeaderTextPadding()
+  return math.max(0,tonumber(Core.db.profile.textLeftPadding) or Core.defaults.profile.textLeftPadding or 4)
+end
+function Manager:HeaderIconGap(hasUnread)
+  if hasUnread then return self.HEADER_TITLE_GAP end
+  return math.max(2,math.min(12,tonumber(Core.db.profile.chatTitleIconGap) or 6))
+end
 function Manager:HeaderFontSize(size) return math.min(size, self:HeaderRowHeight()-4) end
 -- Follow the actual message size, even on profiles with a different dock font.
 local function chatSize(key)
@@ -1172,7 +1179,9 @@ end
 
 function Manager:StyleUnreadIndicator(button,count)
   local previousText=button:GetText()
-  self:StyleUnreadText(button:GetFontString(),count,button)
+  local label=button:GetFontString()
+  self:StyleUnreadText(label,count,button)
+  label:SetShown(label.headerUnreadCount>0)
   local previousWidth=button.unreadSlotWidth
   if previousWidth and previousText~=button:GetText() then
     return self:LayoutUnreadIndicator(button)~=previousWidth
@@ -1546,33 +1555,79 @@ function Manager:PresentRoomSurface(host,shown,alpha)
     surface.bodyFrame:SetShown(shown);surface.bodyFrame:SetAlpha(alpha or 1)
   end
 end
+-- One button covers the existing mark and any visible digits. The label is
+-- inset inside it so the mark keeps its own tint and only the number pulses.
 function Manager:LayoutUnreadIndicator(button)
   local label=button:GetFontString()
   local font,size,flags=label:GetFont()
   local text=button:GetText() or "0"
   local measureKey=(font or "")..":"..(size or 13)..":"..(flags or "")..":"..text
   if button.unreadMeasureKey~=measureKey then
-    local width=self:TextWidth(label,text,size or 13)
     button.unreadMeasureKey=measureKey
-    button.unreadSlotWidth=math.max(12,width+2)
+    button.unreadSlotWidth=label.headerUnreadCount>0 and math.max(12,self:TextWidth(label,text,size or 13)+2) or 0
   end
-  button:SetSize(button.unreadSlotWidth,self:HeaderRowHeight())
-  label:ClearAllPoints();label:SetPoint("LEFT",button,"LEFT");label:SetPoint("RIGHT",button,"RIGHT")
+  local icon=button.headerIconWidth or 0
+  local offset=icon>0 and button.unreadSlotWidth>0 and icon+self.HEADER_TITLE_GAP or 0
+  local width=math.max(icon,offset+button.unreadSlotWidth)
+  button:SetSize(math.max(1,width),self:HeaderRowHeight())
+  button:SetShown(width>0)
+  label:ClearAllPoints();label:SetPoint("LEFT",button,"LEFT",offset,0);label:SetPoint("RIGHT",button,"RIGHT")
   label:SetJustifyH("CENTER");label:SetWordWrap(false);self:CenterHeaderLabel(label)
   return button.unreadSlotWidth
 end
-function Manager:LayoutTitleLead(parent,indicator,mark,padding)
-  local inset=padding
+function Manager:LayoutTitleLead(parent,indicator,mark)
+  -- A docked tab starts inside the strip and then adds its own text padding.
+  local start=self:HeaderTitleInset()+self:HeaderTextPadding()
+  local icon,width=0,0
   if mark and mark:IsShown() then
-    mark:ClearAllPoints();mark:SetPoint("LEFT",parent,"LEFT",inset,0)
-    inset=inset+mark:GetWidth()+self.HEADER_TITLE_GAP
+    mark:ClearAllPoints();mark:SetPoint("LEFT",parent,"LEFT",start,0)
+    icon=mark:GetWidth()
   end
-  local countInset=inset
   if indicator then
-    indicator:ClearAllPoints();indicator:SetPoint("LEFT",parent,"LEFT",countInset,0)
-    inset=inset+self:LayoutUnreadIndicator(indicator)+self.HEADER_TITLE_GAP
+    indicator:ClearAllPoints();indicator:SetPoint("LEFT",parent,"LEFT",start,0)
+    indicator.headerIconWidth=icon
+    width=self:LayoutUnreadIndicator(indicator)
   end
-  return inset,countInset
+  parent.titleLeadWidth=(icon>0 and icon+self:HeaderIconGap(width>0) or 0)
+    +(width>0 and width+self.HEADER_TITLE_GAP or 0)
+  return start+parent.titleLeadWidth,start
+end
+function Manager:StyleTitleLine(parent,selected,r,g,b)
+  local line=parent.selectionLine
+  if not line then
+    line=parent:CreateTexture(nil,"OVERLAY")
+    line:SetHeight(1)
+    parent.selectionLine=line
+  end
+  line:SetColorTexture(r,g,b,.65)
+  line:SetShown(selected and Core.db.profile.chatSelectionIndicator~=false)
+  return line
+end
+function Manager:LayoutRoomTitle(host,left,right,limit)
+  local title,chrome=host.hubTitle,host.hubChrome
+  chrome.titleInsets,chrome.titleLimit=left+right,limit
+  title:ClearAllPoints()
+  title:SetPoint("LEFT",chrome,"LEFT",left,0)
+  self:CenterHeaderLabel(title)
+  self:ApplyWindowTitle(title)
+end
+function Manager:UpdateRoomTitle(host,text)
+  local chrome,title=host.hubChrome,host.hubTitle
+  text=text or host:WorkspaceName()
+  if title:GetText()~=text then title:SetText(text) end
+  if not chrome.titleInsets then return end
+  -- The anchored font string can report its uncut text width. A rename can
+  -- also precede the next size callback, so bound both to the current room.
+  local available=math.max(1,host.hub:GetWidth()-chrome.titleInsets)
+  if chrome.titleLimit then available=math.min(available,chrome.titleLimit) end
+  title:SetWidth(available)
+  local line=self:StyleTitleLine(chrome,text~="",host:InterfaceAccent())
+  if not line:IsShown() then return end
+  local lead=chrome.titleLeadWidth
+  local width=math.min(available,self:TextWidth(title,text,self:WindowTitleSize()))
+  line:ClearAllPoints()
+  line:SetPoint("BOTTOMLEFT",title,"BOTTOMLEFT",-lead,0)
+  line:SetWidth(lead+width)
 end
 function Manager:StyleTitleIcon(icon,hovered)
   if self:FrameStyle()=="bronze" then

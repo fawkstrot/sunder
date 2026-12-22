@@ -931,8 +931,14 @@ ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(610,340)
 local W=Core:GetModule("Whispers");local G=Core:GetModule("GuildChat")
 local guild,party=G.room,Party.room
 assert(not party.unreadBadge.icon and party.unreadBadge.points.LEFT.relative==party.hubChrome)
-assert(party.unreadBadge.points.LEFT.x==party.hubMark.points.LEFT.x+party.hubMark:GetWidth()+3)
+local previous=Party.unread
+Party:AcknowledgeMessages()
+assert(party.hubMark.points.LEFT.x==12 and party.hubTitle.points.LEFT.x==30 and party.hubChrome.selectionLine:IsShown())
+assert(party.unreadBadge.points.LEFT.x==12 and not party.unreadBadge:GetFontString():IsShown())
+Party.unread=1;Party:UpdateUnread()
+assert(party.unreadBadge:GetFontString().points.LEFT.x==party.hubMark:GetWidth()+3)
 assert(party.hubTitle.points.LEFT.x==party.unreadBadge.points.LEFT.x+party.unreadBadge:GetWidth()+3)
+Party.unread=previous;Party:UpdateUnread()
 local savedMinWidth,savedMinHeight=Core.db.profile.windowMinWidth,Core.db.profile.windowMinHeight
 Core.db.profile.windowMinWidth,Core.db.profile.windowMinHeight=1000,800
 for _,host in ipairs({W,guild,party})do

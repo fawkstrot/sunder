@@ -1,6 +1,6 @@
 # Unreleased
 
-- Chat titles now use two overlapping speech bubbles. The unread count and header buttons stay in place.
+- Whispers, Guild and Party/Raid now match General’s title spacing and underline. The new overlapping bubbles replace the zero when there are no unread messages. Click the bubbles or a visible count to open the Whispers picker, restore a room or mark its messages read.
 
 # 0.10.0-alpha.5 (2026-12-22)
 
