@@ -444,6 +444,14 @@ function TP:OnEnable()
   end
 end
 
+local guildTypes={"GUILD","OFFICER"}
+local groupTypes={"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"}
+local roomLabels={
+  GUILD="Guild",OFFICER="Officer",PARTY="Party",PARTY_LEADER="Party Leader",
+  RAID="Raid",RAID_LEADER="Raid Leader",RAID_WARNING="Raid Warning",
+  INSTANCE_CHAT="Instance",INSTANCE_CHAT_LEADER="Instance Leader",
+}
+
 -- Presentation only: native/history text and player/item hyperlink payloads stay intact.
 function TP:CompactMessageLabels(text,frame,typeID,own,lineID,metadata)
   if type(text)~="string" or not frame or canaccessvalue and (not canaccessvalue(text) or not canaccessvalue(typeID))then return text end
@@ -484,38 +492,38 @@ function TP:CompactMessageLabels(text,frame,typeID,own,lineID,metadata)
   end
   local manager=Core.Components and Core.Components.WindowManager
   local room=manager and manager:GetChatRoom(frame)
-  if not room then return text end
-  for _,kind in ipairs(room.roomId=="guild" and {"GUILD","OFFICER"} or room.roomId=="party" and {"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"} or {})do
+  if not room or not typeID then return text end
+  local kinds=room.roomId=="guild" and guildTypes or room.roomId=="party" and groupTypes
+  if not kinds then return text end
+  for _,kind in ipairs(kinds) do
     local info=ChatTypeInfo and ChatTypeInfo[kind]
     if info and info.id==typeID then
-      -- Native/client formatters can wrap or flatten the channel hyperlink,
-      -- so the localized format string is not necessarily a literal prefix.
-      -- Only edit the header before its first structured sender link.
-      local start=text:find("|Hplayer:",1,true) or text:find("|HBNplayer:",1,true)
-      if start then
-        local header=text:sub(1,start-1)
-        local changed=false
-        header=header:gsub("|Hchannel:[^|]-|h.-|h",function()changed=true;return ""end)
-        local labels={_G["CHAT_MSG_"..kind],_G[kind],({GUILD="Guild",OFFICER="Officer",PARTY="Party",PARTY_LEADER="Party Leader",RAID="Raid",RAID_LEADER="Raid Leader",RAID_WARNING="Raid Warning",INSTANCE_CHAT="Instance",INSTANCE_CHAT_LEADER="Instance Leader"})[kind]}
-        for _,label in pairs(labels)do
-          if type(label)=="string"then
-            local count;header,count=header:gsub("%["..escape(label).."%]","")
-            if count>0 then changed=true end
-          end
+      local subgroup=room.raid and (kind=="PARTY" or kind=="PARTY_LEADER")
+      -- Match only a leading channel. A plain sender can quote player and
+      -- channel links in the body. Older lines can retain a native clock.
+      local stamp=text:match("^%[%d%d?:%d%d[%d:]*%s*[aApP]?[mM]?%]%s*") or ""
+      text=text:sub(#stamp+1)
+      local lead=text:match("^%s*|c%x%x%x%x%x%x%x%x%s*") or text:match("^%s*")
+      local rest=text:sub(#lead+1)
+      local link,tail=rest:match("^(|Hchannel:[^|]-|h).-|h(.*)$")
+      if not link then
+        local label,after=rest:match("^%[([^%]]+)%](.*)$")
+        if label and (label==roomLabels[kind] or label==_G["CHAT_MSG_"..kind] or label==_G[kind]
+          or kind=="PARTY_LEADER" and label=="Party") then
+          tail=after
         end
-        if changed then return header:gsub("^%s+",""):gsub("%s+$",""):gsub("(|r)%s+","%1")..text:sub(start)end
       end
-      -- Retained native lines can be flattened to colored plain text, with
-      -- no sender hyperlink at all. Match only the channel at the start.
-      for _,label in pairs({_G["CHAT_MSG_"..kind],_G[kind],({GUILD="Guild",OFFICER="Officer",PARTY="Party",PARTY_LEADER="Party Leader",RAID="Raid",RAID_LEADER="Raid Leader",RAID_WARNING="Raid Warning",INSTANCE_CHAT="Instance",INSTANCE_CHAT_LEADER="Instance Leader"})[kind]})do
-        if type(label)=="string"then
-          local lead,rest=text:match("^(.-)%["..escape(label).."%]%s*(.*)$")
-          if lead and lead:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):match("^%s*$")then return lead..rest end
+      if tail then
+        if subgroup then
+          local tag=link and link.."[Party]|h" or "[Party]"
+          return stamp..lead..tag..tail
         end
+        tail=tail:gsub("^%s+","")
+        if tail:find("|Hplayer:",1,true) or tail:find("|HBNplayer:",1,true) then tail=tail:gsub("^|r%s+","|r") end
+        return stamp..lead..tail
       end
       local sender,body,suffix=split(_G["CHAT_"..kind.."_GET"])
-      if sender then return sender..suffix..body end
-      return text
+      return stamp..(subgroup and "[Party] " or "")..(sender and sender..suffix..body or text)
     end
   end
   return text

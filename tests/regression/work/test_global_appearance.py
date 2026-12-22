@@ -166,7 +166,7 @@ local function makeTab(frame)
  return tab
 end
 Core.db.profile.textLeftPadding=4;Core.db.profile.chatTitleIconGap=6
-Core.db.profile.chatTitleIconSize=14;Core.db.profile.chatTitleIconOpacity=.5
+Core.db.profile.chatTitleIconSize=nil;Core.db.profile.chatTitleIconOpacity=.5
 Core.db.profile.chatTitleIcons=true;Core.db.profile.chatSelectionIndicator=true
 ChatFrame1=CreateFrame("Frame","ChatFrame1",UIParent);ChatFrame1.isDocked=true
 GENERAL_CHAT_DOCK.selected=ChatFrame1
@@ -183,7 +183,11 @@ assert(tab:GetWidth()<=102 and tab.Text:GetWidth()+tab.Text.points.LEFT.x+vars[2
 header.windowActionWidth,header.windowTitleInset=nil,nil
 ChatFrame1.isDocked=true;tab:UpdateTextLayout()
 assert(tab.Text:GetWidth()==69)
-assert(tab.titleIcon:IsShown() and tab.titleIcon:GetWidth()==14 and tab:GetIconWidth()==20)
+assert(tab.titleIcon:IsShown() and tab.titleIcon:GetWidth()==12 and tab.titleIcon:GetHeight()==12 and tab:GetIconWidth()==18)
+assert(tab.titleIcon.texture:find("chat-title.tga",1,true),"plain tab uses the old inbox action")
+Core.db.profile.chatTitleIconSize=14;tab:UpdateTextLayout()
+assert(tab.titleIcon:GetWidth()==14 and tab:GetIconWidth()==20,"saved title size was lost")
+Core.db.profile.chatTitleIconSize=nil;tab:UpdateTextLayout()
 assert(tab.selectionLine:IsShown() and tab.titleIcon.alpha==.5 and tab.titleIcon.vertex[1]==.74)
 GENERAL_CHAT_DOCK.selected=nil;tab:UpdateVisualState()
 assert(not tab.selectionLine:IsShown() and tab.titleIcon.alpha==.5)
@@ -198,15 +202,15 @@ tab:UpdateTextLayout();assert(not tab.titleIcon:IsShown() and tab:GetIconWidth()
 tab.conversationIcon:Hide();tab:UpdateTextLayout();assert(tab:GetIconWidth()==0)
 Core.db.profile.chatTitleIcons=true;Core.db.profile.chatTabIconOverrides.ChatFrame1=nil
 ChatFrame1.messageTypeList={"SAY","GUILD"};tab:UpdateTextLayout()
-assert(tab.titleIcon.texture:find("inbox.tga",1,true))
+assert(tab.titleIcon.texture:find("chat-title.tga",1,true))
 Core.db.profile.tabUnreadCount=true
 tab:SetUnreadCount(12)
-assert(tab.unreadText:IsShown() and tab.unreadText:GetText()=="12" and tab.unreadText.points.LEFT.x==21)
-assert(tab.titleIcon.points.LEFT.x==4 and tab.Text.points.LEFT.x==21+tab:GetUnreadWidth())
+assert(tab.unreadText:IsShown() and tab.unreadText:GetText()=="12" and tab.unreadText.points.LEFT.x==19)
+assert(tab.titleIcon.points.LEFT.x==4 and tab.Text.points.LEFT.x==19+tab:GetUnreadWidth())
 tab.conversationIcon:Show();tab:UpdateTextLayout()
 assert(not tab.titleIcon:IsShown() and tab.conversationIcon.points.LEFT.x==4 and tab.unreadText.points.LEFT.x==23)
 tab.conversationIcon:Hide()
-tab:SetUnreadCount(0);assert(not tab.unreadText:IsShown() and tab.Text.points.LEFT.x==24)
+tab:SetUnreadCount(0);assert(not tab.unreadText:IsShown() and tab.Text.points.LEFT.x==22)
 ChatFrame2=CreateFrame("Frame","ChatFrame2",UIParent)
 local combat=makeTab(ChatFrame2);combat:UpdateTextLayout();assert(combat.titleIcon.texture:find("read.tga",1,true))
 ''')
@@ -297,7 +301,7 @@ assert(host.hubActionButtons.Windows:IsShown() and host.hubActionButtons.Windows
 assert(not host.hubActionButtons.Search:IsShown(),"compact header left no usable room for native tabs")
 ui.dock:SetWidth(515);Core.Components.WindowManager:ApplyNativeSurface(root,ui.dock)
 assert(not lock:IsShown() and ui.dock.windowActionWidth==8+3*25 and collapse:GetHeight()==24)
-assert(collapse.points.RIGHT.y==0 and collapse.icon:GetWidth()==14 and collapse.icon:GetHeight()==14
+assert(collapse.points.RIGHT.y==0 and collapse.icon:GetWidth()==12 and collapse.icon:GetHeight()==12
  and collapse.icon.points.CENTER.y==0 and collapse:GetWidth()==24,"native title action size or center")
 assert(ui.dock.windowControls.points.RIGHT.y==0 and not ui.dock.windowControls.move)
 assert(ui.dock.windowTitleInset==8 and ui.dock.mouseEnabled and ui.dock.scrollFrame.mouseEnabled==false

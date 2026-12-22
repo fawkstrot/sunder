@@ -56,7 +56,8 @@ function W:LayoutConversationStrip(preview)
   scroll:SetPoint("TOPLEFT", self.hub, "TOPLEFT", 0, -top)
   -- A collapsed root is shorter than these insets. Never anchor a ScrollFrame
   -- across that inverted rectangle, including the first frames of restoration.
-  scroll:SetHeight(self.minimized and not self.collapseAnimation and 1 or math.max(1,self.hub:GetHeight()-top))
+  local bottom=Core.Components.WindowManager:PeopleListBottomInset()
+  scroll:SetHeight(self.minimized and not self.collapseAnimation and 1 or math.max(1,self.hub:GetHeight()-top-bottom))
   scroll:SetWidth(self:ConversationListWidth())
   scroll:SetShown((not self.minimized or self.collapseAnimation) and (preview and self.previewActive or not preview and not self.previewActive))
   scroll:SetScript("OnMouseWheel", function (_, delta)
@@ -115,7 +116,8 @@ function W:LayoutPeopleRows(preview)
     end
   end
   local rows = #list
-  child:SetSize(self:ConversationListWidth(), math.max(1, rows*step+pad*2))
+  -- Bottom padding is outside the scrollable child, in the viewport inset.
+  child:SetSize(self:ConversationListWidth(), math.max(1, rows*step+pad))
   scroll:SetHorizontalScroll(0)
   scroll:SetVerticalScroll(math.max(0, math.min(verticalMaximum(scroll,child), scroll:GetVerticalScroll())))
 end

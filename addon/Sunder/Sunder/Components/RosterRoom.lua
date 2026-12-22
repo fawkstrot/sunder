@@ -98,6 +98,9 @@ function G:RenderRoster()
   self.child:SetHeight(math.max(1,#list*rowHeight));self.child:SetWidth(math.max(1,self.scroll:GetWidth()))
   local first=math.floor(offset/rowHeight)+1
   local visible=math.min(256,math.ceil(height/rowHeight)+1)
+  -- Keep overscan rows ready without showing slivers of names or classes.
+  -- A viewport one row tall must still show a member halfway through a scroll.
+  local minimum=math.min(height,rowHeight)/2
   local r,g,b=theme():InterfaceAccent()
   for i=1,math.max(visible,#self.rows) do
     local row=self.rows[i];local member=i<=visible and list[first+i-1]
@@ -151,7 +154,8 @@ function G:RenderRoster()
         row:SetScript("OnHide",function(button)button.pressedMember=nil;button.accent:Hide()end)
       end
       row.member=member;row:SetSize(math.max(1,self.scroll:GetWidth()-12),rowHeight)
-      row:ClearAllPoints();row:SetPoint("TOPLEFT",self.child,"TOPLEFT",0,-(first+i-2)*rowHeight)
+      local rowTop=(first+i-2)*rowHeight
+      row:ClearAllPoints();row:SetPoint("TOPLEFT",self.child,"TOPLEFT",0,-rowTop)
       local selected=self.selectedMember==member.key and self.selectedGuild==member.guildKey
       row.selected=selected;row.selectedFill:SetShown(selected);row.accent:SetShown(selected)
       Core.Components.WindowManager:LayoutPersonRow(theme(),row,{identity=member.guildKey..":"..member.key,label=row.name,person=member,selected=selected,separator=first+i-1<#list,
@@ -164,7 +168,7 @@ function G:RenderRoster()
       row.rank:SetText(detail:gsub("|","||"));row.rank:SetTextColor(.58,.62,.68,member.online and 1 or .5)
       row.rank:Hide()
       row.note:SetText(member.note:gsub("|","||"));row.note:SetTextColor(.46,.51,.57,member.online and 1 or .5);row.note:Hide()
-      row:Show()
+      row:SetShown(rowTop+rowHeight-offset>=minimum and offset+height-rowTop>=minimum)
     elseif row then row:Hide();row.member=nil end
   end
   if self.rosterFilters then self.rosterFilters:SetShown(not self.compact)end
@@ -525,7 +529,7 @@ function G:CreatePanel(window)
 end
 function G:ClearRoomLayout(window)
   local smf=window.slidingMessageFrame
-  smf.sharedFullSurface=nil;smf.keepRoomMessages=nil;smf.roomLabelOwner=nil
+  smf.sharedFullSurface=nil;smf.keepRoomMessages=nil;smf.roomLabelOwner=nil;smf.roomLabelRaid=nil
   if smf.roomGapUpdate and smf.gapBackground then smf.gapBackground:SetScript("OnUpdate",smf.roomGapUpdate)end
   smf.roomGapUpdate=nil
   if window.detachedLayout then window.detachedLayout.dock.keepRoomVisible=nil end
@@ -607,9 +611,10 @@ function G:LayoutWindow(window)
     listTop=searchTop+size+10+6
   end
   if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end
-  self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,0)
+  local bottom=Core.Components.WindowManager:PeopleListBottomInset()
+  self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,bottom)
   theme():WorkspaceFont(self.empty,size)
-  self.empty:SetSize(math.max(1,panelWidth-pad-Core.Components.WindowManager:ScrollRightInset(pad)),math.max(1,height-header-listTop))
+  self.empty:SetSize(math.max(1,panelWidth-pad-Core.Components.WindowManager:ScrollRightInset(pad)),math.max(1,height-header-listTop-bottom))
   window.tab:SetParent(h.parking)
   if input then input:SetSunderParent(self.column,true)end
   local smf=window.slidingMessageFrame
@@ -636,9 +641,9 @@ function G:LayoutWindow(window)
   else
     smf:SetLayout(self.column,math.max(1,width-panelWidth-drawerWidth),math.max(1,height-top-extent*(anchor.position=="BELOW" and 1 or 0)),input or false,nil)
     -- Native slots may have rendered retained history before room registration.
-    -- Invalidate presentation once on ownership binding, never on every resize.
-    if smf.roomLabelOwner~=self then
-      smf.roomLabelOwner=self
+    -- Converting a group also changes which channel labels are redundant.
+    if smf.roomLabelOwner~=self or smf.roomLabelRaid~=self.raid then
+      smf.roomLabelOwner,smf.roomLabelRaid=self,self.raid
       smf:RefreshLayout(true)
     end
     smf:UpdateAlwaysVisible()

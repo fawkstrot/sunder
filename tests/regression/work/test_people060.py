@@ -14,7 +14,11 @@ assert(W.previewBody.points.TOPLEFT.x==W:ConversationBodyLeft()+W:BodyPadding())
 assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:BodyPadding())
 assert(W.previewTabs[2].points.TOPLEFT.y==-W:ConversationRowStep()-W:BodyPadding())
 assert(W.previewTabs[2]:GetWidth()==W:TabWidth())
-assert(W.previewTabChild:GetHeight()==30*W:ConversationRowStep()+W:BodyPadding()*2)
+assert(W.previewTabChild:GetHeight()==30*W:ConversationRowStep()+W:BodyPadding())
+assert(W.previewTabScroll:GetHeight()==W.hub:GetHeight()-W:HeaderHeight()-math.max(5,W:BodyPadding()))
+assert(W.previewTabChild:GetHeight()-W.previewTabScroll:GetHeight()==
+  30*W:ConversationRowStep()+W:BodyPadding()+math.max(5,W:BodyPadding())-W.hub:GetHeight()+W:HeaderHeight(),
+  "preview added a second bottom gap")
 do
  local profile=Core.db.profile
  local apply=fontAdapter.ApplyLabel

@@ -69,7 +69,7 @@ Core.Components.CreateRoomChrome=function(self,hub)
   local mark = chrome:CreateTexture(nil, "ARTWORK")
   local iconSize = self:ToolbarIconSize()
   mark:SetSize(iconSize, iconSize); mark:SetPoint("LEFT", chrome, "LEFT", 34, 0)
-  mark:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\".."inbox"..".tga")
+  mark:SetTexture(Core.Components.WindowManager.CHAT_TITLE_TEXTURE)
   mark:SetVertexColor(0.84, 0.66, 0.38)
   self.hubChrome, self.hubMark = chrome, mark
   local rule = chrome:CreateTexture(nil, "BORDER")

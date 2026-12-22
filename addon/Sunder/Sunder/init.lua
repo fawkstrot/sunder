@@ -114,7 +114,7 @@ Core.defaults = {
     tabTextColor = {r = 1, g = 209 / 255, b = 0, a = 0.7},
     tabHighlightTextColor = {r = 1, g = 209 / 255, b = 0, a = 1},
     chatTitleIcons = true,
-    chatTitleIconSize = 14,
+    chatTitleIconSize = 12,
     chatTitleIconOpacity = 0.5,
     chatTitleIconGap = 6,
     chatSelectionIndicator = true,

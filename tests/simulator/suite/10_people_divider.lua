@@ -23,6 +23,7 @@ test("Whispers divider resizes both panes clear of the scroll rail and resets on
                 rail:GetRight(), divider:GetLeft(), expected, list:GetRight(), host.roomStructure.divider:GetLeft(), hub:GetLeft()))
             assertEquals(expected, host:ConversationListWidth())
             assertTrue(math.abs(list:GetRight() - hub:GetLeft() - expected) < 1, "Sidebar edge")
+            assertTrue(math.abs(list:GetBottom() - hub:GetBottom() - math.max(5, host:BodyPadding())) < 1, "People list overlaps lower rim")
             assertTrue(math.abs(body:GetLeft() - list:GetRight()) < 1, "Transcript edge")
             assertTrue(math.abs(divider:GetLeft() - list:GetRight()) < 1, "Divider left the seam")
             A_Admin.SetMouseOverFrame(divider)
@@ -70,11 +71,15 @@ test("Whispers divider resizes both panes clear of the scroll rail and resets on
         checkSplit(initial)
         local chrome = host.hubChrome
         local _, centerY = chrome:GetCenter()
+        assertEquals(12, host.hubMark:GetWidth())
+        assertEquals(12, host.hubMark:GetHeight())
+        assertTrue(math.abs(select(2, host.hubMark:GetCenter()) - centerY) < 1, "Off-center chat mark")
         for _, button in pairs(host.hubActionButtons) do
             if button:IsShown() then
                 local _, yIcon = button.icon:GetCenter()
                 assertTrue(math.abs(yIcon - centerY) < 1, "Off-center title action")
-                assertEquals(14, button.icon:GetWidth())
+                assertEquals(12, button.icon:GetWidth())
+                assertEquals(12, button.icon:GetHeight())
                 assertTrue(button:GetWidth() >= 24 and button:GetHeight() == 24)
             end
         end

@@ -176,6 +176,17 @@ assert(shown<=math.ceil(G.scroll:GetHeight()/G.rowHeight)+1,"offscreen roster co
 G.scroll:SetVerticalScroll(9000);G:RenderRoster();assert(#G.rows<=256 and G.rows[1].member)
 assert(G.scroll.scrollRail:IsShown() and G.scroll.scrollRail:GetFrameLevel()>G.scroll:GetFrameLevel(),"overflow rail hidden under roster rows")
 G.scroll.scrollRail.writeOffset(G.scroll,100);assert(G.scroll:GetVerticalScroll()==100)
+do
+ local rail=G.scroll.scrollRail
+ for _,offset in ipairs({100.5,rail.maximum})do
+  rail.writeOffset(G.scroll,offset)
+  G.scroll:GetScript("OnVerticalScroll")(G.scroll,offset)
+  assert(G.scroll:GetVerticalScroll()==offset)
+ end
+ local last=G.rows[#G.filtered-math.floor(rail.maximum/G.rowHeight)]
+ assert(last:IsShown() and last.member==G.filtered[#G.filtered],"rail missed final member")
+ assert(-last.points.TOPLEFT.y+last:GetHeight()-rail.maximum==G.scroll:GetHeight())
+end
 G.scroll:SetVerticalScroll(9000)
 G:FilterRoster(false);assert(G.scroll:GetVerticalScroll()==9000,"roster refresh jumped to the top")
 rosterReads=0;G:RefreshRoster();currentGuildName="Different Guild";G.members={};G.filtered={};drain()
@@ -655,6 +666,13 @@ print("Bronze chrome passed: continuous backing, chamfers, unboxed controls, hov
 lua.execute("""
 local wm=Core.Components.WindowManager
 local parent=CreateFrame("Frame",nil,UIParent)
+local methods=getmetatable(parent).__index
+local original=methods.SetTexture
+function methods:SetTexture(path)self.file=path end
+local probe=setmetatable({CreateWindowControls=function()end},{__index=W})
+Core.Components.CreateRoomChrome(probe,parent)
+methods.SetTexture=original
+assert(probe.hubMark.file:match("chat%-title%.tga$"),"room title used another command's glyph")
 local counter=wm:CreateUnreadIndicator(parent)
 local label=counter:GetFontString()
 local mark=parent:CreateTexture();mark:SetSize(14,14)
@@ -794,7 +812,14 @@ local wm=Core.Components.WindowManager
 for _,host in ipairs({W,G.room})do
  host.hub:Show();host:SetMinimized(false,true)
  host:HubSettings().minimizeEdge="TOP"
+ local saved=Core.db.profile.chatTitleIconSize
+ Core.db.profile.chatTitleIconSize=17
  host:LayoutHeaderStrip()
+ assert(host.hubMark:GetWidth()==17 and host.hubMark:GetHeight()==17,"legacy mark size ignored")
+ Core.db.profile.chatTitleIconSize=nil
+ host:LayoutHeaderStrip()
+ assert(host.hubMark:GetWidth()==12 and host.hubMark:GetHeight()==12 and host.hubMark.points.LEFT.y==0,"default title mark geometry")
+ Core.db.profile.chatTitleIconSize=saved
  local actions=host.hubActionButtons
  assert(actions.Maximize.actionKey=="maximize" and actions.CollapseTop.actionKey=="collapse-up" and actions.CollapseBottom.actionKey=="collapse-down")
  local lock=host.movementLockButton
@@ -805,11 +830,12 @@ for _,host in ipairs({W,G.room})do
  for _,button in pairs(actions)do
    if button:IsShown()then
      primary=primary+1
-     assert(button:GetWidth()>=24 and button:GetHeight()==24 and button.icon:GetWidth()==14
-       and button.icon:GetHeight()==14 and button.icon.points.CENTER.y==0 and button.points.RIGHT.y==0,
+     assert(button:GetWidth()>=24 and button:GetHeight()==24 and button.icon:GetWidth()==12
+       and button.icon:GetHeight()==12 and button.icon.points.CENTER.y==0 and button.points.RIGHT.y==0,
        "title artwork or target off center "..tostring(button.windowAction))
+     assert(button.icon.points.CENTER.x==-(button:GetWidth()-24)/2)
      if button.countLabel then
-       assert(button.countLabel.points.LEFT.y==0 and button.icon.points.CENTER.x==-(button:GetWidth()-24)/2)
+       assert(button.countLabel.points.LEFT.y==0)
      end
    end
  end
@@ -909,7 +935,8 @@ for _,host in ipairs({W,G.room})do
     assert(host.hubContent:IsShown() and host.hubContent:GetAlpha()==1 and host.hubContent.clipsChildren,"native content was hidden instead of clipped")
     if host==W and host:IsConversationList()then
      local list=host.previewActive and host.previewTabScroll or host.tabScroll
-     assert(list:IsShown() and list:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()-32),"people list collapsed ahead of the window: "..edge.."/"..tostring(minimized).."/"..tick.." shown="..tostring(list:IsShown()).." height="..list:GetHeight().." expected="..math.max(1,host.hub:GetHeight()-host:HeaderHeight()-32))
+     local expected=math.max(1,host.hub:GetHeight()-host:HeaderHeight()-32-math.max(5,wm:BodyPadding()))
+     assert(list:IsShown() and list:GetHeight()==expected,"people list collapsed ahead of the window: "..edge.."/"..tostring(minimized).."/"..tick.." shown="..tostring(list:IsShown()).." height="..list:GetHeight().." expected="..expected)
     end
    end
    step(host.hub,.03)
@@ -933,6 +960,14 @@ W.selected=selected;W:RefreshConversationEmptyState()
 
 lua.execute("""
 local wm=Core.Components.WindowManager
+local saved=Core.db.profile.bodyPadding
+for _,pad in ipairs({0,8,16})do
+ Core.db.profile.bodyPadding=pad
+ G.room:LayoutHub()
+ assert(G.scroll.points.BOTTOMRIGHT.x==0 and G.scroll.points.BOTTOMRIGHT.y==math.max(5,pad),"roster bottom inset")
+end
+Core.db.profile.bodyPadding=saved
+G.room:LayoutHub()
 local rail=G.scroll.scrollRail
 assert(G.scroll.points.BOTTOMRIGHT.x==0 and rail.points.TOPRIGHT.x==-1)
 assert(rail:GetWidth()==wm.SCROLL_RAIL_WIDTH and rail:GetHeight()==G.scroll:GetHeight()-8)

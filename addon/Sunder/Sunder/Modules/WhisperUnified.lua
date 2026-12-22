@@ -358,7 +358,7 @@ function W:LayoutPeopleRows(preview)
   self.peopleRows=not preview and rows or nil
   self.savedFirst,self.savedLast=nil,nil
   local pad,step=self:BodyPadding(),self:ConversationRowStep()
-  local height=math.max(#rows==0 and 60 or 1,#rows*step+pad*2)
+  local height=math.max(#rows==0 and 60 or 1,#rows*step+pad)
   child:SetSize(self:ConversationListWidth(),height)
   scroll:SetHorizontalScroll(0)
   scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScroll(),height-scroll:GetHeight())))

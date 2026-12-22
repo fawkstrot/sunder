@@ -22,7 +22,9 @@ for _,host in ipairs({W,W:GetWorkspace("group2"),W:GetWorkspace("group1")}) do
  end
  host:SetMinimized(false,true)
  assert(host.tabScroll:IsShown())
- assert(host.tabScroll:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()))
+ local filters=host.PeopleFilterHeight and host:PeopleFilterHeight() or 0
+ local inset=math.max(5,Core.Components.WindowManager:BodyPadding())
+ assert(host.tabScroll:GetHeight()==math.max(1,host.hub:GetHeight()-host:HeaderHeight()-filters-inset),"restored people viewport lost bottom inset")
 end
 ''')
 print('Minimize/restore viewport regression passed: 60 complete animated transitions across three windows/both edges, no inverted anchors or nonpositive scroll bounds, restored header and list.')

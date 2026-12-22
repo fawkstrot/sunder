@@ -16,7 +16,7 @@ project = Path(__file__).resolve().parents[3]
 header_icons = (
     'close', 'search', 'window-menu', 'collapse-up', 'collapse-down', 'dock',
     'lock', 'lock-filled', 'unlock', 'roster', 'info', 'archive', 'maximize',
-    'restore-size', 'minimize',
+    'restore-size', 'minimize', 'chat-title',
 )
 masks = {}
 for name in header_icons:
@@ -32,6 +32,15 @@ for name in header_icons:
         x1, y1, x2, y2 = displayed.point(lambda a: 255 if a >= 128 else 0).getbbox()
         assert 12 <= max(x2 - x1, y2 - y1) <= 14, name
         assert sum(displayed.get_flattened_data()) >= minimum_mass * 255 * (16 / 18) ** 2, name
+        compact = mask.resize((12, 12), Image.Resampling.LANCZOS)
+        x1, y1, x2, y2 = compact.point(lambda a: 255 if a >= 128 else 0).getbbox()
+        assert 8 <= max(x2 - x1, y2 - y1) <= 11, name
+        assert sum(compact.get_flattened_data()) >= minimum_mass * 255 * (12 / 18) ** 2, name
+        if name == 'chat-title':
+            # A solid bowl, a clear inset cut and a distinct lower-left tail.
+            assert compact.getpixel((2, 5)) > 220 and compact.getpixel((9, 5)) > 220
+            assert min(compact.getpixel((x, 5)) for x in range(4, 8)) < 80
+            assert compact.getpixel((3, 9)) > 160 and compact.getpixel((8, 9)) < 64
         assert icon.convert('RGB').getextrema() == ((255, 255),) * 3, name
 assert len({mask.tobytes() for mask in masks.values()}) == len(header_icons)
 assert masks['collapse-up'].transpose(Image.Transpose.FLIP_TOP_BOTTOM).tobytes() == masks['collapse-down'].tobytes()

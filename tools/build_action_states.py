@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'addon/Sunder/Media/Icons'
 HEADERS = (
     'close', 'search', 'window-menu', 'collapse-up', 'collapse-down', 'dock',
     'lock', 'lock-filled', 'unlock', 'roster', 'info', 'archive', 'maximize',
-    'restore-size', 'minimize',
+    'restore-size', 'minimize', 'chat-title',
 )
 
 
@@ -29,7 +29,14 @@ def header_icon(name):
         draw.ellipse(tuple(round(v * scale) for v in
                            (x - radius, y - radius, x + radius, y + radius)), fill=ink)
 
-    if name == 'search':
+    if name == 'chat-title':
+        # A swept speech tail and one open rune cut survive the 12-unit title.
+        draw.rounded_rectangle((scale * 1.5, scale * 2, scale * 16.5, scale * 13.5),
+                               radius=scale * 4, fill=255)
+        polygon((5, 11), (11, 12), (4, 16.75))
+        polygon((9.5, 4), (13, 4), (10, 7), (12, 7), (6, 12),
+                (8, 8.75), (5.75, 8.75), ink=0)
+    elif name == 'search':
         circle(7.5, 7.5, 5.75)
         circle(7.5, 7.5, 3.8, 0)
         polygon((10, 11.75), (11.75, 10), (16.4, 14.65), (14.65, 16.4))

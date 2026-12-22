@@ -4,6 +4,10 @@ Open with `/sunder party` (or `/sunder raid`) or **Chat → Party & Raid → Ope
 
 Choose **Previous groups** in Party Chat settings or use the archive action in the room header. Opening the archive waits for the room to become available and leaves unread live messages and drafts alone. The settings buttons are disabled while the room is turned off. If the client offers a reserved General or Combat Log slot, Sunder leaves it intact and reports why opening failed.
 
+## Party messages in Raid Chat
+
+Raid Chat shows your subgroup’s messages, including the party leader’s, with **[Party]** before the sender. Use `/party` or `/p` to speak to your subgroup. Use `/raid` for everyone in the raid. The room keeps its usual Raid or Instance channel when you press Enter. In an ordinary party the room already identifies the audience, so Sunder leaves out the extra label.
+
 ## Group lifecycle
 
 | State | Presentation and behavior |
@@ -48,7 +52,7 @@ After a safe `/reload`, use `/sunder party` to check the solo or group layout an
 2026-11-14 transcript correction: message rows now bind explicitly to their renderer, including the native clipping viewport hierarchy, so text wraps to the actual conversation column and respects scrollbar clearance. This shared fix applies to ordinary/Guild/Party/Whispers rendering, not a Party-only override.
 
 
-Open Party/Raid Chat (including minimized) filters group copies from General without changing saved subscriptions. Closing/disabling restores General; other tabs remain unaffected. A selected room releases Enter to General on close/leave while retaining drafts.
+An open Party/Raid room, including a minimized room, hides duplicate messages in General only for channels the room accepts. Closing or disabling it restores General's normal behavior. Other tabs and saved subscriptions are unchanged. A selected room releases Enter to General on close/leave while retaining drafts.
 
 Pressing Enter with the room selected starts chat in the current Party, Raid, or Instance channel. Each activation restores that channel and preserves any draft. Use the slash shortcut to open General for commands.
 

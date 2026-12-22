@@ -37,9 +37,11 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 - **Sample windows** keep arrangement commands. The sample Whispers menu can open Whispers settings, while practice keeps its own isolated controls. Neither admits size matching. Closing a preview discards its temporary geometry. Stale menu actions cannot change a different session.
 - **Unread messages** appear between the title mark and name. A dim zero stays quiet. New messages give a nonzero gold count one slow pulse.
 
-`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. `StyleHeaderAction` sizes the artwork at 14 units. Chat buttons retain 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
+`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. `StyleHeaderAction` sizes the artwork at 12 units. Ordinary chat titles use a matching speech bubble. Native conversation art and saved title overrides still take precedence. Chat buttons retain 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
+
+The people list ends one content inset above the bottom edge, with at least five units for the rim. This moves the viewport and scrollbar together. Whispers applies this space once. Guild and Party/Raid keep partially visible rows ready for reuse and hide fragments smaller than half a row.
 
 ## Matching window sizes
 

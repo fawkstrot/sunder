@@ -261,7 +261,8 @@ function P:FilterMessage(frame,event)
   if frame==self.frame and cfg().enabled then return not self.grouped or not self:AcceptEvent(event)end
   -- Presentation-only suppression: leave native subscriptions and other tabs intact.
   local h=self.room
-  return frame==_G.ChatFrame1 and self.frame~=nil and self.grouped and cfg().enabled and h~=nil and (h.hub:IsShown() or h.tabMinimized) or false
+  return frame==_G.ChatFrame1 and self.frame~=nil and self.grouped and cfg().enabled and h~=nil
+    and (h.hub:IsShown() or h.tabMinimized) and self:AcceptEvent(event) or false
 end
 function P:OnWindowClosed(frame)
   if self.frame~=frame then return end
@@ -290,9 +291,14 @@ function P:OnGroupMessage(event,guid)
   if h and h.unreadBadge and self.unread>previous then Core.Components.WindowManager:PulseUnreadIndicator(h.unreadBadge)end
 end
 function P:AcceptEvent(event)
+  -- Raid Chat also receives the player's party. The editor still sends to
+  -- the native channel selected by the active group or an explicit slash command.
+  if event=="CHAT_MSG_PARTY" or event=="CHAT_MSG_PARTY_LEADER" then
+    return self.channel=="PARTY" or self.raid
+  end
   if self.channel=="INSTANCE_CHAT"then return event=="CHAT_MSG_INSTANCE_CHAT" or event=="CHAT_MSG_INSTANCE_CHAT_LEADER"end
   if self.channel=="RAID"then return event=="CHAT_MSG_RAID" or event=="CHAT_MSG_RAID_LEADER" or event=="CHAT_MSG_RAID_WARNING"end
-  return event=="CHAT_MSG_PARTY" or event=="CHAT_MSG_PARTY_LEADER"
+  return false
 end
 function P:InitializeOpenPolicy()
   local options=cfg()

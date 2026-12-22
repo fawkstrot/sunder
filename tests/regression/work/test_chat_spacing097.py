@@ -1336,3 +1336,59 @@ for _,handle in ipairs({self.roomResize,self.resizeHandle})do
 end
 ''','Sunder',lua.globals().vars)
 exercise_motion()
+
+# Raid Chat uses the original native category on both initial display and reflow.
+lua = create_whispers()
+lua.execute("""
+local manager=Core.Components.WindowManager
+room={roomId="party",raid=true,channel="RAID",frame={}}
+function manager:GetChatRoom(frame)if frame==room.frame then return room end end
+TP={}
+local get=Core.GetModule
+function Core:GetModule(name,...)if name=="TextProcessing" then return TP end;return get(self,name,...)end
+date=os.date;strfind=string.find
+ChatTypeInfo={PARTY={id=41},PARTY_LEADER={id=42},RAID={id=43},INSTANCE_CHAT={id=44}}
+CHAT_PARTY_GET="[Party] %s: ";CHAT_PARTY_LEADER_GET="[Party Leader] %s: "
+local profile=Core.db.profile
+profile.timestampAllWindows=true;profile.timestampsEnabled=true;profile.timestampFormat="%H:%M"
+profile.timestampColorEnabled=false;profile.emojisEnabled=false
+""")
+lua.execute(root.joinpath('Modules/TextProcessing.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute("""
+local stamp="|cff999999"..date("%H:%M",1006).."|r "
+local body=": [Party] |Hchannel:PARTY|h[Party]|h |Hplayer:Other:7|h[Other]|h"
+local function check(frame,id,raw,expected)
+ local shown,source=TP:ProcessText(raw,frame,1006,id,17,nil,true)
+ assert(shown==stamp..expected,"unexpected channel presentation: "..shown)
+ assert(source==raw and TP:ProcessText(source,frame,1006,id,17,nil,true)==shown,"raw line changed on reflow")
+end
+for _,name in ipairs({"[Plain Player]","|cffabcdef|Hplayer:Some Player:123|h[Some Player]|h|r"})do
+ local line=name..body
+ check(room.frame,41,"[Party] "..line,"[Party] "..line)
+ check(room.frame,42,"[Party Leader] "..line,"[Party] "..line)
+ check(room.frame,41,line,"[Party] "..line)
+ check(room.frame,42,"|cff40ff40|Hchannel:PARTY|h[Party Leader]|h|r "..line,"|cff40ff40|Hchannel:PARTY|h[Party]|h|r "..line)
+ check({},42,"[Party Leader] "..line,"[Party Leader] "..line)
+ room.raid=false
+ check(room.frame,41,"[Party] "..line,line)
+ check(room.frame,41,line,line)
+ room.raid=true
+end
+local line="[Plain Player]: hello"
+assert(TP:CompactMessageLabels("[12:34] [Party Leader] "..line,room.frame,42)=="[12:34] [Party] "..line)
+assert(TP:CompactMessageLabels("[12:34:56] |Hchannel:PARTY|h[Party Leader]|h "..line,room.frame,42)=="[12:34:56] |Hchannel:PARTY|h[Party]|h "..line)
+assert(TP:CompactMessageLabels("Unknown message",room.frame,nil)=="Unknown message")
+ChatFrameUtil={GetTimestampFormat=function()return "[%H:%M] "end}
+check(room.frame,42,date("[%H:%M] ",1006).."[Party Leader] "..line,"[Party] "..line)
+CHAT_PARTY_LEADER_GET="[Chef de groupe] %s : "
+check(room.frame,42,"[Chef de groupe] [Player] : hello","[Party] [Player] : hello")
+check(room.frame,42,"|cff40ff40[Party Leader]|r "..line,"|cff40ff40[Party]|r "..line)
+check(room.frame,43,"[Raid] "..line,line)
+room.channel="INSTANCE_CHAT"
+check(room.frame,41,"[Party] "..line,"[Party] "..line)
+check(room.frame,44,"[Instance] "..line,line)
+room.raid=false
+check(room.frame,41,"[Party] "..line,line)
+room.channel="PARTY"
+check(room.frame,42,"[Party Leader] "..line,line)
+""")

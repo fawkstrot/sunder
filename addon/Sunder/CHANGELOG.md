@@ -1,7 +1,9 @@
 # Unreleased
 
 - Chat titles and member lists now follow chat text by default. Under **Chat → Appearance → Typography**, choose a separate font or size for either one. Select **Match chat** to reset just that choice.
-- Chat windows have smaller, vertically centered title icons with the same click targets.
+- Chat headers use 12-pixel icons and a new speech bubble. The buttons keep their full click areas.
+- Member lists stay clear of the bottom frame. Guild and Party/Raid hide slivers of rows as you scroll.
+- Raid Chat shows subgroup messages with a **[Party]** label. Using `/party` still sends only to your party. General keeps messages the group window doesn't show.
 - Outside combat, drag the divider beside the expanded people list in an unlocked Whispers, custom group, Guild or Party/Raid window. Two small arrows follow your pointer. Release to save the width for that window or double-click to restore automatic sizing.
 - In **Whitelist**, enable **Auto-accept party invite suggestions** for a trusted character. When you lead a party, Sunder can approve players they suggest through WoW. Direct invitations and reset requests have separate permissions.
 - `Sunder Reset` now addresses the requester in party chat. The first reply flags a needed leadership transfer and recommends a wait near the hourly limit, before anyone logs out. The result or cancellation waits for the requester to be back online.

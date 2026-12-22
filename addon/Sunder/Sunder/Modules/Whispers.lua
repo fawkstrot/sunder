@@ -8,7 +8,7 @@ Core.defaults.profile.whispers = {
   minimizedPreviewUntilRead = true, minimizedPreviews = true, minimizedPreviewRows = 5, minimizedPreviewTime = 20,
   conversationLayout = "list", singleRowHeader = false, hubMatchChat = true, hubUseChatFade = true,
   headerFont = "INHERIT", headerFontFlags = "", headerFontSize = 14, tabFontSize = 12,
-  toolbarIconSize = 19, headerPadding = 7, toolbarSpacing = 3,
+  toolbarIconSize = WM.HEADER_ICON_SIZE, headerPadding = 7, toolbarSpacing = 3,
   conversationTabWidth = 170, conversationTabHeight = 28, tabPadding = 6,
   minimizeEdge = "TOP",
   hubBackgroundColor = {r = 0.035, g = 0.04, b = 0.05},

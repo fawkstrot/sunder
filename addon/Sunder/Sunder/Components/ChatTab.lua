@@ -131,14 +131,14 @@ function ChatTabMixin:UpdateTitleDecoration()
       key = self.chatFrame == _G.ChatFrame2 and "read" or self.chatFrame.isTemporary and "reply" or "inbox"
     end
     if not TITLE_ICONS[key] then key = "inbox" end
-    local icon = self.titleIcon
+    local icon, manager = self.titleIcon, Core.Components.WindowManager
     if icon.sunderTitleKey ~= key then
-      icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\"..key..".tga")
+      icon:SetTexture(key == "inbox" and manager.CHAT_TITLE_TEXTURE or "Interface\\AddOns\\Sunder\\Media\\Icons\\"..key..".tga")
       icon.sunderTitleKey = key
     end
-    local size = math.max(10, math.min(18, tonumber(profile.chatTitleIconSize) or 14))
+    local size = manager:TitleIconSize()
     icon:SetSize(size, size); icon:ClearAllPoints(); icon:SetPoint("LEFT", getLeftTextPadding(), 0)
-    Core.Components.WindowManager:StyleTitleIcon(icon,hovered)
+    manager:StyleTitleIcon(icon,hovered)
     icon:SetShown(enabled)
   end
   if not self.selectionLine then

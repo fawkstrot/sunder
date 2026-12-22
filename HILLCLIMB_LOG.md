@@ -229,3 +229,23 @@ Use shared Fonts resolution and WindowManager metrics. Disprove with conflicting
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 5 | PASS | - | BASELINE | Ten focused and all 36 roots passed. Matching default sizes hid different title and list sources. Appearance lacks controls for either role. |
 | 1 | 5 / 5 | PASS | PASS | KEPT | Shared label roles and explicit live tab measurement passed twelve focused roots, 36 full roots, 21 named tests, both simulator styles, ZIP checks and the Forever dry run. Two independent reviewers approved the complete change. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Small title icons, people list clipping and Raid Chat
+
+Start at `f582c73` on the clean `codex/sunder-divider` worktree. Score one point per complete case. Keep the same synthetic data, count no partial gains and allow no regression in the existing checks.
+
+The player added subgroup visibility to this delivery before the first trial. The first four cases are unchanged. The existing raid filter test at the baseline also confirms that the room rejected party traffic while General hid it.
+
+1. Shared header actions show centered 12-unit artwork. Chat targets stay 24 units or wider and row actions retain their own styling.
+2. Ordinary chat titles share a new legible message silhouette at 12 units. Keep native conversation art, alternate tab meanings, hidden marks and non-title icons intact.
+3. Raid, Party, Guild and Whispers people lists keep clipped names, details and controls inside the lower rim. Scroll to the last entry after fractional movement, resize and reuse.
+4. Inspect the result in standalone and Ellesmere. In a 618 × 254 ten-member Raid and a 618 × 277 Guild window, five complete 32-unit rows must fit and no sixth name may cover the border. Check another height, a scroll endpoint and both frame styles.
+5. Raid Chat receives normal and leader party events once while keeping raid, leader and warning traffic, unread counts and native input selection intact. General suppresses only traffic the active room accepts.
+6. Show one [Party] marker on subgroup lines within Raid Chat, preserving player links, bodies, original text and ordinary Party and General presentation. Handle retained messages on channel changes.
+
+Use WindowManager to share the header metric and keep the actual list viewport clear of the frame. Disprove with small-scale artwork checks, a clipped final member, a changed hit target or a broken rail. Require focused and full suites, named simulator cases, visual comparisons, both packages, a Forever dry run and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 6 | PASS | - | BASELINE | All 12 focused and 36 standard roots passed. Both styles had 14-unit art and no bottom clearance. The two compact bronze samples showed the sixth name through the rim, with eight units above and seven below the frame. |
+| 1 | 6 / 6 | PASS | PASS | KEPT | Shared 12-unit marks, protected list viewports and labeled subgroup traffic passed all six cases. All 36 roots and 21 named tests passed. Both visual checks and packages passed. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |

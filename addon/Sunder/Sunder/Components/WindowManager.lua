@@ -22,6 +22,13 @@ Manager.WINDOW_MIN_HEIGHT=220
 Manager.MINIMUM_WIDTH_FLOOR=280
 Manager.MINIMUM_HEIGHT_FLOOR=160
 Manager.HEADER_TITLE_GAP=3
+Manager.HEADER_ICON_SIZE=12
+function Manager:TitleIconSize()
+  return math.max(10,math.min(18,tonumber(Core.db.profile.chatTitleIconSize) or self.HEADER_ICON_SIZE))
+end
+-- The bevel and its cut corners sit inside the window. Clip the actual list
+-- above them, even on profiles with no content padding.
+function Manager:PeopleListBottomInset() return math.max(5,self:BodyPadding()) end
 function Manager:HeaderHeight() return Constants.DOCK_HEIGHT end
 function Manager:HeaderRowHeight() return Constants.DOCK_ROW_HEIGHT end
 function Manager:HeaderRowInset() return (self:HeaderHeight()-self:HeaderRowHeight())/2 end
@@ -135,6 +142,7 @@ function Manager:RefreshWindowMinimums()
   if self.WindowGeometryChanged then self:WindowGeometryChanged() end
 end
 local ICONS="Interface\\AddOns\\Sunder\\Media\\Icons\\"
+Manager.CHAT_TITLE_TEXTURE=ICONS.."chat-title.tga"
 -- A shallow bevel with lit top/left edges and subdued bottom/right edges.
 -- Points are relative to the actual surface so the rim follows resize and clipping.
 local bronzeSegments={
@@ -835,7 +843,7 @@ end
 function Manager:StyleHeaderAction(button)
   if not button.sunderHeaderAction then
     if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true)end
-    button.icon:SetSize(14,14)
+    button.icon:SetSize(self.HEADER_ICON_SIZE,self.HEADER_ICON_SIZE)
     -- Follow the glyph through press and count offsets without darkening the hit area.
     local shade=button:CreateTexture(nil,"BORDER")
     shade:SetPoint("TOPLEFT",button.icon,"TOPLEFT",-1,1)

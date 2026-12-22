@@ -231,10 +231,40 @@ end
 assert(Party.sessionKey==session and Party.room:WorkspaceName()=="Raid Chat" and Party.configuredType=="RAID")
 assertRoomInput("RAID")
 assert(Party.totalCount==40 and #Party.rows<40,"raid roster is not virtualized")
-assert(partyFilters.CHAT_MSG_PARTY(frame,"CHAT_MSG_PARTY") and not partyFilters.CHAT_MSG_RAID(frame,"CHAT_MSG_RAID"))
-assert(partyFilters.CHAT_MSG_PARTY(ChatFrame1,"CHAT_MSG_PARTY"),"open room leaked group chat to General")
+do
+ local scroll,step=Party.scroll,Party.rowHeight
+ local offset=(8-scroll:GetHeight())%step
+ scroll:SetVerticalScroll(offset);Party:RenderRoster()
+ local partial=math.floor((offset+scroll:GetHeight())/step)+1
+ assert(Party.rows[partial-1]:IsShown() and not Party.rows[partial]:IsShown(),"sliver of another name at the lower edge")
+ scroll:SetVerticalScroll(offset+step);Party:RenderRoster()
+ assert(Party.rows[partial-1].member==Party.filtered[partial] and Party.rows[partial-1]:IsShown(),"clipped player did not reappear")
+ scroll:SetVerticalScroll(step-7.5);Party:RenderRoster()
+ assert(not Party.rows[1]:IsShown() and Party.rows[2]:IsShown(),"top sliver left a clipped class line")
+ scroll:SetVerticalScroll(0);Party:RenderRoster()
+ assert(Party.rows[1]:IsShown() and Party.rows[1].member==Party.filtered[1])
+end
+do
+ local other=CreateFrame("Frame")
+ for _,event in ipairs({"CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_RAID_WARNING"})do
+  local filter=partyFilters[event]
+  assert(not filter(frame,event),"Raid Chat dropped "..event)
+  assert(filter(ChatFrame1,event),"duplicate in General for "..event)
+  assert(not filter(other,event),"unrelated tab lost "..event)
+ end
+ assert(not partyFilters.CHAT_MSG_INSTANCE_CHAT(ChatFrame1,"CHAT_MSG_INSTANCE_CHAT"),"General hid traffic the room rejected")
+ h:SetMinimized(true,true)
+ Party:OnGroupMessage("CHAT_MSG_PARTY","LocalGUID")
+ assert(Party.unread==0,"own party message became unread")
+ Party:OnGroupMessage("CHAT_MSG_PARTY","OtherGUID")
+ Party:OnGroupMessage("CHAT_MSG_PARTY_LEADER","LeaderGUID")
+ assert(Party.unread==2 and partyFilters.CHAT_MSG_PARTY(ChatFrame1,"CHAT_MSG_PARTY"))
+ h:SetMinimized(false,true)
+ assert(Party.unread==0 and window.editBox.inputType=="RAID")
+end
 instanceParty=true;Party:RefreshRoster();assert(window.editBox.inputType=="INSTANCE_CHAT")
 assertRoomInput("INSTANCE_CHAT")
+assert(not partyFilters.CHAT_MSG_PARTY(frame,"CHAT_MSG_PARTY") and not partyFilters.CHAT_MSG_INSTANCE_CHAT(frame,"CHAT_MSG_INSTANCE_CHAT"))
 instanceParty=false;partyRaid=false;partyActive=false
 Party:RefreshRoster();drain();assert(not Party:CanSend() and not window.editBox:IsShown() and Party.totalCount==0)
 assert(Party.conversationLabel:GetText()=="Previous group" and #Core.db.char.partyRoomHistory.lines==1, "left caption="..tostring(Party.conversationLabel:GetText()).." history="..#Core.db.char.partyRoomHistory.lines)
@@ -374,6 +404,12 @@ for _,room in ipairs({Party,G})do
  assert(reprocessed==1 and smf.roomLabelOwner==room,"late room binding retained General-formatted rows")
  assert(smf.state.scrollIndex==3 and smf.state.messageOffset==7 and restoredIndex==nil,"late binding lost readback position")
  room:LayoutWindow(ui:GetChatWindow(room.frame));assert(reprocessed==1,"ordinary room layout reformatted all rows")
+ if room==Party then
+  partyRaid=true;Party:RefreshRoster();Party:LayoutWindow(ui:GetChatWindow(room.frame))
+  assert(reprocessed==2,"joining Raid Chat did not reformat retained subgroup lines once")
+  partyRaid=false;Party:RefreshRoster();Party:LayoutWindow(ui:GetChatWindow(room.frame))
+  assert(reprocessed==3 and smf.state.scrollIndex==3 and smf.state.messageOffset==7,"return to party lost room labels or readback")
+ end
  smf.RefreshLayout=original;smf.SetScrollPosition=oldScroll;smf.state.scrollIndex,smf.state.messageOffset=oldIndex,oldOffset
 end
 """)

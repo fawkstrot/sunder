@@ -1114,7 +1114,8 @@ function W:InterfaceTextSize()
   return self:UsesChatAppearance() and math.max(8, math.min(32, tonumber(Core.db.profile.tabFontSize) or 13)) or metric("tabFontSize", 12, 10, 18)
 end
 function W:ToolbarIconSize()
-  return self:UsesChatAppearance() and math.max(10, math.min(18, tonumber(Core.db.profile.chatTitleIconSize) or 14)) or metric("toolbarIconSize", 19, 12, 22)
+  local wm=Core.Components.WindowManager
+  return self:UsesChatAppearance() and wm:TitleIconSize() or metric("toolbarIconSize", wm.HEADER_ICON_SIZE, 12, 22)
 end
 function W:HeaderPadding()
   return self:UsesChatAppearance() and math.max(4, math.min(12, tonumber(Core.db.profile.textLeftPadding) or 4)) or metric("headerPadding", 7, 4, 16)
