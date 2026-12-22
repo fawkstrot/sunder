@@ -324,7 +324,7 @@ for _, command in ipairs({"messages","favorites","raid","protect","fish options"
 end
 config:OnSlashCommand("raid"); assert(destination == "party")
 config:OnSlashCommand("auctions options"); assert(destination == "auctions")
-assert(core.NewsEntries[1].name=="Unreleased")
+assert(core.NewsEntries[1].name=="Sunder 0.10.0-alpha.5 (2026-12-22)")
 for _,release in ipairs(core.NewsEntries) do
   for _,item in ipairs(release.items) do
     assert(not item:find("+-",1,true) and not item:match("%+%s*$"))

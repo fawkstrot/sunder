@@ -249,3 +249,20 @@ Use WindowManager to share the header metric and keep the actual list viewport c
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 6 | PASS | - | BASELINE | All 12 focused and 36 standard roots passed. Both styles had 14-unit art and no bottom clearance. The two compact bronze samples showed the sixth name through the rim, with eight units above and seven below the frame. |
 | 1 | 6 / 6 | PASS | PASS | KEPT | Shared 12-unit marks, protected list viewports and labeled subgroup traffic passed all six cases. All 36 roots and 21 named tests passed. Both visual checks and packages passed. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Prepare Sunder 0.10.0-alpha.5 for Forever
+
+Release all work through `434765e` on `codex/release-alpha-5`. All four checkouts started clean. Local master advanced from `d49c429` to that base without a merge conflict. Every local tip and remote master at `71f5d80` is included. The last tag and upload were Alpha 4. Keep them immutable.
+
+Score one point per complete case on the same integrated tree. No partial credit or regression. The release candidate needs all three before tagging.
+
+1. Both TOCs, the first news entry, its test and the versioned changelog agree on Alpha 5. Keep previous releases and the database schema intact.
+2. The dated notes accurately summarize the changes since Alpha 4, controls, defaults, limits and upgrade route. The in-game summary and both distribution channels agree.
+3. Prepare the Alpha artifacts for project 1798860 and Forever 1.60.1. Verify the clean and manual upgrade file sets and hashes against source. Validate the installed baseline before any replacement.
+
+Hypothesis for the first trial is that metadata and notes alone can deliver the combined addon. Reject any implementation drift, version mismatch, unintended file or failed check. Require the five focused roots, the 36-root suite, package, dry run and independent review. Record installation, remote CI, rehearsal, upload and public visibility separately in [release history](docs/RELEASING.md#upload-history) and [context](docs/CONTEXT.md).
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 3 | PASS | - | BASELINE | Five focused and all 36 roots passed. The installed 265 files and loader matched the prior packages. Both TOCs still named Alpha 4 and the news was undated. Preparation correctly rejected the new tag. |
+| 1 | 3 / 3 | PASS | PASS | KEPT | Versioned metadata, matching player notes and checked Alpha archives passed. Five focused and all 36 roots, both package commands and the Forever dry run passed. Two independent reviewers approved the full candidate. [Details](docs/CONTEXT.md). |

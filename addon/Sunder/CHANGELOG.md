@@ -1,93 +1,32 @@
 # Unreleased
 
-- Chat titles and member lists now follow chat text by default. Under **Chat → Appearance → Typography**, choose a separate font or size for either one. Select **Match chat** to reset just that choice.
-- Chat headers use 12-pixel icons and a new speech bubble. The buttons keep their full click areas.
-- Member lists stay clear of the bottom frame. Guild and Party/Raid hide slivers of rows as you scroll.
-- Raid Chat shows subgroup messages with a **[Party]** label. Using `/party` still sends only to your party. General keeps messages the group window doesn't show.
-- Outside combat, drag the divider beside the expanded people list in an unlocked Whispers, custom group, Guild or Party/Raid window. Two small arrows follow your pointer. Release to save the width for that window or double-click to restore automatic sizing.
-- In **Whitelist**, enable **Auto-accept party invite suggestions** for a trusted character. When you lead a party, Sunder can approve players they suggest through WoW. Direct invitations and reset requests have separate permissions.
-- `Sunder Reset` now addresses the requester in party chat. The first reply flags a needed leadership transfer and recommends a wait near the hourly limit, before anyone logs out. The result or cancellation waits for the requester to be back online.
-- The shield on Home and Ellesmere Quick access now has a transparent background.
+# 0.10.0-alpha.5 (2026-12-22)
 
-- Editing a pasted profile string now disables both import actions until you click **Accept** again. A pending confirmation can no longer apply an earlier string. After editing the name, press Enter before choosing **Import as new**.
-- The colored edge in Whispers marks only the selected person. Unread conversations keep their badges. Guild and Party leave more room for messages below the caption.
-- The minimap’s **Chat windows** menu groups General’s actions under its name. Visibility explains which windows dim, Messages names phrase filters in the menu, and Stun Meters identifies your current target and optional focus.
+For WoW Forever 1.60.1. Open `/sunder` for one settings window, with shortcuts to chat rooms, search and saved conversations. In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. Edit UI, fonts and skins still work.
 
-- Sunder now has one settings window. Open it with `/sunder` or choose **Sunder → Settings → Quick access → Open Sunder settings** in Ellesmere. Ellesmere search lists the shortcut. Use Sunder’s menu for individual options. Edit UI still opens the relevant Sunder page, and optional fonts, accents and window skins remain available.
+## Chat and windows
 
-- Changing chat text size updates wrapped messages immediately. Narrow Guild and Party captions shorten on screen and show the full text on hover. Guild information tabs, member details and conversation tabs stay legible after resizing.
-- Window menus identify the current window. Whispers leaves out redundant moves. Copy messages and Diagnostics start at the top left.
-- **Chat → Windows** puts the window name, width and height together. Open **Position and collapse** to center or place one window. **Layout tools and size limits** groups Edit layout, Show all windows, shared minimums and the optional Ellesmere Edit UI link.
-- **Match size…** now shows the selected window, the source and the resulting dimensions together. **Copy once** is the default. Turn on sync to link width, height or both. The action and **Cancel** return to the selected window.
+- In **Chat → Windows**, choose **Match size…** to copy another window’s live width, height or both. Copy once or keep them in sync. Locking pauses matching.
+- Outside combat, drag the divider in an unlocked Whispers, Guild or Party/Raid window to give long names more room. Each window remembers its width. Double-click the divider to reset it.
+- Titles and member names follow chat text by default. Set a different font or size for either in **Chat → Appearance**. Smaller header icons keep their full click areas, and member names stay inside the frame.
+- Chat defaults to 5% opacity in combat and 35% when idle. Adjust both with `/sunder opacity`. Combat Log stays visible.
+- Raid Chat shows subgroup messages with a **[Party]** label. `/party` still reaches only your subgroup. Guild Chat repairs missing subscriptions and recalls recent messages received while closed.
+- Use `/sunder search` to search live and saved chat, or press Ctrl+F over a transcript outside combat. Enter follows the chat you selected. The slash key opens General.
+- Sort Whispers by name, unread count or activity. Battle.net messages show the sender’s WoW character when known and keep replies tied to the verified account.
+- Fixed chat falling behind during message bursts, errors near date dividers and invisible chat controls blocking clicks. Editing a profile string now requires accepting it again before import.
 
-- The redesigned menus and window controls now use the game language in German, Spanish (Spain), French, Italian, Korean, Brazilian Portuguese, Russian, Simplified Chinese and Traditional Chinese.
+## Group tools and activities
 
-- Settings now line up categories and indent their pages. Home shows the active profile and eight icon shortcuts, including window and appearance settings. Help & about groups commands by task and includes diagnostics. Profiles separates switching, transfer and maintenance.
-- Item Protection distinguishes saved copies from active locks and has one bag padlock setting. Whitelist shows permissions and removal for the selected character.
-- Fishing shows the active key action and reveals gear, macro and lure settings when needed. Auctions lists the watched items and accepts minimum profit in gold, silver and copper.
-- Nameplates separates friendly display, plate overrides and world graphics. Stun Meters puts preview beside the tracking status and lets you search by spell name or rank ID. A pending filter reset can no longer clear a different profile.
+- In **Whitelist**, choose whose group invitations to accept automatically, whose suggested invites to approve while leading a party and who can request resets. All three permissions start off.
+- An authorized player can type `Sunder Reset` in party chat to reset **all eligible instances**. The first reply flags any leadership change or estimated wait before logout. The reset requires the requester to be offline and you to be leader. Results go to party chat after they return.
+- **Nameplates** adds adjustable group health bars where WoW allows them. New profiles start with party and raid bars. Existing disabled profiles stay off. Dungeons and raids can use a different display.
+- **Auctions** is enabled by default. Use `/sunder auctions` at a faction auction house to compare listings, spot below-vendor prices and review confirmed trades. You confirm purchases and sales in WoW.
+- **Stun Meters** is optional. Track crowd control on your target, focus or enemy nameplates. Try `/sunder stuns preview` with sample effects.
+- With Fishing Mode active, `/sunder fish lure on` lets your fishing key apply a missing lure. Item Protection now flags saved locks that need attention.
 
-- Window dimensions and Fishing controls catch up when you leave an unchanged field. Pending edits stay intact. Phrase filters appear below the button that reveals them. Watchlists wrap, and multiline editors show saved text from the top left.
-- Windows and Visibility use the same names for each room. A single matched dimension leaves related actions together. Appearance shows the active frame below the Automatic choice. World and camera links directly to Plate overrides.
-- Windows is the first page under Chat. Appearance previews font, color, padding and frame changes. Messages collects timestamps and keeps active phrase filters visible. More options open in place without changing saved values.
-- Visibility combines combat and idle dimming, native fading and the Normal, Reduced and Off motion choices. Whispers now owns its conversation layout. Find Guild and Party & Raid next to it, and open Help & about → Practice for sample chat.
+**Upgrading** — Existing Sunder users can use the clean ZIP. For a first migration from ROTBOT Forever, back up your account data and use the manual upgrade ZIP once. Keep the data loader enabled through a successful login and logout.
 
-- New profiles show class-colored party and raid health bars on accessible friendly plates. Choose your raid subgroup, adjust width and height or compare with Blizzard bars in dungeons. Existing disabled profiles stay off.
-
-- Open rooms, search and saved conversations from Home or the minimap menu. Home also opens favorite contacts. Settings step aside when a window opens. Key bindings, commands and shortcuts now use readable names. Updates between numbered builds show the new version notice.
-- Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
-- Sort open conversations by displayed name, unread count or recent activity. Long Whispers lists keep their place. A recycled row cannot redirect a pending action. You can read and close an existing Battle.net conversation while presence is unavailable. Search and practice stay readable in compact windows. Samples stay separate from real contacts and groups.
-- Room creation leaves reserved General and Combat Log slots intact. Party Chat respects manual-only mode after combat and handles unknown member levels. Opening Previous groups keeps live Party unread counts until you return to live chat.
-- Item Protection reports a saved lock that needs attention. Auction recommendations update after purchases and market changes. Fishing, Nameplates and Stun Meters give clearer feedback about unavailable settings.
-
-- Party reset confirmations now address the requester by name and show the server time of the reset when they return. On Forever, Sunder warns at four and five confirmed resets of the same dungeon for that player in a rolling hour. The estimate only includes resets this character handled.
-
-- Type a few letters in Whitelist and press Tab to complete a name from whisper contacts, friends or rosters. On Forever, full names work with or without `-Forever`. Existing grants carry over. Party requests accept `sunder reset` in any capitalization and explain why a request could not start.
-
-- Grant individual characters permission to auto-accept group invites or request an instance reset in party chat. Sunder acknowledges the request once, resets as soon as the requester is offline and you have leadership, then posts the results after the requester reconnects.
-- The Whitelist character picker shows “No characters yet” when empty and “Select a character” when a saved character needs to be chosen.
-
-- Show an identified Battle.net friend's WoW character name directly in Whispers. Resolve game sessions when Battle.net's primary presence is the desktop app, handle native account-name tokens in sender links, and retain receipt character names across transcript rebuilds and saved history.
-
-- Fishing Mode can now use your fishing key to apply a missing lure. Enable it with `/sunder fish lure on`. Choose the best available bonus or a specific lure, see the remaining time and get a low-stock warning. If your chosen lure is unavailable, the key still casts.
-
-- All history search now combines matching journal and room copies of Party messages and whispers even when their sender labels differ.
-
-- Prefer the verified native Battle.net account target when replying from a short name. Show an on-screen and chat warning when Battle.net reports an undeliverable whisper and include its timing in `/sunder debug`.
-
-- Keep dimmed Whispers selected for Enter and allow replies to a verified Battle.net recipient while profile details are unavailable. The debug report shows the last reply channel and outgoing whisper event.
-
-- Distinguish Battle.net conversations from character whispers, verify account identity during reply and history replay, and reduce friend-list scans while saving.
-
-- Fixed repeated Lua errors in chat when date dividers appear alongside messages with restricted layout data.
-- Fixed Battle.net whisper recipients when selecting a live conversation or reopening saved history on WoW Forever.
-- Chat windows dim to 5% in combat by default, with the Combat Log exempt. Customize combat, idle and normal opacity, switch idle dimming on or off per window, and choose whether hovering or new messages restore visibility.
-- Reorganized Sunder settings into named sections visible in both the standalone panel and Ellesmere. Whispers groups have direct controls, and legacy message fading lives on its own page. Open `/sunder opacity` to go directly to the new controls.
-
-- Fixed General falling behind during rapid chat bursts. Incoming lines stay within the live scroll animation's range, and new rows appear only after layout.
-
-- Added Stun Meters, an opt-in countdown stack for crowd control on your target and optional focus. Track effects across classes, distinguish your effects by color and label, choose growth and ordering, and filter known abilities by class. Open `/sunder stuns` to configure it or try the sample encounter.
-- Fixed live Stun Meters startup on Forever. The aura stack now uses the Blizzard frame type and subscribes after its layout is visible. Tracking shows a status message if native startup fails.
-- Stun Meters defaults to a framed cast-bar style with textured source colors, a drain spark and a fixed countdown readout with tenths below five seconds. The original Compact style remains available.
-- Stun Meters can show compact crowd-control bars under visible enemy nameplates, with optional target and focus deduplication. Preview the layout without a target from the Enemy nameplates settings.
-- Added Auctions for WoW Forever faction houses, enabled by default. The scan results rank relist candidates and below-vendor deals, show current price tiers and baseline progress, and refresh while open. The trade log matches player-confirmed buys, postings, and collected auction mail to trial lots.
-- Open **Window settings** to see and edit the current dimensions. Choose **Match size…** to copy another window once or keep following its width, height or both. **Copy size to…** lets you select several destinations. Locking a window pauses its matches.
-- Chat windows use a fixed 28-unit title bar and a shaded lower seam. Bronze mode uses Blizzard's native header art when available. Removed the header gap and title-bar presets.
-- Simplified chat headers with unboxed icons and one reversible collapse arrow. Open the window menu to lock, arrange or configure a window. Less frequent actions move into the menu at narrow widths.
-- Drag the title bar to move a chat window. Header unread counts fit between the title icon and name, with a dim zero and a slow gold pulse on new unread messages.
-- Added a shared Aged bronze chat window frame that follows Ellesmere's Forever look by default. Choose the bronze or neutral frame directly in Appearance.
-- The bronze frame also follows mixed Ellesmere setups when the damage meter or minimap uses Forever.
-- Clipped bronze window backing to the same angled corners as the rim, including collapsed title bars.
-- Delete custom Whispers groups from their title-bar menu. Their conversations, drafts and history return to Whispers.
-- Sending a whisper selects and reveals its conversation. Confirmed-online names stand out in one flat people list. Incoming Battle.net whispers prefer the sender's online WoW character when available, with replies routed to the same Battle.net account.
-- Search live and saved chat through a title-bar magnifier, Ctrl+F over chat, or `/sunder search`. Browse newest-first results, switch scopes and copy a result or page.
-- Enter follows the explicitly selected chat and restores its recipient or channel. The slash shortcut opens General for commands.
-- Fixed invisible native chat buttons blocking mouse input over the game world.
-- Skip empty WoW Forever chat messages before adding timestamps, including when rebuilding scrollback.
-- Guild Chat repairs missing native subscriptions and suppresses General duplicates only while its receiver is ready.
-- Guild Chat remembers recent messages received while its room is closed and shows them when reopened.
-- Nameplates adds optional native distance, visibility, opacity, scale, world graphics and camera controls with current and inherited setting feedback.
-- Fixed a blank settings window and an error in the Friendly display size readout.
+**Alpha limits** — Live raid delivery, dungeon nameplates and native group actions still need in-game verification. Check protected items before selling, trading or destroying them.
 
 # 0.10.0-alpha.4 (2026-11-19)
 

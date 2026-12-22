@@ -4,7 +4,7 @@ Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conver
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-The latest recorded upload is **0.10.0-alpha.4** for WoW Forever 1.60.1. Local changes are listed under **Unreleased** in the [changelog](addon/Sunder/CHANGELOG.md). Other clients still require direct validation.
+**[0.10.0-alpha.5](addon/Sunder/CHANGELOG.md#0100-alpha5-2026-12-22)** targets WoW Forever 1.60.1. See the [upload history](docs/RELEASING.md#upload-history) for verified builds. Other clients still require direct validation.
 
 ## Get started
 

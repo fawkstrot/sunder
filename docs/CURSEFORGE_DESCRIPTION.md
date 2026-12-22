@@ -1,6 +1,6 @@
 # Sunder
 
-> **Draft for the next tagged build.** This text includes Unreleased changes beyond 0.10.0-alpha.4. Check it against the tag and remove this note before publishing.
+> **Listing draft for 0.10.0-alpha.5.** Remove this note before updating the listing.
 
 **Ancient craft. Modern utility.**
 
@@ -34,7 +34,7 @@ Mark individual bag items with visible lock badges and quick bag controls. Sunde
 - **Nameplates** has controls for friendly names, health bars and individual native settings. See the current value and what will be restored when you release an override.
 - **Auctions** tracks a watchlist and budgets, ranks observed listings and records auction activity. Use `/sunder auctions` to review the current data.
 - **Stun Meters** shows crowd control countdowns on your target, with optional focus and nameplate displays. Use `/sunder stuns preview` to see sample effects.
-- **Whitelist** lets you grant a specific character permission to have group invites accepted automatically or to request an instance reset in party chat. Both permissions start off.
+- **Whitelist** lets you automatically accept a character’s group invites, approve players they suggest while you lead a party, or let them request a reset of all eligible instances in party chat. Each permission starts off.
 
 ## Your interface
 

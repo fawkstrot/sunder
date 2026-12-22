@@ -66,11 +66,15 @@ Fixed repeated keyboard errors and a reload-time room history error. Improved Co
 Added optional Fishing Mode and equipment-set macro, cascading font and bubble controls, and opt-in native friendly nameplate settings. See the feature guides for setup and current alpha verification limits.
 ]]}})
 
-table.insert(Core.NewsEntries, 1, {name = "Unreleased", items = {[[
-- Find chat rooms, saved conversations and search on Home or right-click the minimap button.
-- Open Help & about for commands, keyboard shortcuts and compatibility details.
-- Use the same settings in Sunder and Ellesmere. Reset one feature at a time without reloading.
-- Sort open conversations by name, unread count or recent activity. Samples stay separate from real groups.
-- Search stays readable as font sizes change. Browse long Whispers lists without losing your place.
-- Item Protection shows when a saved lock needs attention. Unprotect an item before moving or using it.
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.5 (2026-12-22)", items = {[[
+- Open /sunder for one settings window and shortcuts to chat, search and history. Ellesmere Quick access opens the same window.
+- Use Match size in Chat > Windows to copy or follow a window’s live dimensions. Drag a people list divider to resize it, or double-click to reset.
+- Titles and member names follow chat text. Customize them in Chat > Appearance. Use /sunder opacity to adjust combat and idle dimming.
+- Raid Chat marks subgroup messages with [Party]. Sending with /party still reaches only your subgroup.
+- Search live and saved messages with /sunder search. Sort Whispers by name, unread count or activity. Battle.net replies keep the account target.
+]],[[
+- Whitelist has separate permissions for invites, invite suggestions and Sunder Reset. Each starts off. Reset advice arrives in party chat before logout.
+- Adjust group health bars in Nameplates. New profiles start with party and raid bars where WoW allows them.
+- Compare faction auction listings with /sunder auctions. Try optional crowd control timers with /sunder stuns preview.
+- Let the Fishing Mode key apply a missing lure with /sunder fish lure on. Check Item Protection for saved locks that need attention.
 ]]}})
