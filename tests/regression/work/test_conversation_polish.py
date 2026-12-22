@@ -1,15 +1,17 @@
 exec(open('work/test_unified_style.py',encoding='utf-8').read())
 lua.execute('''
--- Copy the rendered font, not merely an inherited object left behind by a skin.
+-- A third-party skin on General must not override the shared title role.
 local methods=getmetatable(UIParent).__index
 function methods:SetFont(path,size,flags) self.font={path,size,flags} end
 local face=UIParent:CreateFontString()
 function face:GetFont() return "ActualChat.ttf",9,"OUTLINE" end
 function face:GetFontObject() return "SunderChatDockFont" end
 ChatFrame1Tab={Text=face}
-cfg.hubMatchChat=true;Core.db.profile.tabFontSize=9
+cfg.hubMatchChat=true;Core.db.profile.tabFontSize=9;Core.db.profile.messageFontSize=15
 W:RefreshHubStyle()
-assert(W.hubTitle.font[1]=="ActualChat.ttf" and W.hubTitle.font[2]==9 and W.hubTitle.font[3]=="OUTLINE")
+assert(W.hubTitle.font[1]=="Fonts/FRIZQT__.TTF" and W.hubTitle.font[2]==15 and W.hubTitle.font[3]=="")
+assert(select(2,face:GetFont())==9)
+Core.db.profile.messageFontSize=nil
 assert(not W.hubActionButtons.Pin:IsShown() and not W.hubActionButtons.Favorite:IsShown())
 -- Isolate a regular group for native order, sorting, pinning and drag/edge-scroll.
 Core.db.char.messageWorkspaces.sortTest={name="Friends",hubWidth=540,hubHeight=340,hubPoint="CENTER",hubX=0,hubY=0,keepMessagesOpen=true}

@@ -23,6 +23,36 @@ local function walk(t)
  for k,v in pairs(t.args or {}) do counts[k]=(counts[k] or 0)+1;if v.type=="group" then walk(v) end end
 end
 walk(options)
+do
+ local t=appearance.args.typography.args
+ local dispatch,path=core.Dispatch,modules.Ellesmere.GetFontPath
+ local changes=0
+ function core:Dispatch(_,key) assert(key=="font");changes=changes+1 end
+ function modules.Ellesmere:GetFontPath() return "Global.ttf" end
+ local last=t.source.order
+ for _,role in ipairs({{"windowTitleFont",18},{"memberListFont",32}}) do
+  local key,max=unpack(role)
+  local face,size=t[key],t[key.."Size"]
+  assert(face and size and counts[key]==1 and counts[key.."Size"]==1,"missing or duplicate typography pair: "..key)
+  assert(face.type=="select" and size.type=="select" and not face.hidden and not size.hidden)
+  assert(last<face.order and face.order<size.order and size.order<t.details.order)
+  last=size.order
+  assert(face.get()=="" and size.get()==0 and face.values()[""]=="Match chat" and size.values[0]=="Match chat")
+  assert(face.sorting()[1]=="" and face.values()["Game default"]=="Game default")
+  core.db.profile[key]="Missing font"
+  assert(face.values()[face.get()] and face.values()[face.get()]:find("Missing font",1,true),"missing saved face left the picker blank")
+  assert(core.db.profile[key]=="Missing font")
+  core.db.profile[key]=""
+  assert(size.sorting[1]==0 and #size.sorting==max-6)
+  for n=8,max do assert(size.sorting[n-6]==n and size.values[n]==tostring(n)) end
+  face.set(nil,"Game default");size.set(nil,max)
+  assert(core.db.profile[key]=="Game default" and core.db.profile[key.."Size"]==max)
+  assert(not t.source.name():find("all chat text"))
+  face.set(nil,"");assert(face.get()=="" and size.get()==max);size.set(nil,0)
+ end
+ assert(changes==8)
+ core.Dispatch,modules.Ellesmere.GetFontPath=dispatch,path
+end
 assert(counts.messageFontSize==1 and counts.editBoxFontSize==1 and counts.hubBackgroundColor==nil)
 for _, key in ipairs({"tabMessageSpacing", "tabFont", "tabFontFlags", "tabTextColor", "tabHighlightTextColor", "textLeftPadding",
  "headerBackgroundColor", "tabMessageSeparatorColor", "compact", "headerFont", "headerFontFlags", "headerFontSize", "toolbarIconSize",
@@ -141,6 +171,18 @@ Core.db.profile.chatTitleIcons=true;Core.db.profile.chatSelectionIndicator=true
 ChatFrame1=CreateFrame("Frame","ChatFrame1",UIParent);ChatFrame1.isDocked=true
 GENERAL_CHAT_DOCK.selected=ChatFrame1
 local tab=makeTab(ChatFrame1);tab:UpdateTextLayout()
+assert(tab.Text:GetWidth()==50,"native title kept its original text box")
+function tab.Text:GetUnboundedStringWidth()return 68.2 end
+tab:UpdateTextLayout()
+assert(tab.Text:GetWidth()==69,"native title did not remeasure the actual font")
+local header=tab:GetParent()
+header.windowActionWidth,header.windowTitleInset=header:GetWidth()-110,8
+ChatFrame1.isDocked=false;tab:UpdateTextLayout()
+assert(tab:GetWidth()<=102 and tab.Text:GetWidth()+tab.Text.points.LEFT.x+vars[2].TEXT_RIGHT_PADDING<=102,
+ "detached title crossed the header actions")
+header.windowActionWidth,header.windowTitleInset=nil,nil
+ChatFrame1.isDocked=true;tab:UpdateTextLayout()
+assert(tab.Text:GetWidth()==69)
 assert(tab.titleIcon:IsShown() and tab.titleIcon:GetWidth()==14 and tab:GetIconWidth()==20)
 assert(tab.selectionLine:IsShown() and tab.titleIcon.alpha==.5 and tab.titleIcon.vertex[1]==.74)
 GENERAL_CHAT_DOCK.selected=nil;tab:UpdateVisualState()

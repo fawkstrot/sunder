@@ -158,12 +158,25 @@ function ChatTabMixin:UpdateTitleDecoration()
 end
 
 function ChatTabMixin:GetLayoutWidth()
-  local width = self:GetUnreadWidth() + self:GetIconWidth() + self:GetTextWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
+  local inset = self:GetUnreadWidth() + self:GetIconWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
+  local title = self.Text.GetUnboundedStringWidth and self.Text:GetUnboundedStringWidth() or self:GetTextWidth()
+  if _G.canaccessvalue and not canaccessvalue(title) then title = 96 end
+  local width = inset + math.ceil(title)
   local header=self:GetParent()
   if self.chatFrame and not self.chatFrame.isDocked and header and header.windowActionWidth then
     width=math.min(width,math.max(40,header:GetWidth()-header.windowActionWidth-(header.windowTitleInset or 0)))
   end
-  return width
+  return width, math.max(1, width - inset)
+end
+
+-- The native label can retain the width of its original font. Refresh it on
+-- font changes, renames and available space changes in detached headers.
+local function fitTab(self)
+  local width, title = self:GetLayoutWidth()
+  self.Text:SetWidth(title)
+  local hooks = self.sunderHooks.hooks[self]
+  local setWidth = hooks and hooks.SetWidth or self.SetWidth
+  setWidth(self, width)
 end
 
 -- Blizzard anchors the icon to its own tab art and label offsets, which leaves it low beside Sunder's label.
@@ -183,6 +196,7 @@ function ChatTabMixin:UpdateTextLayout()
   self.Text:ClearAllPoints()
   local countInset=leftPadding+self:GetIconWidth()
   self.Text:SetPoint("LEFT", countInset+self:GetUnreadWidth(), 0)
+  self.Text:SetWordWrap(false)
   if self.unreadText then self.unreadText:SetPoint("LEFT", self, "LEFT", countInset, 0) end
   -- Blizzard insets the alert glow for its own tab art; span Sunder's icon, name, and count instead.
   if self.glow then
@@ -190,7 +204,7 @@ function ChatTabMixin:UpdateTextLayout()
     self.glow:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", leftPadding, -2)
     self.glow:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -Constants.TEXT_RIGHT_PADDING, -2)
   end
-  self:SetWidth(self:GetLayoutWidth())
+  fitTab(self)
 end
 
 -- Counts messages that arrive while a docked tab is not selected; selecting it clears the count.
@@ -283,6 +297,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
   self:SetHeight(Constants.DOCK_ROW_HEIGHT)
   self:SetNormalFontObject("SunderWindowTitleFont")
+  Core.Components.WindowManager:ApplyWindowTitle(self.Text)
   Core.Components.WindowManager:CenterHeaderLabel(self.Text)
   -- A press shifts the label, and a layout while the tab is held would leave it shifted after release.
   self:SetPushedTextOffset(0, 0)
@@ -313,9 +328,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
   -- Set width dynamically based on text width
   if not self.sunderHooks:IsHooked(self, "SetWidth") then
-    Utils.hookPresentation(self.sunderHooks, self, "SetWidth", function ()
-      self.sunderHooks.hooks[self].SetWidth(self, self:GetLayoutWidth())
-    end, true)
+    Utils.hookPresentation(self.sunderHooks, self, "SetWidth", fitTab, true)
   end
 
   if not self.sunderHooks:IsHooked(self.Text, "SetTextColor") then
@@ -506,10 +519,17 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
   if self.subscriptions == nil then
     self.subscriptions = {
       Core:Subscribe(UPDATE_CONFIG, function (key)
+        -- A tab can retain its previously copied font after its family changes.
+        -- Rebind before measuring both the counter and the visible title.
+        if key == "font" or key == "messageFontSize" then
+          Core.Components.WindowManager:ApplyWindowTitle(self.Text)
+          if self.unreadText then Core.Components.WindowManager:ApplyWindowTitle(self.unreadText) end
+        end
         if (
           key == "frameWidth" or
           key == "frameHeight" or
           key == "font" or
+          key == "messageFontSize" or
           key == "tabFontSize" or
           key == "textLeftPadding" or key == "chatHeaderStyle"
         ) then

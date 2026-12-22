@@ -17,7 +17,7 @@ W:SetPeopleFilter("favorites");assert(W.hubTabs[a]:IsShown() and not W.hubTabs[b
 local visible=0;for _,row in ipairs(W.savedFavoriteRows)do if row:IsShown()then visible=visible+1 end end;assert(visible==1,"saved favorite missing from Favorites")
 W:SetPeopleFilter("unread");assert(W.hubTabs[a]:IsShown() and not W.hubTabs[b]:IsShown())
 W.peopleCollapsed={favorites=true};W:SetPeopleFilter("all");assert(W.hubTabs[a]:IsShown(),"retired group flags hid a flat-list row")
-W:SelectConversation(a,false);assert(W.hubTabs[a]:IsShown() and W.hubTabs[a]:GetFontString():GetHeight()==W:InterfaceTextSize()+2,"selection changed shared row anchors")
+W:SelectConversation(a,false);assert(W.hubTabs[a]:IsShown() and W.hubTabs[a]:GetFontString():GetHeight()==Core.Components.WindowManager:MemberListSize()+2,"selection changed shared row anchors")
 -- One queue, correct destination even when the person lives in another window.
 cfg.favoritesSeparate=true;W:MoveToWorkspace(a,"group2")
 local host=W:GetWorkspace("group2");host:SetMinimized(true,true);W.minimizedWhispers={};host.minimizedWhispers={}

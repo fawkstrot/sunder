@@ -4,7 +4,7 @@
 
 In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. The line lights up and two small arrows follow your pointer. Pause for a tooltip. Drag left or right to change the list width without resizing the window. Release to save the width for that window. Double-click the line to restore automatic sizing.
 
-Automatic width starts at 130 UI units and grows with larger interface text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers width travels with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
+Automatic width starts at 130 UI units and includes an adjustment for larger text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers width travels with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
 
 ## Settings, rooms and utility windows
 
@@ -90,7 +90,7 @@ Open **Chat → Appearance → Frames and colors** and choose a **Frame style**.
 
 Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Warm title glyphs sit directly on the bronze band. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
 
-Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use a thin rule at the bottom edge with the shading inside the header. Sunder settings expose the whole-window frame style and content padding. The title bar has no dedicated sliders, color pickers, icon overrides or presets. Titles cap displayed text at 18 UI units to fit the fixed row. Narrow room headers fold commands into the menu before raising the window minimum.
+Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use a thin rule at the bottom edge with the shading inside the header. Sunder settings expose the whole-window frame style and content padding. Choose a [title font and size](TYPOGRAPHY.md#titles-and-member-lists) in **Chat → Appearance → Typography**. Titles stay within 8–18 UI units to fit the fixed row. The title bar has no separate geometry controls, color pickers, icon overrides or presets. Narrow room headers fold commands into the menu before raising the window minimum.
 
 ## Interaction and work bounds
 

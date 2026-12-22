@@ -20,9 +20,34 @@ Core.db.profile.chatTitleIconOpacity=.4
 -- A newly introduced setting applies by default to existing profiles without discarding custom values.
 cfg.hubMatchChat=nil;cfg.singleRowHeader=true;cfg.headerFontSize=22;cfg.hubBorderOpacity=.8;cfg.hubBackgroundOpacity=.9
 assert(W:UsesChatAppearance())
+local profile=Core.db.profile
+local apply=fontAdapter.ApplyLabel
+function fontAdapter:ApplyLabel(label,size,role)
+ label.testRole=role
+ apply(self,label,size,role)
+end
+profile.messageFontSize=16
 W:StartPreview();W:RefreshHubStyle()
 assert(W:HeaderHeight()==28 and W:ConversationTabHeight()==22)
-assert(W.hubTitle.usedFont=="SunderChatDockFont")
+local function expect(label,size,role)
+ assert(select(2,label:GetFont())==size and label.testRole==role,role.." followed a hidden or stale font")
+end
+local function expectPreview(title)
+ expect(W.hubTitle,title,"windowTitleFont")
+ expect(W.previewNavigation.all:GetFontString(),title,"windowTitleFont")
+ expect(W.previewTabs[1]:GetFontString(),title,"windowTitleFont")
+ expect(W.previewTabs[1].unread,title,"windowTitleFont")
+end
+expectPreview(16)
+profile.windowTitleFontSize=11;profile.memberListFontSize=23
+W:RefreshHubStyle();expectPreview(11)
+profile.windowTitleFontSize=100;profile.memberListFontSize=100
+W:RefreshHubStyle();expectPreview(18)
+profile.windowTitleFontSize=0;profile.memberListFontSize=0;profile.messageFontSize=6
+W:RefreshHubStyle();expectPreview(8)
+profile.messageFontSize=13
+W:RefreshHubStyle();expectPreview(13)
+fontAdapter.ApplyLabel=apply
 assert(W.roomStructure.header.rgba[4]==.35)
 assert(W.roomStructure.fade.paint.a==.25 and W.roomStructure.fade.paint.fade)
 assert(W.tabStripBackground.paint.a==0)
@@ -49,7 +74,7 @@ assert(f.roomStructure.bodyFrame.points.TOPLEFT.x==0)
 local oldDockFont,oldTab=_G.SunderChatDockFont,_G.ChatFrame1Tab
 local largeFont=CreateFrame("Frame"):CreateFontString();largeFont:SetFont("Fonts/FRIZQT__.TTF",32,"")
 _G.SunderChatDockFont,_G.ChatFrame1Tab=largeFont,{Text=largeFont}
-Core.db.profile.tabFontSize=32;W:RefreshHubStyle()
+profile.tabFontSize=32;profile.messageFontSize=32;W:RefreshHubStyle()
 assert(W:HeaderHeight()==28 and W:ConversationTabHeight()==22)
 assert(select(2,W.hubTitle:GetFont())==18 and select(2,W.conversationNavigation.all:GetFontString():GetFont())==18)
 local bodyLabel=CreateFrame("Frame"):CreateFontString();W:WorkspaceFont(bodyLabel,32)
@@ -57,6 +82,7 @@ assert(select(2,bodyLabel:GetFont())==32 and Core.db.profile.tabFontSize==32)
 _G.SunderChatDockFont,_G.ChatFrame1Tab=oldDockFont,oldTab
 cfg.hubMatchChat=false;W:RefreshHubStyle()
 assert(select(2,W.hubTitle:GetFont())==18 and cfg.headerFontSize==22)
+profile.messageFontSize=nil
 assert(W:HeaderHeight()==28 and W.roomStructure.fade.paint.a==.9 and W.roomStructure.edges[1].rgba[4]==.8)
 assert(cfg.headerFontSize==22 and cfg.hubBorderOpacity==.8)
 ''')
@@ -72,6 +98,14 @@ local previous=cfg.previewConversations
 cfg.previewConversations=20;W:StartPreview()
 W:ShowConversationPicker(true,W.previewNavigation.all)
 local picker=W.conversationPicker
+do
+ local p=Core.db.profile
+ p.windowTitleFontSize=11;p.memberListFontSize=17
+ W:RefreshHubStyle()
+ assert(select(2,picker.title:GetFont())==11 and select(2,picker.rows[1]:GetFontString():GetFont())==17,
+   "open conversation picker inherited the native tab instead of the title and name choices")
+ p.windowTitleFontSize=0;p.memberListFontSize=0;W:RefreshHubStyle()
+end
 picker:GetScript("OnMouseWheel")(picker,-1)
 local first=picker.rows[1].entry
 assert(first and first.value~=picker.matches[1].value)

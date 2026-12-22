@@ -1,5 +1,6 @@
 # Unreleased
 
+- Chat titles and member lists now follow chat text by default. Under **Chat → Appearance → Typography**, choose a separate font or size for either one. Select **Match chat** to reset just that choice.
 - Chat windows have smaller, vertically centered title icons with the same click targets.
 - Outside combat, drag the divider beside the expanded people list in an unlocked Whispers, custom group, Guild or Party/Raid window. Two small arrows follow your pointer. Release to save the width for that window or double-click to restore automatic sizing.
 - In **Whitelist**, enable **Auto-accept party invite suggestions** for a trusted character. When you lead a party, Sunder can approve players they suggest through WoW. Direct invitations and reset requests have separate permissions.
@@ -69,7 +70,7 @@
 - Stun Meters can show compact crowd-control bars under visible enemy nameplates, with optional target and focus deduplication. Preview the layout without a target from the Enemy nameplates settings.
 - Added Auctions for WoW Forever faction houses, enabled by default. The scan results rank relist candidates and below-vendor deals, show current price tiers and baseline progress, and refresh while open. The trade log matches player-confirmed buys, postings, and collected auction mail to trial lots.
 - Open **Window settings** to see and edit the current dimensions. Choose **Match size…** to copy another window once or keep following its width, height or both. **Copy size to…** lets you select several destinations. Locking a window pauses its matches.
-- Chat windows use a fixed 28-unit title bar and a shaded lower seam. Bronze mode uses Blizzard's native header art when available. Removed the header gap and all dedicated title-bar appearance controls and presets.
+- Chat windows use a fixed 28-unit title bar and a shaded lower seam. Bronze mode uses Blizzard's native header art when available. Removed the header gap and title-bar presets.
 - Simplified chat headers with unboxed icons and one reversible collapse arrow. Open the window menu to lock, arrange or configure a window. Less frequent actions move into the menu at narrow widths.
 - Drag the title bar to move a chat window. Header unread counts fit between the title icon and name, with a dim zero and a slow gold pulse on new unread messages.
 - Added a shared Aged bronze chat window frame that follows Ellesmere's Forever look by default. Choose the bronze or neutral frame directly in Appearance.

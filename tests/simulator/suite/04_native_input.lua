@@ -107,3 +107,57 @@ test("Reused message rows and wrapped height follow the current chat font", func
     option.set(nil, before)
     assert(ok, failure)
 end)
+
+test("Open chat titles and member rows follow messages and independent size choices", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local options = core:GetModule("Config").options.args.chat.args.appearance.args.typography.args
+    local host = core:GetModule("Whispers")
+    local saved, layout = {}, host:Settings().conversationLayout
+    local open = host.hub and host.hub:IsShown()
+    local function set(key, value)
+        local option = options[key]
+        if saved[key] == nil then saved[key] = option.get() end
+        option.set(nil, value)
+        assertEquals(value, option.get())
+    end
+    local function exercise()
+        host:Settings().conversationLayout = "list"
+        host:StartPreview()
+        local row = host.previewTabs[1]
+        local function verify(title, member)
+            local face = SunderMessageFont:GetFont()
+            local function check(label, expected)
+                local path, size = label:GetFont()
+                assertEquals(face, path)
+                assertEquals(expected, size)
+            end
+            check(ChatFrame1Tab.Text, title)
+            local text = ChatFrame1Tab.Text
+            assertTrue(text:GetWidth() + .5 >= text:GetUnboundedStringWidth(), "General kept its old text width")
+            assertTrue(text:GetStringHeight() <= text:GetHeight() + .5, "General title wrapped")
+            check(host.hubTitle, title)
+            check(host.previewNavigation.all:GetFontString(), title)
+            check(row:GetFontString(), member)
+            assertTrue(select(2, row.personDetails:GetFont()) < member)
+            assertEquals(core.Components.WindowManager:PersonRowHeight(), row:GetHeight())
+        end
+        set("messageFontSize", 16)
+        verify(16, 16)
+        set("windowTitleFontSize", 11)
+        set("memberListFontSize", 20)
+        set("messageFontSize", 24)
+        verify(11, 20)
+        set("windowTitleFontSize", 0)
+        verify(18, 20)
+        set("memberListFontSize", 0)
+        verify(18, 24)
+        set("messageFontSize", 12)
+        verify(12, 12)
+    end
+    local ok, failure = pcall(exercise)
+    host:ClearPreviewData()
+    host:Settings().conversationLayout = layout
+    for key, value in pairs(saved) do options[key].set(nil, value) end
+    if not open then host:CloseMessages() end
+    assert(ok, failure)
+end)

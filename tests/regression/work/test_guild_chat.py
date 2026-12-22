@@ -21,6 +21,31 @@ assert(not G.frame.isDocked and not smf.gapBackground:GetScript("OnUpdate"),"man
 G.frame.isDocked=false;ui:RefreshChatFrameLayout(G.frame)
 -- The room uses the Whispers title drag and cancelable core collapse.
 local h=G.room
+do
+ local p=Core.db.profile
+ local message,tab,match=p.messageFontSize,p.tabFontSize,cfg.hubMatchChat
+ local row=G.rows[1]
+ local function expect(title,member)
+   G:LayoutRoomChrome()
+   ui:RefreshChatFrameLayout(G.frame)
+   assert(select(2,h.hubTitle:GetFont())==title and select(2,h.unreadBadge:GetFontString():GetFont())==title,
+     "Guild header ignored the shared title size")
+   assert(G.rows[1]==row and select(2,row.name:GetFont())==member and select(2,row.details:GetFont())<member,
+     "Guild member names did not reflow in place")
+   assert(row:GetHeight()==member+select(2,row.details:GetFont())+9)
+ end
+ p.messageFontSize,p.tabFontSize,cfg.hubMatchChat=16,11,false
+ expect(16,16)
+ local manager=Core.Components.WindowManager
+ local supporting=manager:PersonDetailSize(W)
+ p.memberListFontSize=25;expect(16,25)
+ assert(manager:PersonDetailSize(W)==supporting,"member font enlarged fixed-size Guild and search controls")
+ p.windowTitleFontSize=10;p.messageFontSize=17;expect(10,25)
+ p.memberListFontSize=0;expect(10,17)
+ p.windowTitleFontSize=0;expect(17,17)
+ p.messageFontSize,p.tabFontSize,cfg.hubMatchChat=message,tab,match
+ G:LayoutRoomChrome();ui:RefreshChatFrameLayout(G.frame)
+end
 assert(h.hubChrome and not h.hubGrip and h.minimizeButton and h.hubActionButtons.Maximize)
 assert(h.roomStructure and h.roomStructure.divider:IsVisible() and #h.roomStructure.edges==4)
 assert(h.roomResize:GetFrameLevel()>h.hubChrome:GetFrameLevel(),"resize corner was covered by native content")
@@ -968,11 +993,11 @@ local wm=Core.Components.WindowManager
 local row=CreateFrame("Button",nil,UIParent);row:SetNormalFontObject("SunderChatDockFont")
 local label=row:GetFontString();label:SetWidth(64);label:SetPoint("LEFT",25,0)
 -- Extra type space comes from the sidebar while preserving a usable transcript.
-local oldTabSize=Core.db.profile.tabFontSize
-Core.db.profile.tabFontSize=20
+local oldListSize=Core.db.profile.memberListFontSize
+Core.db.profile.memberListFontSize=20
 assert(wm:PeopleSidebarWidth(412)>=160 and 412-wm:PeopleSidebarWidth(412)>=220)
 assert(wm:PeopleSidebarWidth(340)<=120)
-Core.db.profile.tabFontSize=oldTabSize
+Core.db.profile.memberListFontSize=oldListSize
 local short=UIParent:CreateFontString()
 function short:GetUnboundedStringWidth()return #self:GetText()*7 end
 wm:StylePersonDetail(W,short,{level=55,class="Death Knight"},52)
@@ -982,7 +1007,7 @@ assert(short:GetText()=="55 · Death Knight","wider metadata lost class")
 W:LayoutPersonDetails(row,"Test Mage",{level=34,classFile="MAGE",online=true})
 assert(row.personDetails:GetText()=="34 · Mage" and row.personDetails:GetWidth()<=row:GetWidth()-8)
 assert(row.personDetails.font[2]<W:InterfaceTextSize() and row.personDetails.textColor[4]<1)
-assert(label.points.TOPLEFT.y==0 and label:GetHeight()==W:InterfaceTextSize()+2)
+assert(label.points.TOPLEFT.y==0 and label:GetHeight()==wm:MemberListSize()+2)
 W:LayoutPersonDetails(row,"Test Mage",{level=34,classFile="MAGE",online=false})
 assert(label.textColor[4]==.45 and row.personDetails.textColor[4]==.4,"offline whisper identity not dimmed")
 W:LayoutPersonDetails(row,"Unknown",{})
@@ -1106,7 +1131,7 @@ for line in G.empty:GetText():gmatch("[^\\n]+")do
  assert(#line*7<=G.empty:GetWidth(),"roster status crosses the rail")
 end
 G.query="";G:SetRosterFilter("all")
-assert(G.rowHeight==W:InterfaceTextSize()+Core.Components.WindowManager:PersonDetailSize(W)+9 and G.rows[1].separator:IsShown())
+assert(G.rowHeight==Core.Components.WindowManager:PersonRowHeight() and G.rows[1].separator:IsShown())
 G.rosterFilters.buttons[2]:GetScript("OnClick")();assert(#G.filtered==1 and G.filtered[1]==a)
 G:ToggleMemberFavorite(c);G:SetRosterFilter("favorites");assert(#G.filtered==1 and G.filtered[1]==c,"offline favorites disappeared")
 G:SetRosterFilter("all");G.room.hub:SetSize(1000,450)
@@ -1139,7 +1164,7 @@ local options={person={level=34,classFile="MAGE"},onFavorite=function()end,onPin
 local row=CreateFrame("Button");row:SetNormalFontObject("SunderChatDockFont");row:SetText("Person");row:SetWidth(160);row.unread=row:CreateFontString()
 for i=1,12 do
  options.selected=i%2==0;wm:LayoutPersonRow(W,row,options)
- assert(row:GetFontString().points.TOPLEFT.y==0 and row:GetFontString():GetHeight()==W:InterfaceTextSize()+2)
+ assert(row:GetFontString().points.TOPLEFT.y==0 and row:GetFontString():GetHeight()==wm:MemberListSize()+2)
  assert(W:ConversationRowStep()==wm:PersonRowHeight(W),"Whispers adds a gap below the shared separator")
  local detailBottom=row:GetFontString():GetHeight()+1+row.personDetails:GetHeight()
  assert(row:GetHeight()-detailBottom==4,"optical separator clearance changed")
@@ -1155,8 +1180,8 @@ assert(available>=40 and row.personDetails:GetWidth()>=60,"single digit obscured
 options.unreadCount=1000
 wm:LayoutPersonRow(W,row,options)
 assert(row.unread:GetText()=="99+" and row:GetFontString():GetWidth()<available)
-local oldSize=W.InterfaceTextSize
-function W:InterfaceTextSize()return 20 end
+local oldSize=Core.db.profile.memberListFontSize
+Core.db.profile.memberListFontSize=20
 row:SetWidth(108);options.unreadCount=4
 wm:LayoutPersonRow(W,row,options)
 assert(row:GetFontString():GetWidth()>=70 and row.unread.points.TOPRIGHT,"large names collide with counts")
@@ -1164,7 +1189,7 @@ assert(row.pinControl.points.BOTTOMRIGHT and row.favoriteButton.points.BOTTOMRIG
 assert(row.pinControl:GetHeight()<=row:GetHeight()-22 and row.personDetails:GetWidth()>=60)
 row:SetWidth(180);wm:LayoutPersonRow(W,row,options)
 assert(row.pinControl.points.RIGHT and not row.pinControl.points.BOTTOMRIGHT,"wide row kept narrow placement")
-W.InterfaceTextSize=oldSize
+Core.db.profile.memberListFontSize=oldSize
 local first=wm:PersonPriority(true,true);assert(first<wm:PersonPriority(true,false) and wm:PersonPriority(true,false)<wm:PersonPriority(false,true) and wm:PersonPriority(false,true)<wm:PersonPriority(false,false))
 local original=G.members
 local function person(name,index)return {name=name,key=name:lower(),guildKey=G.currentGuild,online=true,class="Mage",classFile="MAGE",level=34,rank="Member",rankIndex=index,note="",zone="City"}end

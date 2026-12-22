@@ -55,6 +55,12 @@ def run():
     handler[new.set](handler, info("new"), name)
     assert(db:GetCurrentProfile() == name)
     db.profile.bodyPadding = 22
+    db.profile.windowTitleFont, db.profile.windowTitleFontSize = "Title face", 17
+    db.profile.memberListFont, db.profile.memberListFontSize = "Member face", 19
+    local exported = assert(modules.ProfileTransfer:Export(db.profile))
+    local restored = assert(modules.ProfileTransfer:Import(exported, core.defaults.profile))
+    assert(restored.windowTitleFont == "Title face" and restored.windowTitleFontSize == 17)
+    assert(restored.memberListFont == "Member face" and restored.memberListFontSize == 19)
     checkChoices(false)
     assert(type(new.validate(info("new"), "Default")) == "string")
     assert(db:GetCurrentProfile() == name and db.profile.bodyPadding == 22)
@@ -74,6 +80,7 @@ def run():
     assert(args.copyfrom.confirm(copy, name))
     args.copyfrom.set(copy, name)
     assert(db.profile.bodyPadding == 22)
+    assert(db.profile.windowTitleFontSize == 17 and db.profile.memberListFontSize == 19)
 
     local reset = info("reset")
     assert(args.reset.confirm(reset):find("Default",1,true) and db.profile.bodyPadding == 22)
@@ -84,6 +91,8 @@ def run():
     assert(args.reset.confirm(reset))
     args.reset.func(reset)
     assert(db.profile.bodyPadding == 8)
+    assert(db.profile.windowTitleFont == "" and db.profile.windowTitleFontSize == 0)
+    assert(db.profile.memberListFont == "" and db.profile.memberListFontSize == 0)
 
     local delete = info("delete")
     assert(args.delete.confirm(delete, "Another"):find("Another",1,true) and db.profiles.Another)

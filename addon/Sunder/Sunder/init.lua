@@ -90,6 +90,11 @@ Core.defaults = {
     styleBubbleFonts = true,
     tabFont = "",
     messageFont = "",
+    -- Empty face and zero size follow messages independently.
+    windowTitleFont = "",
+    windowTitleFontSize = 0,
+    memberListFont = "",
+    memberListFontSize = 0,
     editBoxFont = "",
     tabFontFlags = "",
     messageFontFlags = "",

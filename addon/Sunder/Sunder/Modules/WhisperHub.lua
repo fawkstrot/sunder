@@ -350,8 +350,6 @@ function W:RefreshHubStyle()
   if self == W then for _, host in pairs(self.workspaces or {}) do if host ~= self then host:RefreshHubStyle() end end end
   if not self.hub then return end
   self:ApplyHubAppearance()
-  local integration = Core:GetModule("Ellesmere")
-  if not self:UsesChatAppearance() and integration:IsActive() and integration.skin.Font then integration.skin.Font(self.hubTitle) end
   self:ApplyWorkspaceMetrics()
 end
 

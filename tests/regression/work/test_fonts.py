@@ -8,6 +8,7 @@ F={};E={}; subscriptions={};timers={};hooks={}
 profile={font="Saved",messageFont="Message",tabFont="",editBoxFont="",messageFontSize=13,tabFontSize=13,editBoxFontSize=13,messageLeading=2,bubbleFontSize=15}
 media={Saved="saved.ttf",Message="message.ttf",Menu="menu.ttf",Bubble="bubble.ttf"}
 Core={Components={},db={profile=profile},Libs={LSM={Fetch=function(_,_,name) return media[name] end}}}
+function Core.Libs.LSM.RegisterCallback(_,event,fn)hooks[event]=fn end
 function Core:GetModule(name) if name=="Fonts" then return F elseif name=="Ellesmere" then return E else return {RefreshHubStyle=function()end} end end
 function Core:GetThemeColor() return {r=1,g=1,b=1} end
 function Core:Subscribe(_,fn) subscriptions[#subscriptions+1]=fn end
@@ -124,6 +125,8 @@ EllesmereUI=nil
 ''')
 lua.execute(r'''
 assert(F:ResolvePath("messageFont")=="message.ttf")
+assert(F:ResolvePath("windowTitleFont")=="message.ttf","title must follow the message face")
+assert(F:ResolvePath("memberListFont")=="message.ttf","member list must follow the message face")
 assert(F:ResolvePath("tabFont")=="saved.ttf")
 EllesmereUI={GetFontPath=function()return "external-unregistered.ttf"end,InvalidateFontCache=function()end}
 local path,provider=F:ResolvePath("messageFont")
@@ -162,17 +165,44 @@ end
 assert(face(F.fonts.SunderMessageFont)=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFont()=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFontObjectForAlphabet("russian"):GetFont()=="russian.ttf")
+local title=F.fonts.SunderWindowTitleFont
+local name,caption=font("old.ttf"),font("old.ttf")
+F:ApplyLabel(name,14,"memberListFont");F:ApplyLabel(caption,13,"windowTitleFont")
+local member=name.object
+assert(face(title)=="external-unregistered.ttf" and face(member)==face(title))
 profile.tabFontSize=32
 for _,fn in ipairs(subscriptions)do fn("tabFontSize")end
+assert(select(2,face(title))==13,"tab size changed window titles")
+profile.messageFontSize=16
+for _,fn in ipairs(subscriptions)do fn("messageFontSize")end
+assert(select(2,face(title))==16)
+profile.windowTitleFontSize=32
+Core:SelectDefaultFont()
 assert(select(2,face(F.fonts.SunderWindowTitleFont))==18,"title text outgrew its fixed row")
 assert(select(2,face(F.fonts.SunderChatDockFont))==32 and profile.tabFontSize==32,"title cap overwrote shared type settings")
 profile.tabFontSize=13
 for _,fn in ipairs(subscriptions)do fn("tabFontSize")end
+profile.windowTitleFontSize=0;profile.messageFontSize=13
+profile.windowTitleFont="Menu";profile.memberListFont="Late"
+profile.messageFontFlags="SHADOWOUTLINE"
+Core:SelectDefaultFont()
+assert(face(title)=="menu.ttf" and face(caption.object)==face(title) and select(2,face(title))==13)
+assert(face(member)=="external-unregistered.ttf" and select(2,face(member))==14)
+assert(select(3,face(title))=="OUTLINE" and select(3,face(member))=="OUTLINE" and member.shadow[4]==1)
+media.Late="list.ttf";hooks.LibSharedMedia_Registered(nil,"font");drain()
+assert(name.object==member and face(member)=="list.ttf" and face(title)=="menu.ttf")
+assert(member:GetFontObjectForAlphabet("korean"):GetFont()=="korean.ttf")
+media.Late="bad.ttf";Core:SelectDefaultFont()
+assert(face(member)==face(F.fonts.SunderMessageFont),"rejected list face lost Ellesmere")
 EllesmereUI.GetFontPath=function()return "bad.ttf"end
 Core:SelectDefaultFont();assert(face(F.fonts.SunderMessageFont)=="message.ttf")
+assert(face(member)=="message.ttf" and face(title)=="menu.ttf")
+profile.windowTitleFont="";profile.messageFontFlags=""
 EllesmereUI.GetFontPath=function()error("optional provider failed")end
 assert(F:ResolvePath("messageFont")=="message.ttf")
 EllesmereUI=nil;media.Message="bad.ttf";Core:SelectDefaultFont();assert(face(F.fonts.SunderMessageFont)=="saved.ttf");media.Message="message.ttf"
+assert(face(member)=="saved.ttf" and face(title)=="saved.ttf","failed role retained stale message face")
+profile.memberListFont=""
 profile.messageFont="Missing";assert(F:ResolvePath("messageFont")=="saved.ttf")
 profile.font="Missing"
 path,provider=F:ResolvePath("messageFont")
@@ -234,6 +264,7 @@ F:StyleTooltip(tip);tipText.object=ChatFontNormal;tip.scripts.OnHide();assert(ti
 EllesmereUI={GetFontPath=function()return "late.ttf"end,InvalidateFontCache=function()end}
 F:WatchEllesmere();hooks.InvalidateFontCache();hooks.InvalidateFontCache();assert(#timers==1)
 drain();assert(face(F.fonts.SunderMessageFont)=="late.ttf")
+assert(face(member)=="late.ttf" and face(title)=="late.ttf" and face(caption.object)=="late.ttf")
 assert(profile.font=="Saved" and profile.messageFont=="Message" and not F.typographyEvents.scripts.OnUpdate)
 ''')
-print('Typography passed: cascade, unregistered/missing/broken provider, family glyph fallback, live refresh, nested pooled menus, scoped tooltip restore, bubble restrictions/reuse/ownership and bounded events.')
+print('Typography passed: title and member inheritance and overrides, cascade, unregistered/missing/broken provider, family glyph fallback, live refresh, nested pooled menus, scoped tooltip restore, bubble restrictions/reuse/ownership and bounded events.')

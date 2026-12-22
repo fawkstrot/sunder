@@ -30,7 +30,7 @@ function W:ResizePeoplePane()
   self:RefreshWorkspaceClipRects()
 end
 
-function W:ConversationRowHeight() return Core.Components.WindowManager:PersonRowHeight(self) end
+function W:ConversationRowHeight() return Core.Components.WindowManager:PersonRowHeight() end
 function W:ConversationRowStep() return self:ConversationRowHeight() end
 local function scrollFor(host, preview)
   if preview then return host.previewTabScroll,host.previewTabChild end

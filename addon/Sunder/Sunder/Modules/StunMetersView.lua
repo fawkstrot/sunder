@@ -18,7 +18,7 @@ local CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
 local FRAME_ATLAS = "ui-castingbar-frame"
 local SPARK_ATLAS = "ui-castingbar-pip"
 local APPEARANCE_KEYS = {
-  font = true, tabFontSize = true, tabHighlightTextColor = true,
+  font = true, messageFontSize = true, tabFontSize = true, tabHighlightTextColor = true,
   windowFrameStyle = true, chatBackgroundColor = true, headerBackgroundColor = true,
 }
 local UNITS = {"target", "focus"}
@@ -364,7 +364,7 @@ function View:LayoutHeader(show, width)
   header:EnableMouse(canDrag(self.settings))
   local title = self.mode == "preview" and "Stun Meters · Preview" or self.mode == "move" and "Stun Meters · Move" or "Stun Meters"
   self.title:SetText(title)
-  self.fonts:ApplyLabel(self.title, WM:HeaderFontSize(Core.db.profile.tabFontSize or 13))
+  WM:ApplyWindowTitle(self.title)
   self.close:SetShown(self.mode ~= "live")
   local right = 4
   if self.close:IsShown() then

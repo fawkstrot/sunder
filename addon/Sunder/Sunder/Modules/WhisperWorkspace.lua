@@ -1008,14 +1008,16 @@ function W:RenderConversationPicker()
   local matches,page=picker.matches,#picker.rows
   local r,g,b=self:InterfaceAccent()
   picker.selection:SetColorTexture(r,g,b,.12)
-  self:WorkspaceFont(picker.title,self:InterfaceTextSize(),true)
-  self:WorkspaceFont(picker.status,math.max(10,self:InterfaceTextSize()-1),true)
+  local manager=Core.Components.WindowManager
+  manager:ApplyWindowTitle(picker.title)
+  self:WorkspaceFont(picker.status,manager:HeaderFontSize(math.max(10,self:InterfaceTextSize()-1)))
+  local nameSize=math.min(manager:MemberListSize(),22) -- 27-unit picker rows
   picker.offset = math.max(0, math.min(picker.offset or 0, math.max(0, #matches - page)))
   for i, row in ipairs(picker.rows) do
     local entry = matches[picker.offset + i]
     row.entry = entry; row:SetShown(entry ~= nil)
     if entry then
-      self:WorkspaceFont(row:GetFontString(),self:InterfaceTextSize(),true)
+      manager:ApplyMemberFont(row:GetFontString(),nameSize)
       row:GetFontString():SetWordWrap(false)
       local flags = (entry.favorite and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\favorite.tga:12|t " or "")
         ..(entry.pinned and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\pin.tga:12|t " or "")
@@ -1150,26 +1152,10 @@ end
 function W:TabWidth() if self:UsesChatAppearance() then return math.max(110, math.min(240, self:InterfaceTextSize() * 10 + 40)) end; return metric("conversationTabWidth", 170, 130, 260) end
 function W:TabStep() return self:TabWidth() + 1 end
 
-function W:WorkspaceFont(label, size, header)
+function W:WorkspaceFont(label, size)
   if not label then return end
-  local manager=Core.Components.WindowManager
-  if self:UsesChatAppearance() then
-    -- Copy the font face as well as its object to replace earlier explicit styling.
-    local dockFont = _G.SunderChatDockFont
-    local nativeTab = _G.ChatFrame1Tab and _G.ChatFrame1Tab.Text
-    local native = header and (nativeTab or dockFont) or dockFont or nativeTab
-    if native and native.GetFontObjectForAlphabet then native = native:GetFontObjectForAlphabet("roman") end
-    label:SetFontObject(native and native.GetFontObject and native:GetFontObject() or dockFont or "SunderChatDockFont")
-    if native and native.GetFont then
-      local path, height, flags = native:GetFont()
-      if path and height then label:SetFont(path, header and manager:HeaderFontSize(height) or height, flags or "") end
-      if native.GetShadowColor and label.SetShadowColor then label:SetShadowColor(native:GetShadowColor()) end
-      if native.GetShadowOffset and label.SetShadowOffset then label:SetShadowOffset(native:GetShadowOffset()) end
-    end
-    return
-  end
-  local fonts = Core:GetModule("Fonts")
-  fonts:ApplyLabel(label, header and manager:HeaderFontSize(size) or size, "headerFont")
+  -- Supporting text keeps its own metrics, independent of the title and people list.
+  Core:GetModule("Fonts"):ApplyLabel(label,size,self:UsesChatAppearance() and "tabFont" or "headerFont")
 end
 
 function W:ConfigureTabPin(tab, record, action)
@@ -1194,8 +1180,7 @@ function W:StyleConversationTab(tab)
   local pad = self:UsesChatAppearance() and self:HeaderPadding() or metric("tabPadding", 6, 4, 12)
   local manager=Core.Components.WindowManager
   local inline=self:SingleRowHeader()
-  local fontSize = self:InterfaceTextSize()
-  if inline then fontSize=manager:HeaderFontSize(fontSize) end
+  local fontSize = inline and manager:WindowTitleSize() or self:InterfaceTextSize()
   local icon = self:UsesChatAppearance() and math.max(10, math.min(16, fontSize + 1)) or math.max(15, fontSize)
   tab:SetSize(self:TabWidth(), self:ConversationTabHeight())
   local label = tab:GetFontString()
@@ -1203,16 +1188,17 @@ function W:StyleConversationTab(tab)
     label:ClearAllPoints(); label:SetPoint("LEFT", pad + (icon + 4) * 2 + 4, 0)
     label:SetWordWrap(false)
     label:SetWidth(math.max(30, self:TabWidth() - pad * 2 - (icon + 4) * 2 - math.max(24,fontSize*2.2+8)))
-    self:WorkspaceFont(label, fontSize, inline)
     if inline then
+      manager:ApplyWindowTitle(label)
       manager:CenterHeaderLabel(label)
     else
+      self:WorkspaceFont(label, fontSize)
       label:SetHeight(self:ConversationTabHeight())
       label:SetJustifyV("MIDDLE")
     end
   end
   if tab.unread then
-    self:WorkspaceFont(tab.unread,fontSize,inline)
+    if inline then manager:ApplyWindowTitle(tab.unread) else self:WorkspaceFont(tab.unread,fontSize) end
     manager:UpdateUnreadBadge(tab.unread,self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0,fontSize)
   end
   if tab.pinControl then
@@ -1238,7 +1224,7 @@ function W:LayoutHeaderStrip()
   if self.conversationNavigation then self.conversationNavigation:SetShown(nav==self.conversationNavigation) end
   if self.previewNavigation then self.previewNavigation:SetShown(nav==self.previewNavigation) end
   if nav then
-    self:WorkspaceFont(nav.all:GetFontString(),self:InterfaceTextSize(),true)
+    manager:ApplyWindowTitle(nav.all:GetFontString())
   end
   self.hubMark:SetSize(icon, icon)
   self.hubMark:SetShown(not self:UsesChatAppearance() or Core.db.profile.chatTitleIcons ~= false)
@@ -1252,7 +1238,7 @@ function W:LayoutHeaderStrip()
   self.hubActionButtons.Detach:Hide(); self.hubActionButtons.Reply:Hide()
   local reserved=manager:RoomHeaderMinimumWidth(self,titleInset)
   if self:SingleRowHeader() then
-    local titleWidth=math.max(52,math.min(100,self:InterfaceTextSize()*7))
+    local titleWidth=math.max(52,math.min(100,manager:WindowTitleSize()*7))
     self.hubTitle:SetWidth(titleWidth)
     self.headerTitleEnd=titleInset+titleWidth+pad
     reserved=self.headerTitleEnd+48+pad
@@ -1270,11 +1256,11 @@ function W:ApplyWorkspaceMetrics()
   local manager=Core.Components.WindowManager
   self.hubChrome:SetHeight(height)
   self:LayoutHeaderStrip()
-  if self.conversationPicker then
-    for _, row in ipairs(self.conversationPicker.rows) do self:WorkspaceFont(row:GetFontString(), metric("tabFontSize", 12, 10, 18)) end
+  if self.conversationPicker and self.conversationPicker:IsShown() and self.conversationPicker.matches then
+    self:RenderConversationPicker()
   end
   manager:CenterHeaderLabel(self.hubTitle)
-  self:WorkspaceFont(self.hubTitle, metric("headerFontSize", 14, 10, 22), true)
+  manager:ApplyWindowTitle(self.hubTitle)
   if not self.minimized and not self.collapseAnimation then
     local w,h=manager:ClampWindowSize(self.hub:GetWidth(),self.hub:GetHeight(),self)
     if w~=self.hub:GetWidth() or h~=self.hub:GetHeight() then self.hub:SetSize(w,h)end

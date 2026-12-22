@@ -545,7 +545,13 @@ local shown=W.hub:IsShown()
 W.hub:Show()
 W.hub:SetWidth(540)
 function W.hub:GetLeft()return 530 end
+local subscribe,typography=Core.Subscribe,{}
+function Core:Subscribe(event,callback)
+ if event==Constants.EVENTS.UPDATE_CONFIG then typography[#typography+1]=callback end
+ return subscribe(self,event,callback)
+end
 practice:Toggle()
+Core.Subscribe=subscribe
 local r=practice.owner
 assert(practice.active and practice.timer and r.kind=="Whispers")
 local function leftOf(frame)
@@ -623,6 +629,17 @@ practice:Step();assert(r.selectedMember=="Elowen" and not practice.timer)
 local editor=practice.controls.draft
 assert(editor:IsVisible() and not controls.draftHint:IsShown())
 editor:SetText("Unsent practice draft");editor:GetScript("OnTextChanged")(editor)
+do
+ local p=Core.db.profile
+ local title,member=p.windowTitleFontSize,p.memberListFontSize
+ local typing=select(2,editor:GetFont())
+ p.windowTitleFontSize,p.memberListFontSize=16,19
+ for _,update in ipairs(typography)do update("font")end
+ assert(select(2,r.room.hubTitle:GetFont())==16 and select(2,r.rows[1].name:GetFont())==19,"practice kept stale room text")
+ assert(select(2,editor:GetFont())==typing and editor:GetText()=="Unsent practice draft")
+ p.windowTitleFontSize,p.memberListFontSize=title,member
+ for _,update in ipairs(typography)do update("font")end
+end
 assert(practice:Open() and practice.paused and practice.index==2 and editor:GetText()=="Unsent practice draft",
  "reopening practice from Overview restarted playback or cleared a draft")
 practice:Pause(false);local timer=practice.timer;timer.fn();assert(practice.index==3)

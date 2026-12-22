@@ -212,3 +212,20 @@ Test a scaled cursor anchor and a flush separator instead of shifting individual
 | 0 | 0 / 4 | PASS | - | BASELINE | Nine focused and all 36 roots passed. The cue was offset by 20 units on entry and did not track motion. Action artwork measured 16 with an asymmetric shadow. Visible centers in both 1600 × 1000 samples were 1.5 to 2 pixels low. |
 | 1 | 3 / 4 | FAIL | REJECT | REVERTED | The five pointer samples and header alignment passed. Independent review found that pressing again on the same seam after release lost the cue. Reproduced in the Whispers fixture and restored the base. Show the cue on each accepted press even without a fresh enter event. |
 | 2 | 4 / 4 | PASS | PASS | KEPT | Initialize the indicator on each press. The re-press test, all eight pointer samples including both drags in each style, nine focused roots, 36 full roots, 20 named tests, package checks and a dry run passed. Same rendered action geometry within half a pixel. Independent review approved the full change. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Shared chat typography
+
+Start at `cce07f1` on `codex/sunder-divider`. Give one point for each complete case in the same synthetic profiles, with no tolerance for regressions.
+
+1. Titles, counters and names follow effective message face and size by default, including inherited Ellesmere text and legacy profiles with divergent tab settings.
+2. Both roles offer independent font and size choices in Appearance with a return to Match chat. Explicit choices work with Ellesmere.
+3. Already open windows, pooled people rows and the Appearance preview pick up changes without reopening.
+4. Large text respects title and list bounds, secondary details stay smaller, and overrides leave message rendering, input and unrelated controls intact.
+5. Shared settings and representative rooms are visually usable in both the standalone and Ellesmere simulator runs, with saves, resets and fallback covered.
+
+Use shared Fonts resolution and WindowManager metrics. Disprove with conflicting chat and tab values, live overrides and narrow widths. Require ten focused roots, the full suite, named simulator coverage, both visual runs, package verification, a Forever dry run and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 5 | PASS | - | BASELINE | Ten focused and all 36 roots passed. Matching default sizes hid different title and list sources. Appearance lacks controls for either role. |
+| 1 | 5 / 5 | PASS | PASS | KEPT | Shared label roles and explicit live tab measurement passed twelve focused roots, 36 full roots, 21 named tests, both simulator styles, ZIP checks and the Forever dry run. Two independent reviewers approved the complete change. [Details](docs/CONTEXT.md). |

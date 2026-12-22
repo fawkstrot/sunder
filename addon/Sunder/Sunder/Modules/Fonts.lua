@@ -53,10 +53,15 @@ local function eachMember(fontObject, callback)
   end
 end
 
+local function followsMessage(setting)
+  return setting == "windowTitleFont" or setting == "memberListFont"
+end
+
 local function setFont(fontObject, size, setting)
   local defaultFontPath = GameFontNormal and GameFontNormal:GetFont()
   local settings = setting == "headerFont" and Core.db.profile.whispers or Core.db.profile
-  local flags = setting and settings and settings[setting.."Flags"]
+  local flagsKey = followsMessage(setting) and "messageFont" or setting
+  local flags = flagsKey and settings and settings[flagsKey.."Flags"]
   if not flags or flags == "INHERIT" then flags = "" end
   local shadow = false
   if flags and flags:sub(1, 6) == "SHADOW" then
@@ -81,7 +86,12 @@ local function setFont(fontObject, size, setting)
     )
 
     if not ok or applied == false then
-      local savedPath = (alphabet == nil or alphabet == "roman") and Fonts:ResolvePath(setting, nil, true) or fallbackPath
+      local savedPath = fallbackPath
+      if alphabet == nil or alphabet == "roman" then
+        -- The message family already recovered from any rejected provider or media file.
+        local message = followsMessage(setting) and Fonts.fonts.SunderMessageFont
+        savedPath = message and message:GetFont() or Fonts:ResolvePath(setting, nil, true)
+      end
       local recovered, result = pcall(member.SetFont, member, savedPath or fallbackPath, size, flags)
       if (not recovered or result == false) and (alphabet == nil or alphabet == "roman") then
         local basePath = Fonts:ResolvePath(nil, nil, true)
@@ -143,7 +153,7 @@ function Fonts:OnEnable()
   setSpacing(self.fonts.SunderChatDockFont, 3)
 
   self.fonts.SunderWindowTitleFont = createChatFont("SunderWindowTitleFont")
-  setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:HeaderFontSize(Core.db.profile.tabFontSize), "tabFont")
+  setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:WindowTitleSize(), "windowTitleFont")
   setJustify(self.fonts.SunderWindowTitleFont)
 
   -- Combat Log filter buttons
@@ -169,10 +179,11 @@ function Fonts:OnEnable()
   setSpacing(self.fonts.SunderEditBoxFont, 3)
 
   Core:Subscribe(UPDATE_CONFIG, function (key)
-    if key == "font" then self:RefreshTypography() end
     if key == "font" or key == "messageFontSize" then
       setFont(self.fonts.SunderMessageFont, Core.db.profile.messageFontSize, "messageFont")
+      setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:WindowTitleSize(), "windowTitleFont")
     end
+    if key == "font" then self:RefreshTypography() end
 
     if key == "messageLeading" then
       setSpacing(self.fonts.SunderMessageFont, Core.db.profile.messageLeading)
@@ -183,7 +194,6 @@ function Fonts:OnEnable()
 
     if key == "font" or key == "tabFontSize" then
       setFont(self.fonts.SunderChatDockFont, Core.db.profile.tabFontSize, "tabFont")
-      setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:HeaderFontSize(Core.db.profile.tabFontSize), "tabFont")
       setFont(self.fonts.SunderCombatLogNormalFont, Core.db.profile.tabFontSize, "tabFont")
       setFont(self.fonts.SunderCombatLogHighlightFont, Core.db.profile.tabFontSize, "tabFont")
       setFont(self.fonts.SunderCombatLogActiveFont, Core.db.profile.tabFontSize, "tabFont")
@@ -218,21 +228,25 @@ function Fonts:OnEnable()
 end
 
 
--- One face cascade for transcripts, chrome, menus and native bubbles. Sizes and
--- outlines remain role-specific. Never persist the resolved Ellesmere path.
+local function selectedFont(name)
+  if name and name ~= "" and name ~= "INHERIT" then return LSM:Fetch("font", name, true) end
+end
+
+-- Title and member overrides take precedence over the whole message cascade,
+-- including Ellesmere. Never persist the resolved provider path.
 function Fonts:ResolvePath(setting, selected, standalone)
   local profile = Core.db.profile
+  if followsMessage(setting) then
+    local path = selectedFont(selected or profile[setting])
+    if path then return path, "Sunder" end
+    return self:ResolvePath("messageFont", nil, standalone)
+  end
   if not standalone and profile.followEllesmereFont ~= false then
     local path = Core:GetModule("Ellesmere"):GetFontPath()
     if path then return path, "Ellesmere" end
   end
   local settings = setting == "headerFont" and profile.whispers or profile
-  selected = selected or (setting and settings and settings[setting])
-  if selected and selected ~= "" and selected ~= "INHERIT" then
-    local path = LSM:Fetch("font", selected, true)
-    if path then return path, "Sunder" end
-  end
-  local path = LSM:Fetch("font", profile.font, true)
+  local path = selectedFont(selected or (setting and settings and settings[setting])) or LSM:Fetch("font", profile.font, true)
   if path then return path, "Sunder" end
   return GameFontNormal and GameFontNormal:GetFont() or _G.STANDARD_TEXT_FONT, "Game"
 end

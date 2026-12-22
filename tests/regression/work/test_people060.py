@@ -16,6 +16,40 @@ assert(W.previewTabs[2].points.TOPLEFT.y==-W:ConversationRowStep()-W:BodyPadding
 assert(W.previewTabs[2]:GetWidth()==W:TabWidth())
 assert(W.previewTabChild:GetHeight()==30*W:ConversationRowStep()+W:BodyPadding()*2)
 do
+ local profile=Core.db.profile
+ local apply=fontAdapter.ApplyLabel
+ function fontAdapter:ApplyLabel(label,size,role)
+  label.testRole=role
+  apply(self,label,size,role)
+ end
+ local saved=profile.messageFontSize
+ profile.messageFontSize=16;W:RefreshHubStyle()
+ local function expect(label,size,role)
+  assert(select(2,label:GetFont())==size and label.testRole==role,role.." followed a hidden or stale font")
+ end
+ local function expectPreview(title,names)
+  expect(W.hubTitle,title,"windowTitleFont")
+  expect(W.previewNavigation.all:GetFontString(),title,"windowTitleFont")
+  local row=W.previewTabs[1]
+  expect(row:GetFontString(),names,"memberListFont")
+  expect(row.unread,names,"memberListFont")
+  local detail=select(2,row.personDetails:GetFont())
+  assert(detail<names and row.personDetails.testRole=="memberListFont")
+  assert(row:GetHeight()==names+detail+9 and row:GetWidth()==W:TabWidth())
+ end
+ expectPreview(16,16)
+ profile.windowTitleFontSize=11;profile.memberListFontSize=23
+ W:RefreshHubStyle();expectPreview(11,23)
+ profile.windowTitleFontSize=100;profile.memberListFontSize=100
+ W:RefreshHubStyle();expectPreview(18,32)
+ profile.windowTitleFontSize=0;profile.memberListFontSize=0;profile.messageFontSize=6
+ W:RefreshHubStyle();expectPreview(8,8)
+ profile.messageFontSize=13
+ W:RefreshHubStyle();expectPreview(13,13)
+ fontAdapter.ApplyLabel=apply
+ profile.messageFontSize=saved;W:RefreshHubStyle()
+end
+do
  local d=assert(W.peopleDivider)
  local x,y,held=cursorX,cursorY,mouseDown
  local scale=d.hint.GetEffectiveScale

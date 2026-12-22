@@ -91,7 +91,7 @@ function G:RenderRoster()
   self.countLabel:SetWidth(both and available-titleWidth-4 or available)
   self.countLabel:SetJustifyH(both and "RIGHT" or "LEFT")
   self.countLabel:Show()
-  local list=self.filtered or {};local detailSize=Core.Components.WindowManager:PersonDetailSize(theme());local rowHeight=Core.Components.WindowManager:PersonRowHeight(theme())
+  local list=self.filtered or {};local rowHeight=wm:PersonRowHeight()
   self.rowHeight=rowHeight
   local height=math.max(1,self.scroll:GetHeight());local maximum=math.max(0,#list*rowHeight-height)
   local offset=math.max(0,math.min(maximum,self.scroll:GetVerticalScroll()))
@@ -438,9 +438,8 @@ function G:LayoutRoomChrome()
   local h=self.room;if not h then return end
   local height,pad,icon=h:HeaderHeight(),h:HeaderPadding(),h:ToolbarIconSize()
   local manager=Core.Components.WindowManager
-  local titleSize=manager:HeaderFontSize(h:InterfaceTextSize())
   h.hubChrome:SetHeight(height)
-  h:WorkspaceFont(h.unreadBadge:GetFontString(),titleSize,true)
+  manager:ApplyWindowTitle(h.unreadBadge:GetFontString())
   self:UpdateUnread(true)
   h.hubMark:SetSize(icon,icon)
   h.hubMark:SetShown(Core.db.profile.chatTitleIcons~=false)
@@ -449,7 +448,7 @@ function G:LayoutRoomChrome()
   local right,minimumRight=manager:LayoutHeaderActions(h,h.hubChrome,pad,reserved)
   h.hubTitle:ClearAllPoints();h.hubTitle:SetPoint("LEFT",h.hubChrome,"LEFT",titleInset,0);h.hubTitle:SetPoint("RIGHT",h.hubChrome,"RIGHT",-right-pad,0)
   h.minimumWorkspaceWidth=minimumRight+reserved
-  manager:CenterHeaderLabel(h.hubTitle);h:WorkspaceFont(h.hubTitle,titleSize,true)
+  manager:CenterHeaderLabel(h.hubTitle);manager:ApplyWindowTitle(h.hubTitle)
   h.hubRule:ClearAllPoints();h.hubRule:SetPoint("BOTTOMLEFT",h.hubChrome,"BOTTOMLEFT");h.hubRule:SetPoint("BOTTOMRIGHT",h.hubChrome,"BOTTOMRIGHT")
   h:PresentCollapsedHeader();h:ApplyHubAppearance();h.hubBackground:Show();h.hubHeaderFill:Show()
 end

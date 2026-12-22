@@ -8,12 +8,19 @@ local function refresh(self)
   local manager = Core.Components.WindowManager
   local profile = Core.db.profile
   local top = manager:HeaderHeight()
-  manager:ApplySurface(self)
+  local inset = manager:BodyPadding()
+  local width = self:GetWidth()
+  local memberSize = manager:MemberListSize()
+  -- Leave room for the transcript in compact settings hosts.
+  local sidebar = width >= 240 and manager:SidebarWidth(width, 3*memberSize + 2*inset, 72, 160, 120) or 0
+  manager:ApplySurface(self, {sidebarWidth=sidebar})
 
   local accent = Core:GetThemeColor("tabHighlightTextColor")
   -- A FontString can keep the size copied from its original FontObject.
   -- Use the font owner's size-specific families even when the widget is pooled.
   local fonts = Core:GetModule("Fonts")
+  manager:ApplyWindowTitle(self.title)
+  manager:ApplyMemberFont(self.member)
   fonts:ApplyLabel(self.incoming, profile.messageFontSize, "messageFont")
   fonts:ApplyLabel(self.outgoing, profile.messageFontSize, "messageFont")
   self.incoming:SetTextColor(1,1,1)
@@ -25,15 +32,21 @@ local function refresh(self)
 
   local r,g,b = Core:GetModule("TextProcessing"):WhisperReplyStyle(self, nil, true)
   self.outgoing:SetTextColor(r or 1, g or 1, b or 1)
-  local inset = manager:BodyPadding()
   local available = height - top
   local line = math.min(available/2, math.ceil(profile.messageFontSize*1.2))
   local gap = math.min(available - 2*line, profile.messageLeading + 2*line*profile.messageLinePadding)
   local start = top + math.min(inset + gap/2, (available - 2*line - gap)/2)
+  self.member:SetShown(sidebar > 0)
+  if sidebar > 0 then
+    local memberHeight = math.ceil(memberSize*1.2)
+    self.member:ClearAllPoints()
+    self.member:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -math.min(start, height-memberHeight))
+    self.member:SetSize(math.max(1, sidebar-2*inset), memberHeight)
+  end
   for i, label in ipairs({self.incoming, self.outgoing}) do
     label:ClearAllPoints()
-    label:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -start - (i-1)*(line+gap))
-    label:SetSize(math.max(1, self:GetWidth()-2*inset), line)
+    label:SetPoint("TOPLEFT", self, "TOPLEFT", sidebar+inset, -start - (i-1)*(line+gap))
+    label:SetSize(math.max(1, width-sidebar-2*inset), line)
   end
 end
 
@@ -42,6 +55,8 @@ local function deactivate(self)
 end
 
 local keys = {
+  windowTitleFont=true, windowTitleFontSize=true, memberListFont=true, memberListFontSize=true,
+  messageFont=true,
   font=true, messageFontSize=true, messageLeading=true, messageLinePadding=true,
   tabFontSize=true, bodyPadding=true, backgroundFade=true, windowFrameStyle=true,
   tabHighlightTextColor=true, headerBackgroundColor=true, chatBackgroundColor=true, whispers=true,
@@ -77,6 +92,7 @@ function Core.Components.CreateChatAppearancePreview(parent)
     return label
   end
   frame.title = sample(Core:Localize("Chat preview"), "SunderWindowTitleFont")
+  frame.member = sample("Mira")
   frame.incoming = sample(Core:Localize("Mira: Ready to go?"))
   frame.outgoing = sample(Core:Localize("You: Meet you at the gate."))
   frame:SetScript("OnShow", activate)

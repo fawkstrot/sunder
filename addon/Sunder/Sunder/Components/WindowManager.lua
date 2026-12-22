@@ -29,16 +29,31 @@ function Manager:HeaderButtonSize() return 24 end
 function Manager:HeaderButtonGap() return 1 end
 function Manager:HeaderTitleInset() return 8 end
 function Manager:HeaderFontSize(size) return math.min(size, self:HeaderRowHeight()-4) end
+-- Follow the actual message size, even on profiles with a different dock font.
+local function chatSize(key)
+  local p=Core.db.profile
+  local override=tonumber(p[key]) or 0
+  return math.max(8,override>0 and override or tonumber(p.messageFontSize) or 13)
+end
+function Manager:WindowTitleSize() return self:HeaderFontSize(chatSize("windowTitleFontSize")) end
+function Manager:MemberListSize() return math.min(32,chatSize("memberListFontSize")) end
+function Manager:ApplyWindowTitle(label)
+  Core:GetModule("Fonts"):ApplyLabel(label,self:WindowTitleSize(),"windowTitleFont")
+  label:SetWordWrap(false)
+end
+function Manager:ApplyMemberFont(label,size)
+  Core:GetModule("Fonts"):ApplyLabel(label,size or self:MemberListSize(),"memberListFont")
+end
 function Manager:CenterHeaderLabel(label)
   label:SetHeight(self:HeaderRowHeight())
   label:SetJustifyV("MIDDLE")
 end
 function Manager:RosterExpandedHeight(host)
-  local size=host:InterfaceTextSize()
+  local size=math.max(host:InterfaceTextSize(),self:MemberListSize())
   return self:HeaderHeight()+size*4+self:BodyPadding()*5+30
 end
 function Manager:RoomHeaderMinimumWidth(host,titleInset)
-  return titleInset+host:HeaderPadding()+math.max(42,self:HeaderFontSize(host:InterfaceTextSize())*3)
+  return titleInset+host:HeaderPadding()+math.max(42,self:WindowTitleSize()*3)
 end
 function Manager:MinimumWindowSize(host)
   local p=Core.db.profile
@@ -393,7 +408,7 @@ function Manager:RegisterNativeSurface(root,header)
   end)
   local relevant={chatBackgroundColor=true,headerBackgroundColor=true,backgroundFade=true,windowFrameStyle=true,
     backgroundFadeLeftPercent=true,backgroundFadeRightPercent=true,frameWidth=true,frameHeight=true,
-    chatHeaderStyle=true,font=true,tabFontSize=true,chatTitleIconSize=true,chatTitleIconOpacity=true,
+    chatHeaderStyle=true,font=true,tabFontSize=true,messageFontSize=true,chatTitleIconSize=true,chatTitleIconOpacity=true,
     chatTitleIcons=true,tabHighlightTextColor=true,tabMessageSeparatorColor=true}
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)if relevant[key]then update()end end)
 end
@@ -1300,9 +1315,8 @@ function Manager:LayoutHeaderActions(host,parent,right,reserved)
           button.countLabel=button:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
           self:CenterHeaderLabel(button.countLabel)
         end
-        local font=self:HeaderFontSize(host:InterfaceTextSize())
-        host:WorkspaceFont(button.countLabel,font,true)
-        button.countLabel:SetText(label);extra=self:TextWidth(button.countLabel,label,font)+6
+        self:ApplyWindowTitle(button.countLabel)
+        button.countLabel:SetText(label);extra=self:TextWidth(button.countLabel,label,self:WindowTitleSize())+6
       end
       actions[id]={button=button,extra=extra}
       span=span+size+gap+extra
@@ -1765,7 +1779,9 @@ function Manager:BindWidgetScrollRail(scroll,native,child)
   refresh()
 end
 
-function Manager:PersonDetailSize(host)return math.max(9,math.floor(host:InterfaceTextSize()*.78))end
+local function detailSize(size) return math.max(9,math.floor(size*.78)) end
+-- Cards, search and history use fixed controls sized for supporting text.
+function Manager:PersonDetailSize(host) return detailSize(host:InterfaceTextSize()) end
 function Manager:ApplyPersonDetailFont(host,label)
   host:WorkspaceFont(label,self:PersonDetailSize(host))
   local path,_,flags=label:GetFont()
@@ -1780,14 +1796,14 @@ function Manager:FormatPersonDetail(person)
   if class~="" then text=text~="" and text.." · "..class or class end
   return (text:gsub("|","||"))
 end
-function Manager:StylePersonDetail(host,label,person,available)
+function Manager:StylePersonDetail(host,label,person,available,memberDetail)
   person=person or {}
   local text=self:FormatPersonDetail(person)
-  self:ApplyPersonDetailFont(host,label)
+  if memberDetail then self:ApplyMemberFont(label,memberDetail) else self:ApplyPersonDetailFont(host,label) end
   local color=self:PersonColor(person.name,person)
   label:SetText(text);label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE")
   if available and text~="" then
-    local size=self:PersonDetailSize(host)
+    local size=memberDetail or self:PersonDetailSize(host)
     if self:TextWidth(label,text,size)>available then
       local level=tonumber(person.level)
       text=level and level>0 and tostring(math.floor(level)) or ""
@@ -1854,13 +1870,15 @@ end
 function Manager:PersonPriority(favorite,pinned)
   return favorite and (pinned and 0 or 1) or (pinned and 2 or 3)
 end
-function Manager:PersonRowHeight(host)
-  return host:InterfaceTextSize()+self:PersonDetailSize(host)+9
+local function memberRowMetrics(self)
+  local size=self:MemberListSize()
+  local detail=math.min(size-1,detailSize(size))
+  return size+detail+9,size,detail
 end
+function Manager:PersonRowHeight() return (memberRowMetrics(self)) end
 function Manager:LayoutPersonRow(host,row,options)
   row.personRowOptions=options
-  local size,detail=host:InterfaceTextSize(),self:PersonDetailSize(host)
-  local height=self:PersonRowHeight(host)
+  local height,size,detail=memberRowMetrics(self)
   row:SetHeight(height)
   local label=options.label or row:GetFontString()
   if not row.personDetails then row.personDetails=row.details or row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
@@ -1914,11 +1932,12 @@ function Manager:LayoutPersonRow(host,row,options)
     end
   end
   local detailWidth=math.max(1,row:GetWidth()-right-9)
-  local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth)
+  local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth,detail)
   local stacked=compact and right>2
   if stacked then right=2 end
   if row.unread then
     local count=options.unreadCount or 0
+    self:ApplyMemberFont(row.unread,size)
     local badgeWidth=self:UpdateUnreadBadge(row.unread,count,size,true)
     row.unread:ClearAllPoints()
     if shown or stacked then
@@ -1931,7 +1950,7 @@ function Manager:LayoutPersonRow(host,row,options)
     end
     if count>0 then right=right+badgeWidth+5 end
   end
-  host:WorkspaceFont(label,size)
+  self:ApplyMemberFont(label,size)
   -- Native font glyphs sit below their line-box center. Raise the identity block
   -- two pixels so the separator has balanced visible breathing room.
   label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(math.max(1,row:GetWidth()-right-9),size+2)
@@ -2080,10 +2099,10 @@ function Manager:RefreshMinimizedTabs()
     root:HookScript("OnHide",function()strip:Hide()end)
     root:HookScript("OnShow",function()self:RefreshMinimizedTabs()end)
     Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
-      if key=="font" or key=="tabFontSize" then self:RefreshMinimizedTabs()end
+      if key=="font" or key=="messageFontSize" then self:RefreshMinimizedTabs()end
     end)
   end
-  local available=math.max(1,root:GetWidth());local size=Core:GetModule("Whispers"):InterfaceTextSize()
+  local available=math.max(1,root:GetWidth());local size=self:WindowTitleSize()
   local height=math.max(self.MINIMIZED_TAB_HEIGHT,size+12)
   local x,y=0,0
   local W=Core:GetModule("Whispers")
@@ -2116,8 +2135,8 @@ function Manager:RefreshMinimizedTabs()
       label=host:WorkspaceName()
     end
     -- Measure the current font, not a fixed column or the previous constrained width.
-    button:SetText(label);button.unreadCount=unread;host:WorkspaceFont(button.badge,size);self:UpdateUnreadBadge(button.badge,unread,size,true)
-    local font=button:GetFontString();host:WorkspaceFont(font,size)
+    button:SetText(label);button.unreadCount=unread;self:ApplyWindowTitle(button.badge);self:UpdateUnreadBadge(button.badge,unread,size,true)
+    local font=button:GetFontString();self:ApplyWindowTitle(font)
     font:SetWordWrap(false)
     local measured=font.GetUnboundedStringWidth and font:GetUnboundedStringWidth() or font:GetStringWidth()
     local pad=self.MINIMIZED_TAB_PADDING

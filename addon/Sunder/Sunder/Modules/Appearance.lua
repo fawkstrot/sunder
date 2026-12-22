@@ -73,8 +73,8 @@ function Core:BuildAppearanceOptions(chat, whispers)
     source = {type="description", order=1.3, arg="liveDescription", name=function()
       local _, source = fonts:ResolvePath()
       if source == "Ellesmere" then
-        if customFaces() then return "Ellesmere supplies the font. Your custom fonts are saved." end
-        return "Ellesmere supplies the font for all chat text."
+        if customFaces() then return "Ellesmere supplies the chat font. Your custom fonts are saved." end
+        return "Ellesmere supplies the chat font."
       end
       if customFaces() then return "Review saved custom fonts in Text options." end
       if source == "Game" then return "The selected font is unavailable. Chat uses the game font." end
@@ -83,6 +83,46 @@ function Core:BuildAppearanceOptions(chat, whispers)
   })
   typography.args.fallback.name = "Chat font"
   typography.args.fallback.hidden = inherited
+  -- SharedMedia maps face names to paths. Keep its registry intact and present names in a regular select.
+  local faces = typography.args.fallback.values
+  local function faceChoices(key)
+    local labels = {[""]="Match chat"}
+    for name in pairs(faces) do labels[name] = name end
+    -- Keep the saved selection visible while its media provider is absent.
+    local saved = Core.db.profile[key]
+    if saved and not labels[saved] then
+      labels[saved] = saved:gsub("|","||").." (unavailable)"
+    end
+    return labels
+  end
+  local function faceOrder()
+    local names = {""}
+    for name in pairs(faces) do names[#names + 1] = name end
+    table.sort(names)
+    return names
+  end
+  local function choice(setting, label, position, default, values, sorting, hint)
+    typography.args[setting] = {
+      type="select", name=label, order=position, width="relative", relWidth=.49,
+      values=values, sorting=sorting, desc=hint,
+      get=function() return Core.db.profile[setting] or default end,
+      set=function(_, value)
+        Core.db.profile[setting] = value
+        Core:Dispatch(Constants.ACTIONS.UpdateConfig("font"))
+      end,
+    }
+  end
+  local function addPair(key, faceLabel, sizeLabel, order, maximum, sizeHint)
+    local sizes, sequence = {[0]="Match chat"}, {0}
+    for n=8,maximum do sizes[n], sequence[#sequence + 1] = tostring(n), n end
+    choice(key, faceLabel, order, "", function() return faceChoices(key) end, faceOrder,
+      "Follow the message font or choose a font that stays active even with Ellesmere.")
+    choice(key.."Size", sizeLabel, order+.1, 0, sizes, sequence, sizeHint)
+  end
+  addPair("windowTitleFont", "Title bar font", "Title size", 1.4, 18,
+    "Match the message size within the title bar’s range of 8 to 18, or choose a fixed size.")
+  addPair("memberListFont", "Member list font", "Member size", 1.6, 32,
+    "Match the message size within the list’s range of 8 to 32, or choose a fixed size.")
   typography.args.interface = group("Menus and supporting text", 5, {
     interfaceFont=config.CreateFontOption("interfaceFont",1),
     interfaceFontFlags=config.CreateFontOutlineOption("interfaceFontFlags",2),

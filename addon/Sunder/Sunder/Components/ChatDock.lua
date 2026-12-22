@@ -318,6 +318,9 @@ function ChatDockMixin:Init(parent)
         if not editBox or editBox.sunderParent == parent then self:SetTyping(visible) end
       end),
       Core:Subscribe(UPDATE_CONFIG, function (key)
+        if (key == "font" or key == "messageFontSize") and self.overflowButton.sunderText then
+          Core.Components.WindowManager:ApplyWindowTitle(self.overflowButton.sunderText)
+        end
         if key == "combatLogVisibility" then
           self:UpdateCombatLogVisibility()
         end

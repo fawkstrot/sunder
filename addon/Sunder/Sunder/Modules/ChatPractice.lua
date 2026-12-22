@@ -155,6 +155,13 @@ local function createRoom()
     if not r.historyMode then r:LayoutWindow(r.window) end
     if r.historyPanel then r:LayoutHistory() end
   end
+  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+    if Practice.active and (key=="font" or key=="messageFontSize") then
+      r:LayoutRoomChrome()
+      h:LayoutHub()
+      if Practice.detached then C.WindowManager:ApplyWindowTitle(Practice.detached.title) end
+    end
+  end)
   h.hubActionButtons.Archive.windowEnabled=function()return #r.archives>0 and not h.minimized end
   -- Only sample entries reach this private tray. Clicks resolve inside the practice roster.
   h.UpdateMinimizedWhispers=C.UpdateWhisperToastTray
@@ -255,7 +262,8 @@ function Practice:SetDetached(person)
     header:SetFrameLevel(f:GetFrameLevel()+3);f.header=header
     bindDrag(header,f)
     local attach=action(header,"Return",function()self:SetDetached(nil)end,60)
-    attach:SetHeight(manager:HeaderRowHeight());attach:SetNormalFontObject("SunderWindowTitleFont")
+    attach:SetHeight(manager:HeaderRowHeight());attach:SetNormalFontObject("SunderChatDockFont")
+    Core:GetModule("Fonts"):ApplyLabel(attach:GetFontString(),13,"tabFont")
     attach:SetPoint("TOPRIGHT",-3,-manager:HeaderRowInset())
     manager:CenterHeaderLabel(attach:GetFontString())
     f.title=header:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
@@ -367,7 +375,7 @@ function Practice:EnsureControls()
   bar.draftHint=label()
   bar.draftHint:SetTextColor(.66,.69,.75)
   local box=CreateFrame("EditBox",nil,body);bar.draft=box
-  box:SetAutoFocus(false);box:SetMaxLetters(255);box:SetFontObject("SunderWindowTitleFont");box:SetTextInsets(5,5,0,0)
+  box:SetAutoFocus(false);box:SetMaxLetters(255);box:SetFontObject("SunderChatDockFont");box:SetTextInsets(5,5,0,0)
   local plate=box:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.07)
   local hint=box:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont");bar.placeholder=hint
   hint:SetPoint("LEFT",5,0);hint:SetPoint("RIGHT",-5,0);hint:SetJustifyH("LEFT");hint:SetWordWrap(false)
@@ -410,7 +418,7 @@ local function layoutControls(bar,host,width)
   bar.title:SetWidth(compact and 92 or 136)
   bar.exit:SetText(compact and "Exit" or "Exit practice")
   bar.step:SetText(compact and "Next" or "Next event")
-  for _,text in ipairs({bar.title,bar.status,bar.live:GetFontString(),bar.upcoming,bar.draftHint,bar.placeholder}) do style(text) end
+  for _,text in ipairs({bar.title,bar.status,bar.live:GetFontString(),bar.upcoming,bar.draftHint,bar.placeholder,bar.draft}) do style(text) end
   fonts:ApplyLabel(bar.inspection,math.min(size,12),"tabFont")
   local function row(buttons,y,gap,inset)
     local stride=(width-2*inset+gap)/#buttons

@@ -9,7 +9,7 @@ Manager.PEOPLE_TRANSCRIPT_RESERVE = 220
 -- Keep the preference separate from the width that fits the current window.
 -- Hosts without a people list (e.g. the archive) use the automatic width.
 local function fit(width, preferred)
-  local extra = math.max(0, math.min(60, ((tonumber(Core.db.profile.tabFontSize) or 13) - 14) * 7))
+  local extra = math.max(0, math.min(60, (Manager:MemberListSize() - 14) * 7))
   local target = tonumber(preferred) or Manager.PEOPLE_SIDEBAR_WIDTH + extra
   return Manager:SidebarWidth(width, target, 100 + extra, 9999, Manager.PEOPLE_TRANSCRIPT_RESERVE)
 end
