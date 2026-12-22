@@ -1,5 +1,7 @@
 # Unreleased
 
+- New profiles show class-colored party and raid health bars on accessible friendly plates. Choose your raid subgroup, adjust width and height or compare with Blizzard bars in dungeons. Existing disabled profiles stay off.
+
 - Open rooms, search and saved conversations from Home or the minimap menu. Home also opens favorite contacts. Settings step aside when a window opens. Key bindings, commands and shortcuts now use readable names. Updates between numbered builds show the new version notice.
 - Standalone and Ellesmere settings share navigation and actions. Item Protection, Fishing, Auctions and Stun Meters each have a reset that explains its scope. Profile transfers preserve the main Whispers title and optional preferences. A confirmation cannot silently switch to a different profile.
 - Sort open conversations by displayed name, unread count or recent activity. Long Whispers lists keep their place. A recycled row cannot redirect a pending action. You can read and close an existing Battle.net conversation while presence is unavailable. Search and practice stay readable in compact windows. Samples stay separate from real contacts and groups.

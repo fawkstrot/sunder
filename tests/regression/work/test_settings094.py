@@ -10,6 +10,16 @@ end
 for id,module in pairs(nativeModules) do
   for _,page in ipairs(module.pages) do renderNative(id,page) end
 end
+local friendly = options.args.nameplates.args.friendly.args
+local cfg = core.db.profile.nameplates
+assert(cfg.enabled and cfg.mode=="group" and cfg.instanceMode=="inherit")
+assert(friendly.instanceMode.values.group and friendly.instanceMode.values.subgroup and friendly.instanceMode.values.bars)
+local controls = renderNative("nameplates","Friendly display")
+assert(controls["Bar width"] and controls["Bar height"] and controls["Check bars"])
+controls["Bar width"].set(142)
+assert(friendly.barWidth.get({"barWidth"})==142)
+friendly.barHeight.set({"barHeight"},11)
+assert(renderNative("nameplates","Friendly display")["Bar height"].value==11)
 assert(not (modules.GuildChat.room or modules.PartyChat.room),"Browsing options created a room")
 local home = assert(nativeModules.home)
 local whispers = core.db.profile.whispers

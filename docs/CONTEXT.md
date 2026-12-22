@@ -1,3 +1,9 @@
+# Group health bars — 2026-12-21
+
+- Automated checks passed all 36 roots and 154 resources, including both settings hosts, public and restricted plate doubles, roster changes and the pinned Blizzard names-only method. See [Friendly display](NAMEPLATES.md#friendly-display).
+- Forever dry run and installation passed. All files verified with backup 20261222T025330258073Z in the task worktree. SavedVariables untouched. Both alpha.4 ZIPs built locally.
+- Live checks pending after reload. Compare group bars, raid subgroup and Blizzard bars in real instances. Verify class tint, damage updates, placement, width and height, combat transitions, global native size and interaction with Ellesmere. No gameplay observed.
+
 # Sunder request workflow — 2026-12-21
 
 The [project guide](../AGENTS.md) routes every request to [sunder-hillclimb](../.agents/skills/sunder-hillclimb/SKILL.md). Read [the module rules](AGENT_INVARIANTS.md) for addon work. The [development guide](DEVELOPMENT.md#codex-workflow) covers project scope and reminder trust. Use the [run log](../HILLCLIMB_LOG.md) for decisions and the [plan](superpowers/plans/2026-12-21-sunder-hillclimb.md) for implementation details. Existing Superpowers files are unchanged.

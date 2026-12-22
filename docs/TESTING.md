@@ -92,7 +92,7 @@ Each short name below denotes `tests/regression/work/test_<name>.py`. The three 
 
 | Original entry | Current contract exercised | Deliberate fault | Baseline |
 | --- | --- | --- | --- |
-| `nameplates` | Friendly CVar ownership, combat deferral and restore | Ignore the Ellesmere nameplate owner | Caught |
+| `nameplates` | Public group bars, subgroup changes, health, color, sizing, recycling, dungeon comparison, CVar ownership, combat deferral and restore | Ignore the Ellesmere nameplate owner | Caught |
 | `fonts` | Font cascade, fallback, native glyphs, menus and bubbles | Return Game as the source of an Ellesmere font | Missed |
 | `fishing` | Temporary bindings, casts, gear, lures and combat | Force key-down handling off | Caught |
 | `chat_input` | Explicit editor selection, slash fallback and focus | Bind slash to the Enter key | Caught |

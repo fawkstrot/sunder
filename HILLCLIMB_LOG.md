@@ -74,3 +74,13 @@ After the third reversion the checker reported `REPLAN` at 8/10. Reread the reco
 - Four new examples failed against the previous approach. All three archived inputs now give the expected result. Legitimate benchmarks preserve the score, and hidden runs cannot add a target.
 - All 15 workflow tests passed on Windows and Ubuntu WSL. A separate comparison accepted 1,968 measurements, rejected 192 misplaced decisions and matched 2,400 randomized histories plus 2,400 altered verdicts. Two agents independently checked the earlier failure cases, score rules, table boundaries and hidden examples.
 - The validator, focused checks, 36/36 test roots, 154 manifest resources, Forever dry run, local links and both ZIP comparisons passed. The trial lacked the optional Blizzard reference, which was available in the original checkout. No shipped file changed. Three independent reviewers approved the complete workflow, checker and local handoff. The verified score reached 10/10. The project reminder still requires the user's own trust decision.
+## 2026-12-21 Friendly group bars
+
+Base 2400e33, isolated codex/plates-polish. Six binary fixture cases, no noise allowance. Default group bars, subgroup filtering, class tint, independent dimensions, dungeon A/B with public-only fallback, and inspection in both hosts. Gates include ownership, combat, reuse, settings, full CLI and review. Live rendering is separate.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 6 | PASS | - | BASELINE | Existing native-only implementation lacks all six. 36 roots green. Focused source check passed after supplying the pinned file in the worktree. |
+| 1 | 6 / 6 | PASS | PASS | KEPT | Public StatusBars avoid native style dependence. Red settings and group fixtures passed after implementation. 36/36 roots including source comparison and both hosts. Dry run passed. |
+
+Independent whole-change review passed. Frozen full suite repeated, then 36/36 at deployment, Forever files verified, backup 20261222T025330258073Z. Both ZIPs built. Live dungeon comparison pending.

@@ -58,7 +58,7 @@ Core.defaults = {
   profile = {
     fishing = {key = "SPACE", autoPole = false, autoLoot = true,
       autoLure = false, lureChoice = "best", lureDisplay = true, lureAlerts = true},
-    nameplates = {enabled=false, mode="bars", instanceMode="inherit", nameColor="class", barColor="class", size=0, advancedEnabled=false, overrides={}},
+    nameplates = {enabled=true, mode="group", barWidth=110, barHeight=8, instanceMode="inherit", nameColor="class", barColor="class", size=0, advancedEnabled=false, overrides={}},
     auctions = {enabled=true, watchlist="", maxTradePercent=5, maxExposurePercent=15, maxSessionPercent=10,
       maxUnits=20, duration=8, minimumProfit=100},
     stunMeters = {
@@ -232,7 +232,16 @@ function Core:OnInitialize()
   self.defaults.profile.font = self.Libs.LSM:GetDefault("font")
   local hadDatabase=type(_G.SunderDB)=="table"
   self:MigrateSavedVariables()
+  -- AceDB strips old defaults on logout. Preserve opt-outs before applying new defaults.
+  local saved = _G.SunderDB
+  if saved and not (saved.global and saved.global.groupBarsDefaults) then
+    for _,profile in pairs(saved.profiles or {}) do
+      profile.nameplates = profile.nameplates or {}
+      if profile.nameplates.enabled == nil then profile.nameplates.enabled = false end
+    end
+  end
   self.db = self.Libs.AceDB:New("SunderDB", self.defaults, true)
+  self.db.global.groupBarsDefaults = true
   self.db.global.minimap = self.db.global.minimap or {hide = false, angle = 225}
   self.printBuffer = {}
   if not self:CheckLegacyImplementation() and not hadDatabase then self.db.global.sunderMigrationPending=true end

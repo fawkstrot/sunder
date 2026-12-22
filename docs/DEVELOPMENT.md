@@ -570,6 +570,10 @@ User-directed macro policy change: Sunder Fish is managed by name, even after ma
 
 Typography validation receipt: final standard/dry-run/deployment suites passed; native installation hash-verified under backup `20261118T223424113030Z`; both local packages rebuilt. No gameplay input or live visual verification occurred. See CONTEXT.md for the separate automated/deployed/pending-native record.
 
+## Group health bars — 2026-12-21
+
+Nameplates.lua resolves the display once per location, leases native names-only for filtered modes and uses at most 40 passive StatusBars. No native frame mutation or per-frame polling. The [Forever driver](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_NamePlates/Blizzard_NamePlates.lua) and pinned 1.60.1.70959 read nameplateShowFriendlyClassColor and global nameplateSize. Generated NamePlateDocumentation exposes a restricted base size and no group filter. UnitDocumentation supplies UnitInParty, UnitInRaid and UnitInSubgroup. [Ellesmere Nameplates](https://github.com/EllesmereGaming/EllesmereUI/blob/main/EllesmereUINameplates/EllesmereUINameplatesFriendly.lua) 10.2.3 uses a separate player renderer and its own party sweep. Sunder checks its optional friendlyPlates registry to avoid duplicate bars and never changes its profile. No external implementation or assets imported.
+
 ## Native friendly nameplates — 2026-11-18
 
 The November 23 distance/display extension uses an allowlist of native CVars on the existing Nameplates feature. Assign slider ranges from Blizzard's UI, a defined value domain, or published observations of effective behavior. A CVar default supplies a preset and never establishes a numeric bound. Use `C_CVar.GetCVarInfo` for availability restrictions when exposed and use numeric comparison for readback across different string formatting. Sunder can lease overlapping native CVars while Ellesmere Nameplates is active and yields on a later competing write. See [NAMEPLATES.md](NAMEPLATES.md) for source provenance and native verification scope.
