@@ -119,16 +119,17 @@ function ChatTabMixin:UpdateTitleDecoration()
   local profile = Core.db.profile
   local native = self.conversationIcon and self.conversationIcon:IsShown()
   local override = (profile.chatTabIconOverrides or {})[self.chatFrame:GetName()]
+  local key = override
+  if not key or key == "auto" then
+    key = self.chatFrame == _G.ChatFrame2 and "read" or self.chatFrame.isTemporary and "reply" or "inbox"
+  end
+  if not TITLE_ICONS[key] then key = "inbox" end
   local enabled = profile.chatTitleIcons ~= false and override ~= "none" and not native
+    and not (key == "inbox" and Core.Components.WindowManager:HasRoomShortcut(self))
   if enabled and not self.titleIcon then self.titleIcon = self:CreateTexture(nil, "ARTWORK") end
   local selected, hovered = self:IsSelected(), self.sunderHovered
   local accent = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
   if self.titleIcon then
-    local key = override
-    if not key or key == "auto" then
-      key = self.chatFrame == _G.ChatFrame2 and "read" or self.chatFrame.isTemporary and "reply" or "inbox"
-    end
-    if not TITLE_ICONS[key] then key = "inbox" end
     local icon, manager = self.titleIcon, Core.Components.WindowManager
     if icon.sunderTitleKey ~= key then
       icon:SetTexture(key == "inbox" and manager.CHAT_TITLE_TEXTURE or "Interface\\AddOns\\Sunder\\Media\\Icons\\"..key..".tga")
@@ -277,14 +278,6 @@ function ChatTabMixin:ClearBackgroundTextures()
   end
 end
 
-local function clickedRoomShortcut(tab)
-  if not Core.Components.WindowManager:HasRoomShortcut(tab) or IsShiftKeyDown() or IsAltKeyDown() or IsControlKeyDown() then return false end
-  -- Keep the native tab as the click and drag owner. Give the mark the full
-  -- header height and adjacent padding, stopping before any digits or text.
-  local right = getLeftTextPadding() + math.min(tab:GetIconWidth(), tab.titleIcon:GetWidth() + 4)
-  return tab:IsMouseOver(0, 0, 0, right - tab:GetWidth())
-end
-
 function ChatTabMixin:Init(slidingMessageFrame, dock)
   self.sunderWhisperManaged, self.sunderWhisperBadge = false, nil
   self.slidingMessageFrame = slidingMessageFrame
@@ -295,11 +288,9 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
   self:ClearBackgroundTextures()
 
   self:SetHeight(Constants.DOCK_ROW_HEIGHT)
-  self:SetNormalFontObject("SunderWindowTitleFont")
+  Core.Components.WindowManager:BindTitleButtonFont(self)
   Core.Components.WindowManager:ApplyWindowTitle(self.Text)
   Core.Components.WindowManager:CenterHeaderLabel(self.Text)
-  -- A press shifts the label, and a layout while the tab is held would leave it shifted after release.
-  self:SetPushedTextOffset(0, 0)
   -- Blizzard re-anchors the icon whenever a whisper tab is reused or changes type.
   if self.conversationIcon and not self.sunderHooks:IsHooked(self.conversationIcon, "SetPoint") then
     Utils.hookPresentation(self.sunderHooks, self.conversationIcon, "SetPoint", function ()
@@ -351,7 +342,6 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
         GameTooltip:SetText(self.Text:GetText() or self.chatFrame:GetName(), 1, 1, 1)
         GameTooltip:AddLine(L("Click to select"), 0.8, 0.8, 0.8)
-        Core.Components.WindowManager:ShowRoomShortcutHint(self)
         local movesWindow = self.chatFrame == _G.ChatFrame1 or not self.chatFrame.isDocked
         GameTooltip:AddLine(movesWindow and L("Drag to move this window") or L("Drag to reorder"), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L("Shift-click to copy"), 0.8, 0.8, 0.8)
@@ -388,7 +378,6 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
       if button == "LeftButton" then
         dock:SaveSelectedTab(self.chatFrame)
-        if clickedRoomShortcut(self) and Core.Components.WindowManager:CycleUnreadRooms() then return end
         Core:GetModule("UIManager"):SelectMessageInput(self.chatFrame,true)
       end
 
@@ -403,11 +392,6 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
     self.sunderDragHandlersSaved = true
     -- Keep native double-click minimization on detached tabs.
     self:HookScript("OnDoubleClick", function(tab, button)
-      -- A quick second press is dispatched as OnDoubleClick instead of OnClick.
-      if button == "LeftButton" and tab.titleIcon and clickedRoomShortcut(tab) then
-        Core.Components.WindowManager:CycleUnreadRooms()
-        return
-      end
       if button ~= "LeftButton" or tab.chatFrame ~= _G.ChatFrame1 or not tab.chatFrame.isDocked
         or not tab:IsSelected() or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
         or InCombatLockdown() then return end

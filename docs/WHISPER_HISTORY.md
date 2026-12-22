@@ -148,7 +148,7 @@ Whispers and each custom group remember their own people list width. Outside com
 
 The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
-Use the minus button, drag the unlocked title to General’s header or choose **Arrange window → Minimize to General**. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows a gold count for unread messages. Click it to restore the window. Notifications follow the tab above or below General and return to Whispers on restore. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
+Use the minus button, drag the unlocked title to General’s header or choose **Arrange window → Minimize to General**. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shares the row with General and shows a gold unread count. Click the name to restore the window. Right-click the bubbles to find rooms or groups that don’t fit. Notifications sit above General when there’s space and below it near the top of the screen. They return to Whispers on restore. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
 
 ## Verifying whisper delivery on Forever
 

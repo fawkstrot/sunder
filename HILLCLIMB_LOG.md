@@ -380,3 +380,25 @@ Reproduce the failures first. Split startup, title input and dragging from strip
 | 0 | 1 / 8 | PASS | - | BASELINE | Only case 5 passed. Menu minimization received one Party message and restored with zero unread. The button was hidden. Solo startup reopened a saved window and a closed recovered slot. Roster changes reopened closed or tabbed rooms. No shortcuts, click cycle, drop target or edge fallback. Passed 12 focused, 36 full and 24 named checks. The no-addon baseline had two distinct Blizzard SocialToast errors. |
 | 1 | 6 / 8 | PASS | REJECT | REVERTED | Shared access passed 12 focused, 36 full, 26 named, six smoke and eight visual checks. Review of 762f54d3 exposed two misses. An early roster without saved group identity could bypass manual-only or undo Close. Cycling could open an empty Party room without a receiver. Restored base. Distinguish fresh joins, cancel stale opens and verify message availability. |
 | 2 | 8 / 8 | PASS | PASS | KEPT | Reserved late restore for saved identities, respected Close through combat and skipped unreachable counts while preserving Guild recall. Both independent reviewers approved a4a1254d. Passed 12 focused and 36 full groups, 26 named checks, six baseline comparisons, eight renders, both ZIPs and the dry run. The 256-case startup probe and both previously rejected cases passed. |
+
+## 2026-12-22 · Inline rooms in General’s header
+
+From installed `74f7c1c` on `codex/inline-room-tabs`, implement the approved second layout. Retain native selection, filters, scroll, modifiers, title movement, collapse, action targets, Party startup, history, readback, input and bindings. Fail on overlap, focus theft, stale actions, a spurious pulse, new idle work or a regression.
+
+One point for each complete observable outcome on the same synthetic chat fixtures. Require all seven with zero tolerance for lost behavior.
+
+1. Place compact room tabs after native tabs on the same centerline. Keep the native selection accent and remove the outside strip.
+2. Use the effective title face and size for labels and digits across hover, press, hide, restore, reuse and font changes even with different legacy dock settings.
+3. Give available closed rooms quiet direct shortcuts. Opening removes the duplicate. Keep disabled rooms and unavailable Guild out.
+4. Show only live unread digits with the existing gold feedback. Preserve Guild online information in its tooltip.
+5. Fit whole labels and badges after native tabs while reserving actions and drag gaps. Prioritize minimized rooms and expose overflow unread counts through the bubbles as width or font changes.
+6. Keep the bubbles reachable with native scrolling. Click for the next reachable unread or the room list when none are available. Right-click for the list at any time.
+7. Accept room drops only over the visible header, restore the floating position and keep notifications clear at the top and bottom of the screen.
+
+Extend the existing layout and room state owners. Exercise the native dock, room states, drag, fonts and notification behavior independently, then inspect both standalone and Ellesmere captures. Gate on focused and full checks, simulator baseline comparisons, package contents, dry run and independent review before local delivery.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 7 | PASS | - | BASELINE | Only case 3 passed. The previous strip wrapped separately with a legacy button font, Guild online number, second drop target and no room menu or overflow count. Matched the installed files. Passed 12 focused and 36 full regression groups and 26 named cases. The no-addon control had two Blizzard SocialToast errors across four occurrences. |
+| 1 | 6 / 7 | FAIL | PASS | REVERTED | Shared placement and fonts passed both reviews and the standard checks. A further width sweep exposed a stale text width and truncation flag at size 18 after hiding and enlarging a size 13 label, despite the complete rendered name. Case 5 failed. Restored the base. Next set the measured width on the label like native tabs and repeat the sweep in both styles. |
+| 2 | 7 / 7 | PASS | PASS | KEPT | Set the label width after anchoring it. The new hidden-tab font test failed before the fix and passed afterward. The 108-step width sweep passed in each style. Passed 12 focused and 36 full groups, 26 named checks, six smoke comparisons, eight captures, both ZIP inventories and the Forever dry run. Both independent reviews approved the complete change. |

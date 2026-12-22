@@ -24,7 +24,7 @@ Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **
 | --- | --- |
 | Read a conversation | `/sunder messages` opens [Whispers](addon/Sunder/WHISPERS.md). `/sunder favorites` selects Favorites in the people list. `/sunder whispers` opens settings. |
 | Join a chat room | `/sunder guild` opens [Guild Chat](docs/GUILD_CHAT.md). `/sunder party` and `/sunder raid` open the same [group room](docs/PARTY_CHAT.md). |
-| Bring a room back | Click its [tab beside General](docs/WINDOW_MANAGEMENT.md#minimize-to-general). A dim name reopens a closed room. A gold count shows unread messages in a minimized room. Click General’s bubbles to visit the next unread room. |
+| Bring a room back | Click a [room name in General’s header](docs/WINDOW_MANAGEMENT.md#minimize-to-general). Dim names reopen closed rooms. Gold numbers count unread messages. Click the bubbles to visit the next unread room, or right-click for the full list. |
 | Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |

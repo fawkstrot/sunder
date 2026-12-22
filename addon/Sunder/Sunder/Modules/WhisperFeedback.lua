@@ -262,25 +262,18 @@ local function toastLimit(space,height,count,limit)
   return math.min(limit,math.floor((space+ROW_GAP-PAGER_HEIGHT)/stride))
 end
 
--- Measure outside both General and its strip, whichever edge holds the tabs.
-local function fitToasts(host,anchor,inset,height,count,limit)
-  if host.tabMinimized and anchor.below then
-    local bottom=anchor:GetBottom()
-    if not accessible(bottom) or not bottom then return 1,anchor end
-    local below=bottom*anchor:GetEffectiveScale()/UIParent:GetEffectiveScale()-UIParent:GetBottom()-inset
-    return math.max(1,toastLimit(below,height,count,limit)),anchor
-  end
+-- Prefer the space above the owning window, then use its lower edge.
+local function fitToasts(anchor,inset,height,count,limit)
   local top=anchor:GetTop()
   if not accessible(top) or not top then return limit end
-  local scale=UIParent:GetEffectiveScale()
-  local above=UIParent:GetTop()-top*anchor:GetEffectiveScale()/scale-inset
+  local scale=anchor:GetEffectiveScale()/UIParent:GetEffectiveScale()
+  local above=UIParent:GetTop()-top*scale-inset
   local rows=toastLimit(above,height,count,limit)
   if rows>=1 then return rows end
-  local lower=host.tabMinimized and Core:GetModule("UIManager").container or anchor
-  local bottom=lower:GetBottom()
+  local bottom=anchor:GetBottom()
   if not accessible(bottom) or not bottom then return 1 end
-  local below=bottom*lower:GetEffectiveScale()/scale-UIParent:GetBottom()-inset
-  return math.max(1,toastLimit(below,height,count,limit)),lower
+  local below=bottom*scale-UIParent:GetBottom()-inset
+  return math.max(1,toastLimit(below,height,count,limit)),anchor
 end
 function W:UpdateMinimizedWhispers()
   local now=GetTime();local cfg=self:Settings()
@@ -303,7 +296,7 @@ function W:UpdateMinimizedWhispers()
   local rowHeight=math.max(40,self:InterfaceTextSize()*2+padding*2+8)
   local lower=tray.below
   if count>0 then
-    limit,lower=fitToasts(self,anchor,inset,rowHeight,#queue,limit)
+    limit,lower=fitToasts(anchor,inset,rowHeight,#queue,limit)
     count=math.min(count,limit)
   end
   tray.pageSize=limit

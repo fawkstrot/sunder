@@ -135,7 +135,7 @@ Guild Info scroll content is nested inside an explicit clipped viewport, shared 
 
 The Guild Info subtitle displays the current MOTD across Overview, Members and About, rather than repeating roster totals. It stays a single bounded line, normalizes announcement line breaks, and clears when no MOTD exists. About retains the complete announcement. Member cards retain their person metadata.
 
-Click the minus button or drag an unlocked title to General’s header. **Arrange window → Minimize to General** also works. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows members online after the dot and unread messages in gold. Click it to restore Guild. Roster updates remain bounded and event-driven. The dim Guild shortcut appears only when Guild Chat is enabled and the player belongs to a guild.
+Click the minus button or drag an unlocked title to General’s header. **Arrange window → Minimize to General** also works. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows unread messages in gold. Hover over it for the number of members online. Click to restore Guild, or right-click the bubbles for the room list when the name doesn’t fit. Roster updates remain bounded and event-driven. The dim Guild shortcut requires Guild Chat to be enabled and the player to belong to a guild.
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 

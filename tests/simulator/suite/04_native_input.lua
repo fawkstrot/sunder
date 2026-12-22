@@ -154,7 +154,11 @@ test("Open chat titles and member rows follow messages and independent size choi
             check(host.hubTitle, title)
             check(action:GetFontString(), title)
             local left, mark = host.hubChrome:GetLeft(), host.hubMark
-            near(mark:GetLeft()-left, ChatFrame1Tab.titleIcon:GetLeft()-dock:GetLeft(), "Title icons differ")
+            local bubbles = core.Components.WindowManager.roomShortcut
+            assertTrue(bubbles:IsVisible() and bubbles.icon:IsVisible(), "General lost the room picker")
+            assertFalse(ChatFrame1Tab.titleIcon:IsShown(), "Duplicate General mark")
+            near(mark:GetLeft()-left, bubbles.icon:GetLeft()-dock:GetLeft(), "Title icons differ")
+            near(bubbles.icon:GetRight()+core.Components.WindowManager:HeaderIconGap(false), text:GetLeft(), "Wrong bubble gap")
             near(host.hubTitle:GetLeft()-left, text:GetLeft()-dock:GetLeft(), "Empty count shifted the title")
             assertFalse(action:GetFontString():IsShown(), "Empty count displayed")
             assertTrue(action:IsVisible() and action:IsEnabled(), "Bubbles lost the picker")

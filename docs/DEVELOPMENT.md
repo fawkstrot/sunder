@@ -535,7 +535,7 @@ Guild Info overflow regression checks the real drawer/viewport/scroll ancestry a
 
 Guild dashboard subtitle regressions cover MOTD across Overview/Members refresh, changed announcements, newline normalization and empty/stale clearing. Native truncation/readability remains a safe-reload check.
 
-Minimized-tab regressions exercise real Guild/Party/Whispers hosts: shared action presence, saved open/tab state, automatic-show rejection, unread/online updates, Guild and Whispers reload restoration, simulation state restoration, General toaster anchors, narrow wrapping, independent clip parent, combat-deferred restore, exact full-size recovery, close cleanup and no idle script. Native follow-up: minimize all three rooms, move/resize/collapse General, receive real messages, click a toaster, reload safely, and inspect the strip at screen edges. Screen-edge snapping is unchanged.
+Minimized-tab regressions exercise the real Guild, Party and Whispers hosts. Cover saved state, automatic-show rejection, title and unread updates, Guild and Whispers reload, simulation cleanup, notification anchors, narrow overflow, combat deferral, full-size recovery and no idle driver. In the client, compare native and room titles through movement, minimize, maximize, hover and restore. Include screen edges and the list under General’s bubbles. See [room access](TESTING.md#room-access-and-party-startup).
 
 2026-11-17 minimized tabs validation: full suite, deployment dry run and deployment-time checks passed. Installed preview verified with backup 20261117T221612016206Z, SavedVariables untouched; both packages rebuilt. Native event/visual checks remain pending safe reload.
 
@@ -602,7 +602,7 @@ Validation completed: standard CLI suite and final-source dry-run/deployment sui
 
 ## Compact minimized tabs — 2026-11-18
 
-WindowManager now measures minimized labels and compact unread badges rather than reserving 180 px columns. Standard titles are shortened and Guild online context is retained in the tooltip. The real-room integration regression in test_party_chat.py covers 300 px packing, 900 px non-stretching, narrow/large-font wrapping, long custom names and 99+ badge growth, alongside existing persistence, combat deferral, restore and toaster behavior. See WINDOW_MANAGEMENT.md. Automated, deployment and native-observation results are recorded separately in CONTEXT.md.
+The November layout measured labels and wrapped minimized tabs. The [current single row](WINDOW_MANAGEMENT.md#compact-minimized-room-tabs) retains measured labels and badges. General’s bubbles now handle overflow. See [current coverage](TESTING.md#room-access-and-party-startup) and the dated records in [context](CONTEXT.md).
 
 Compact-tab validation receipt: final standard/dry-run/deployment suites passed; installed hashes verified, backup `20261118T224547410162Z`; clean/upgrade packages rebuilt. Native visual review remains pending after user reload.
 

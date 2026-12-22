@@ -944,7 +944,7 @@ do
    ui.dock.hovered,mouseDown=true,true
    title:GetScript("OnDragStart")(title)
    host.hubMoveDriver:GetScript("OnUpdate")()
-   assert(wm.roomDropHint and wm.roomDropHint:IsVisible(),"held title did not highlight General")
+   assert(wm.roomDropHint and wm.roomDropHint:IsVisible() and wm.roomDropHint.target==ui.dock,"held title did not highlight General")
  end
  local title=h.hubTitleButton
  drag(h,title);h.hub:Hide();h.hub:Show()
@@ -964,6 +964,8 @@ do
  end
  drag(h,title);ui.container:Hide();title:GetScript("OnDragStop")(title);ui.container:Show()
  assert(not wm.roomDropHint:IsShown() and not h.tabMinimized,"hidden General received a drop")
+ drag(h,title);ui.dock:Hide();title:GetScript("OnDragStop")(title);ui.dock:Show()
+ assert(not wm.roomDropHint:IsShown() and not h.tabMinimized,"hidden header received a drop")
  drag(h,title);ui.dock.hovered=false;title:GetScript("OnDragStop")(title)
  assert(not wm.roomDropHint:IsShown() and not h.tabMinimized,"release over the transcript committed a stale drop")
  -- Resolve TOPLEFT offsets so a dropped anchor cannot pass as the fixture's fixed position.
@@ -975,15 +977,27 @@ do
  h.hub:ClearAllPoints();h.hub:SetPoint("TOPLEFT",UIParent,"TOPLEFT",70,-50)
  mouseDown=false;h.hubMoveDriver:GetScript("OnUpdate")()
  assert(h.tabMinimized and not h.hubMoving and not h.windowMoveDriver:GetScript("OnUpdate"))
- local strip=wm.minimizedStrip
- assert(strip:IsVisible() and not wm.roomDropHint:IsShown())
+ assert(not wm.roomDropHint:IsShown())
  local start=W.hub.StartMoving;W.hub.StartMoving=false
- drag(W,W.hubChrome);ui.dock.hovered=false;strip.hovered=true
+ -- Even a stale, visible external strip cannot accept a release outside the header.
+ local previous=wm.minimizedStrip
+ wm.minimizedStrip=CreateFrame("Frame",nil,UIParent);wm.minimizedStrip.hovered=true
+ drag(W,W.hubChrome);ui.dock.hovered=false
  W.hubChrome:GetScript("OnDragStop")(W.hubChrome)
- assert(W.tabMinimized and not W.hubMoving,"fallback release over the visible strip failed")
- W.hub.StartMoving=start;strip.hovered=false
- for _,host in ipairs({W,h})do host.minimizedTab:GetScript("OnClick")(host.minimizedTab,"LeftButton") end
- assert(h.hub:IsShown() and W.hub:IsShown() and not strip:IsShown())
+ assert(not W.tabMinimized and not wm.roomDropHint:IsShown(),"external strip accepted a room")
+ wm.minimizedStrip:Hide();wm.minimizedStrip=previous
+ drag(W,W.hubChrome)
+ W.hubChrome:GetScript("OnDragStop")(W.hubChrome)
+ assert(W.tabMinimized and not W.hubMoving,"fallback release over the General header failed")
+ W.hub.StartMoving=start
+ wm:EnableRoomTabs()
+ wm:LayoutRoomTabs(ui.dock,160,600)
+ for _,host in ipairs({W,h})do
+   local tab=host.minimizedTab
+   assert(tab:IsVisible() and tab:GetParent()==ui.dock.scrollFrame.child,"minimized room outside General header")
+   tab:GetScript("OnClick")(tab,"LeftButton")
+ end
+ assert(h.hub:IsShown() and W.hub:IsShown() and not wm.minimizedStrip)
  assert(h.hub:GetLeft()==UIParent:GetLeft()+30 and h.hub:GetTop()==UIParent:GetTop()-90,"restore lost floating position")
  h.hub.GetLeft=nil;h.hub.GetTop=nil
  ui.dock.hovered,mouseDown=oldHover,oldDown

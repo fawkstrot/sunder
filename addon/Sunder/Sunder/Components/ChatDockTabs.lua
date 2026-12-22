@@ -163,11 +163,10 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap)
   local offsets = {}
   local hasPreviousSlot = false
 
+  -- Blizzard initially anchors the viewport to a native tab. Break that
+  -- dependency before moving any of those tabs into the scroll child.
   self.scrollFrame:SetScript("OnUpdate", nil)
   self.scrollFrame:ClearAllPoints()
-  local titleInset=self.windowTitleInset or Core.Components.WindowManager:HeaderTitleInset()
-  self.scrollFrame:SetPoint("LEFT", self, "LEFT", titleInset, 0)
-
   for index, chatFrame in ipairs(orderedFrames) do
     local tab = _G[chatFrame:GetName().."Tab"]
     if tab then
@@ -202,6 +201,20 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap)
     totalWidth = totalWidth + gap.width
   end
 
+  self.nativeTabWidth, self.nativeTabOffsets = totalWidth, offsets
+  local wm = Core.Components.WindowManager
+  local available = self:GetWidth() - (self.windowActionWidth or 0) - (self.windowTitleInset or wm:HeaderTitleInset())
+  local lead = wm:LayoutRoomTabs(self, totalWidth, available)
+  self:LayoutTabViewport(lead, keepSelectedVisible)
+end
+
+-- An unread total beside the fixed bubbles can change the viewport without
+-- reparenting Blizzard tabs in the middle of a native update.
+function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
+  local child = self.scrollFrame.child
+  local totalWidth, offsets = self.nativeTabWidth, self.nativeTabOffsets
+  local titleInset = (self.windowTitleInset or Core.Components.WindowManager:HeaderTitleInset()) + lead
+  self.scrollFrame:SetPoint("LEFT", self, "LEFT", titleInset, 0)
   local dockWidth = math.max(1,self:GetWidth()-(self.windowActionWidth or 0)-titleInset)
   local overflowWidth = self.overflowButton.width or self.overflowButton:GetWidth() or 16
   local hasOverflow = totalWidth > dockWidth
@@ -211,7 +224,6 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap)
     self.overflowButton:ClearAllPoints();self.overflowButton:SetPoint("RIGHT",self,"RIGHT",-(self.windowActionWidth or 0),0)
     self.overflowButton:Show()
     availableWidth = math.max(1, dockWidth - overflowWidth - 5)
-    self.scrollFrame:SetPoint("RIGHT", self.overflowButton, "LEFT", -5, 0)
   else
     self.overflowButton:Hide()
     self.overflowButton.list:Hide()
@@ -221,20 +233,39 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap)
   child:SetWidth(math.max(1, totalWidth, availableWidth))
 
   local scrollOffset = self.scrollFrame:GetHorizontalScroll()
-  local maximumScroll = math.max(0, totalWidth - availableWidth)
+  local trim = 0
   if keepSelectedVisible ~= false then
     local selectedFrame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     local selectedOffset = offsets[selectedFrame]
     local selectedTab = selectedFrame and _G[selectedFrame:GetName().."Tab"]
     if selectedOffset and selectedTab then
-      if selectedOffset < scrollOffset then
+      local selectedWidth = selectedTab:GetWidth()
+      if selectedWidth >= availableWidth or selectedOffset < scrollOffset then
         scrollOffset = selectedOffset
-      elseif selectedOffset + selectedTab:GetWidth() > scrollOffset + availableWidth then
-        scrollOffset = selectedOffset + selectedTab:GetWidth() - availableWidth
+      elseif selectedOffset + selectedWidth > scrollOffset + availableWidth then
+        scrollOffset = selectedOffset + selectedWidth - availableWidth
+      end
+      -- Do not expose a fragment of the neighboring title next to the
+      -- overflow control. Keep the full viewport for dragging or a single
+      -- oversized selected tab. Native buttons retain their actual widths.
+      if hasOverflow and selectedWidth < availableWidth then
+        local first, last = selectedOffset, selectedOffset + selectedWidth
+        for frame, start in pairs(offsets) do
+          local finish = start + _G[frame:GetName().."Tab"]:GetWidth()
+          if start >= scrollOffset and finish <= scrollOffset + availableWidth then
+            first, last = math.min(first, start), math.max(last, finish)
+          end
+        end
+        scrollOffset = first
+        trim = availableWidth - (last - first)
       end
     end
   end
 
+  if hasOverflow then
+    self.scrollFrame:SetPoint("RIGHT", self.overflowButton, "LEFT", -5 - trim, 0)
+  end
+  local maximumScroll = math.max(0, totalWidth - availableWidth + trim)
   self.scrollFrame:SetHorizontalScroll(math.max(0, math.min(scrollOffset, maximumScroll)))
 end
 

@@ -207,6 +207,7 @@ function W:RemoveWorkspace(id)
   char.messageWorkspaces[id] = nil
   if char.messageWindowStates then char.messageWindowStates[id] = nil end
   local manager = Core.Components.WindowManager
+  manager:RefreshMinimizedTabs()
   if manager.SetChatIdleDim then manager:SetChatIdleDim("workspace:"..id, true) end
   if W.WorkspaceSettingsChanged then W:WorkspaceSettingsChanged() end
   if char.messageTabOrders then char.messageTabOrders[id] = nil end

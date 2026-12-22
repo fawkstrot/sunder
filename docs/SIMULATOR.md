@@ -4,7 +4,7 @@ Use the simulator for repeatable addon startup, Lua-error discovery, screenshots
 
 ## Current validation
 
-`12_room_access.lua` closes Whispers next to a top-edge General, reopens the room from its shortcut and verifies a live minimize, an incoming synthetic whisper, the gold count and click-to-restore. The [room checks](TESTING.md#room-access-and-party-startup) also cover real button geometry, both host styles and event ordering in fixtures.
+`12_room_access.lua` checks Whispers beside the native tabs, including a closed shortcut at the top screen edge, title dragging, General collapse, the shared title font through hover and press, a synthetic incoming whisper, gold digits, a narrow overflow jump and a second minimize and restore. `04_native_input.lua` measures the fixed bubbles against the other window titles. See the [room checks](TESTING.md#room-access-and-party-startup) for both host styles and the event order fixtures.
 
 `11_chat_feedback.lua` samples both rises and the resting light over a complete animation. It checks that the glyph and hit area stay steady, then tests hide, read, Reduced and Off. The second case queues eight identical incoming messages in a synthetic temporary whisper frame. It checks the arriving row, filter and title, notification clearance and the exact target after layout and batch processing. `04_native_input.lua` covers reading back and `05_home_navigation.lua` checks disabled shortcut help. Report simulator behavior separately from client timing and visual inspection.
 

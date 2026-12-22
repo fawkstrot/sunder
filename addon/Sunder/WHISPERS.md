@@ -47,7 +47,7 @@ The arrow collapses the room to its title. Choose the fixed edge under **Window 
 
 The minus button minimizes the room to a tab beside General. You can also drag an unlocked title onto General’s header or use **Arrange window → Minimize to General**. Click the tab to restore the room. Each character remembers which rooms were open, closed or minimized.
 
-When you close the main Whispers room, click its dim shortcut beside General to reopen it. Click General’s chat icon to cycle through rooms with unread messages. Sunder visits one conversation at a time and keeps your place if you are reading older messages.
+Click a dim **Whispers** or group name in General’s header to reopen that room. If there’s too little space for the name, right-click the bubbles for the full list. Click the bubbles to visit the next unread room. Sunder visits one conversation at a time and keeps your place if you are reading older messages. When there’s nothing unread, the bubbles open the list.
 
 Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
 

@@ -841,7 +841,7 @@ function UIManager:OnEnable()
   self:InstallMainControls()
   if self.mainControls:HubSettings().minimized then self:SetMainMinimized(true,true) end
   Core.Components.WindowManager:EnableRoomTabs()
-  Core.Components.WindowManager:RefreshMinimizedTabs()
+  self.dock:UpdateTabOrder()
   C_Timer.After(0, function() Core.Components.WindowManager:WindowGeometryChanged() end)
 end
 

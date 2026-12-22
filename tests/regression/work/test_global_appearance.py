@@ -144,6 +144,7 @@ print('Global appearance schema passed: retired title controls, shared Chat/Whis
 exec(open('work/test_whispers.py',encoding='utf-8').read())
 lua.execute('''
 Core.Libs.AceHook={}
+function FCFDock_GetSelectedWindow(dock)return dock.selected end
 function FCF_StopAlertFlash()end
 function IsShiftKeyDown()return shift end
 function IsAltKeyDown()return alt end
@@ -153,7 +154,10 @@ function Core:GetThemeColor() return accent end
 Constants.COLORS={apache={r=.8,g=.6,b=.3}}
 Constants.TEXT_RIGHT_PADDING=4
 ''')
-source=(Path(os.environ['SUNDER_ADDON_ROOT']+'/Sunder/Components/ChatTab.lua')).read_text(encoding='utf-8')
+components=Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Components'
+for component in ('ChatDock.lua','ChatDockTabs.lua'):
+    lua.execute((components/component).read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+source=(components/'ChatTab.lua').read_text(encoding='utf-8')
 mixin=lua.execute(source+'\nreturn ChatTabMixin','Sunder',lua.globals().vars)
 lua.globals().tabMixin=mixin
 lua.execute('''
@@ -252,57 +256,170 @@ tab:SetUnreadCount(0);assert(not tab.unreadText:IsShown() and tab.Text.points.LE
 ChatFrame2=CreateFrame("Frame","ChatFrame2",UIParent)
 local combat=makeTab(ChatFrame2);combat:UpdateTextLayout();assert(combat.titleIcon.texture:find("read.tga",1,true))
 local wm=Core.Components.WindowManager
-local oldCycle,oldModule=wm.CycleUnreadRooms,Core.GetModule
-local cycles,selections,copies,drags=0,0,0,0
+local oldCycle,oldMenu,oldModule=wm.CycleUnreadRooms,wm.ShowRoomMenu,Core.GetModule
+local cycles,selections,copies,drags,menus,maximized,nativeMenus=0,0,0,0,0,0,0
 local available=true
 function wm:CycleUnreadRooms()cycles=cycles+1;return available end
-local dock={windowControls={},UpdateTabOrder=function()end,SaveSelectedTab=function()end}
-function dock:GetScript(key)return function()drags=drags+1 end end
+function wm:ShowRoomMenu(owner)assert(owner==self.roomShortcut);menus=menus+1 end
+local manager={container=CreateFrame("Frame",nil,UIParent),mainControls={}}
+function manager:SelectMessageInput()selections=selections+1 end
+function manager:GetChatWindow()return {tab=tab} end
+function manager:ToggleMainMaximized()maximized=maximized+1 end
+local dock=CreateFrame("Frame",nil,manager.container)
+manager.dock=dock
+for k,v in pairs(Core.Components.ChatDockMixin)do dock[k]=v end
+dock.windowControls=CreateFrame("Frame",nil,dock);dock.windowActionWidth=82;dock.windowTitleInset=8
+dock.scrollFrame=CreateFrame("ScrollFrame",nil,dock)
+dock.scrollFrame.child=CreateFrame("Frame",nil,dock.scrollFrame)
+dock.overflowButton=CreateFrame("Button",nil,dock);dock.overflowButton:SetWidth(20)
+dock.overflowButton.list=CreateFrame("Frame",nil,dock);dock.overflowButton.list:Hide()
+dock:SetSize(580,22);manager.container:SetWidth(580)
+for _,key in ipairs({"OnDragStart","OnDragStop"})do dock:SetScript(key,function()drags=drags+1 end)end
 function Core:GetModule(name)
- if name=="UIManager" then return {SelectMessageInput=function()selections=selections+1 end} end
+ if name=="UIManager" then return manager end
  if name=="ChatCopy" then return {Show=function()copies=copies+1 end} end
- if name=="Fonts" then return {StyleTooltip=function()end,ApplyLabel=function()end} end
  return oldModule(self,name)
 end
-local cursor=5
 local function initTab(t)
  t.name=t.chatFrame:GetName().."Tab"
+ _G[t.name]=t
  t.subscriptions={}
- function t:SetPushedTextOffset()end
+ t:SetScript("OnClick",function(_,button)if button=="RightButton" then nativeMenus=nativeMenus+1 end end)
+ t.sunderHooks.hooks[t.Text]={SetTextColor=t.Text.SetTextColor}
  function t.sunderHooks:IsHooked(_,key)return key~="OnClick" and key~="OnLeave" end
  function t.sunderHooks:SecureHookScript(owner,key,fn)owner:HookScript(key,fn)end
- function t:IsMouseOver(top,bottom,left,right)return cursor>=left and cursor<self:GetWidth()+right end
  t:Init({chatFrame=t.chatFrame},dock)
+ assert(t.normalFont=="SunderWindowTitleFont" and t.highlightFont==t.normalFont and t.disabledFont==t.normalFont,
+   "native button state can replace the window title font")
 end
+ChatFrame2.isDocked=true
+GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES={ChatFrame1,ChatFrame2}
 initTab(tab);initTab(combat)
 local function click(t,button)t:GetScript("OnClick")(t,button or "LeftButton")end
+wm:EnableRoomTabs();dock:UpdateTabOrder()
+local shortcut=assert(wm.roomShortcut,"missing dedicated bubbles")
+function shortcut:SetFrameLevel(level) self.level=level end
+wm:RaiseNativeActions(dock)
+assert(shortcut.level>dock.scrollFrame.child:GetFrameLevel()+1,"scrolled tabs cover the edge of the shortcut")
+assert(wm:HasRoomShortcut(tab) and not tab.titleIcon:IsShown() and tab.Text.points.LEFT.x==4,"duplicate General bubbles")
+assert(combat.titleIcon:IsShown(),"Combat Log icon lost")
+local unreadHint,menuHint
+function GameTooltip:AddLine(line)
+ if line:find("unread",1,true) then unreadHint=true end
+ if line:find("Right-click",1,true) then menuHint=true end
+end
+Core.db.profile.chatTabTooltips=false
+shortcut:GetScript("OnEnter")(shortcut);assert(unreadHint and menuHint,"room shortcuts are undiscoverable")
+shortcut:GetScript("OnLeave")(shortcut)
+Core.db.profile.chatTabTooltips=true
+click(shortcut);click(shortcut)
+assert(cycles==2 and selections==0 and menus==0 and not shortcut:GetScript("OnDoubleClick"),"bubble click stole native input")
+click(shortcut,"RightButton")
+assert(menus==1 and cycles==2,"right-click must open menu without cycling")
+available=false;click(shortcut);available=true
+assert(menus==2 and cycles==3 and maximized==0,"empty cycle must open the room menu")
 click(tab)
-assert(cycles==1 and selections==0,"General bubbles must cycle without reclaiming Enter")
-available=false;click(tab);available=true
-assert(cycles==2 and selections==1,"empty cycle must keep ordinary tab selection")
-cursor=23;click(tab);cursor=5
 shift=true;click(tab);shift=false
 alt=true;click(tab);alt=false
 control=true;click(tab);control=false
 click(tab,"RightButton");click(combat)
 Core.db.profile.chatTitleIcons=false;tab:UpdateTextLayout();click(tab)
-assert(cycles==2 and selections==7 and copies==1,"ordinary tab actions changed")
+assert(shortcut:IsVisible() and shortcut.icon:IsVisible(),"decorative icon preference hid the room control")
+assert(cycles==3 and selections==6 and copies==1 and menus==2 and nativeMenus==1,"ordinary tab actions changed")
 Core.db.profile.chatTitleIcons=true;tab:UpdateTextLayout()
 tab:GetScript("OnDragStart")(tab,"LeftButton");tab:GetScript("OnDragStop")(tab,"LeftButton")
-assert(drags==2 and cycles==2)
-local hint
-function GameTooltip:AddLine(line)if line:find("unread",1,true)then hint=line end end
-Core.db.profile.chatTabTooltips=true
-tab:GetScript("OnEnter")(tab);assert(hint,"missing unread room hint")
+assert(drags==2 and cycles==3)
 GENERAL_CHAT_DOCK.selected=ChatFrame1
 tab:GetScript("OnDoubleClick")(tab,"LeftButton")
-available=false
-tab:GetScript("OnDoubleClick")(tab,"LeftButton")
-assert(cycles==4,"fast bubble clicks must stay on the shortcut after the last unread room")
-Core.db.profile.chatTitleIconSize=18;tab:UpdateTextLayout()
-cursor=21;click(tab);assert(cycles==5,"hit target lost the larger visible icon")
-Core.db.profile.chatTitleIconSize=nil
-wm.CycleUnreadRooms,Core.GetModule=oldCycle,oldModule
+assert(maximized==1 and cycles==3 and menus==2,"native double-click did not maximize")
+local priorTheme=Core.GetThemeColor
+function Core:GetThemeColor(key)
+ if key=="tabTextColor" then return {r=.31,g=.4,b=.5,a=1} end
+ return priorTheme(self,key)
+end
+combat:GetScript("OnEnter")(combat);assert(combat.Text.textColor[1]==.6,"hover lost the title accent")
+combat:GetScript("OnLeave")(combat);assert(combat.Text.textColor[1]==.31,"hover retained the title accent")
+Core.GetThemeColor=priorTheme
+Core.db.profile.chatTabIconOverrides.ChatFrame1="favorite";tab:UpdateTextLayout()
+assert(tab.titleIcon:IsShown() and tab.titleIcon.sunderTitleKey=="favorite","custom General icon lost")
+Core.db.profile.chatTabIconOverrides.ChatFrame1=nil;tab:UpdateTextLayout()
+-- Use the real native dock ordering, selected-tab reveal and drag placeholder.
+local trailingFrame=CreateFrame("Frame","ChatFrame3",UIParent);trailingFrame.isDocked=true
+local trailing=makeTab(trailingFrame)
+GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES={ChatFrame1,ChatFrame2,trailingFrame}
+GENERAL_CHAT_DOCK.selected=trailingFrame
+Core.db.profile.combatLogHidden=false
+Core.db.profile.tabOrder={"ChatFrame1","ChatFrame2","ChatFrame3"}
+initTab(trailing)
+local viewport,overflow=dock.scrollFrame,dock.overflowButton
+local function resize(width)
+ manager.container:SetWidth(width);dock:SetWidth(width);dock:UpdateTabOrder()
+end
+resize(275)
+assert(overflow:IsShown() and viewport:GetHorizontalScroll()>0,"trailing native tab never scrolled")
+assert(overflow.points.RIGHT.x==-dock.windowActionWidth and viewport.points.RIGHT.relative==overflow,
+ "overflow collided with header actions")
+local left=viewport.points.LEFT.x
+local capacity=dock:GetWidth()-dock.windowActionWidth-overflow:GetWidth()+viewport.points.RIGHT.x-left
+local visibleStart=trailing.points.LEFT.x-viewport:GetHorizontalScroll()
+assert(left+wm:HeaderTextPadding()==shortcut.points.LEFT.x+shortcut:GetWidth() and visibleStart>=0
+ and visibleStart+trailing:GetWidth()==capacity,
+ "selected tab clipped under the bubbles or overflow")
+local function wholeNativeTabs()
+ local start=viewport:GetHorizontalScroll()
+ local width=dock:GetWidth()-dock.windowActionWidth-overflow:GetWidth()+viewport.points.RIGHT.x-viewport.points.LEFT.x
+ for _,native in ipairs({tab,combat,trailing})do
+  local x=native.points.LEFT.x-start
+  local right=x+native:GetWidth()
+  if x<width and right>0 then
+   assert(x>=0 and right<=width,"native overflow exposed a clipped label")
+  else
+   assert(native.chatFrame~=GENERAL_CHAT_DOCK.selected,"selected native title scrolled away")
+  end
+ end
+end
+wholeNativeTabs()
+for _,active in ipairs({ChatFrame1,ChatFrame2,trailingFrame}) do
+ GENERAL_CHAT_DOCK.selected=active
+ dock:UpdateTabOrder()
+ wholeNativeTabs()
+end
+local before=trailing.points.LEFT.x
+local previousRooms,previousHosts=wm.chatRooms,wm.minimizedHosts
+local guild={room={tabMinimized=true},unread=98,CanOpenRoom=function()return true end}
+wm.chatRooms,wm.minimizedHosts={guild=guild},{[guild.room]=true}
+local scroll=viewport:GetHorizontalScroll()
+local reparents=0
+function trailing:SetParent(p)reparents=reparents+1;methods.SetParent(self,p)end
+wm:RefreshMinimizedTabs()
+local delta=viewport.points.LEFT.x-left
+assert(delta>0 and shortcut.badge:GetText()=="98" and viewport:GetHorizontalScroll()==trailing.points.LEFT.x,
+ "overflow unread count clipped the selected native tab")
+wholeNativeTabs()
+guild.unread=0;wm:RefreshMinimizedTabs()
+assert(reparents==0 and viewport:GetHorizontalScroll()==scroll and not shortcut.badge:IsShown(),
+ "clearing overflow unread moved native tabs or retained badge space")
+wm.chatRooms,wm.minimizedHosts=previousRooms,previousHosts
+dock:LayoutDockedTabs(dock:GetOrderedDockFrames(),false,{index=2,width=41})
+assert(trailing.points.LEFT.x==before+42,"drag placeholder displaced native tabs incorrectly")
+assert(viewport.points.RIGHT.x==-5,"drag needs full viewport for edge scrolling")
+-- An oversized selected native tab used to alternate between its left and
+-- right edges on successive refreshes. Keep the beginning readable.
+resize(180)
+local selectedLeft=trailing.points.LEFT.x
+for i=1,4 do
+ dock:UpdateTabOrder()
+ assert(viewport:GetHorizontalScroll()==selectedLeft,"oversized selected title jumped between edges")
+end
+Core.db.profile.combatLogHidden=true;dock:UpdateTabOrder()
+assert(not combat:IsShown() and trailing.points.LEFT.x==tab:GetWidth()+1,"hidden Combat Log reserved a slot")
+resize(680)
+assert(not overflow:IsShown() and viewport:GetHorizontalScroll()==0,"stale scroll offset after widening")
+assert(viewport.points.RIGHT.x==-dock.windowActionWidth,"wide native tabs overlap header actions")
+function tab.Text:GetUnboundedStringWidth()return 102 end
+tab:UpdateTextLayout();dock:UpdateTabOrder()
+assert(tab.Text:GetWidth()==102 and trailing.points.LEFT.x==tab:GetWidth()+1,"font remeasure lost native tab alignment")
+wm.CycleUnreadRooms,wm.ShowRoomMenu,Core.GetModule=oldCycle,oldMenu,oldModule
 ''')
 print('Chat decorations passed: measured icon spacing, accent/idle/hover states, native conversation identity, per-tab overrides, Guild/combat roles and text-only mode.')
 # Verify shared edge-fade rendering without touching text or window alpha.

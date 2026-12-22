@@ -245,17 +245,21 @@ RosterRoom:RoomSurfaceLayout delegates alternate view geometry to feature adapte
 
 ## Minimize to General
 
-Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid. You can also drag the unlocked title to General's header or its room tabs. Release when **Minimize to General** appears. Dragging across messages still moves the window normally. At narrow widths the command remains under **Window menu → Arrange window**.
+Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid to place it in the same row as General and Combat Log. You can also drag an unlocked title onto General’s header. Release when **Minimize to General** appears. Dragging it over messages still moves the window normally. The command remains under **Window menu → Arrange window** on small windows.
 
 | What you see beside General | What clicking does |
 | --- | --- |
-| A dim **Whispers**, **Guild**, **Party** or **Raid** name | Reopens the closed room. Guild requires membership. Party is available solo for reading. Disabled rooms have no shortcut. |
-| A highlighted tab | Restores the minimized room to its floating position. It keeps receiving messages, retaining drafts and history. Gold digits count unread messages. The number after Guild's dot counts members online. |
+| A dim room or group name | Reopens a closed room. Guild requires membership. Party is available solo for reading. Disabled rooms have no shortcut. |
+| A bright room name | Restores a minimized room at its floating position. It keeps receiving messages and retains drafts and history. Gold digits count unread messages. Hover over Guild for the number of members online. |
 | No entry for an open room | Use its floating title. The arrow expands a room collapsed in place. |
 
-Click the icon on **General** to visit the next room with unread messages. Rooms without a receiver are skipped unless Guild can show a retained unread message. Within Whispers, each visit advances to another unread conversation. Your scroll position and unread state stay intact while you read older messages. With no unread rooms, a single click selects General normally. The shortcut follows title-icon visibility. Native tabs still support dragging and modified clicks. No new keybindings are needed.
+Click the **bubbles** at the left edge to visit the next room with unread messages. With no reachable unread messages, this opens the room list. Right-click for the list at any time. It shows which rooms are open, minimized or closed. When no rooms are available, it offers **Window settings**. The bubbles stay accessible while native tabs scroll and when decorative icons are off.
 
-WindowManager's `RoomAccess.lua` owns the shared strip under UIParent, outside General's collapse clip. It measures the current title font and badge, wraps across rows and switches below General if the space above is too small. Whispers notifications clear the window and strip on either side. The strip follows General's visibility, movement and resize without an idle update loop. A closed shortcut never registers a receiver. Only minimized hosts enter the live tab registry.
+A gold number beside the bubbles totals only the unread messages in minimized rooms that don’t fit. The list gives access to every available room. Native tabs have their own overflow button on the right. Click the **General** label to select it. Dragging, modified clicks and double-clicking the title work as before. No new keybindings are needed.
+
+Rooms without a receiver are skipped when cycling unless Guild can show a retained unread message. Within Whispers, each visit advances to another unread conversation. Your scroll position and unread state stay intact while you read older messages.
+
+WindowManager’s `RoomAccess.lua` places complete room buttons in the native scroll child after the real tabs. `ChatDockTabs.lua` reserves space for the fixed bubbles, native drag gap and header actions. Room buttons never enter Blizzard’s dock registry. Whispers notifications follow General’s upper or lower edge. Passive shortcuts read saved names without allocating shells or receivers. Only minimized hosts enter the live tab registry.
 
 The shared drag driver checks the pointer while held, restores the original floating anchor on a drop and clears the hint on exit, lock, hide or combat. `SetTabMinimized` defers protected changes during combat. Close and explicit Open cancel stale queued tab changes. Practice rooms stay outside the registry. Whispers simulation restores the prior state. See [testing](TESTING.md#room-access-and-party-startup).
 
@@ -298,9 +302,9 @@ MessageLine uses explicit measured row heights for readable text, with text inse
 
 ### Compact minimized room tabs
 
-Minimized tabs size to their rendered labels plus unread badges, with a 48 px minimum hit width and 2 px between tabs. They no longer reserve 180 px columns or expand to fill General. Standard titles become Guild, Party or Raid; custom Whispers names are retained. Guild shows a compact `Guild · N` online count, with the full title and “N members online” explanation in the tooltip. Unread numbers retain their separate highlighted badge and 99+ cap, using measured glyph width in this strip; person-list badges are unchanged.
+Room buttons use the native 22-unit row and the effective title font in every button state. Allow eight units on each side, at least 44 units per button and one unit between buttons. Measure the actual title and visible unread digits. Use the shared gold light and the same `99+` cap as other unread counts. The active native tab owns the selection line.
 
-Tabs pack left to right and wrap only when their measured widths exceed the available row. Large fonts, changing counts and long custom names reflow; a single oversized title is bounded to General, with its full name available on hover. Shared window state, live receivers, restore geometry, drafts, unread acknowledgement and toaster routing are unchanged. No idle driver is added. Integration fixtures cover three standard tabs at 300 px, no stretching at 900 px, narrow wrapping, enlarged glyph metrics, unread growth and long titles. These are mocked geometry checks, not an in-game screenshot review.
+Admit rooms with unread messages first, then the remaining minimized rooms and finally closed shortcuts. Display the admitted live rooms in a stable order followed by dim names. Recalculate after resizing, font changes, group changes and unread changes. Reserve the overflow count before placing the final buttons. A count moving between the two places never starts a pulse. A long custom title is available in the room list. No second row or idle update loop is needed.
 
 ### Resize synchronization and minimums follow-up
 

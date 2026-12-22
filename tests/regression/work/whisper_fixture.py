@@ -20,7 +20,7 @@ function clone(t) if type(t) ~= "table" then return t end local o={};for k,v in 
 local methods={}
 local function noop() end
 for _,k in ipairs({"SetFrameStrata","SetFrameLevel","SetClampedToScreen","SetMovable","EnableMouse",
-"RegisterForClicks","RegisterForDrag","SetNormalFontObject","SetNormalTexture","SetPushedTexture",
+"RegisterForClicks","RegisterForDrag","SetNormalTexture","SetPushedTexture",
 "SetHighlightTexture","SetColorTexture","SetVertexColor","SetTextColor","SetJustifyH","SetFontObject",
 "SetTexture","EnableMouseWheel","AddLine","SetOwner"}) do methods[k]=noop end
 function object(kind,name,parent)
@@ -35,6 +35,10 @@ function methods:SetWordWrap() end
 function methods:SetJustifyV(value)self.justifyV=value end
 function methods:GetFont()return unpack(self.font or {"Fonts/FRIZQT__.TTF",12,""})end
 function methods:SetFont(path,size,flags)self.font={path,size,flags};return true end
+function methods:SetNormalFontObject(font) self.normalFont=font end
+function methods:SetHighlightFontObject(font) self.highlightFont=font end
+function methods:SetDisabledFontObject(font) self.disabledFont=font end
+function methods:SetPushedTextOffset(x,y) self.pushedX,self.pushedY=x,y end
 function methods:SetTextColor(...)self.textColor={...}end
 function methods:SetEnabled(value) self.disabled=not value;local f=self.scripts[value and "OnEnable" or "OnDisable"];if f then f(self) end end
 function methods:Enable() self:SetEnabled(true) end
@@ -159,6 +163,8 @@ function FCF_Close(frame)
 end
 ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(600,250)
 ui.dock=CreateFrame("Frame",nil,ui.container)
+ui.dock.scrollFrame=CreateFrame("ScrollFrame",nil,ui.dock)
+ui.dock.scrollFrame.child=CreateFrame("Frame",nil,ui.dock.scrollFrame)
 function ui.dock:UpdateTabOrder() end
 ''')
     lua.execute('Core:GetModule("Config").Pages={messages=function() return {args={section1={args={}}}} end}')

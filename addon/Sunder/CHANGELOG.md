@@ -1,9 +1,9 @@
 # Unreleased
 
 - Party Chat stays hidden when you log in or reload solo. In a group, Sunder restores your last window state. Joining or forming a group still opens the room unless you chose manual opening.
-- Click the minus button or drag a room’s title onto General’s header to minimize it. Click its tab to bring it back. Closed Whispers, Guild and Party or Raid rooms have dim shortcuts in the same row.
-- Click General’s chat icon to visit the next room with unread messages. Minimized tabs keep their gold counts and gentle pulse. The row moves below General when it needs more space.
-
+- Minimized rooms now sit beside General and Combat Log in one row. Click the minus button or drag a room’s title onto General’s header to put it there. Click the name to bring it back. Dim names reopen closed rooms.
+- Room names keep the same title font and size through hover, minimize and restore. Gold numbers show unread messages. Hover over a minimized Guild tab to see how many members are online.
+- Click the bubbles for the next unread room. With nothing unread, you get the room list. Right-click to open the list any time. When space runs out, the bubbles show the unread total for the rooms that don’t fit.
 - The selected chat tab now sits on the header divider, with a soft highlight just above it. Whispers, Guild and Party/Raid use the same treatment. The line stays visible at smaller UI scales.
 
 # 0.10.0-alpha.6 (2026-12-22)

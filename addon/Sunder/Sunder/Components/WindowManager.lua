@@ -55,6 +55,14 @@ function Manager:ApplyWindowTitle(label)
   Core:GetModule("Fonts"):ApplyLabel(label,self:WindowTitleSize(),"windowTitleFont")
   label:SetWordWrap(false)
 end
+function Manager:BindTitleButtonFont(button)
+  -- A native hover or press can reapply the button's font to its label.
+  -- Match the face and size used for layout, including while held.
+  button:SetNormalFontObject("SunderWindowTitleFont")
+  button:SetHighlightFontObject("SunderWindowTitleFont")
+  button:SetDisabledFontObject("SunderWindowTitleFont")
+  button:SetPushedTextOffset(0,0)
+end
 function Manager:ApplyMemberFont(label,size)
   Core:GetModule("Fonts"):ApplyLabel(label,size or self:MemberListSize(),"memberListFont")
 end
@@ -842,9 +850,7 @@ function Manager:UpdateRoomDrop(host)
   local target
   if self:CanDropRoom(host) then
     local ui=Core:GetModule("UIManager")
-    local strip=self.minimizedStrip
-    if ui.dock and ui.dock:IsVisible() and ui.dock:IsMouseOver() then target=ui.dock
-    elseif strip and strip:IsVisible() and strip:IsMouseOver() then target=strip end
+    if ui.dock and ui.dock:IsVisible() and ui.dock:IsMouseOver() then target=ui.dock end
   end
   if not target then self:ClearRoomDrop(host);return false end
   local hint=self.roomDropHint
@@ -1060,6 +1066,10 @@ function Manager:RaiseNativeActions(header)
     header.scrollFrame and header.scrollFrame:GetFrameLevel() or 0)
   controls:SetFrameStrata(header:GetFrameStrata())
   controls:SetFrameLevel(level + 5)
+  if self.roomShortcut and self.roomShortcut:GetParent()==header then
+    self.roomShortcut:SetFrameStrata(header:GetFrameStrata())
+    self.roomShortcut:SetFrameLevel(level + 6)
+  end
   for _, button in ipairs(controls.buttons or {}) do
     button:SetFrameStrata(header:GetFrameStrata())
     button:SetFrameLevel(level + 6)
@@ -1330,10 +1340,12 @@ function Manager:PulseUnreadIndicator(button)
   self:PulseUnreadText(button:GetFontString())
 end
 
--- Resolve the visible destination after the count and tab strip refresh.
+-- Only the visible owner should pulse, including a room behind the bubbles.
 function Manager:PulseRoomUnread(host,button)
   if host.tabMinimized then
-    if host.minimizedTab then self:PulseUnreadText(host.minimizedTab.badge) end
+    local tab=host.minimizedTab
+    if tab and tab.overflow then tab=self.roomShortcut end
+    if tab then self:PulseUnreadText(tab.badge) end
   elseif button then
     self:PulseUnreadIndicator(button)
   end

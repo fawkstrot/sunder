@@ -9,7 +9,7 @@ local guild,party=G.room,Party.room
 local general=ui.container
 W:CloseMessages();G:CloseRoom();Party:CloseRoom()
 wm:RefreshMinimizedTabs()
-local strip=assert(wm.minimizedStrip)
+local shortcut=assert(wm.roomShortcut)
 local buttons=assert(wm.roomLaunchers,"closed windows have no return path")
 local function click(b) assert(b:IsVisible());b:GetScript("OnClick")(b,"LeftButton") end
 local function openAll()
@@ -19,7 +19,7 @@ local function openAll()
     assert(not button:IsShown(),"duplicate "..id)
   end
 end
-assert(strip:IsShown() and not strip:GetScript("OnUpdate"))
+assert(shortcut:IsVisible() and not shortcut:GetScript("OnUpdate"))
 local partyHost,partyFrame=Party.room,Party.frame
 Party.room,Party.frame=nil,nil
 local originalRaid,originalActive=partyRaid,partyActive
@@ -48,7 +48,10 @@ assert(measured==0,"unchanged closed shortcuts remeasured text on every incoming
 whisperLabel.GetUnboundedStringWidth=width
 local n=partyOpens
 openAll()
-assert(W.hub:IsShown() and guild.hub:IsShown() and party.hub:IsShown() and not strip:IsShown())
+assert(W.hub:IsShown() and guild.hub:IsShown() and party.hub:IsShown())
+for _,host in ipairs({W,guild,party}) do
+  assert(not host.minimizedTab:IsShown(),"floating room kept a duplicate tab")
+end
 assert(partyOpens==n,"reopening Party created a native slot")
 for _,host in ipairs({W,guild,party}) do
   host:LayoutHeaderStrip()
@@ -58,21 +61,132 @@ for _,host in ipairs({W,guild,party}) do
 end
 assert(not buttons.guild:IsShown() and not buttons.whispers:IsShown() and not buttons.party:IsShown())
 local remembered=general.GetTop
-general.GetTop=function()return UIParent:GetTop()-1 end
-wm:RefreshMinimizedTabs()
-assert(strip.points.TOPLEFT and strip.points.TOPLEFT.rpoint=="BOTTOMLEFT","strip off screen at top")
-general.GetTop=function()return UIParent:GetTop()-150 end
-wm:RefreshMinimizedTabs()
-assert(strip.points.BOTTOMLEFT and strip.points.BOTTOMLEFT.rpoint=="TOPLEFT","strip failed to return above")
-general:Hide();assert(not strip:IsShown())
-general:Show();assert(strip:IsShown())
-general.GetTop=remembered
+general:Hide();assert(not shortcut:IsVisible() and not guild.minimizedTab:IsVisible())
+general:Show();assert(shortcut:IsVisible() and guild.minimizedTab:IsVisible())
 G.unread=2;Party.unread=7
 G:UpdateUnread();Party:UpdateUnread()
 assert(wm:CycleUnreadRooms() and G.unread==0 and Party.unread==7 and party.tabMinimized)
 assert(wm:CycleUnreadRooms() and Party.unread==0 and not party.tabMinimized)
 assert(not wm:CycleUnreadRooms() and W.tabMinimized,"empty cycle opened a room")
 click(W.minimizedTab)
+do
+  W:CloseMessages()
+  wm:SetTabMinimized(guild,true)
+  local fonts=Core:GetModule("Fonts")
+  local create=fonts.CreateContextMenu
+  local entries={}
+  function fonts:CreateContextMenu(owner,build)
+    assert(owner==shortcut)
+    local menu={}
+    function menu:CreateButton(label,callback)
+      local room,state=label:match("^(.-)%s*·%s*(%a+)")
+      if label=="Window settings" then room=label end
+      if room then
+        assert(not entries[room],"duplicate room menu entry")
+        entries[room]={state=state,click=callback}
+      end
+      return {}
+    end
+    build(owner,menu)
+  end
+  local function menu(button)
+    entries={}
+    shortcut:GetScript("OnClick")(shortcut,button or "RightButton")
+    return entries
+  end
+  local stale=menu("LeftButton")
+  assert(stale.Guild.state=="Minimized" and stale.Whispers.state=="Closed" and stale.Party.state=="Open")
+  general:Hide();stale.Whispers.click();general:Show()
+  assert(not W.hub:IsShown(),"hidden bubble callback opened Whispers")
+  local cfg=W:Settings()
+  cfg.enabled=false
+  assert(not menu().Whispers,"disabled room remained in the menu")
+  local open=W.OpenMessages
+  W.OpenMessages=function()error("disabled room received a stale Open")end
+  stale.Whispers.click()
+  W.OpenMessages=open;cfg.enabled=true
+  assert(not W.hub:IsShown(),"disabled menu entry opened Whispers")
+  G.room=nil;stale.Guild.click()
+  assert(not G.room and guild.tabMinimized,"stale callback reopened a replaced room")
+  G.room=guild
+  G:OnGuildMessage("Test Guild Member")
+  local unread=menu().Guild
+  assert(guild.tabMinimized and G.unread==1,"right-click consumed unread instead of opening the menu")
+  unread.click()
+  assert(guild.hub:IsShown() and not guild.tabMinimized,"room menu did not restore Guild")
+  menu().Whispers.click()
+  assert(W.hub:IsShown(),"room menu did not open Whispers")
+  menu().Party.click()
+  assert(party.hub:IsShown() and not party.tabMinimized,"menu closed an open Party")
+  wm:LayoutRoomTabs(ui.dock,140,900)
+  local original=W:CreateWorkspace("Guild friends")
+  local id=original.hostId
+  original:CloseMessages()
+  local old=menu()["Guild friends"]
+  assert(old and old.state=="Closed")
+  local firstLauncher=buttons[id]
+  assert(firstLauncher and firstLauncher:IsVisible() and not firstLauncher.badge:IsShown(),"closed custom room missing a quiet shortcut")
+  assert(W:RemoveWorkspace(id))
+  assert(not firstLauncher:IsShown(),"removed custom room left a shortcut")
+  local replacement=W:CreateWorkspace("Raid friends")
+  assert(replacement==original and replacement.hostId==id,"fixture missed pooled group reuse")
+  replacement:CloseMessages()
+  old.click()
+  assert(not replacement.hub:IsShown(),"stale menu reopened a replacement group with the same ID and shell")
+  local borrowed=buttons[id]
+  assert(borrowed==firstLauncher,"pooled workspace discarded its reusable launcher")
+  assert(borrowed:IsVisible() and borrowed:GetText()=="Raid friends","reused launcher retained the previous label")
+  click(borrowed)
+  assert(replacement.hub:IsShown() and not borrowed:IsShown(),"launcher did not open its current group")
+  replacement:CloseMessages()
+  assert(W:RemoveWorkspace(id))
+  assert(not borrowed:IsShown() and not menu()["Raid friends"],"deleted group left a ghost launcher")
+  borrowed:GetScript("OnClick")(borrowed,"LeftButton")
+  assert(not replacement.hub:IsShown() and not W.workspaces[id],"deleted group was resurrected")
+
+  local cold="group8"
+  local saved=Core.db.char.messageWorkspaces
+  assert(not saved[cold] and not W.workspaces[cold])
+  saved[cold]={name="Saved group",hubWidth=540,hubHeight=340,hubPoint="CENTER",hubX=40,hubY=30,keepMessagesOpen=true}
+  local listed=false
+  for _,item in ipairs(W:WorkspaceGroups()) do
+    if item.id==cold and item.saved==saved[cold] and item.name=="Saved group" then listed=true end
+  end
+  assert(listed,"fixture missing the saved group")
+  wm:RefreshMinimizedTabs()
+  local entry=menu()["Saved group"]
+  assert(entry and entry.state=="Closed","saved group missing from the room menu")
+  local launcher=buttons[cold]
+  assert(launcher and launcher:IsVisible() and launcher:GetText()=="Saved group","saved group missing its shortcut")
+  assert(not W.workspaces[cold],"reading the menu allocated a saved group")
+  entry.click()
+  local group=assert(W.workspaces[cold],"saved group did not allocate on click")
+  assert(group.hub:IsShown() and not launcher:IsShown() and menu()["Saved group"].state=="Open")
+  wm:SetTabMinimized(group,true)
+  assert(group.minimizedTab:IsVisible() and not launcher:IsShown())
+  group:CloseMessages()
+  assert(launcher:IsVisible() and not group.minimizedTab:IsShown())
+  click(launcher)
+  assert(group.hub:IsShown() and not launcher:IsShown())
+  assert(W:RemoveWorkspace(cold))
+  assert(not launcher:IsShown() and not group.minimizedTab:IsShown(),"removed group retained dock controls")
+  wm:LayoutRoomTabs(ui.dock,140,520)
+
+  local pcfg=Core.db.profile.partyChat
+  local member=currentGuildName
+  cfg.enabled,pcfg.enabled,currentGuildName=false,false,nil
+  local fallback=menu()
+  assert(not fallback.Guild and not fallback.Party and not fallback.Whispers)
+  assert(fallback["Window settings"] and type(fallback["Window settings"].click)=="function","no settings fallback when all rooms are unavailable")
+  local config=Core:GetModule("Config")
+  local inspect,opened=config.InspectWindow
+  function config:InspectWindow(window)opened=window end
+  fallback["Window settings"].click()
+  config.InspectWindow=inspect
+  assert(opened=="main","empty room menu missed General settings")
+  cfg.enabled,pcfg.enabled,currentGuildName=true,true,member
+  fonts.CreateContextMenu=create
+end
 G:CloseRoom();Party:CloseRoom()
 local cfg=Core.db.profile.partyChat
 cfg.enabled=false;wm:WindowAvailabilityChanged()
@@ -113,15 +227,13 @@ local oldMin=W:Settings().minimizedPreviews
 W:Settings().minimizedPreviews=true
 W:QueueMinimizedWhisper(b,false,"Hello")
 general.GetTop=function()return UIParent:GetTop()-1 end
-wm:PositionRoomTabs()
+wm:RefreshRoomToasts()
 local tray=W.minimizedWhisperTray
-assert(tray.below==strip and tray.points.TOPLEFT.relative==strip,"toasts covered General at top")
+assert(tray.below==general and tray.points.TOPLEFT.relative==general,"toasts covered General at top")
 general.GetTop=function()return UIParent:GetTop()-240 end
-local oldTop=strip.GetTop
-strip.GetTop=function()return general:GetTop()+strip:GetHeight()+2 end
-wm:PositionRoomTabs()
-assert(not tray.below and tray.points.BOTTOMLEFT.relative==strip,"toasts failed to return above the strip")
-strip.GetTop, general.GetTop=oldTop,remembered
+wm:RefreshRoomToasts()
+assert(not tray.below and tray.points.BOTTOMLEFT.relative==general,"toasts failed to return above General")
+general.GetTop=remembered
 Party.unread=2;Party:UpdateUnread()
 combat=true
 assert(not wm:CycleUnreadRooms() and W.tabMinimized and second.unread==3)

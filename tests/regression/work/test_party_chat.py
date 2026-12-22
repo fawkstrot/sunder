@@ -926,8 +926,13 @@ lua.execute("""
 local wm=Core.Components.WindowManager
 local methods=getmetatable(UIParent).__index
 function methods:UnregisterEvent(event) self.unregisteredEvent=event end
-local ui=Core:GetModule("UIManager");local main=ui.container
-ui.container=CreateFrame("Frame",nil,UIParent);ui.container:SetSize(610,340)
+local ui=Core:GetModule("UIManager")
+local nativeWidth=140
+local function layout(width)
+ ui.container:SetSize(width+90,340)
+ ui.dock:SetSize(width,Constants.DOCK_HEIGHT)
+ wm:LayoutRoomTabs(ui.dock,nativeWidth,width)
+end
 function ui.container:GetTop() return UIParent:GetTop()-120 end
 local W=Core:GetModule("Whispers");local G=Core:GetModule("GuildChat")
 local guild,party=G.room,Party.room
@@ -958,24 +963,54 @@ if guild.minimized then guild:SetMinimized(false,true)end
 guild.hub:Show();local width,height=guild.hub:GetWidth(),guild.hub:GetHeight()
 local previousSubscribe=Core.Subscribe;local tabConfigChanged
 Core.Subscribe=function(_,event,fn)assert(event==Constants.EVENTS.UPDATE_CONFIG);tabConfigChanged=fn end
+wm:EnableRoomTabs()
+layout(520)
 wm:SetTabMinimized(guild,true)
 Core.Subscribe=previousSubscribe
 assert(tabConfigChanged,"minimized tabs did not subscribe to typography changes")
 assert(guild.tabMinimized and guild.minimized and not guild.hub:IsShown())
 assert(Core.db.char.guildChat.open and Core.db.char.guildChat.tabMinimized,"minimize was saved as close")
-assert(guild.minimizedTab:IsShown() and wm.minimizedStrip.points.BOTTOMLEFT.relative==ui.container)
+assert(guild.minimizedTab:IsVisible() and guild.minimizedTab:GetParent()==ui.dock.scrollFrame.child)
 local targets,oldPulse={},wm.PulseUnreadText
 function wm:PulseUnreadText(label) targets[#targets+1]=label end
 G.unread=7;G.onlineCount=12;G:UpdateUnread()
 assert(#targets==0)
 G:OnGuildMessage("Guildie","Other")
 assert(#targets==1 and targets[1]==guild.minimizedTab.badge,"guild arrival missed the visible tab")
-assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=="Guild · 12")
+assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=="Guild")
+local function checkTitle(button)
+ local font="SunderWindowTitleFont"
+ assert(button.normalFont==font and button.highlightFont==font and button.disabledFont==font,"native state can replace room typography")
+ assert(button.pushedX==0 and button.pushedY==0,"press shifted room text")
+ local width,size=button:GetWidth(),select(2,button:GetFontString():GetFont())
+ assert(button:GetFontString():GetWidth()==width-2*wm.MINIMIZED_TAB_PADDING-button.reserve
+   and button:GetFontString():GetWidth()>=button.textWidth,"room label retained a stale width")
+ local prior,hints=GameTooltip.AddLine,{}
+ function GameTooltip:AddLine(line) hints[line]=true end
+ for i=1,3 do
+  button:GetScript("OnEnter")(button)
+  assert(button:GetWidth()==width and select(2,button:GetFontString():GetFont())==size)
+  button:GetScript("OnMouseDown")(button,"LeftButton")
+  assert(button:GetWidth()==width and select(2,button:GetFontString():GetFont())==size)
+  button:GetScript("OnMouseUp")(button,"LeftButton")
+  button:GetScript("OnLeave")(button)
+  assert(button:GetWidth()==width and select(2,button:GetFontString():GetFont())==size)
+ end
+ GameTooltip.AddLine=prior
+ return hints
+end
+local savedHints=Core.db.profile.chatTabTooltips
+Core.db.profile.chatTabTooltips=false
+assert(checkTitle(guild.minimizedTab)["12 members online"],"Guild tooltip lost online count")
+Core.db.profile.chatTabTooltips=savedHints
 assert(guild.minimizedTab:GetFontString().points.RIGHT.x==-(guild.minimizedTab.badge:GetWidth()+wm.MINIMIZED_TAB_PADDING*2),"tab label overlaps its unread badge")
 guild.hub:Show();assert(not guild.hub:IsShown(),"automatic presentation escaped the minimized tab")
-local stamp=guild.minimizedTab.layoutStamp;wm:RefreshMinimizedTabs();assert(stamp==guild.minimizedTab.layoutStamp)
+local priorPoint=guild.minimizedTab.SetPoint
+guild.minimizedTab.SetPoint=function()error("unchanged tab was repositioned")end
+wm:RefreshMinimizedTabs()
+guild.minimizedTab.SetPoint=priorPoint
 wm:RemoveMinimizedTab(guild);G:RestoreWindow();assert(guild.tabMinimized and not guild.hub:IsShown(),"reload restore lost minimized tab state")
-assert(wm.minimizedStrip:GetParent()==UIParent,"General collapse would clip the tab strip")
+checkTitle(guild.minimizedTab)
 wm:SetTabMinimized(party,true);Party.unread=2;Party:UpdateUnread()
 assert(#targets==1,"restoring a minimized tab flashed it")
 local wasGrouped=Party.grouped;Party.grouped=true
@@ -990,7 +1025,7 @@ Party.unread=3;Party:UpdateUnread();assert(party.minimizedTab:GetFontString().ju
 assert(Party:FilterMessage(ChatFrame1,"CHAT_MSG_PARTY")==not not Party.grouped,"tab minimization changed duplicate suppression")
 local oldSelected=W.selected;W.selected=nil
 wm:SetTabMinimized(W,true)
-assert(W.tabMinimized and not W.hub:IsShown() and wm:MinimizedToastAnchor(W)==wm.minimizedStrip)
+assert(W.tabMinimized and not W.hub:IsShown() and wm:MinimizedToastAnchor(W)==ui.container)
 W:PulseHeaderUnread()
 assert(#targets==3 and targets[3]==W.minimizedTab.badge,"whispers arrival missed the visible tab")
 wm.PulseUnreadText=oldPulse
@@ -999,37 +1034,84 @@ W:BeginMessageWindowRestore();wm:RemoveMinimizedTab(W);W:RestoreMessageWindows()
 assert(W.tabMinimized and not W.hub:IsShown(),"Whispers reload restore expanded the tab")
 W:StartMessageSimulation();W:StopPreview();assert(W.tabMinimized and not W.hub:IsShown(),"simulation lost real minimized tab state")
 W:EnsureMinimizedWhisperTray();W:UpdateMinimizedWhispers()
-assert(W.minimizedWhisperTray.anchorWindow==wm.minimizedStrip,"toasters did not follow General")
-ui.container:SetWidth(300);wm:RefreshMinimizedTabs()
-assert(wm.minimizedStrip:GetHeight()==wm.MINIMIZED_TAB_HEIGHT,"three compact tabs should fit a 300px General: "..guild.minimizedTab:GetText().."="..guild.minimizedTab:GetWidth()..", "..party.minimizedTab:GetText().."="..party.minimizedTab:GetWidth()..", "..W.minimizedTab:GetText().."="..W.minimizedTab:GetWidth())
+assert(W.minimizedWhisperTray.anchorWindow==ui.container,"toasters did not follow General")
 local function assertTabBounds()
- local previous
- for _,host in ipairs({guild,W,party})do
-  local b=host.minimizedTab;local point=b.points.TOPLEFT
-  assert(b:GetWidth()>0 and point.x>=0 and point.x+b:GetWidth()<=ui.container:GetWidth(),"tab exceeded General width")
-  if previous and previous.y==point.y then assert(point.x>=previous.right+wm.MINIMIZED_TAB_GAP,"tabs overlap")end
-  previous={y=point.y,right=point.x+b:GetWidth()}
+ local visible={}
+ for _,host in ipairs({guild,W,party}) do
+  local b=host.minimizedTab
+  if b:IsShown() then
+   assert(b:GetParent()==ui.dock.scrollFrame.child and b.points.LEFT,"room detached from native tabs")
+   table.insert(visible,b)
+  end
  end
+ table.sort(visible,function(a,b)return a.points.LEFT.x<b.points.LEFT.x end)
+ local right=nativeWidth
+ for i,b in ipairs(visible) do
+  local point=b.points.LEFT
+  assert(point.y==0 and b:GetHeight()<=ui.dock:GetHeight(),"room escaped the single title row")
+  assert(point.x>=right+(i>1 and wm.MINIMIZED_TAB_GAP or 0),"room overlaps another dock tab")
+  right=point.x+b:GetWidth()
+  assert(b:GetWidth()>0 and right+wm.roomLead<=ui.dock:GetWidth(),"room exceeds usable dock width after the bubble")
+ end
+ return #visible
 end
-assertTabBounds()
+layout(440)
+assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown())
 local compactWidth=party.minimizedTab:GetWidth()
-ui.container:SetWidth(900);wm:RefreshMinimizedTabs()
+layout(900)
 assert(party.minimizedTab:GetWidth()==compactWidth,"tab stretched to fill unused General space")
-ui.container:SetWidth(150);wm:RefreshMinimizedTabs()
-assert(wm.minimizedStrip:GetHeight()>wm.MINIMIZED_TAB_HEIGHT,"narrow tabs did not wrap")
-assertTabBounds()
+local foundPartial=false
+for width=200,440,10 do
+ layout(width)
+ local count=assertTabBounds()
+ if count==1 then
+  foundPartial=true
+  local hidden=guild.minimizedTab:IsShown() and Party.unread or G.unread
+  assert(wm.roomShortcut.badge:IsVisible() and wm.roomShortcut.badge:GetText()==tostring(hidden),"visible unread counted twice")
+ end
+ if count<3 then assert(not W.minimizedTab:IsShown(),"quiet Whispers displaced unread tabs") end
+end
+assert(foundPartial,"resizing skipped intermediate room layouts")
+layout(150)
+local shortcut=wm.roomShortcut
+assert(assertTabBounds()==0 and shortcut:IsVisible() and shortcut.badge:IsVisible(),"narrow dock lost overflow access")
+assert(shortcut.badge:GetText()=="11" and shortcut.badge.textColor[2]==.82,"overflow must total unread in gold")
+guild.minimizedTab:GetScript("OnClick")(guild.minimizedTab,"LeftButton")
+assert(guild.tabMinimized and not guild.hub:IsShown(),"hidden tab intercepted click")
+wm.PulseUnreadText=function(_,label) targets[#targets+1]=label end
+G:OnGuildMessage("Guildie","Other")
+assert(#targets==4 and targets[4]==shortcut.badge and shortcut.badge:GetText()=="12","arrival missed the overflow badge")
+do
+ local g,p=G.unread,Party.unread
+ G.unread,Party.unread=4,0;wm:RefreshMinimizedTabs()
+ local prior=shortcut.badge.unreadIdentity
+ local pulse={playing=true,IsPlaying=function(self)return self.playing end,Stop=function(self)self.playing=false end}
+ shortcut.badge.unreadPulse=pulse
+ wm:RefreshMinimizedTabs()
+ assert(pulse.playing,"an unchanged count interrupted its pulse")
+ G.unread,Party.unread=0,4;wm:RefreshMinimizedTabs()
+ assert(not pulse.playing and prior~=shortcut.badge.unreadIdentity and shortcut.badge:GetText()=="4",
+   "the previous room's pulse followed a different owner with the same unread total")
+ shortcut.badge.unreadPulse=nil
+ G.unread,Party.unread=g,p;wm:RefreshMinimizedTabs()
+end
+G.unread=999;G:UpdateUnread();assert(shortcut.badge:GetText()=="99+")
+layout(440)
+assert(assertTabBounds()==3 and guild.minimizedTab.badge:GetText()=="99+" and not shortcut.badge:IsShown())
+assert(#targets==4,"reflow pulsed unread")
+wm.PulseUnreadText=oldPulse
 local oldMeasure=methods.GetUnboundedStringWidth
 function methods:GetUnboundedStringWidth()return self:GetStringWidth()*3 end
-ui.container:SetWidth(300);tabConfigChanged("font")
-assert(wm.minimizedStrip:GetHeight()>wm.MINIMIZED_TAB_HEIGHT,"larger font metrics did not reflow")
-assertTabBounds()
+tabConfigChanged("font")
+assert(assertTabBounds()<3,"larger font metrics did not reflow")
 methods.GetUnboundedStringWidth=oldMeasure
-G.unread=999;G:UpdateUnread();assert(guild.minimizedTab.badge:GetText()=="99+")
-assertTabBounds()
+tabConfigChanged("font")
 local oldName=W.WorkspaceName;W.WorkspaceName=function()return string.rep("Long name ",20)end
-wm:RefreshMinimizedTabs();assert(W.minimizedTab:GetWidth()==300,"long custom name was not bounded")
-assertTabBounds();W.WorkspaceName=oldName
-ui.container:SetWidth(300);wm:RefreshMinimizedTabs()
+wm:RefreshMinimizedTabs()
+assert(assertTabBounds()==2 and not W.minimizedTab:IsShown(),"long name displaced unread rooms or wrapped")
+W.WorkspaceName=oldName
+layout(520)
+assert(assertTabBounds()==3 and W.minimizedTab:IsShown(),"room did not return after rename")
 local oldCombat=InCombatLockdown;InCombatLockdown=function()return true end
 wm:SetTabMinimized(guild,false);assert(guild.tabMinimized and wm.pendingTabStates[guild]==false)
 InCombatLockdown=oldCombat;wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents)
@@ -1049,13 +1131,25 @@ Party:ResumeOpen()
 assert(party.hub:IsShown() and not party.tabMinimized and not party.minimized and not claimed)
 ui.SelectMessageInput=originalClaim
 Party:CloseRoom();assert(not party.tabMinimized and not party.minimizedTab:IsShown())
-assert(wm.minimizedStrip:IsShown() and not wm.minimizedStrip:GetScript("OnUpdate"))
+assert(not wm.roomShortcut:GetScript("OnUpdate") and not wm.roomLaunchers.party:GetScript("OnUpdate"))
+checkTitle(wm.roomLaunchers.party)
+W.WorkspaceName=function()return "Chat" end
+wm:SetTabMinimized(W,true)
+local foundQuiet=false
+for width=210,380,10 do
+ layout(width)
+ if W.minimizedTab:IsShown() and not wm.roomLaunchers.party:IsShown() then foundQuiet=true end
+ assert(W.minimizedTab:IsShown() or not wm.roomLaunchers.party:IsShown(),"closed Party displaced minimized Whispers")
+end
+assert(foundQuiet,"no layout favored minimized Whispers over the closed shortcut")
+layout(520)
+wm:SetTabMinimized(W,false)
 assert(wm.roomLaunchers.party:IsShown() and wm.roomLaunchers.party:GetScript("OnClick"),"closed Party needs an idle clickable launcher")
 local extra=W:CreateWorkspace("Tab cleanup");wm:SetTabMinimized(extra,true);W:RemoveWorkspace(extra.hostId)
 assert(not extra.tabMinimized and not extra.minimizedTab:IsShown() and not wm.minimizedHosts[extra],"deleted workspace retained a ghost tab")
-ui.container=main;W.WorkspaceName=originalWorkspaceName
+W.WorkspaceName=originalWorkspaceName
 """)
-print("Minimized tabs passed: shared actions, saved open state, automatic-show guard, unread/online labels, General toaster anchor, content-fit widths, compact 300px row, wide-window stability, narrow/large-font wrapping, long names, badge growth, combat deferral, exact restoration, close cleanup and no idle driver.")
+print("Minimized tabs passed: shared actions, remembered state, hover typography, Guild tooltip, General toast anchor, single-row bounds, priority, overflow pulse, long names, combat deferral, exact restoration and cleanup.")
 
 from work.room_access_cases import verify_room_access
 verify_room_access(lua)
