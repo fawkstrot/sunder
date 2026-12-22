@@ -27,7 +27,9 @@ RosterRoom.lua owns the shared Guild/Party shell, member-list/transcript layout,
 
 PartyChat.lua opens automatically on joining by default, with an explicit manual-only option, and remembers state. Automatic opening preserves minimized state and full-size geometry; it must not expand the room or claim editor focus. One room follows party/raid/instance channel changes. No input focus on automatic restore/join or incoming messages. Solo/ended sessions are read-only; a different group clears the transcript/draft. Recall is character-local, 200 lines/512 KiB, and only resumed for a matching roster fingerprint; partial startup data must not destroy saved recall. Combat defers native editor/geometry mutations. Event-driven roster/status work is bounded to 40 members; no idle per-frame driver. Shared favorites apply here too, while group pins are separate. Do not add automated group-management actions or test controls.
 
-## Reset replies
+## Whitelist group actions
+
+GroupAccess can approve a native invite suggestion only under the separate, default-off `acceptSuggestions` grant for the recommending character. Check the current party member's full identity and GUID independently of the invitee. Recheck the active popup and invitation ID before responding once. Leave ordinary join requests, Quick Join, combat and disruptive warnings to Blizzard. Never send a second invite by name.
 
 GroupAccess owns reset commands independently of Party Chat. Address the verified requester by full name in party chat. The single acknowledgement includes any leadership requirement and advisory wait estimate before logout. Never prompt the requester to log out. Return results and cancellations only when the requester is online. Recheck membership, permission and identity across reconnects. A waiting cancellation is session-only, releases the reset slot and cannot execute the reset. Never send a whisper or print an extra local cancellation.
 

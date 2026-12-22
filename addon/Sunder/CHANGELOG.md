@@ -1,5 +1,6 @@
 # Unreleased
 
+- In **Whitelist**, enable **Auto-accept party invite suggestions** for a trusted character. When you lead a party, Sunder can approve players they suggest through WoW. Direct invitations and reset requests have separate permissions.
 - `Sunder Reset` now addresses the requester in party chat. The first reply flags a needed leadership transfer and recommends a wait near the hourly limit, before anyone logs out. The result or cancellation waits for the requester to be back online.
 - The shield on Home and Ellesmere Quick access now has a transparent background.
 

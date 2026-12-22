@@ -578,6 +578,153 @@ core.db.char={}; groups:OnEnable(); assert(not core.db.char.groupResetHistory)
 core.db.char,serverOrigin,NameUtil.GetUnmodifiedUnitFullName=originalChar,originalServer,originalName
 """)
 
+# Native referral data belongs to the recommender. A join request can also
+# carry a referral, so never grant on that field alone.
+lua.execute("""
+local a=feature.buildOptions().args
+assert(a.acceptSuggestions,"Missing independent Whitelist suggestion grant")
+local oldChar,oldTimer,oldHide=core.db.char,C_Timer,StaticPopup_Hide
+local oldName=NameUtil.GetUnmodifiedUnitFullName
+local rosterName="Ada Vale"
+NameUtil.GetUnmodifiedUnitFullName=function() return rosterName end
+core.db.char={}
+local callbacks,scheduled={},{}
+local kind="GROUP_INVITE_CONFIRMATION"
+PopupEventManager={
+  RegisterCallback=function(_,eventName,fn,owner)
+    assert(not callbacks[eventName])
+    callbacks[eventName]=function(...) return fn(owner,...) end
+  end,
+  UnregisterCallback=function(_,eventName,owner)
+    assert(owner==groups)
+    callbacks[eventName]=nil
+  end
+}
+C_Timer={After=function(delay,fn) assert(delay==0); scheduled[#scheduled+1]=fn end}
+local function flush()
+  local now=scheduled; scheduled={}
+  for _,fn in ipairs(now) do fn() end
+end
+LE_INVITE_CONFIRMATION_SUGGEST=7
+LE_INVITE_CONFIRMATION_REQUEST=9
+local seq,answers,closed=0,{},{}
+local dialog,head,info
+function StaticPopup_FindVisible(which)
+  -- Blizzard may return another invite even when the caller passed data.
+  if dialog and dialog.which==which and dialog.shown then return dialog end
+end
+function StaticPopup_Hide(which,id)
+  closed[#closed+1]={which,id}
+  if dialog and dialog.which==which and dialog.data==id then dialog.shown=false end
+end
+function GetNextPendingInviteConfirmation() return head end
+function GetInviteConfirmationInfo(id)
+  assert(id==head)
+  return info.kind,info.target,info.guid,info.roles,info.convert
+end
+C_QuestSession={HasJoined=function() return info.quest end}
+C_PartyInfo={
+  GetInviteReferralInfo=function(id) assert(id==head); return info.by,info.name,0,info.quick end,
+  GetInviteConfirmationInvalidQueues=function(id) assert(id==head); return info.queues end
+}
+function RespondToInviteConfirmation(id,approved)
+  answers[#answers+1]={id,approved}
+  if info.during then info.during() end
+  if info.err then error("synthetic refusal") end
+  return info.result
+end
+local function nextDialog()
+  seq=seq+1; head="Invite-"..seq
+  dialog={which=kind,data=head,shown=true,IsShown=function(self)return self.shown end,
+    IsVisible=function(self)return self.shown end}
+  info={kind=LE_INVITE_CONFIRMATION_SUGGEST,target="Roan Lake",guid="R",by="A",name="Ada Vale-Forever",
+    quick=false,roles=false,convert=false,queues={},quest=false}
+end
+local function open() callbacks.PopupOpened(dialog) end
+fresh()
+local priorInvites=invites
+a.add.set(nil,"Ada Vale")
+assert(not a.acceptSuggestions.get())
+a.acceptInvite.set(nil,true); a.resetInstances.set(nil,true)
+nextDialog(); open(); flush()
+assert(#answers==0 and #closed==0)
+a.acceptInvite.set(nil,false); a.resetInstances.set(nil,false)
+a.acceptSuggestions.set(nil,true)
+assert(not a.acceptInvite.get() and not a.resetInstances.get())
+assert(not core.Whitelist:Allows("Roan Lake","acceptSuggestions"))
+nextDialog(); local acceptedID=head
+open(); open()
+assert(#answers==0 and #closed==0)
+flush()
+assert(#answers==1 and answers[1][1]==acceptedID and answers[1][2]==true)
+assert(#closed==1 and closed[1][1]==kind and closed[1][2]==acceptedID and not dialog.shown)
+-- A duplicate event for the same outstanding dialog cannot approve twice.
+dialog.shown=true; open(); flush(); assert(#answers==1 and #closed==1)
+local function mustStayManual(change,afterOpen)
+  nextDialog()
+  if afterOpen then open() end
+  change()
+  if not afterOpen then open() end
+  flush()
+  assert(#answers==1 and #closed==1,"Unsafe approval on test "..seq)
+  leader=true; combat=false; online=true; raid=false; instance=false
+  member="A"; rosterName="Ada Vale"
+end
+for _,change in ipairs({
+  function() info.kind=LE_INVITE_CONFIRMATION_REQUEST end,
+  function() info.kind="secret" end, function() info.kind=nil end,
+  function() info.quick=true end, function() info.quest=true end,
+  function() info.queues={{}} end, function() info.convert=true end, function() info.roles=true end,
+  function() info.name="Ada Reed" end, function() info.name="Ada" end,
+  function() info.name="Ada Vale-Other" end, function() info.name="secret" end,
+  function() info.by="secret" end, function() info.by="B" end, function() info.by=nil end,
+  function() info.guid="secret" end, function() info.target="secret" end,
+  -- Whitelisting the proposed player must never authorize the member suggesting them.
+  function() info.target="Ada Vale"; info.name="Roan Lake"; rosterName="Roan Lake" end,
+  function() combat=true end, function() instance=true end, function() raid=true end,
+  function() leader=false end, function() online=false end, function() rosterName="Ada Reed" end,
+  function() dialog.which="PARTY_INVITE" end, function() dialog.data="stale" end,
+  function() member="B" end, function() dialog.shown=false end
+}) do
+  mustStayManual(change,false)
+  mustStayManual(change,true)
+end
+mustStayManual(function() nextDialog() end,true)
+mustStayManual(function() callbacks.PopupClosed(dialog) end,true)
+mustStayManual(function() head="different" end,true)
+mustStayManual(function() info.guid="different" end,true)
+mustStayManual(function() event(nil,"GROUP_LEFT") end,true)
+mustStayManual(function() a.acceptSuggestions.set(nil,false);a.acceptSuggestions.set(nil,true) end,true)
+local count=GetNumGroupMembers
+mustStayManual(function() GetNumGroupMembers=function() return 5 end end,true)
+GetNumGroupMembers=count
+local referral=C_PartyInfo.GetInviteReferralInfo
+mustStayManual(function() C_PartyInfo.GetInviteReferralInfo=nil end,false)
+mustStayManual(function() C_PartyInfo.GetInviteReferralInfo=function() error("unavailable") end end,true)
+C_PartyInfo.GetInviteReferralInfo=referral
+nextDialog();open(); groups:OnDisable(); flush()
+assert(not callbacks.PopupOpened and not callbacks.PopupClosed and #answers==1 and #closed==1)
+groups:OnEnable()
+-- A failed response leaves the original prompt visible. No declines or retries.
+nextDialog(); info.result=false; open(); flush(); open(); flush()
+assert(#answers==2 and answers[2][2] and dialog.shown and #closed==1)
+nextDialog(); info.err=true; open(); flush()
+assert(#answers==3 and dialog.shown and #closed==1)
+-- The game can display a new confirmation synchronously during acceptance.
+nextDialog(); info.during=nextDialog; open(); flush()
+assert(#answers==4 and dialog.shown and #closed==1)
+-- A fresh suggestion can still proceed. An empty queue warning list can be nil.
+nextDialog(); info.queues=nil; open(); flush()
+assert(#answers==5 and #closed==2 and not dialog.shown)
+assert(#sent==0 and resets==0 and invites==priorInvites and #scheduled==0)
+groups:OnDisable()
+core.db.char,C_Timer,StaticPopup_Hide=oldChar,oldTimer,oldHide
+NameUtil.GetUnmodifiedUnitFullName=oldName
+PopupEventManager,C_PartyInfo,C_QuestSession=nil,nil,nil
+GetNextPendingInviteConfirmation,GetInviteConfirmationInfo,RespondToInviteConfirmation,StaticPopup_FindVisible=nil,nil,nil,nil
+LE_INVITE_CONFIRMATION_SUGGEST,LE_INVITE_CONFIRMATION_REQUEST=nil,nil
+""")
+
 # Exercise the real input row and Accept button, rather than calling the setter.
 lua.execute("""
 core.db.char={whisperPersonDetails={cached={name="Ada Reed"}}}

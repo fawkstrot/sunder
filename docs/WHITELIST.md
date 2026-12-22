@@ -10,10 +10,17 @@ Check the selected character before granting access. The list belongs to the cha
 
 The **Character** menu shows **No characters yet** and stays disabled until you add someone. Adding a character selects them. After a reload or removal, **Select a character** appears if any entries remain. Choose a name to see its permissions. **Remove and revoke access** asks you to confirm that character. Changing the selection or its permissions invalidates a pending removal. The saved grants stay active without a selection.
 
-Each permission starts off. You can give someone either permission or both.
+All three permissions start off. You can grant them independently.
 
 - **Auto-accept group invites** accepts a matching direct invite outside combat. Unrecognized invites keep their normal prompt.
+- **Auto-accept party invite suggestions** approves a new party member suggested by this character while you lead the party.
 - **Allow requests to reset all instances** lets that character trigger the game's Reset All Instances action. This affects **every eligible instance**. Only grant it to someone you trust with that decision.
+
+## Accepting invite suggestions
+
+In **Whitelist**, select the character who makes the suggestion. Enable **Auto-accept party invite suggestions**. If Roan Lake suggests inviting Tala Moss through WoW, Sunder accepts that suggestion. Only Roan needs the permission. Tala receives an invitation and gains no Whitelist permissions.
+
+Sunder checks that the person making the suggestion is online and still in your normal party. Direct requests to join, Quick Join, raid conversions, role or queue warnings, combat and unverified suggestions stay with WoW. You can turn off this permission without changing direct invites or resets.
 
 ## Resetting between runs
 

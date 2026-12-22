@@ -1,6 +1,8 @@
 # Testing Sunder
 
-For `Sunder Reset`, run `test --focus group_access`. The fixture verifies one named party reply while the requester is online, with any leadership requirement and wait estimate. It checks four, five and more previous resets, mixed dungeons, expiry, the byte limit and the original timestamp on return. A synthetic clock covers the 60-second deadline, reconnects and the five-minute reply cutoff. Restricted leadership, failed sends, revocation, retries and reordered party slots must never cause a whisper, local cancellation or stale reset.
+For Whitelist, run `test --focus group_access settings094`. The settings fixture verifies each character's three independent grants and removal. Group access tests distinguish the recommender's identity from the proposed player. They exercise native suggestion type, Quick Join, restricted values, warnings, full groups, approval refusal, unavailable APIs, duplicate callbacks, revocation, replacement dialogs and shutdown.
+
+The `Sunder Reset` fixture verifies one named party reply while the requester is online, with any leadership requirement and wait estimate. It checks four, five and more previous resets, mixed dungeons, expiry, the byte limit and the original timestamp on return. A synthetic clock covers the 60-second deadline, reconnects and the five-minute reply cutoff. Restricted leadership, failed sends, revocation, retries and reordered party slots must never cause a whisper, local cancellation or stale reset.
 
 The asset check requires a clear margin, antialiased outline and opaque center in the [settings shield](BRANDING.md). After an artwork change, compare the 42-unit emblem on Home and 32-unit emblem in Quick access against their menu backgrounds. Rebuild with `tools/build_icons.py` and check the output is repeatable.
 
@@ -193,7 +195,7 @@ Assertion tracing also found four misleading checks. The toast inset guard read 
 | `tests/simulator/suite/03_native_dock.lua` | Select Combat Log, hide it through settings and check the fallback to General, saved selection, indicators and filter visibility. A temporary simulated failure of the fallback triggered only this test |
 | `tests/simulator/suite/04_native_input.lua` | Edit a synthetic draft, verify editor space and reopen it. Scroll through local sample lines, receive one more, check the alert and jump back to the newest line |
 | `tests/simulator/suite/05_home_navigation.lua` through `09_profile_drafts.lua` | Home navigation, Match size, the Ellesmere shortcut, Fishing key drafts and stale profile imports |
-| `tests/simulator/` scenarios | `startup`, `dungeon`, `chat_opacity`, `auctions`, `stun_meters` and `whitelist` exercise isolated simulator state. `whitelist` checks advance advice, five successful resets and a named party cancellation after return. `inspect` provides diagnostics |
+| `tests/simulator/` scenarios | `startup`, `dungeon`, `chat_opacity`, `auctions`, `stun_meters` and `whitelist` exercise isolated simulator state. `whitelist` checks invite suggestion prompts, advance advice, five successful resets and a named party cancellation after return. `inspect` provides diagnostics |
 | Regression Lua fixtures | `Blizzard-ChatFrameUtil.lua`, `Blizzard-WhisperSend.lua` and `FontableFrameMixin.lua` supply native excerpts. `fishing_lures.lua` and `fishing_sets.lua` extend the Fishing assertions |
 
 Confirm real key delivery, native protected behavior, account routing, combat restrictions, disposal barriers and visible geometry in Forever separately. A simulated click or successful load cannot establish those results.

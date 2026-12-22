@@ -310,6 +310,11 @@ end
 assert(redirects==0,"An optional host intercepted direct navigation")
 EllesmereUI=nil
 local access = options.args.whitelist.args
+local suggestions = assert(access.acceptSuggestions, "Missing Whitelist invite suggestion permission")
+local help = assert(access.acceptSuggestionsHelp)
+assert(suggestions.type=="toggle" and suggestions.name=="Auto-accept party invite suggestions")
+assert(help.type=="description" and access.acceptInvite.order<suggestions.order
+ and suggestions.order<help.order and help.order<access.resetInstances.order)
 function modules.Config:Print(text) notice=text end
 local person = access.person
 local function choose(key) person.set(nil,key) end
@@ -319,17 +324,33 @@ local function checkPicker(expected,keys,selected)
  assert(table.concat(menu,",")==keys and person.disabled()==(keys==""))
  assert(access.remove.disabled()==(not selected))
  assert(access.acceptInvite.disabled()==(not selected) and access.resetInstances.disabled()==(not selected))
+ assert(suggestions.disabled()==(not selected) and suggestions.hidden()==(not selected))
+ assert(help.hidden()==(not selected))
 end
 checkPicker("No characters yet","",false)
 assert(next(core.db.char.whitelist)==nil)
 -- Saved character data survives a reload without an implicit editing target.
 core.db.char.whitelist["zed-home"]={name="Zed-Home",grants={acceptInvite=true}}
 checkPicker("Select a character","zed-home",false)
+suggestions.set(nil,true) -- no implicit recipient
+assert(not core.Whitelist:Allows("Zed-Home","acceptSuggestions"))
 access.add.set(nil,"Ada-Home")
 checkPicker("Ada-Home","ada-home,zed-home",true)
+assert(not suggestions.get() and next(core.db.char.whitelist["ada-home"].grants)==nil)
+suggestions.set(nil,true)
+assert(suggestions.get() and core.Whitelist:Allows("Ada-Home","acceptSuggestions"))
+assert(not access.acceptInvite.get() and not access.resetInstances.get())
 choose("zed-home")
 checkPicker("Zed-Home","ada-home,zed-home",true)
 assert(access.acceptInvite.get())
+assert(not suggestions.get())
+access.resetInstances.set(nil,true)
+assert(not suggestions.get())
+suggestions.set(nil,true)
+assert(suggestions.get() and access.acceptInvite.get() and access.resetInstances.get())
+suggestions.set(nil,false)
+assert(not core.Whitelist:Allows("Zed-Home","acceptSuggestions"))
+assert(access.acceptInvite.get() and access.resetInstances.get())
 do
  local confirmation={}
  assert(access.remove.confirm(confirmation):find(person.values()[person.get()],1,true))
@@ -339,6 +360,7 @@ checkPicker("Select a character","ada-home",false)
 choose("zed-home") -- stale click from the previous menu
 checkPicker("Select a character","ada-home",false)
 choose("ada-home")
+assert(suggestions.get() and not access.acceptInvite.get() and not access.resetInstances.get())
 do
  local confirmation={}
  assert(access.remove.confirm(confirmation):find(person.values()[person.get()],1,true))
@@ -346,6 +368,7 @@ do
 end
 checkPicker("No characters yet","",false)
 assert(next(core.db.char.whitelist)==nil)
+assert(not core.Whitelist:Allows("Ada-Home","acceptSuggestions"))
 ''')
 print("Shared settings, direct navigation, confirmed resets and Whitelist picker passed.")
 

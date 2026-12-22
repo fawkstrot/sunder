@@ -161,3 +161,19 @@ Move the rolling calculation to the request and reuse the existing party transpo
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 4 | PASS | - | BASELINE | Group access and all 36 roots passed with the optional Blizzard integration and 162 resources. The installed build used whispers, prompted logout, and first provided hourly estimates only after the requester came back. |
 | 1 | 4 / 4 | PASS | PASS | KEPT | The new fixture caught the original logout prompt. An addressed party acknowledgement now includes leadership and per-dungeon advice. Five simulated resets retained the correct outcome times. The sixth request warned online and got one party cancellation on return. Four focused roots, 36 standard roots, 19 simulator tests, Whitelist baseline comparison, both ZIPs and dry run passed. Two independent whole-change reviewers approved. See [delivery notes](docs/CONTEXT.md). |
+
+## 2026-12-22 · Whitelist invite suggestions
+
+Start at `d52af94` on `codex/sunder-combined`. The player asked for an additional Whitelist permission that accepts a trusted member's native invite suggestions. Exercise the shared settings registry and synthetic native dialogs. Score one point per complete behavior, with no partial credit.
+
+1. A distinct per-character grant starts off, remains independent from direct invitations and resets, and respects removal.
+2. The leader accepts the exact suggestion from a permitted current group member once. The proposed player needs no grant.
+3. Direct requests, Quick Join, untrusted members, failed identity checks, combat and disruptive native warnings remain manual.
+4. A stale, replaced, disabled or rejected action never accepts or closes a different dialog. Leave the next confirmation to WoW.
+
+Listen for the native confirmation opening. Validate both the referral and the visible invitation again at response time. Any duplicate invitation, wrong identity or new automatic action outside this permission defeats the gain. Require targeted and full checks, simulator, package verification, dry run and independent review.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 4 | PASS | - | BASELINE | Two focused and all 36 standard roots passed with the Blizzard source comparison. The settings registry and GroupAccess lacked the requested permission and approval path. The new settings assertion failed on that absence. |
+| 1 | 4 / 4 | PASS | PASS | KEPT | The native popup callback validated the recommender and invitation twice. Synthetic tests accepted only the granted suggestion and preserved manual prompts. Two focused and 36 standard roots, 19 named tests, the Whitelist scenario against baseline, both visual checks, ZIP comparisons and dry run passed. Two independent reviewers approved. Translation work remains deferred by request. See [delivery notes](docs/CONTEXT.md). |

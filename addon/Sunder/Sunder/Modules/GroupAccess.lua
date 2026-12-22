@@ -2,6 +2,8 @@ local Core = unpack(select(2, ...))
 local Groups = Core:GetModule("GroupAccess")
 local Access = Core.Whitelist
 local pending, cooldown, accepted = nil, 0, nil
+local suggestion
+local INVITE_DIALOG = "GROUP_INVITE_CONFIRMATION"
 local replies = {} -- At most one session-only failure per verified party member.
 local LOGOUT_TIMEOUT, RETURN_TIMEOUT = 60, 300
 local CAPTURE_SECONDS, RECONNECT_GRACE = 4, 3
@@ -24,6 +26,9 @@ end
 Access:RegisterPermission("acceptInvite", "Auto-accept group invites", function(key, enabled)
   if not enabled and accepted == key then accepted = nil end
 end, "Only outside combat. Other invitations still use the normal prompt.")
+Access:RegisterPermission("acceptSuggestions", "Auto-accept party invite suggestions", function(key, enabled)
+  if not enabled and suggestion and suggestion.key == key then suggestion = nil end
+end, "When you lead a party, invite players this character suggests. Combat and group warnings still require confirmation.")
 Access:RegisterPermission("resetInstances", "Allow requests to reset all instances", function(key, enabled)
   if enabled then return end
   if pending and pending.key == key then pending = nil end
@@ -63,7 +68,7 @@ local function roster(guid)
   end
   if not requester then return end
   table.sort(ids)
-  return requester, table.concat(ids, ",")
+  return requester, table.concat(ids, ","), count
 end
 
 local function blocked()
@@ -75,6 +80,60 @@ end
 local function leaderStatus(unit)
   local value = UnitIsGroupLeader(unit)
   if public(value) then return value end
+end
+
+-- Join requests can also have a referral. Only a member's explicit suggestion
+-- can use their grant. Never look up permissions on the proposed player.
+local function readSuggestion(dialog, id)
+  if InCombatLockdown() or leaderStatus("player") ~= true then return end
+  if C_QuestSession and C_QuestSession.HasJoined and C_QuestSession.HasJoined() then return end
+  if not dialog:IsShown() or StaticPopup_FindVisible(INVITE_DIALOG) ~= dialog
+      or not public(dialog.data) or dialog.data ~= id then return end
+  local head = GetNextPendingInviteConfirmation()
+  if not public(head) or head ~= id then return end
+  local kind, name, target, rolesInvalid, convert = GetInviteConfirmationInfo(id)
+  if not public(kind) or kind ~= LE_INVITE_CONFIRMATION_SUGGEST or not Access:Identity(name)
+      or not public(target) or type(target) ~= "string" or target == ""
+      or not public(rolesInvalid) or rolesInvalid or not public(convert) or convert then return end
+  local by, recommender, _, quickJoin = C_PartyInfo.GetInviteReferralInfo(id)
+  if not public(quickJoin) or quickJoin ~= false or not public(by) or type(by) ~= "string"
+      or by == "" or by == target then return end
+  local key = Access:Identity(recommender)
+  if not key or not Access:Allows(recommender, "acceptSuggestions") then return end
+  local unit, _, count = roster(by)
+  if not unit or count >= 5 or Access:UnitIdentity(unit) ~= key then return end
+  local connected = UnitIsConnected(unit)
+  if not public(connected) or connected ~= true then return end
+  local queues = C_PartyInfo.GetInviteConfirmationInvalidQueues(id)
+  if not public(queues) or (queues and #queues > 0) then return end
+  return key, by, target
+end
+
+local function suggestionOpened(_, dialog)
+  if not public(dialog.which) or dialog.which ~= INVITE_DIALOG or not LE_INVITE_CONFIRMATION_SUGGEST
+      or not RespondToInviteConfirmation or not StaticPopup_Hide or not C_PartyInfo then return end
+  local id = dialog.data
+  if not public(id) or type(id) ~= "string" or id == "" or (suggestion and suggestion.id == id) then return end
+  local ok, key, by, target = pcall(readSuggestion, dialog, id)
+  if not ok or not key then return end
+  local request = {id = id, dialog = dialog, key = key}
+  suggestion = request
+  -- PopupOpened fires inside Show. Let Blizzard finish setting up the dialog,
+  -- then check the same live request before responding once to its native ID.
+  C_Timer.After(0, function()
+    if suggestion ~= request then return end
+    local valid, currentKey, currentBy, currentTarget = pcall(readSuggestion, dialog, id)
+    if not valid or key ~= currentKey or by ~= currentBy or target ~= currentTarget then return end
+    local sent, result = pcall(RespondToInviteConfirmation, id, true)
+    if sent and result ~= false and suggestion == request and StaticPopup_FindVisible(INVITE_DIALOG) == dialog
+        and public(dialog.data) and dialog.data == id then
+      StaticPopup_Hide(INVITE_DIALOG, id)
+    end
+  end)
+end
+
+local function suggestionClosed(_, dialog)
+  if suggestion and suggestion.dialog == dialog then suggestion = nil end
 end
 
 local function timeoutReason(job, online)
@@ -230,12 +289,12 @@ local function event(_, kind, ...)
   end
   if kind == "CHAT_MSG_SYSTEM" then return capture(...) end
   if kind == "PLAYER_LOGOUT" then
-    pending, replies = nil, {}
+    pending, replies, suggestion = nil, {}, nil
     return Groups:PruneResetHistory(GetServerTime())
   end
   if kind == "GROUP_JOINED" or kind == "GROUP_LEFT" or kind == "PLAYER_LEAVING_WORLD" then
     if kind == "GROUP_JOINED" and accepted and StaticPopup_Hide then StaticPopup_Hide("PARTY_INVITE") end
-    accepted, pending, replies = nil, nil, {}
+    accepted, pending, replies, suggestion = nil, nil, {}, nil
     return
   end
   for _, reply in pairs(replies) do advance(reply) end
@@ -244,6 +303,10 @@ end
 
 function Groups:OnEnable()
   self:PruneResetHistory(GetServerTime())
+  if PopupEventManager and PopupEventManager.RegisterCallback and PopupEventManager.UnregisterCallback then
+    PopupEventManager:RegisterCallback("PopupOpened", suggestionOpened, self)
+    PopupEventManager:RegisterCallback("PopupClosed", suggestionClosed, self)
+  end
   self.events = self.events or CreateFrame("Frame")
   self.events:SetScript("OnEvent", event)
   for _, kind in ipairs({"PARTY_INVITE_REQUEST", "GROUP_JOINED", "GROUP_LEFT", "GROUP_ROSTER_UPDATE",
@@ -255,5 +318,9 @@ end
 
 function Groups:OnDisable()
   self.events:UnregisterAllEvents()
-  pending, accepted, replies = nil, nil, {}
+  if PopupEventManager and PopupEventManager.UnregisterCallback then
+    PopupEventManager:UnregisterCallback("PopupOpened", self)
+    PopupEventManager:UnregisterCallback("PopupClosed", self)
+  end
+  pending, accepted, replies, suggestion = nil, nil, {}, nil
 end

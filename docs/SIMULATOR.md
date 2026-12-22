@@ -100,6 +100,8 @@ Baseline uses Blizzard UI alone. Smoke loads real Sunder and executes the scenar
 
 The Whitelist scenario opens Sunder settings, checks a visible surname suggestion, presses Tab, accepts a saved `-Forever` alias and checks that its permissions survive. It uses the refreshed AceGUI field to add a contact known only from a synthetic whisper archive. It leaves suggestions open for `screenshot --scenario whitelist`.
 
+The scenario opens Blizzard's group invitation dialog with synthetic referral and confirmation APIs. It leaves the default-off case, a direct join request and a different surname for manual handling. After enabling the selected member's suggestion grant, it verifies one acceptance and dismissal. All responses are intercepted. This cannot establish live server acceptance.
+
 The scenario intercepts outgoing chat, local notices and Reset All Instances. Five synthetic resets exercise duplicate success notices and a brief reconnect. The clock differs at request, reset, notice and return. Each return report must give the original reset time without hourly advice. Only the fifth and sixth requests should include a recommended wait in the first party reply, while the requester is online.
 
 On the sixth request, the requester keeps party lead. The first reply must mention leadership. The request expires while the requester is offline. The scenario checks for one cancellation addressed by full name in party chat after three consecutive seconds online. It rejects whispers, extra local notices and a sixth reset.

@@ -25,7 +25,7 @@ Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |
 | Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` controls dimming in combat and at rest. Combat Log is exempt. |
 | Protect a copy of an item | `/sunder items` opens [Item Protection](docs/ITEM_PROTECTION.md). Unprotect the copy before using or moving it. Verify before selling, trading or destroying it. |
-| Choose who can request a reset | Open [Whitelist](docs/WHITELIST.md), type a few letters and press Tab to complete the full character name. Invite and reset permissions start off and are granted separately. |
+| Choose who can suggest new party members or request a reset | Open [Whitelist](docs/WHITELIST.md), type a few letters and press Tab to complete the full character name. Direct invites, invite suggestions and resets have separate permissions. Each starts off. |
 | Fish with a chosen key | `/sunder fish` toggles [Fishing Mode](docs/FISHING.md). Choose keys, pole detection, gear, lures and auto-loot with `/sunder fish options`. |
 | Adjust nameplates | `/sunder nameplates` opens [friendly names, health bars and native overrides](docs/NAMEPLATES.md). |
 | Check auction listings | `/sunder auctions` opens the [watchlist and ledger](docs/AUCTIONS.md). Use `/sunder auctions options` to configure it. |

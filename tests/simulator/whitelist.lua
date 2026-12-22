@@ -84,6 +84,65 @@ A_Admin.AdvanceTime(0.3)
 local party = core:GetModule("PartyChat")
 assert(party.frame and party.frame ~= ChatFrame2, "Party Chat did not get a transcript slot")
 local id = assert(UnitGUID("party1"))
+-- Exercise Blizzard's PopupOpened dispatch and the next timer tick. Only the
+-- server's pending confirmation and response APIs use synthetic data.
+do
+  local which, previous = "GROUP_INVITE_CONFIRMATION", options.person.get()
+  assert(PopupEventManager and StaticPopupDialogs[which], "Simulator lacks native invite dialogs")
+  assert(not StaticPopup_FindVisible(which), "Unexpected existing confirmation")
+  local oldNext, oldInfo, oldRespond = GetNextPendingInviteConfirmation, GetInviteConfirmationInfo, RespondToInviteConfirmation
+  local oldReferral, oldQueues = C_PartyInfo.GetInviteReferralInfo, C_PartyInfo.GetInviteConfirmationInvalidQueues
+  local oldSuggest, oldRequest = LE_INVITE_CONFIRMATION_SUGGEST, LE_INVITE_CONFIRMATION_REQUEST
+  LE_INVITE_CONFIRMATION_SUGGEST = oldSuggest or 101
+  LE_INVITE_CONFIRMATION_REQUEST = oldRequest or 102
+  local pending, kind, suggester, responses = nil, nil, nil, {}
+  GetNextPendingInviteConfirmation = function() return pending end
+  GetInviteConfirmationInfo = function(key)
+    assert(key == pending)
+    return kind, "Tala Moss", "Player-1-00000042", false, false, 60, 0, 0, false
+  end
+  C_PartyInfo.GetInviteReferralInfo = function(key)
+    assert(key == pending)
+    return id, suggester, nil, false
+  end
+  C_PartyInfo.GetInviteConfirmationInvalidQueues = function(key) assert(key == pending) return {} end
+  RespondToInviteConfirmation = function(key, accepted)
+    responses[#responses + 1] = {key, accepted}
+    if key == pending then pending = nil end
+  end
+  local function show(key, inviteType, source, automatic)
+    pending, kind, suggester = key, inviteType, source
+    local dialog = assert(StaticPopup_Show(which, "Synthetic invitation", nil, key))
+    assert(dialog:IsShown() and #responses == 0, "Responded before popup setup completed")
+    A_Admin.AdvanceTime(0.1)
+    if automatic then
+      assert(#responses == 1 and responses[1][1] == key and responses[1][2] == true, "Expected one suggestion approval")
+      assert(not dialog:IsShown(), "Approved confirmation remained open")
+    else
+      assert(#responses == 0 and dialog:IsShown(), "Manual confirmation was handled")
+      pending = nil -- OnHide checks for the next pending confirmation.
+      StaticPopup_Hide(which, key)
+    end
+  end
+  local passed, reason = pcall(function()
+    options.person.set(nil, "roan lake")
+    assert(not options.acceptSuggestions.get(), "Existing permissions enabled suggestions")
+    show("101", LE_INVITE_CONFIRMATION_SUGGEST, "Roan Lake")
+    options.acceptSuggestions.set(nil, true)
+    show("102", LE_INVITE_CONFIRMATION_REQUEST, "Roan Lake")
+    show("103", LE_INVITE_CONFIRMATION_SUGGEST, "Roan Pine")
+    show("104", LE_INVITE_CONFIRMATION_SUGGEST, "Roan Lake-Forever", true)
+  end)
+  pending = nil
+  StaticPopup_Hide(which)
+  GetNextPendingInviteConfirmation, GetInviteConfirmationInfo, RespondToInviteConfirmation = oldNext, oldInfo, oldRespond
+  C_PartyInfo.GetInviteReferralInfo, C_PartyInfo.GetInviteConfirmationInvalidQueues = oldReferral, oldQueues
+  LE_INVITE_CONFIRMATION_SUGGEST, LE_INVITE_CONFIRMATION_REQUEST = oldSuggest, oldRequest
+  if options.acceptSuggestions then options.acceptSuggestions.set(nil, false) end
+  options.person.set(nil, previous)
+  assert(passed, reason)
+  print("SUNDER_SIM_WHITELIST: only the permitted suggestion was accepted and dismissed")
+end
 local events = core:GetModule("GroupAccess").events
 assert(events:IsEventRegistered("CHAT_MSG_PARTY") and events:IsEventRegistered("CHAT_MSG_PARTY_LEADER"))
 -- The 0.1.41 simulator omits this query used by Blizzard's chat formatter.

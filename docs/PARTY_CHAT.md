@@ -21,7 +21,9 @@ Member rows use the shared compact person component: class-colored name, muted s
 
 Connection and ready-check status are passive native observations. Role, leader and ready details appear in hover text. A ready-check summary appears in the caption while active. Search appears in raids only and includes names, class and role/status. Party rosters have no search field or reserved gap. Selection stays in the room. An explicit Whisper action or double-click opens a whisper without sending a message. The roster never sends invites or starts ready checks.
 
-The separate [Whitelist](WHITELIST.md) feature can accept incoming invites and handle authorized `sunder reset` requests even when this window is closed. Send the command by itself in normal party chat. Capitalization is optional. Sunder addresses the requester by full name in party chat. The first reply includes any needed leadership transfer and [estimated hourly wait](WHITELIST.md#hourly-warnings-on-forever). The request stays active for 60 seconds. On return, the requester sees the results and original reset time or a cancellation reason in party chat.
+The separate [Whitelist](WHITELIST.md) feature can accept incoming invites, approve a trusted member's [invite suggestions](WHITELIST.md#accepting-invite-suggestions) and handle authorized `sunder reset` requests even when this window is closed. Each action has its own permission.
+
+Send `sunder reset` by itself in normal party chat. Capitalization is optional. Sunder addresses the requester by full name in party chat. The first reply includes any needed leadership transfer and [estimated hourly wait](WHITELIST.md#hourly-warnings-on-forever). The request stays active for 60 seconds. On return, the requester sees the results and original reset time or a cancellation reason in party chat.
 
 ## Shared architecture
 
