@@ -17,27 +17,63 @@ assert(W.previewTabs[2]:GetWidth()==W:TabWidth())
 assert(W.previewTabChild:GetHeight()==30*W:ConversationRowStep()+W:BodyPadding()*2)
 do
  local d=assert(W.peopleDivider)
- local x,held=cursorX,mouseDown
- cursorX,mouseDown=200,true
+ local x,y,held=cursorX,cursorY,mouseDown
+ local scale=d.hint.GetEffectiveScale
+ d.hint.GetEffectiveScale=function()return .75 end
+ local function atCursor()
+  local p=d.hint.points.CENTER
+  assert(p.relative==UIParent and p.rpoint=="BOTTOMLEFT" and p.x==cursorX/.75 and p.y==cursorY/.75,
+    "divider cue missed the pointer at fractional scale")
+ end
+ cursorX,cursorY,mouseDown=200,599,true
  d:GetScript("OnEnter")(d)
  assert(d.mark:IsShown() and not d:GetScript("OnUpdate"))
+ atCursor()
+ assert(d.left:GetWidth()==14 and d.right:GetWidth()==14 and d.line:GetWidth()==1)
+ local follow=assert(d.hint:GetScript("OnUpdate"))
+ local anchor=d.hint.points.CENTER
+ follow(d.hint,.016)
+ assert(d.hint.points.CENTER==anchor,"stationary cue rewrote its anchors")
+ cursorX,cursorY=202,480
+ follow(d.hint,.016);atCursor()
  d:GetScript("OnLeave")(d)
  GameTooltip:Hide();drain()
  assert(not d.mark:IsShown() and not GameTooltip:IsShown(),"tooltip appeared after leaving")
+ assert(not d.hint:GetScript("OnUpdate"))
+ cursorX=200
  d:GetScript("OnEnter")(d);drain()
  assert(GameTooltip:IsOwned(d) and GameTooltip:IsShown())
  d:GetScript("OnMouseDown")(d,"LeftButton")
  assert(not GameTooltip:IsShown() and d.mark:IsShown())
- cursorX=245
+ assert(not d.hint:GetScript("OnUpdate"),"a drag had two frame handlers")
+ cursorX,cursorY=245,450
  d:GetScript("OnUpdate")(d,.016)
+ atCursor()
  assert(W.previewTabScroll:GetWidth()==175 and W.previewBody.points.TOPLEFT.x==175+W:BodyPadding())
  mouseDown=false
  d:GetScript("OnUpdate")(d,.016)
  assert(not d:GetScript("OnUpdate") and not d.mark:IsShown())
  assert(W:HubSettings().peoplePaneWidth==175 and cfg.peoplePaneWidth==nil,"preview changed the real window")
+ -- A second press on the same seam can arrive without a new OnEnter.
+ mouseDown=true
+ cursorY=436
+ d:GetScript("OnMouseDown")(d,"LeftButton")
+ assert(d.mark:IsShown(),"a repeated drag lost the visible cue")
+ atCursor()
+ cursorX,cursorY=252,424
+ d:GetScript("OnUpdate")(d,.016);atCursor()
+ assert(d.mark:IsShown() and W.previewTabScroll:GetWidth()==182)
+ mouseDown=false
+ d:GetScript("OnMouseUp")(d,"LeftButton")
+ assert(not d:GetScript("OnUpdate") and not d.mark:IsShown() and not d.hint:GetScript("OnUpdate"))
  d:GetScript("OnDoubleClick")(d,"LeftButton")
  assert(W.previewTabScroll:GetWidth()==130)
- cursorX,mouseDown=x,held
+ d:GetScript("OnEnter")(d)
+ d:Hide();drain()
+ assert(not d.hint:GetScript("OnUpdate") and not d.mark:IsShown() and not GameTooltip:IsShown())
+ d:Show()
+ d.hint.GetEffectiveScale=scale
+ cursorX,cursorY,mouseDown=x,y,held
 end
 W.previewTabScroll:SetHeight(180);W.previewTabScroll:SetVerticalScroll(0)
 W.previewTabScroll:GetScript("OnMouseWheel")(W.previewTabScroll,-1);assert(W.previewTabScroll:GetVerticalScroll()>0)

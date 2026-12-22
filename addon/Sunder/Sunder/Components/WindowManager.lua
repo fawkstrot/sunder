@@ -248,7 +248,7 @@ local function PaintWindowHeader(surface,height,bronze,band,r,g,b,alpha)
     else rule:SetColorTexture(.64,.69,.76,alpha*.32)end
     if shadow.SetGradient and CreateColor then
       shadow:SetColorTexture(1,1,1,1)
-      shadow:SetGradient("VERTICAL",CreateColor(0,0,0,0),CreateColor(0,0,0,alpha*.4))
+      shadow:SetGradient("VERTICAL",CreateColor(0,0,0,alpha*.4),CreateColor(0,0,0,0))
     else
       shadow:SetColorTexture(0,0,0,alpha*.4)
     end
@@ -288,9 +288,11 @@ function Manager:ApplySurface(root,options)
     t.headerBacking:SetHeight(self:HeaderHeight())
     t.header=panel:CreateTexture(nil,"BACKGROUND");t.headerRule=panel:CreateTexture(nil,"BORDER")
     t.headerShadow=panel:CreateTexture(nil,"BORDER")
-    t.headerRule:SetPoint("BOTTOMLEFT",t.header,"BOTTOMLEFT",1,3)
-    t.headerRule:SetPoint("BOTTOMRIGHT",t.header,"BOTTOMRIGHT",-1,3);t.headerRule:SetHeight(1)
-    t.headerShadow:SetPoint("TOPLEFT",t.headerRule,"BOTTOMLEFT");t.headerShadow:SetPoint("TOPRIGHT",t.headerRule,"BOTTOMRIGHT")
+    -- Keep the visible title centered on the same 28-unit band as its buttons.
+    -- Shade the inside of the lower edge without extending into the body.
+    t.headerRule:SetPoint("BOTTOMLEFT",t.header,"BOTTOMLEFT",1,0)
+    t.headerRule:SetPoint("BOTTOMRIGHT",t.header,"BOTTOMRIGHT",-1,0);t.headerRule:SetHeight(1)
+    t.headerShadow:SetPoint("BOTTOMLEFT",t.headerRule,"TOPLEFT");t.headerShadow:SetPoint("BOTTOMRIGHT",t.headerRule,"TOPRIGHT")
     t.headerShadow:SetHeight(3)
     for _,edge in ipairs({"TOP","BOTTOM","LEFT","RIGHT"})do
       local line=panel:CreateTexture(nil,"OVERLAY");t.edges[#t.edges+1]=line
@@ -818,10 +820,11 @@ end
 function Manager:StyleHeaderAction(button)
   if not button.sunderHeaderAction then
     if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true)end
+    button.icon:SetSize(14,14)
     -- Follow the glyph through press and count offsets without darkening the hit area.
     local shade=button:CreateTexture(nil,"BORDER")
     shade:SetPoint("TOPLEFT",button.icon,"TOPLEFT",-1,1)
-    shade:SetPoint("BOTTOMRIGHT",button.icon,"BOTTOMRIGHT",1,-2)
+    shade:SetPoint("BOTTOMRIGHT",button.icon,"BOTTOMRIGHT",1,-1)
     shade:SetVertexColor(.012,.009,.006)
     button.headerShadow=shade
     button.sunderHeaderAction=true
@@ -1330,7 +1333,6 @@ function Manager:LayoutHeaderActions(host,parent,right,reserved)
       end
       button.iconOffsetX=-extra/2
       button:SetSize(size+extra,size)
-      button.icon:SetSize(16,16)
       button.icon:ClearAllPoints();button.icon:SetPoint("CENTER",button.iconOffsetX,0)
       if host.StyleWindowIcon then host:StyleWindowIcon(button) end
       self:StyleHeaderAction(button)

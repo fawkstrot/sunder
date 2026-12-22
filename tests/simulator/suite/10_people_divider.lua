@@ -39,20 +39,45 @@ test("Whispers divider resizes both panes clear of the scroll rail and resets on
         local held = true
         GetCursorPosition = function() return x * scale, y * scale end
         IsMouseButtonDown = function(button) return held and button == "LeftButton" end
+        local function checkHint()
+            local hx, hy = divider.hint:GetCenter()
+            assertTrue(divider.mark:IsVisible())
+            assertTrue(math.abs(hx - x) < 1 and math.abs(hy - y) < 1, "Divider arrows missed the pointer")
+        end
+        A_Admin.SetMouseOverFrame(divider)
+        x, y = divider:GetLeft() + 1, divider:GetTop() - 1
+        divider:GetScript("OnEnter")(divider)
+        checkHint()
+        y = divider:GetBottom() + 1
+        divider.hint:GetScript("OnUpdate")(divider.hint, 0.016)
+        checkHint()
         divider:GetScript("OnMouseDown")(divider, "LeftButton")
-        x = x + 32
+        x, y = x + 32, y + 40
         divider:GetScript("OnUpdate")(divider, 0.016)
+        checkHint()
         checkSplit(initial + 32)
         assertNil(cfg.peoplePaneWidth)
         held = false
         divider:GetScript("OnMouseUp")(divider, "LeftButton")
         assertNil(divider:GetScript("OnUpdate"))
+        assertNil(divider.hint:GetScript("OnUpdate"))
+        assertFalse(divider.mark:IsShown())
         assertEquals(initial + 32, cfg.peoplePaneWidth)
         host:LayoutHub()
         checkSplit(initial + 32)
         divider:GetScript("OnDoubleClick")(divider, "LeftButton")
         assertNil(cfg.peoplePaneWidth)
         checkSplit(initial)
+        local chrome = host.hubChrome
+        local _, centerY = chrome:GetCenter()
+        for _, button in pairs(host.hubActionButtons) do
+            if button:IsShown() then
+                local _, yIcon = button.icon:GetCenter()
+                assertTrue(math.abs(yIcon - centerY) < 1, "Off-center title action")
+                assertEquals(14, button.icon:GetWidth())
+                assertTrue(button:GetWidth() >= 24 and button:GetHeight() == 24)
+            end
+        end
     end
 
     local ok, failure = pcall(exercise)

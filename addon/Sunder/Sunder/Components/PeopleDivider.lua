@@ -35,24 +35,40 @@ end
 
 local function clearHint(button)
   button.hover = nil
+  button.hint:SetScript("OnUpdate", nil)
   if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
   if not button.drag then button.mark:Hide() end
 end
 
-local function enter(button)
-  if not available(button.host) then return end
+-- The seam follows the column, but the arrows straddle the pointer even
+-- when the player moves vertically or the column reaches its width limit.
+local function positionHint(hint, x, y)
+  local scale = hint:GetEffectiveScale()
+  x, y = x / scale, y / scale
+  if x == hint.x and y == hint.y then return end
+  hint.x, hint.y = x, y
+  hint:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+end
+
+local function followPointer(hint)
+  positionHint(hint, GetCursorPosition())
+end
+
+local function showHint(button)
   local r, g, b = button.host:InterfaceAccent()
   button.line:SetColorTexture(r, g, b, .8)
-  button.left:SetVertexColor(r, g, b)
-  button.right:SetVertexColor(r, g, b)
-  -- Show the horizontal cue close to the pointer without covering its tip.
-  local _, y = GetCursorPosition()
-  local offset = button:GetTop() - y / button:GetEffectiveScale()
-  local height = button:GetHeight()
-  offset = offset + (offset < height - 32 and 20 or -20)
-  button.hint:SetPoint("CENTER", button, "TOPLEFT", 1, -math.max(10, math.min(height - 10, offset)))
+  -- Keep the cue distinct from the accent-colored scroll thumb beside it.
+  button.left:SetVertexColor(.8 + r * .2, .8 + g * .2, .8 + b * .2)
+  button.right:SetVertexColor(.8 + r * .2, .8 + g * .2, .8 + b * .2)
+  followPointer(button.hint)
   button.mark:Show()
+end
+
+local function enter(button)
+  if not available(button.host) then return end
+  showHint(button)
   if button.drag then return end
+  button.hint:SetScript("OnUpdate", followPointer)
   local token = {}
   button.hover = token
   C_Timer.After(.4, function()
@@ -79,7 +95,9 @@ local function update(button, _, release)
     if drag.width ~= drag.initial and host.hub:IsShown() then layout(host) end
     return
   end
-  local delta = (GetCursorPosition() - drag.x) / drag.scale
+  local x, y = GetCursorPosition()
+  positionHint(button.hint, x, y)
+  local delta = (x - drag.x) / drag.scale
   -- A narrow window can clamp the pane to a fractional width. A click or
   -- a return to the starting point must leave the saved preference intact.
   local width = drag.initial
@@ -106,24 +124,24 @@ local function create(host)
   button.line = mark:CreateTexture(nil, "OVERLAY")
   button.line:SetPoint("TOPLEFT")
   button.line:SetPoint("BOTTOMLEFT")
-  button.line:SetWidth(2)
+  button.line:SetWidth(1)
   local hint = CreateFrame("Frame", nil, mark)
   button.hint = hint
-  hint:SetSize(36, 18)
+  hint:SetSize(32, 14)
   for _, side in ipairs({"left", "right"}) do
-    -- Fade behind the arrows so they stay legible over the rail and chat.
-    local shadow = hint:CreateTexture(nil, "BACKGROUND")
-    shadow:SetSize(18, 18)
-    shadow:SetPoint(side:upper())
-    shadow:SetColorTexture(.025, .03, .04, .92)
-    if shadow.SetGradient and CreateColor then
-      local dark, clear = CreateColor(1,1,1,1), CreateColor(1,1,1,0)
-      shadow:SetGradient("HORIZONTAL", side == "left" and clear or dark, side == "left" and dark or clear)
-    end
+    local texture = icons .. side .. ".tga"
     local arrow = hint:CreateTexture(nil, "OVERLAY")
-    arrow:SetSize(18, 18)
-    arrow:SetTexture(icons .. side .. ".tga")
-    arrow:SetPoint("CENTER", hint, "CENTER", side == "left" and -7 or 7, 0)
+    arrow:SetSize(14, 14)
+    arrow:SetTexture(texture)
+    arrow:SetPoint(side:upper(), hint, side:upper())
+    -- Trace both edges of the thin stroke without a rectangular backdrop.
+    for offset = -1, 1, 2 do
+      local shadow = hint:CreateTexture(nil, "BACKGROUND")
+      shadow:SetTexture(texture)
+      shadow:SetVertexColor(.025, .03, .04)
+      shadow:SetSize(14, 14)
+      shadow:SetPoint("CENTER", arrow, "CENTER", offset, 0)
+    end
     button[side] = arrow
   end
   button:SetScript("OnEnter", enter)
@@ -135,6 +153,7 @@ local function create(host)
     self.drag = {settings = host:HubSettings(), initial = initial, width = initial,
       x = GetCursorPosition(), scale = host.hub:GetEffectiveScale()}
     clearHint(self)
+    showHint(self)
     self:SetScript("OnUpdate", update)
   end)
   button:SetScript("OnMouseUp", function(self, mouse)

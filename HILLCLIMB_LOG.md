@@ -195,3 +195,20 @@ Extend WindowManager's existing width policy, route both room layouts through it
 | 0 | 0 / 5 | PASS | - | BASELINE | Six focused and all 36 regression roots passed, including the optional Blizzard source check. The shared width used only font size and available space. The passive divider had no hover, drag, persistence or reset. |
 | 1 | 4 / 5 | FAIL | REJECT | REVERTED | The shared divider passed the original suites. Review found a click in a narrow 380.25-unit window rounded 160.25 to 160 and overwrote a saved 190. Reproduced in the Whispers fixture and restored the base. Retain the exact starting width until meaningful movement and test the profile round trip. |
 | 2 | 5 / 5 | PASS | PASS | KEPT | Keep the starting width exact until the pointer moves at least two units. Clicks, jitter and returning to the start preserved the preference after widening. Main Whispers width also survives profile transfer. Seven focused and 36 standard roots, 20 named simulator tests, both visual styles, both ZIPs and the Forever dry run passed. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Pointer alignment and window header icons
+
+Base `9dc7e63` on the isolated `codex/sunder-divider` worktree. The player reported an awkward divider cue below the pointer and oversized, low header icons. Score one point per complete behavior on the same Whispers, Guild, Party and native window fixtures.
+
+1. On entry the small horizontal cue straddles the actual pointer, within one UI unit in each axis even at fractional scale or near an end.
+2. Following the pointer along the seam and while dragging updates that cue. No stale cue, tooltip or frame script survives leave, cancellation or release.
+3. Window action artwork is 14 units, with symmetric contrast and the existing 24-unit chat targets, spacing and count offsets.
+4. The title and buttons share the center of the visible header. Synthetic neutral Party, Guild and General action centers are within one pixel of the midpoint between the outline and separator. Preserve the native bronze band.
+
+Test a scaled cursor anchor and a flush separator instead of shifting individual actions. Require the nine focused roots, full suite, named simulator tests, standalone and Ellesmere comparisons, package verification, Forever dry run and independent review. Reject any change to stored widths, input ownership, body geometry or row controls.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 4 | PASS | - | BASELINE | Nine focused and all 36 roots passed. The cue was offset by 20 units on entry and did not track motion. Action artwork measured 16 with an asymmetric shadow. Visible centers in both 1600 × 1000 samples were 1.5 to 2 pixels low. |
+| 1 | 3 / 4 | FAIL | REJECT | REVERTED | The five pointer samples and header alignment passed. Independent review found that pressing again on the same seam after release lost the cue. Reproduced in the Whispers fixture and restored the base. Show the cue on each accepted press even without a fresh enter event. |
+| 2 | 4 / 4 | PASS | PASS | KEPT | Initialize the indicator on each press. The re-press test, all eight pointer samples including both drags in each style, nine focused roots, 36 full roots, 20 named tests, package checks and a dry run passed. Same rendered action geometry within half a pixel. Independent review approved the full change. [Details](docs/CONTEXT.md). |

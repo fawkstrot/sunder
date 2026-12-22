@@ -371,7 +371,6 @@ function View:LayoutHeader(show, width)
     self.close:ClearAllPoints()
     self.close:SetPoint("RIGHT", header, "RIGHT", -right, 0)
     self.close:SetSize(WM:HeaderButtonSize(), WM:HeaderRowHeight())
-    self.close.icon:SetSize(14, 14)
     right = right + WM:HeaderButtonSize() + WM:HeaderButtonGap()
   end
   self.hubActionButtons.Settings:SetShown(self.mode == "live" or width >= 210)

@@ -2,7 +2,7 @@
 
 ## Resize a people list
 
-In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. It lights up and shows a horizontal resize indicator and a tooltip. Drag left or right to change the list width without resizing the window. Release to save the width for that window. Double-click the line to restore automatic sizing.
+In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. The line lights up and two small arrows follow your pointer. Pause for a tooltip. Drag left or right to change the list width without resizing the window. Release to save the width for that window. Double-click the line to restore automatic sizing.
 
 Automatic width starts at 130 UI units and grows with larger interface text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers width travels with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
 
@@ -37,7 +37,7 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 - **Sample windows** keep arrangement commands. The sample Whispers menu can open Whispers settings, while practice keeps its own isolated controls. Neither admits size matching. Closing a preview discards its temporary geometry. Stale menu actions cannot change a different session.
 - **Unread messages** appear between the title mark and name. A dim zero stays quiet. New messages give a nonzero gold count one slow pulse.
 
-`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. The 16-unit glyphs have 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
+`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. `StyleHeaderAction` sizes the artwork at 14 units. Chat buttons retain 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
 
@@ -90,7 +90,7 @@ Open **Chat → Appearance → Frames and colors** and choose a **Frame style**.
 
 Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Warm title glyphs sit directly on the bronze band. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
 
-Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use Sunder's shaded seam. Sunder settings expose the whole-window frame style and content padding. The title bar has no dedicated sliders, color pickers, icon overrides or presets. Titles cap displayed text at 18 UI units to fit the fixed row. Narrow room headers fold commands into the menu before raising the window minimum.
+Chat windows use one fixed 28-unit title bar with the title, glyphs, and controls on the same vertical centerline. The body starts at the lower edge. Bronze mode uses the warm Blizzard quest header band when available. Neutral mode, previously saved custom header colors, and clients without the artwork use a thin rule at the bottom edge with the shading inside the header. Sunder settings expose the whole-window frame style and content padding. The title bar has no dedicated sliders, color pickers, icon overrides or presets. Titles cap displayed text at 18 UI units to fit the fixed row. Narrow room headers fold commands into the menu before raising the window minimum.
 
 ## Interaction and work bounds
 

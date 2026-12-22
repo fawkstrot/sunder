@@ -205,7 +205,6 @@ local function layout(view)
   header:SetHeight(headerHeight)
   font(view.title, WM:HeaderFontSize(size))
   view.close:SetSize(WM:HeaderButtonSize(), headerRow)
-  view.close.icon:SetSize(14,14)
   theme():StyleWindowIcon(view.close)
   WM:StyleHeaderAction(view.close)
   -- Search sits over the live transcripts it reads.

@@ -255,7 +255,8 @@ assert(host.hubActionButtons.Windows:IsShown() and host.hubActionButtons.Windows
 assert(not host.hubActionButtons.Search:IsShown(),"compact header left no usable room for native tabs")
 ui.dock:SetWidth(515);Core.Components.WindowManager:ApplyNativeSurface(root,ui.dock)
 assert(not lock:IsShown() and ui.dock.windowActionWidth==8+3*25 and collapse:GetHeight()==24)
-assert(collapse.points.RIGHT.y==0 and collapse.icon:GetWidth()==16)
+assert(collapse.points.RIGHT.y==0 and collapse.icon:GetWidth()==14 and collapse.icon:GetHeight()==14
+ and collapse.icon.points.CENTER.y==0 and collapse:GetWidth()==24,"native title action size or center")
 assert(ui.dock.windowControls.points.RIGHT.y==0 and not ui.dock.windowControls.move)
 assert(ui.dock.windowTitleInset==8 and ui.dock.mouseEnabled and ui.dock.scrollFrame.mouseEnabled==false
  and ui.dock.scrollFrame.child.mouseEnabled==false,"empty native title drag does not own input")

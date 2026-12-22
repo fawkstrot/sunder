@@ -528,6 +528,10 @@ assert(surface.bodyTop==28 and surface.header:GetHeight()==28 and surface.bodyFr
 assert(surface.frame.points.BOTTOMRIGHT.y==-21)
 assert(surface.header.rgba[1]>surface.header.rgba[3] and surface.header.rgba[4]==.23 and surface.fade.paint.a==.37)
 assert(surface.headerRule.rgba[1]>surface.headerRule.rgba[3] and surface.headerShadow:IsShown())
+assert(surface.headerRule.points.BOTTOMLEFT.y==0 and surface.headerRule.points.BOTTOMRIGHT.y==0,
+ "visible header seam did not meet the body boundary")
+assert(surface.headerShadow.points.BOTTOMLEFT.relative==surface.headerRule
+ and surface.headerShadow.points.BOTTOMLEFT.rpoint=="TOPLEFT","seam shadow crossed into the transcript")
 local oldAtlas,oldBand=C_Texture,manager.headerBand
 C_Texture={GetAtlasInfo=function(name)
  assert(name=="ui-questtracker-primary-objective-header")
@@ -585,7 +589,8 @@ manager:StyleHeaderAction(action)
 unboxed()
 local shade=assert(action.headerShadow,"header actions lost contrast against bright scenery")
 assert(shade.points.TOPLEFT.relative==action.icon and shade.points.BOTTOMRIGHT.relative==action.icon
- and shade.points.TOPLEFT.x==-1 and shade.points.BOTTOMRIGHT.y==-2 and shade:GetAlpha()>=.75,
+ and shade.points.TOPLEFT.x==-1 and shade.points.TOPLEFT.y==1
+ and shade.points.BOTTOMRIGHT.x==1 and shade.points.BOTTOMRIGHT.y==-1 and shade:GetAlpha()>=.75,
  "glyph shadow is detached, boxed or too faint")
 function shade:SetTexture(file)self.file=file end
 function action.icon:SetTexture(file)self.file=file end
@@ -775,8 +780,12 @@ for _,host in ipairs({W,G.room})do
  for _,button in pairs(actions)do
    if button:IsShown()then
      primary=primary+1
-     assert(button:GetWidth()>=24 and button:GetHeight()==24 and button.icon:GetWidth()==16,
-       "small title action "..tostring(button.windowAction))
+     assert(button:GetWidth()>=24 and button:GetHeight()==24 and button.icon:GetWidth()==14
+       and button.icon:GetHeight()==14 and button.icon.points.CENTER.y==0 and button.points.RIGHT.y==0,
+       "title artwork or target off center "..tostring(button.windowAction))
+     if button.countLabel then
+       assert(button.countLabel.points.LEFT.y==0 and button.icon.points.CENTER.x==-(button:GetWidth()-24)/2)
+     end
    end
  end
  assert(primary==(host==W and 4 or 5),"excess primary room actions "..primary)
