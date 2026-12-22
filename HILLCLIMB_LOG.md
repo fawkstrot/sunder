@@ -266,3 +266,17 @@ Hypothesis for the first trial is that metadata and notes alone can deliver the 
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 3 | PASS | - | BASELINE | Five focused and all 36 roots passed. The installed 265 files and loader matched the prior packages. Both TOCs still named Alpha 4 and the news was undated. Preparation correctly rejected the new tag. |
 | 1 | 3 / 3 | PASS | PASS | KEPT | Versioned metadata, matching player notes and checked Alpha archives passed. Five focused and all 36 roots, both package commands and the Forever dry run passed. Two independent reviewers approved the full candidate. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Two overlapping chat bubbles
+
+The player chose B in the 12-pixel header comparison. Work on `codex/chat-bubbles` at `74122c8`, the clean master after Alpha 5. All four worktrees were clean. The tag and remote release stay unchanged. Measure one point per complete case with no partial credit or noise allowance.
+
+1. The generated white RGBA mask at 12 units has a solid upper-left bubble, a separated lower-right bubble and two opposite tails. Keep size, stroke mass, transparency, uniqueness and deterministic rebuild checks.
+2. General, Raid and Guild show the two shapes in the standalone bronze and Ellesmere neutral simulator samples. Preserve Whispers, native icons, custom choices, all other artwork, unread placement, 12-unit size and 24-unit button targets.
+
+Test whether one change to the `chat-title` branch of the existing generator is sufficient. Reject a merged silhouette, any changed controls, additional simulator errors or a regression in the six focused roots, full suite, package or dry run. Compare both archives and the prior installation before deploying.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 2 | PASS | - | BASELINE | Six focused and all 36 roots passed. Both previous simulator views show one bubble with a diagonal cut. At 12 units its center at (5, 5) has zero alpha and the right edge at (9, 4) is solid. All 265 installed files and the loader matched the previous packages. |
+| 1 | 2 / 2 | PASS | PASS | KEPT | The solid front, clear gap and opposite tails passed. Six focused and 36 standard roots, 21 named simulator cases, both host checks, both package checks and the dry run passed. Only the mark and Unreleased notes changed in the addon. Two independent reviewers approved the full change. [Details](docs/CONTEXT.md). |

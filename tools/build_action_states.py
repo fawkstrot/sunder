@@ -30,12 +30,16 @@ def header_icon(name):
                            (x - radius, y - radius, x + radius, y + radius)), fill=ink)
 
     if name == 'chat-title':
-        # A swept speech tail and one open rune cut survive the 12-unit title.
-        draw.rounded_rectangle((scale * 1.5, scale * 2, scale * 16.5, scale * 13.5),
-                               radius=scale * 4, fill=255)
-        polygon((5, 11), (11, 12), (4, 16.75))
-        polygon((9.5, 4), (13, 4), (10, 7), (12, 7), (6, 12),
-                (8, 8.75), (5.75, 8.75), ink=0)
+        # Cut a clear gutter into the rear bubble before adding the front one.
+        # The gap stays at least a pixel wide at the 12-unit header size.
+        draw.rounded_rectangle((5.75 * scale, 5 * scale, 17 * scale, 14.5 * scale),
+                               radius=2.75 * scale, fill=255)
+        polygon((10, 13.5), (15, 12), (16, 17.25))
+        draw.rounded_rectangle((0, 0, 15.25 * scale, 12.25 * scale),
+                               radius=4.25 * scale, fill=0)
+        draw.rounded_rectangle((scale, 1.5 * scale, 13.5 * scale, 10.5 * scale),
+                               radius=2.5 * scale, fill=255)
+        polygon((3.5, 9), (8.25, 9.75), (2.5, 13.5))
     elif name == 'search':
         circle(7.5, 7.5, 5.75)
         circle(7.5, 7.5, 3.8, 0)

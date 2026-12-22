@@ -37,10 +37,14 @@ for name in header_icons:
         assert 8 <= max(x2 - x1, y2 - y1) <= 11, name
         assert sum(compact.get_flattened_data()) >= minimum_mass * 255 * (12 / 18) ** 2, name
         if name == 'chat-title':
-            # A solid bowl, a clear inset cut and a distinct lower-left tail.
-            assert compact.getpixel((2, 5)) > 220 and compact.getpixel((9, 5)) > 220
-            assert min(compact.getpixel((x, 5)) for x in range(4, 8)) < 80
-            assert compact.getpixel((3, 9)) > 160 and compact.getpixel((8, 9)) < 64
+            # The front bubble is solid. Clear space separates it from the
+            # second bubble on the right and below, even at title size.
+            alpha = compact.getpixel
+            assert min(alpha((x, y)) for x in range(3, 8) for y in (4, 5)) > 220, 'cut in front bubble'
+            for before, gap, after in (((8, 4), (9, 4), (10, 4)), ((6, 6), (6, 7), (6, 8))):
+                assert alpha(gap) < 100 and min(alpha(before), alpha(after)) > 150, 'bubbles merged'
+            assert alpha((2, 8)) > 64 and alpha((2, 9)) < 60, 'missing left tail'
+            assert alpha((9, 10)) > 64 and alpha((6, 10)) < 60, 'missing right tail'
         assert icon.convert('RGB').getextrema() == ((255, 255),) * 3, name
 assert len({mask.tobytes() for mask in masks.values()}) == len(header_icons)
 assert masks['collapse-up'].transpose(Image.Transpose.FLIP_TOP_BOTTOM).tobytes() == masks['collapse-down'].tobytes()

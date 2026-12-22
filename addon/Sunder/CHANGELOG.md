@@ -1,5 +1,7 @@
 # Unreleased
 
+- Chat titles now use two overlapping speech bubbles. The unread count and header buttons stay in place.
+
 # 0.10.0-alpha.5 (2026-12-22)
 
 For WoW Forever 1.60.1. Open `/sunder` for one settings window, with shortcuts to chat rooms, search and saved conversations. In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. Edit UI, fonts and skins still work.
