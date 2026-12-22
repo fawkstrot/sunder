@@ -126,7 +126,7 @@ Person detail component (2026-11-13): PersonDetailSize, ApplyPersonDetailFont an
 
 Geometry lock update (2026-11-13): resize options supply their owning settings to the shared driver, which checks movementLocked at start and each resize tick; room lock clicks finish active drivers. Main/detached/room normal and edit handles share this gate. Ellesmere user size/position callbacks honor locks; restore/discard application remains available. Locked room maximize is disabled/guarded. Person name text now has explicit height and a top anchor above its detail line, avoiding inherited Button FontString bottom alignment.
 
-Guild Info adds an Info semantic capability with dedicated deterministic circle-info artwork. WindowManager now owns shared StyleFilterButton, StyleInsetPanel and CreateTextAction primitives; Whispers and Guild filter tint/selection follow the same helper. Internal drawers inherit body color/opacity without duplicating full window chrome. Guild supplies drawer data and responsive geometry only.
+The room menu routes **Show guild information** through the shared Info action. WindowManager now owns shared StyleFilterButton, StyleInsetPanel and CreateTextAction primitives; Whispers and Guild filter tint/selection follow the same helper. Internal drawers inherit body color/opacity without duplicating full window chrome. Guild supplies drawer data and responsive geometry only.
 
 ## Shared person rows — 2026-11-13
 
@@ -229,7 +229,7 @@ TranscriptDates in MessageLine.lua owns calendar labels, one-hour gap detection,
 Date labels and pinned dates use 78% of the message font size (minimum 9 px) and a muted gray-blue color, shared through TranscriptDates.
 TranscriptDates measures label width on a detached font string. If native measurement is restricted, the label uses its bounded layout width so the renderer can continue.
 
-WindowManager owns the Archive header capability and original archive-box icon. RosterRoom descriptors select it with infoActionID; Guild retains its distinct Info action. PersonClass/PersonColor/FormatPersonName own known-name class lookup and formatting, honoring the current class palette and keeping unknown names neutral. TextProcessing applies that presentation to structured player links and sender headers without changing native hyperlink payloads or message bodies. RosterRoom/WhisperTabs preserve sender/class tokens alongside receipt metadata; Utils carries them through native backfill and subsequent saves. PartyHistory owns roster observations and the cached merged timeline; ReadOnlyTranscript owns hover details for those entries and clears callbacks on pooled reuse.
+WindowManager owns the Archive action. RosterRoom selects it with `infoActionID` for **Show previous groups** in the group room menu. Guild uses the separate Info action. PersonClass/PersonColor/FormatPersonName own known-name class lookup and formatting, honoring the current class palette and keeping unknown names neutral. TextProcessing applies that presentation to structured player links and sender headers without changing native hyperlink payloads or message bodies. RosterRoom/WhisperTabs preserve sender/class tokens alongside receipt metadata; Utils carries them through native backfill and subsequent saves. PartyHistory owns roster observations and the cached merged timeline; ReadOnlyTranscript owns hover details for those entries and clears callbacks on pooled reuse.
 
 ## Shared design geometry and alternate views
 

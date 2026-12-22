@@ -78,3 +78,12 @@ table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.5 (2026-12-22)", 
 - Compare faction auction listings with /sunder auctions. Try optional crowd control timers with /sunder stuns preview.
 - Let the Fishing Mode key apply a missing lure with /sunder fish lure on. Check Item Protection for saved locks that need attention.
 ]]}})
+
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.6 (2026-12-22)", items = {[[
+- Gold unread counts pulse twice on new messages. For a steady glow, open /sunder opacity and set Motion to Reduced or Off.
+- Jump to latest counts new messages while you read back. Dates stay clear of the text as you scroll.
+- Click a whisper notification to find that message. Normal motion briefly marks the line in amber. Page through extra notifications when space is tight.
+]], [[
+- Room titles now line up with General. The zero hides when you’re caught up. Click the bubbles to expand a collapsed room or open the Whispers picker and see unread counts.
+- Pins and stars light up on hover. Appearance previews the title icon and underline. Hover over a disabled Home shortcut to see why it’s unavailable.
+]]}})

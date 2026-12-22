@@ -2,6 +2,8 @@
 
 Start with [current status and validation](CONTEXT.md), [test coverage](TESTING.md) and the [interface review](INTERFACE_REVIEW.md). The dated implementation notes below record earlier configurations and test counts. Use the current feature guides and the CLI for new work.
 
+For a release, follow [the tagged release steps](RELEASING.md#cut-a-release). Keep local installation, GitHub draft verification, CurseForge acceptance and signed-out download availability separate in the [release record](RELEASING.md#upload-history).
+
 ## Codex workflow
 
 Start a fresh Codex session in Sunder after changing [project instructions](../AGENTS.md). They route every request, including follow-ups, to [sunder-hillclimb](../.agents/skills/sunder-hillclimb/SKILL.md). The [module invariants](AGENT_INVARIANTS.md) continue the root guide. Keeping the root within [Codex's default 32 KiB budget](https://learn.chatgpt.com/docs/agent-configuration/agents-md) avoids cutting off later rules. No global configuration is needed.
@@ -496,7 +498,7 @@ For a dead header, compare WoW mouse focus at the visible icon and grip. Frame S
 
 For header changes, exercise both collapse edges, the single opposite-facing restore control, tab clearance after repacking, and the expanded anchor after restore. WindowManager creates and formats the unread indicator. Each room supplies its unread total and click action.
 
-For locked-header regressions, click the real lock, assert Close disappears and Settings moves into its position, refresh the header, and unlock. For Whispers overflow, exercise wheel scrolling, unread counts, searchable selection and reveal with more people than fit.
+For locked-header regressions, choose **Lock position and size** in the window menu. Verify the filled lock, hidden Close action and available settings in the menu. Refresh the header and click the lock to unlock. For Whispers overflow, exercise wheel scrolling, unread counts, searchable selection and reveal with more people than fit.
 
 The standard check also reads packaged Lua, XML, TOC, Markdown and text files as UTF-8. It reports the file and line for damaged punctuation signatures, replacement characters or unexpected C1 control characters. Translated accents and valid Unicode punctuation are supported.
 
@@ -682,7 +684,7 @@ WindowManager paints original 12-unit title glyphs with 24-unit targets and one 
 
 ## Title movement and unread counts
 
-Title text and the empty header are direct movement targets. Reserve click ownership for the unread count and the other header actions. General moves the visible native root from its title while secondary tabs keep native tab drag. The count sits between the existing icon and name, measures its displayed text up to `99+`, and uses the title row height for its click target. WindowManager keeps positive digits at full opacity. A real arrival starts a 4.8-second light effect behind them. The first swell takes 0.95 seconds to rise and 1.35 to fall. The second is softer and takes 1.05 and 1.45 seconds. Bursts share one cycle. Hide, identity change, read or a motion change cancels it. See [arrival and reading feedback](INTERFACE_REVIEW.md#arrival-and-reading-feedback). Check narrow inline tabs as the count grows and shrinks, plus title movement and count clicks in the live client.
+Title text and the empty header are direct movement targets. In room headers the bubbles and visible count share one click target. A zero takes no title space. Keep the Unread filter total visible even at zero. General moves the visible native root from its title while secondary tabs keep native tab drag. The count sits between the existing icon and name, measures its displayed text up to `99+`, and uses the title row height for its click target. WindowManager keeps positive digits at full opacity. A real arrival starts a 4.8-second light effect behind them. The first swell takes 0.95 seconds to rise and 1.35 to fall. The second is softer and takes 1.05 and 1.45 seconds. Bursts share one cycle. Hide, identity change, read or a motion change cancels it. See [arrival and reading feedback](INTERFACE_REVIEW.md#arrival-and-reading-feedback). Check narrow inline tabs as the count grows and shrinks, plus title movement and count clicks in the live client.
 
 ## Empty system messages
 

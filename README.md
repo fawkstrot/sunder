@@ -4,7 +4,9 @@ Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conver
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[0.10.0-alpha.5](addon/Sunder/CHANGELOG.md#0100-alpha5-2026-12-22)** targets WoW Forever 1.60.1. See the [upload history](docs/RELEASING.md#upload-history) for verified builds. Other clients still require direct validation.
+**[0.10.0-alpha.6](addon/Sunder/CHANGELOG.md#0100-alpha6-2026-12-22)** targets WoW Forever 1.60.1. See the [upload history](docs/RELEASING.md#upload-history) for verified builds. Other clients still require direct validation.
+
+Unread counts now glow gold. While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the message that prompted it. For a steady glow, open **Chat → Visibility** and set **Motion** to **Reduced** or **Off**.
 
 ## Get started
 
@@ -23,7 +25,8 @@ Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **
 | Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |
-| Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` controls dimming in combat and at rest. Combat Log is exempt. |
+| Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` opens motion and dimming controls. Combat Log is exempt from dimming. |
+| See what changed | `/sunder news` opens version history. See [the latest changes](addon/Sunder/LATEST.md) for a quick overview. |
 | Protect a copy of an item | `/sunder items` opens [Item Protection](docs/ITEM_PROTECTION.md). Unprotect the copy before using or moving it. Verify before selling, trading or destroying it. |
 | Choose who can suggest new party members or request a reset | Open [Whitelist](docs/WHITELIST.md), type a few letters and press Tab to complete the full character name. Direct invites, invite suggestions and resets have separate permissions. Each starts off. |
 | Fish with a chosen key | `/sunder fish` toggles [Fishing Mode](docs/FISHING.md). Choose keys, pole detection, gear, lures and auto-loot with `/sunder fish options`. |

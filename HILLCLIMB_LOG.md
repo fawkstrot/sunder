@@ -322,3 +322,21 @@ Use one visual feedback pass with independent fixtures for each area. Check the 
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 9 | PASS | - | BASELINE | 14 focused, all 36 roots and 21 named tests passed. Matches both packages and the local install. The old pulse dimmed the digits for 1.6 seconds. Tabbed rooms addressed hidden headers. No row glow, readback count or precise reusable target cue. Inactive stars still painted a hover box, filters handled presses differently, the preview omitted the mark and line and disabled Home actions lacked availability reasons. |
 | 1 | 9 / 9 | PASS | PASS | KEPT | Two independent whole-change approvals. Both verified the 48 files and candidate diff c20f4dde. The pulse kept digits steady for 4.8 seconds and receipt identity survived a repeated-text burst. Passed 14 focused, 36 full, 24 named, 6 WSL and 2 Windows comparisons, both ZIP checks and dry run. [Details](docs/CONTEXT.md). |
+
+## 2026-12-22 · Prepare Sunder 0.10.0-alpha.6 for Forever
+
+The player requested current documentation, integration into master, a remote push and another CurseForge Alpha. The clean base on `codex/release-alpha-6` is `6827851`, six commits ahead of local and remote master `74122c8`. It includes the verified bubbles, title layout and gold counts. All four original checkouts were clean. Alpha 5 was the latest remote tag and draft. Preserve all published versions.
+
+The target is four independent checks, worth one point each. No partial credit.
+
+1. Both TOCs and the generated manifest identify Alpha 6 for project 1798860. The selected game is Forever 1.60.1.
+2. The changelog, news, first two history entries and player guides describe this release and preserve Alpha 5.
+3. Current guides, command references, listing draft and context match the active controls, motion behavior and actual verification status. Relative documentation links resolve.
+4. Both Alpha 6 archives match the checked sources. Only the upgrade adds the data loader. Preparation extracts just this version's notes.
+
+Check the release, workflow, migration, entry points and platform roots, all regression roots, the package command, Alpha preparation, a Forever dry run and independent review. A stale title, wrong channel, changed gameplay or missing file rejects the candidate. After approval, merge by fast-forward, verify the installation, push master and its annotated tag, check both CI runs and rehearse with upload disabled. Validate both draft assets before one authorized upload. Record its actual result and signed-out visibility separately in [release history](docs/RELEASING.md#upload-history).
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 4 | PASS | - | BASELINE | Five focused and all 36 regression roots passed. Preparation correctly rejected the new tag on the Alpha 5 TOC. The new first-entry check failed against the old news. The guides still refer to Alpha 5 and a retired minimize button. |
+| 1 | 4 / 4 | PASS | PASS | KEPT | Two reviewers verified the 19-file candidate `73f62195`. Both manifests, news order, guides and Alpha metadata agree. Passed 5 focused and 36 full roots, 24 named simulator tests, all 6 smoke comparisons, two ZIP inspections, 222 relative links and the Forever dry run. See [delivery records](docs/CONTEXT.md). |

@@ -98,7 +98,7 @@ Saved/archived people now have a real star button beside the name. Favorite acti
 Whispers shows unread messages in the title, the Unread filter, the people list and the conversation picker. Hover the title count to see the number of open conversations. A soft gold glow behind the digits brightens on an arrival. Read rows hide the count. Only the Unread filter keeps a visible zero. Live and sample rows share their selection fill and highlight. Selected stars and pins stay filled after hover.
 
 
-Whispers header window controls use shared WindowManager command definitions: separate window menu, maximize/restore size, collapse upward/downward and position lock. Double-clicking the title maximizes/restores; Rename remains in the window menu. The General / Combat Log dock has its own collapse and maximize actions. Favorite/pin and unread behavior remain unchanged.
+Use the chevron to collapse Whispers toward the saved edge or to expand it. While expanded, open the window menu and choose **Arrange window → Collapse upward** or **Collapse downward** to change direction. Double-click an unlocked title to maximize or restore its size. The General and Combat Log dock has its own collapse and maximize actions.
 
 ## People-list presentation — 2026-11-13
 
@@ -134,6 +134,8 @@ Use `/sunder practice` and choose Whispers for a short, repeatable two-person ex
 
 Click the speech bubbles beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the bubbles and the name. The count is clickable. A new unread whisper starts two slow swells of gold light. A burst shares one cycle. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
 
+The [notification stack](../addon/Sunder/WHISPERS.md#manage-windows-and-alerts) shows whole rows. Scroll or use the arrows for more. Clicking a notification opens the matching conversation and jumps to the exact message if available, even when the text repeats. In **Normal** motion, an amber line briefly marks the message. **Reduced** and **Off** keep the unread glow steady and skip the marker.
+
 Battle.net conversation labels resolve the current online WoW character through the account and game-session APIs and refresh on friend presence events. If several WoW sessions are active, the received character GUID can identify the sender. Offline, ambiguous and other-game accounts use the BattleTag label. Naming changes preserve the Battle.net recipient and stable archive key. Character and Battle.net conversations remain distinct routes.
 
 ## Calendar dates in conversations
@@ -146,7 +148,7 @@ Whispers and each custom group remember their own people list width. Outside com
 
 The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
-Whispers workspaces can minimize into tabs above General with the shared minus action. Tabs show nonzero unread counts and restore their original window. Whispers toasters anchor above General and its tab strip while tabbed, then return to the Whispers window on restore. Per-character window state preserves tab minimization across reload; simulation restores the prior real tab state.
+In the Whispers window menu, choose **Arrange window → Minimize to General**. The tab above General shows a gold count when there are unread messages. Click the tab to restore the window. Notifications follow the tab and return to Whispers when restored. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
 
 ## Verifying whisper delivery on Forever
 

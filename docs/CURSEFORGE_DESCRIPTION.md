@@ -1,16 +1,16 @@
 # Sunder
 
-> **Listing draft for 0.10.0-alpha.5.** Remove this note before updating the listing.
+> **Listing draft for 0.10.0-alpha.6.** Remove this note before updating the listing.
 
-**Ancient craft. Modern utility.**
-
-Sunder brings smooth chat, clear conversations and useful tools together in a modular interface built to feel at home in Azeroth.
+Sunder brings Whispers, Guild and Party/Raid chat together with searchable history and tools for WoW Forever 1.60.1.
 
 Sunder includes the Ace3 libraries it uses. Install Sunder on its own. EllesmereUI integration is optional.
 
 ## Sunder Chat
 
-Compact tabs, smooth scrolling, horizontal background fades, shared content padding and individual growing chat editors. Move and resize your windows with Sunder's standalone layout editor or optional Ellesmere Edit UI integration.
+Drag the title to move a window or the corner to resize it. Use **Match size** to copy another window’s dimensions or keep them in sync. Drag the divider beside a list of names to make more room for long names. Double-click the divider to reset it.
+
+Unread counts glow gold and pulse twice as messages arrive. For a steady glow, open `/sunder opacity` and set **Motion** to **Reduced** or **Off**. While you scroll back, **Jump to latest** counts new arrivals.
 
 Use `/sunder search` to find a saved message across conversations. The title-bar magnifier searches the selected chat. In General or Whispers with no selection it opens **All history**. Try `/sunder practice` to rehearse with local sample messages.
 
@@ -18,11 +18,11 @@ Open `/sunder history` for a dated, per-character conversation log, including Ge
 
 ## Whispers, together
 
-Keep conversations in one Whispers window with All, Unread and Favorites views. Use a people list or conversation tabs, pin important conversations, create optional named groups, or detach a conversation. Customize sounds and notifications, and return directly to the right person from a toaster. Closing a conversation archives its local history; deletion is a separate confirmed action. Use dim 12/24-hour timestamps across chat or turn them off, and distinguish your replies at a glance.
+Use **All**, **Unread** and **Favorites** in one Whispers window. Pin conversations, create named groups or detach a chat. Click the overlapping bubbles to find an open conversation. Click a notification to jump to the message if it’s still available. Closing a conversation saves its history. Deleting it requires confirmation.
 
 ## Guild and Party/Raid rooms
 
-Dedicated rooms share the same compact window controls, backgrounds and member rows as Whispers. See class/level details and online counts, mark favorites across views, and keep Guild information and the message of the day nearby. Party Chat follows your group into raids, opens automatically by default, and offers a local Previous groups log browser. Group conversations stay on the character until you clear them. Older logs may lack member details.
+See class, level and online counts, mark favorites across rooms and check the Guild message of the day. Party Chat opens automatically by default and follows your group into raids. Raid Chat labels subgroup messages **[Party]**. Sending with `/party` still reaches only your subgroup. Choose **Show previous groups** in the room menu to browse saved conversations on this character.
 
 ## Item protection
 
@@ -38,7 +38,7 @@ Mark individual bag items with visible lock badges and quick bag controls. Sunde
 
 ## Your interface
 
-Choose shared fonts, colors, backgrounds and spacing, with optional Whispers overrides. Use `/sunder opacity` to adjust idle and combat dimming. Combat Log stays exempt. Open Sunder settings directly with `/sunder` or use the shortcut under **Sunder → Settings** in Ellesmere. Native fonts and movement controls work without Ellesmere.
+Titles and member names follow your chat font and size by default. Customize them separately under **Chat → Appearance**. Use `/sunder opacity` to adjust idle and combat dimming. Combat Log stays exempt. In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. You can still use Edit UI, fonts and skins.
 
 Open settings with `/sunder` or click the minimap emblem. Right-click it for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. `/sun` is available when no other addon owns it.
 
@@ -48,7 +48,7 @@ Use the first-upgrade bundle and data-only loader to migrate the previous addon'
 
 ## Client status
 
-Initially developed on WoW Forever. Additional WoW client versions require direct validation; supported file tags should reflect tested clients only.
+This Alpha targets WoW Forever 1.60.1. Other clients still need in-game testing.
 
 ## Credits
 

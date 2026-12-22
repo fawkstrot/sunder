@@ -1,11 +1,21 @@
 # Unreleased
 
-- Unread counts glow gold. The light brightens twice on new messages, then settles. The numbers stay steady and readable. Reduced and Off skip the pulse.
-- **Jump to latest** shows how many messages arrived while you were reading back. Day labels stay clear of the text.
-- Whisper notifications fit around the window. Click one to find the message, even when the same words appear more than once. In Normal motion an amber marker briefly highlights the line.
-- Pins and stars light up on hover. The conversation picker shows unread counts. Home explains unavailable shortcuts on hover, and the Appearance preview uses your title icon and underline.
+# 0.10.0-alpha.6 (2026-12-22)
 
-- Whispers, Guild and Party/Raid now match General’s title spacing and underline. The new overlapping bubbles replace the zero when there are no unread messages. Click the bubbles or a visible count to open the Whispers picker, restore a room or mark its messages read.
+For WoW Forever 1.60.1.
+
+## Catch up on chat
+
+- Unread counts glow gold. New messages trigger two slow pulses behind the numbers. A burst shares one cycle. For a steady glow, open `/sunder opacity` and set **Motion** to **Reduced** or **Off**.
+- While you read older messages, **Jump to latest** counts new arrivals. Scrolling and paging keep messages clear of the date at the top.
+- Click a whisper notification to jump to that message, even if someone sent the same words twice. In **Normal** motion, a brief amber line marks the message. You can page through notifications when they won’t all fit.
+
+## Windows and controls
+
+- Whispers, Guild and Party/Raid now match General’s title spacing and underline. When you’re caught up, the zero disappears. Click the overlapping bubbles to restore a collapsed room or open the Whispers conversation picker. The picker also shows unread counts.
+- Stars and pins light up on hover without a box. The Appearance preview shows your title icon and underline. Hover over an unavailable Home shortcut to see why it’s disabled.
+
+**Upgrading** — Existing Sunder users can use the clean ZIP. If you’re moving from ROTBOT Forever, back up your account data and use the manual upgrade ZIP once. Leave the data loader enabled through a successful login and logout.
 
 # 0.10.0-alpha.5 (2026-12-22)
 

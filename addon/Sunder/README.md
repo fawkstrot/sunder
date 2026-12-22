@@ -22,12 +22,18 @@ You can reset Item Protection, Fishing or Auctions on its settings page. For Stu
 
 ## Chat shortcuts
 
+Click the bubbles beside **Whispers** to open the conversation picker. If the window is collapsed, the first click expands it. Unread counts glow gold and disappear from the title when you catch up. The **Unread** filter still shows its total.
+
+While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the matching message. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**.
+
 | Command | Action |
 | --- | --- |
 | `/sunder messages` | Open [Whispers](WHISPERS.md). |
 | `/sunder favorites` | Show favorite contacts in the people list. |
-| `/sunder guild`, `/sunder party` | Open the Guild or Party/Raid room. |
+| `/sunder guild` | Open Guild Chat. |
+| `/sunder party`, `/sunder raid` | Open the same group room. In a raid, **[Party]** marks subgroup messages. |
 | `/sunder search`, `/sunder history` | Search across sources or browse this character's conversation log. |
+| `/sunder appearance`, `/sunder opacity` | Open fonts and colors or adjust motion and dimming. |
 | `/sunder lock` | Start or finish editing the chat layout. Ellesmere Edit UI is optional. |
 | `/sunder practice` | Start or end a local chat rehearsal. |
 
@@ -41,7 +47,7 @@ You can reset Item Protection, Fishing or Auctions on its settings page. For Stu
 | `/sunder auctions`, `/sunder auctions options` | Open Auctions or change its settings. |
 | `/sunder stuns` | Open Stun Meters settings. Add `preview` to see sample effects or `move` to position the stack. |
 
-Open **Whitelist** in settings to grant invite and reset permissions separately. Use Tab to complete a full character name, then confirm it before granting access.
+Open **Whitelist** in settings. Use Tab to complete a full character name, then confirm it. Choose separately whether to accept their direct invitations, approve their invite suggestions when you lead a party or let them request instance resets. All three permissions start off.
 
 ## Install or upgrade
 

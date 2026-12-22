@@ -8,7 +8,7 @@ The latest upload for project **1798860** is **0.10.0-alpha.5** for WoW Forever 
 2. The listing is named **Sunder Forever**; runtime/repository branding remains **Sunder**. Suggested short summary: **Smooth chat, unified Whispers, item protection, and modular quality-of-life tools.**
 3. Upload `assets/branding/Sunder-project-icon.png` (512×512 PNG). It satisfies the published minimum 400×400 project-icon guidance.
 4. Start with the Chat & Communication category, and choose other offered categories only when the project actually implements them. Select MIT as the license; bundled notices remain included.
-5. Review the [listing draft](CURSEFORGE_DESCRIPTION.md) against the next tagged build before updating the public description. Use verified in-game screenshots cleared of private information.
+5. Review the [listing draft](CURSEFORGE_DESCRIPTION.md) against the tagged build before updating the public description. The release workflow updates file notes only. Use verified in-game screenshots cleared of private information.
 6. Source: `https://github.com/fawkstrot/sunder`. External issues: `https://github.com/fawkstrot/sunder/issues` (saved). Leave CurseForge issue tags/templates empty; GitHub owns them.
 7. Target **WoW Forever 1.60.1**. The manual GitHub workflow resolves that selected name against the live CurseForge version API. Use a new version for each upload. Only add client tags after direct validation.
 8. Project ID **1798860** is configured for release automation. The repository currently uses its own packaging tool; CurseForge Automatic Packaging must remain disabled because GitHub Actions already builds and uploads the package. Do not upload the entire Git repository as an addon ZIP.
@@ -33,7 +33,7 @@ For existing ROTBOT installations, provide the separate manual upgrade bundle an
 
 [Creating and submitting a project](https://support.curseforge.com/support/solutions/articles/9000197241), [submission guidance and icon dimensions](https://support.curseforge.com/support/solutions/articles/9000199552), [file types and approval](https://support.curseforge.com/support/solutions/articles/9000197242-file-types-and-additional-fields), and [ZIP structure troubleshooting](https://support.curseforge.com/support/solutions/articles/9000196615).
 
-Review live project forms at submission time; no credentials, project IDs or remote URLs have been fabricated.
+Review the project settings before changing the listing. Preserve its existing visibility unless the owner requests a change.
 
 ## Alpha channel
 
