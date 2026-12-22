@@ -1,6 +1,6 @@
 # Releasing Sunder
 
-CurseForge project: **1798860** (public visibility not independently confirmed). Latest recorded alpha upload: **0.10.0-alpha.4**. GitHub repository: `fawkstrot/sunder`. Upload credentials are stored in GitHub Actions secrets, never in this repository. Nothing publishes on a normal commit or push.
+[Sunder Forever](https://www.curseforge.com/wow/addons/sunder-forever) is CurseForge project **1798860**. Latest uploaded Alpha **0.10.0-alpha.5**. GitHub repository `fawkstrot/sunder`. Upload credentials stay in GitHub Actions secrets. Ordinary pushes only run checks.
 
 The user confirmed green CI, a draft GitHub release and a successful CurseForge upload on 2026-11-11. Do not upload 0.9.11 again. See [session context](CONTEXT.md) for remaining launch checks.
 
@@ -41,7 +41,7 @@ The first-upgrade bundle is attached to GitHub for manual migration, not sent as
 
 ## Current verification limits
 
-Local tests passed; the user confirmed green GitHub checks and a successful CurseForge upload. CurseForge approval/public availability and publication of the GitHub draft remain unconfirmed. Only WoW Forever is tested; Retail and other Classic flavors remain unverified. Native behavior still needs the in-game smoke checks above.
+The [upload history](#upload-history) records checks, draft status and file visibility separately. The project is unlisted and its default Files view hides Alpha builds. Only WoW Forever is tested. Retail and other Classic flavors remain unverified. Native behavior still needs the in-game smoke checks above.
 
 API reference: [CurseForge Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api).
 
@@ -57,4 +57,9 @@ API reference: [CurseForge Upload API](https://support.curseforge.com/support/so
 
 2026-11-19: CurseForge accepted **0.10.0-alpha.4** as **Alpha** for WoW Forever **1.60.1**, file **9703400**, from tagged commit **3d5bf75**. [Rehearsal](https://github.com/fawkstrot/sunder/actions/runs/44581365008), both branch/tag CI runs and [upload](https://github.com/fawkstrot/sunder/actions/runs/44581574216) succeeded. Clean and upgrade draft assets match tagged source byte-for-byte. Clean ZIP SHA256: `0eb73977a0ec9413a2845cea207bac2c077db022c47e1976d0ed4900024766f8`. GitHub remains a draft prerelease; CurseForge public approval/visibility is unconfirmed. Do not upload this version again.
 
-2026-12-22 — Preparing **0.10.0-alpha.5** for WoW Forever **1.60.1**. The [release notes](../addon/Sunder/CHANGELOG.md#0100-alpha5-2026-12-22) cover all branches through `434765e`. Verify both draft archives against the tag before uploading the clean ZIP to CurseForge. The license file can use CRLF in a Windows checkout and LF on the runner, so compare archive entries against the tagged bytes.
+2026-12-22 — CurseForge accepted **0.10.0-alpha.5** for WoW Forever **1.60.1** as **Alpha**, file **10519418**, from tagged commit `0dfb620`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/50998835043), [tag check](https://github.com/fawkstrot/sunder/actions/runs/50998832257), [draft rehearsal](https://github.com/fawkstrot/sunder/actions/runs/50998990974) and [upload](https://github.com/fawkstrot/sunder/actions/runs/50999189055) passed. The rehearsal skipped the upload. The final run uploaded the clean archive once. Both sets of GitHub draft assets matched the tag byte for byte and the [release notes](../addon/Sunder/CHANGELOG.md#0100-alpha5-2026-12-22) matched the published metadata. Keep the GitHub prerelease in draft. Never upload this version again.
+
+- Clean ZIP SHA-256 `96c0cb613f9451aeb91193614adeae73635ae5188c0f5b0ea4aa4b3d045244c9`
+- Manual upgrade ZIP SHA-256 `9b3b48d8bf52c373218648d64d274b9f561e86858c33773076e1668eb14f4370`
+
+The [project](https://www.curseforge.com/wow/addons/sunder-forever) is **Unlisted**. Use [Files with alphas shown](https://www.curseforge.com/wow/addons/sunder-forever/files/all?page=1&pageSize=20&showAlphaFiles=show) to see Alpha builds. At 07:23 UTC, a signed-out browser showed Alpha 4 as the newest file with alphas enabled. Visibility of Alpha 5 was still unconfirmed.

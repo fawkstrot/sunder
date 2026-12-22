@@ -1,6 +1,6 @@
 # CurseForge project setup
 
-The latest recorded upload for project **1798860** is **0.10.0-alpha.4** for WoW Forever **1.60.1**, file **9703400** from commit `3d5bf75`. CurseForge accepted the upload. Public availability remains unconfirmed. See [Releasing Sunder](RELEASING.md) for the upload record, checksums and manual publishing workflow.
+The latest upload for project **1798860** is **0.10.0-alpha.5** for WoW Forever **1.60.1**, file **10519418** from commit `0dfb620`. CurseForge accepted the upload. The [project](https://www.curseforge.com/wow/addons/sunder-forever) is **Unlisted**. Use [Files with alphas shown](https://www.curseforge.com/wow/addons/sunder-forever/files/all?page=1&pageSize=20&showAlphaFiles=show) to see Alpha builds. At 07:23 UTC, a signed-out browser showed Alpha 4 as the newest file with alphas enabled. Visibility of Alpha 5 was still unconfirmed. See [release history](RELEASING.md#upload-history) for the checksums and workflow runs.
 
 ## Project checklist
 
