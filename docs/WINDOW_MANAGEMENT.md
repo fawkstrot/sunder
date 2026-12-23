@@ -37,10 +37,10 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 - **Detached tabs** add **Return to General**. Close follows the native tab rules. Combat Log and other built-in tabs cannot be closed here. Native filters and tab menus remain available.
 - **Rooms** add Close where permitted. The minus button puts the room on a [live tab beside General](#minimize-to-general). The arrow collapses it in place. Use the member icon and its online count to show or hide a roster. The menu holds Guild information, Previous groups or actions for the selected conversation.
 - **Sample windows** keep arrangement commands. The sample Whispers menu can open Whispers settings, while practice keeps its own isolated controls. Neither admits size matching. Closing a preview discards its temporary geometry. Stale menu actions cannot change a different session.
-- **Unread messages** appear in gold between the bubbles and the room name. The light behind a new count swells twice and settles. A burst shares the same pulse. If a room is minimized to General, its tab gets the light. When all messages are read, the number and its space disappear.
-- **Jump to latest** stays available while reading older messages. Its gold count shows how many new messages arrived since you left the bottom. It clears when you catch up. Day labels have their own space while you scroll.
+- **Unread messages** appear in gold between the icon and the room name. The light behind a new count swells twice and settles. A burst shares the same pulse. If a room is minimized to General, its tab gets the light. When all messages are read, the number and its space disappear.
+- **Jump to latest** stays available while reading older messages. Its gold count shows how many new messages arrived since you left the bottom. Choose **First new** beside it to read from the divider marking the first new message still available. This works even after 100 arrivals. The count clears when you use either action. Day labels have their own space while you scroll.
 
-`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. `StyleHeaderAction` sizes the artwork at 12 units. Ordinary chat titles share two overlapping speech bubbles with opposite tails. The clear gap between them stays visible at 12 units. Native conversation art and saved title overrides still take precedence. Chat buttons retain 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
+`CreateWindowAction` binds a semantic command to an original icon and tooltip. `LayoutHeaderActions` keeps the menu and engaged lock visible, moving less frequent actions into the menu when space is short. `StyleHeaderAction` sizes the artwork at 12 units. General keeps the double bubbles. Combat Log uses a page. Whispers uses a bubble with two dots, Guild a tower, Party two people and Raid crossed swords. Floating titles and Home shortcuts use the same room symbols. Home switches between Open Party Chat and Open Raid Chat as the room changes, even with settings open. Selected room tabs show the icon when space allows for the name, unread count and controls. Native conversation art and saved title overrides still take precedence. Chat buttons retain 24-unit targets, measured roster labels and one unit between adjacent buttons. A small shadow follows the shape of each header glyph so the bright and dark areas of a scene can show through without obscuring it. Row controls keep their own treatment. Buttons and menu items share the same command callbacks and recheck the active owner and capability.
 
 The legacy `minimizeButton` field aliases the upward capability; no extra hidden button is created. General and its docked Combat Log share both directions. The main mover holds the chosen edge fixed during collapse and restore, including when the editor sits above chat. Font/appearance overrides remain adapter inputs.
 
@@ -101,7 +101,7 @@ Chat windows use one fixed 28-unit title bar with the title, glyphs and controls
 
 ## Interaction and work bounds
 
-Drag the title or unused title-bar space to move an unlocked window. Drag General's title to move the main window. Other docked tabs retain their reorder and detach behavior. Click the bubbles or the unread count to open the conversation picker in Whispers, acknowledge messages in a roster room or restore a collapsed room. With icons turned off and no unread messages, click the Whispers title to open the picker.
+Drag the title or unused title-bar space to move an unlocked window. Drag General's title to move the main window. Other docked tabs retain their reorder and detach behavior. Click the room icon or the unread count to open the conversation picker in Whispers, acknowledge messages in a roster room or restore a collapsed room. With icons turned off and no unread messages, click the Whispers title to open the picker.
 
 Click a chat tab, conversation, or transcript to select its editor for the next Enter. Live Whispers restore their exact recipient and Guild and Party restore their own channel. Enter opens General when there is no available selection. The slash shortcut opens General for commands and keeps any previous room selection for the next Enter. Existing key assignments are honored for both actions.
 
@@ -245,6 +245,10 @@ PEOPLE_SIDEBAR_WIDTH sets the automatic base width. PEOPLE_TRANSCRIPT_RESERVE pr
 
 RosterRoom:RoomSurfaceLayout delegates alternate view geometry to feature adapters. PartyHistory supplies its archive sidebar and toolbar inset so style refresh, reopen and resize preserve the root fade. The archive adds no solid inset fill or duplicate sidebar rule. Guild info inherits the same root body; its optional member-card separator is retained only beside live chat. CreateTextAction bounds labels to their controls at larger fonts.
 
+## Copy a web address
+
+Click an HTTP, HTTPS or `www.` address or a Discord invite in Sunder chat. The popup selects the full address. Press **Ctrl+C** to copy it. Clicking alone leaves the clipboard and browser untouched. Native item and player links keep their usual actions.
+
 ## Minimize to General
 
 Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid to place it in the same row as General and Combat Log. You can also drag an unlocked title onto General’s header. Release when **Minimize to General** appears. Dragging it over messages still moves the window normally. The command remains under **Window menu → Arrange window** on small windows.
@@ -257,13 +261,15 @@ Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid
 
 Click **General**, **Combat Log** or another room to switch views. If the selection indicator is on, the underline follows the selected tab. The room keeps its drafts and history. Use the window menu for room actions such as **Close room**. Outside combat, choose **Pop out room** to return the selected room to its saved floating position. Moving or resizing the main window leaves that position and size alone.
 
-Click the **bubbles** at the left edge to visit the next room with unread messages. With no reachable unread messages, this opens the room list. Right-click for the list at any time. It shows which rooms are open, minimized or closed. When no rooms are available, it offers **Window settings**. The bubbles stay accessible while native tabs scroll and when decorative icons are off.
+Click the **bubbles** at the left edge to visit the next room with unread messages. With no reachable unread messages, this opens the room list. Right-click for the list at any time. Each entry shows **In main chat**, **Floating**, **Minimized** or **Closed** and any unread count. When no rooms are available, it offers **Window settings**. The bubbles stay accessible while native tabs scroll and when decorative icons are off.
 
 A gold number beside the bubbles totals only the unread messages in minimized rooms that don’t fit. The list gives access to every available room. Native tabs have their own overflow button on the right. Click the **General** label to select it. Dragging, modified clicks and double-clicking the title work as before. No new keybindings are needed.
 
 Rooms without a receiver are skipped when cycling unless Guild can show a retained unread message. Within Whispers, each visit advances to another unread conversation. Your scroll position and unread state stay intact while you read older messages.
 
 WindowManager’s `RoomAccess.lua` places room buttons in the native scroll child after the real tabs. The selected room uses its existing body and editor inside the main container. The main window owns the header, surface and resize grip. Switching away returns the hidden room to its floating parent. `ChatDockTabs.lua` reserves space for the fixed bubbles, native drag gap and header actions. Room buttons stay outside Blizzard’s dock registry. Whispers notifications follow General’s upper or lower edge. Passive shortcuts read saved names without allocating shells or receivers.
+
+Hover over a name in Whispers, a custom group or the Guild, Party or Raid roster to see the full name and available character details. Names stay on one line in the list.
 
 The shared drag driver checks the pointer while held, restores the original floating anchor on a drop and clears the hint on exit, lock, hide or combat. `SetTabMinimized` defers protected changes during combat. Close and explicit Open cancel stale queued tab changes. Practice rooms stay outside the registry. Whispers simulation restores the prior state. See [testing](TESTING.md#room-access-and-party-startup).
 

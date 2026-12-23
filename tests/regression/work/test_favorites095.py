@@ -122,6 +122,12 @@ local chosen=shown("Archive600-Realm")
 chosen:GetScript("OnClick")(chosen,"RightButton")
 local delete=assert(actions["Delete saved history…"])
 local oldStar=chosen.favoriteButton
+W:RememberPersonDetails(chosen.contact.target,{level=41,class="Mage"})
+local lines,add={},GameTooltip.AddLine
+function GameTooltip:AddLine(line) lines[#lines+1]=line end
+chosen:GetScript("OnEnter")(chosen)
+assert(lines[1]:find("Archive600-Realm",1,true) and lines[2]=="41 · Mage" and lines[4]:find("Right-click",1,true),"contact "..table.concat(lines," / "))
+
 oldStar:GetScript("OnMouseDown")(oldStar,"LeftButton")
 oldStar:Hide()
 local opened,oldOpen=nil,FCF_OpenTemporaryWindow
@@ -135,6 +141,12 @@ table.sort=sort
 assert(sorts==0,"scroll or geometry refresh sorted an unchanged people list")
 assert(not shown("Archive600-Realm") and shown("Archive580-Realm"),"wheel did not rebind the saved controls")
 assert(chosen:IsShown() and chosen.contact and chosen.contact.target~="Archive600-Realm")
+assert(not GameTooltip:IsShown(),"recycled contact retained an open tooltip")
+lines={}
+chosen:GetScript("OnEnter")(chosen)
+assert(lines[1]:find(chosen.contact.target,1,true) and lines[2]:find("Click to open"))
+chosen:GetScript("OnLeave")(chosen)
+GameTooltip.AddLine=add
 oldStar:GetScript("OnClick")(oldStar,"LeftButton")
 assert(not next(char.whisperFavorites),"hidden star applied a stale press to a rebound archive row")
 delete();open()
@@ -658,6 +670,13 @@ local group=assert(W:CreateWorkspace("Row layout"))
 local frame=conversation("WhisperLayout","Row-Realm")
 W:OnWindowOpened(frame);drain();W:MoveToWorkspace(frame,group.hostId);drain()
 local row=assert(group.hubTabs[frame])
+W:RememberPersonDetails("Row-Realm",{level=37})
+local hints,add={},GameTooltip.AddLine
+function GameTooltip:AddLine(line)hints[#hints+1]=line end
+row:GetScript("OnEnter")(row)
+assert(hints[1]:find("Row-Realm",1,true) and hints[2]=="37" and hints[3]:find("Click: read"))
+row:GetScript("OnLeave")(row)
+GameTooltip.AddLine=add
 W.records[frame].unread=7
 local badges=layouts(row,function() W:UpdateBadges() end)
 assert(row.unread:IsShown() and row.unread:GetText()=="7" and row.personRowOptions.identity==W.records[frame])
@@ -768,4 +787,55 @@ W.inMain,W.tabMinimized=nil,nil
 settings.minimizedPreviews=previews
 FCF_Close(frame)
 W:RemoveWorkspace(group.hostId)
+""")
+
+lua.execute("""
+local manager=Core.Components.WindowManager
+local layout=manager.LayoutPersonRow
+local frames={}
+local previous={}
+for f in pairs(W.records)do previous[#previous+1]=f end
+for _,f in ipairs(previous)do FCF_Close(f)end
+drain()
+cfg.conversationLayout="list"
+W:OpenMessages();W:SetPeopleFilter("all")
+for i=1,12 do
+ local name="Long Character Name"..i.."-Realm"
+ W:RememberPersonDetails(name,{level=58,class="Mage"})
+ frames[i]=conversation("HoverLive"..i,name)
+ W:OnWindowOpened(frames[i])
+end
+drain()
+local function check(row,name,person)
+ assert(row:IsShown() and row.favoriteButton:IsShown())
+ local button=row.favoriteButton
+ local calls=0
+ function manager:LayoutPersonRow(...) calls=calls+1;return layout(self,...) end
+ for i=1,100 do
+  button:GetScript("OnEnter")(button)
+  button:GetScript("OnLeave")(button)
+ end
+ manager.LayoutPersonRow=layout
+ local lines,add={},GameTooltip.AddLine
+ function GameTooltip:AddLine(line)lines[#lines+1]=line end
+ row:GetScript("OnEnter")(row)
+ GameTooltip.AddLine=add
+ assert(lines[1]:find(name,1,true) and lines[2]==manager:FormatPersonDetail(person),table.concat(lines," / "))
+ row:GetScript("OnLeave")(row)
+ assert(calls==0 and not button.hovered,"favorite hover exits caused "..calls.." person layouts")
+ button:GetScript("OnMouseDown")(button,"LeftButton")
+ button:GetScript("OnClick")(button,"LeftButton")
+end
+local frame=frames[1]
+check(W.hubTabs[frame],W:ConversationLabel(frame),{level=58,class="Mage"})
+assert(W:IsFavorite(frame))
+for _,f in ipairs(frames)do FCF_Close(f)end
+drain()
+cfg.previewConversations=10;W:StartPreview()
+local row=W.previewTabs[1]
+local sample=row.previewBound
+local before=sample.favorite
+check(row,sample.name,sample)
+assert(not sample.favorite~=not before)
+W:ClearPreviewData()
 """)

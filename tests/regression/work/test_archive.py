@@ -403,6 +403,27 @@ assert(widgets[2].text==copiedPage,"recycled result copied a new message on rele
 local function typeQuery(query)
   view.input:SetText(query);view.input:GetScript("OnTextChanged")(view.input)
 end
+typeQuery("history");drain()
+view.next:GetScript("OnClick")();drain()
+view.scroll:SetVerticalScroll(81)
+local pageResults=view.results
+local action=view.rows[3].showContext
+assert(action.points.BOTTOMRIGHT.y>=2 and action:GetHeight()>=24,"Show context spills across the next row")
+assert(action.arrow and action.arrow.points.RIGHT and action:GetFontString().points.BOTTOMRIGHT.x<=-16)
+action:GetScript("OnMouseDown")(action);action:GetScript("OnClick")(action)
+assert(view.back:IsShown() and not view.field:IsShown() and not view.next:IsShown())
+assert(view.back.arrow and view.back.arrow.points.LEFT and view.back:GetFontString().points.TOPLEFT.x>=16)
+assert(#view.results==5 and view.results[3].selected and view.results[3].text=="history line 468")
+assert(not action:IsShown() and view.rows[3].accent:IsShown() and not view.rows[2].accent:IsShown())
+view.back:GetScript("OnClick")()
+assert(view.input:GetText()=="history" and view.page==2 and view.results==pageResults
+  and view.scroll:GetVerticalScroll()==81 and action:IsShown() and not view.rows[3].accent:IsShown())
+entry.lines={}
+action:GetScript("OnMouseDown")(action);action:GetScript("OnClick")(action)
+assert(view.back:IsShown() and view.empty:IsShown() and #view.results==0)
+view.back:GetScript("OnClick")()
+assert(not view.empty:IsShown() and view.results==pageResults)
+entry.lines=lines
 typeQuery("discard this search")
 typeQuery('"first archived" pipe')
 assert(not view.rows[1]:IsShown() and view.next.disabled,"stale results remained interactive")

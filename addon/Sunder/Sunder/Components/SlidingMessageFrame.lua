@@ -209,17 +209,93 @@ function SlidingMessageFrameMixin:AnimateSlide(start, duration, easing, jumping)
   )
 end
 
+local function clearReadback(state)
+  state.unreadMessages = false
+  state.readback = nil
+  state.queuedFirst = nil
+  state.pendingFirst = nil
+  if state.markedRow then
+    state.markedRow:SetNewBoundary(nil)
+    state.markedRow = nil
+  end
+end
+
+-- Receipt tables survive reflow but never pool reuse. Only live arrivals in
+-- this readback qualify, even if a history replay has identical text and IDs.
+function SlidingMessageFrameMixin:FirstNewReceipt()
+  local state = self.state
+  if not state.readback then return end
+  for index, row in ipairs(state.messages) do
+    local token = row.whisperSourceToken
+    if token and token.readback == state.readback then return token, index end
+  end
+  return state.queuedFirst
+end
+
+-- The final row of a partial batch is not the end of the transcript.
+-- Wait only until there is enough rendered text to keep our pin off bottom.
+local function needsMoreRows(state, index, height)
+  if state.readback.queued == 0 then return false end
+  for i = index, #state.messages do
+    local size = state.messages[i].sunderHeight
+    if not size then return index == #state.messages end
+    height = height - size
+    if height < 0 then return false end
+  end
+  return true
+end
+
+function SlidingMessageFrameMixin:JumpToFirstNew(pressed)
+  local token, index = self:FirstNewReceipt()
+  local state = self.state
+  if not pressed or pressed ~= token then
+    if state.pendingFirst == pressed then state.pendingFirst = nil end
+    return
+  end
+  if not index or needsMoreRows(state, index, self.config.height) then
+    -- The alert is available before the next render batch.
+    state.pendingFirst = token
+    return
+  end
+
+  clearReadback(state)
+  local rows = state.messages
+  local row = rows[index]
+  row:SetNewBoundary(true)
+  self:RevealScrollHistory()
+  self.overlay:HideNewMessageAlert()
+  -- Leave a line of context when possible and read forward from the marker.
+  -- Never derive coordinates from restricted rows.
+  local page = self.slider:GetHeight()
+  local space = math.max(1, page - Core.Components.TranscriptDates:PinHeight(page))
+  local height = row.sunderHeight
+  if height then
+    space = math.max(math.min(height, space), space - (Core.db.profile.messageFontSize or 13))
+    while height < space and rows[index+1] and rows[index+1].sunderHeight do
+      index = index + 1
+      height = height + rows[index].sunderHeight
+    end
+  end
+  self:SetScrollPosition(#rows-index+1, math.max(0,(height or 0)-space))
+  state.markedRow = row
+end
+
 function SlidingMessageFrameMixin:SetScrollPosition(index, offset)
+  -- A layout refresh reapplies the same pin while a click awaits its row.
+  if self.state.scrollIndex ~= index or self.state.messageOffset ~= offset then
+    self.state.pendingFirst = nil
+  end
   self:StopScrollAnimation()
+  local wasAtBottom = self.state.scrollAtBottom
   local count = #self.state.messages
   self.state.scrollIndex = math.max(1, math.min(count, index))
   self.state.messageOffset = count > 0 and math.max(0, offset) or 0
   self.state.scrollAtBottom = self.state.scrollIndex == 1 and self.state.messageOffset == 0
+  if self.state.scrollAtBottom and not wasAtBottom then clearReadback(self.state) end
   self:LayoutMessages()
   self:SetSlideOffset(0)
   self:UpdateViewportHeight()
   if self.state.scrollAtBottom then
-    self.state.unreadMessages = false
     self.overlay:Hide()
     self.overlay:HideNewMessageAlert()
   else
@@ -233,7 +309,7 @@ function SlidingMessageFrameMixin:SnapToBottom()
   self.state.scrollIndex = 1
   self.state.messageOffset = 0
   self.state.scrollAtBottom = true
-  self.state.unreadMessages = false
+  clearReadback(self.state)
   self:LayoutMessages()
   if distance and distance > 0 and (not Core.ChatDuration or Core:ChatDuration(.3) > 0) then
     -- Unknown distances snap immediately; readable history keeps the animated jump.
@@ -410,6 +486,11 @@ function SlidingMessageFrameMixin:AddLiveMessageAt(receivedAt, ...)
   if not self:AddMessageAt(receivedAt, ...) then return end
   local state = self.state
   if not state.scrollAtBottom and not state.isCombatLog then
+    local token = state.incomingMessages[#state.incomingMessages]
+    state.readback = state.readback or {queued=0}
+    state.readback.queued = state.readback.queued + 1
+    state.queuedFirst = state.queuedFirst or token
+    token.readback = state.readback
     state.unreadMessages = math.min(100, (state.unreadMessages or 0) + 1)
     self.overlay:ShowNewMessageAlert(state.unreadMessages)
   end
@@ -593,6 +674,7 @@ function SlidingMessageFrameMixin:ClearMessages()
     self.previewCleanupTimer = nil
   end
 
+  clearReadback(self.state)
   self.messageFramePool:ReleaseAll()
   self.state.incomingScrollbackMessages = {}
   self.state.incomingMessages = {}
@@ -609,6 +691,7 @@ function SlidingMessageFrameMixin:ReleaseOldestMessages(removeCount)
   local messages = self.state.messages
   local messageCount = #messages
   for index = 1, removeCount do
+    if self.state.markedRow == messages[index] then self.state.markedRow = nil end
     self.messageFramePool:Release(messages[index])
   end
 
@@ -678,6 +761,13 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
     return
   end
 
+  local readback = self.state.readback
+  if readback then
+    for _,token in ipairs(incoming) do
+      if token.readback == readback then readback.queued = readback.queued - 1 end
+      if token == self.state.queuedFirst then self.state.queuedFirst = nil end
+    end
+  end
   local incomingCount = lastIncoming - firstIncoming + 1
   local wasAtBottom = self.state.scrollAtBottom
   local previousSlide = self.state.slideOffset
@@ -714,6 +804,13 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
     for _, message in ipairs(newMessages) do
       table.insert(self.state.messages, message)
     end
+  end
+
+  -- History can displace every live receipt. Do not offer an action
+  -- that could only point at a replay or a recycled row.
+  if readback and removeCount > 0 and readback.queued == 0 and not self:FirstNewReceipt() then
+    clearReadback(self.state)
+    self.overlay:HideNewMessageAlert()
   end
 
   -- Keep the message being read pinned while newer lines arrive below it.
@@ -763,6 +860,7 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
   for _, message in ipairs(newMessages) do
     message:Show()
   end
+  if self.state.pendingFirst then self:JumpToFirstNew(self.state.pendingFirst) end
   if not self.state.mouseOver and not self.state.typing then
     self:ScheduleMessageHides(newMessages)
   else
@@ -857,6 +955,7 @@ local function CreateSlidingMessageFramePool(parent)
       smf.detachedContainer = nil
 
       if smf.state ~= nil then
+        clearReadback(smf.state)
         smf.state.messages = {}
         smf.state.incomingMessages = {}
         smf.state.incomingScrollbackMessages = {}

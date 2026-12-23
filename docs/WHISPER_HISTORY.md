@@ -24,7 +24,7 @@ History belongs to the current character. Closing a conversation hides its pane 
 
 Right-click a person for **Browse / search saved history** or **Delete saved history…**. Deletion asks for confirmation and closes an open conversation before removing its transcript. A later new conversation with that person starts new history. Favorites/contact membership is separate from deleting message history.
 
-The message search window browses the newest saved messages when the query is empty and searches the full retained transcript as you type. Each page shows up to 30 read-only results with source and date. Click a result or use Copy page to select its text for copying. Opening search creates no whisper recipient and leaves the stored message data intact.
+The message search window browses the newest saved messages when the query is empty and searches the full retained transcript as you type. Each page shows up to 30 read-only results with source and date. Click a result or use Copy page to select its text for copying. Choose **Show context** beside a result to read up to two messages before and after that exact occurrence in the same conversation. **Back to results** restores your query, page and scroll position. Reading context leaves conversations closed, unread counts unchanged and saved messages intact. When the conversation cannot be identified reliably, you may see only the matched line. This includes away and busy replies with no sender ID.
 
 ## Retention and performance
 
@@ -132,7 +132,7 @@ WhisperWorkspace owns the open/minimized checkpoint for each workspace. Startup 
 
 Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Help & about → Practice**.
 
-Click the speech bubbles beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the bubbles and the name. The count is clickable. A new unread whisper starts two slow swells of gold light. A burst shares one cycle. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
+Click the single speech bubble beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the icon and the name. The count is clickable. A new unread whisper starts two slow swells of gold light. A burst shares one cycle. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
 
 The [notification stack](../addon/Sunder/WHISPERS.md#manage-windows-and-alerts) shows whole rows. Scroll or use the arrows for more. Clicking a notification opens the matching conversation and jumps to the exact message if available, even when the text repeats. In **Normal** motion, an amber line briefly marks the message. **Reduced** and **Off** keep the unread glow steady and skip the marker.
 

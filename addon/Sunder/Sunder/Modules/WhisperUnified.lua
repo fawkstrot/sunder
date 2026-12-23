@@ -45,7 +45,7 @@ function W:EnsurePeopleFilters()
   bar.rule=bar:CreateTexture(nil,"BORDER");bar.rule:SetPoint("BOTTOMLEFT",1,0);bar.rule:SetPoint("BOTTOMRIGHT",-1,0);bar.rule:SetHeight(1);bar.rule:SetColorTexture(.64,.69,.76,.14)
   local track=bar:CreateTexture(nil,"BACKGROUND");track:SetAllPoints();track:SetColorTexture(0,0,0,0)
   bar.buttons={}
-  for index,item in ipairs({{"all",L("All whispers"),"inbox"},{"unread",L("Unread whispers"),"read"},{"favorites",L("Favorites"),"favorite"}}) do
+  for index,item in ipairs({{"all",L("All whispers"),"inbox"},{"unread",L("Unread whispers"),"unread"},{"favorites",L("Favorites"),"favorite"}}) do
     local key,label,icon=item[1],item[2],item[3]
     local b=CreateFrame("Button",nil,bar);bar.buttons[index]=b
     b.key=key;b.accessibleLabel=label
@@ -218,7 +218,11 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
       else W:OpenSavedFavorite(contact) end
     end)
     b:SetScript("OnEnter",function(button)
-      GameTooltip:SetOwner(button,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(button.contact.target,button.contact),1,1,1)
+      local current=button.contact
+      if not current then return end
+      local details=not current.battleTag and W:PersonDetails(current.key or current.target)
+      Core.Components.WindowManager:BeginPersonTooltip(button,"ANCHOR_RIGHT",button:GetText(),details)
+      if current.battleTag and button:GetText()~="BN · "..current.battleTag then GameTooltip:AddLine(current.battleTag) end
       GameTooltip:AddLine(L("Click to open this conversation without sending a message."),.7,.75,.8)
       if button.contact.archiveKey then GameTooltip:AddLine(L("Right-click for saved history, search or confirmed deletion."),.7,.75,.8) end
       Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()

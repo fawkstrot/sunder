@@ -22,7 +22,7 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 - The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
 - **Unread** shows people with unread messages. New unread messages give the gold numbers in the title, list and filter two soft pulses. A burst shares one cycle. Reduced and Off keep the light steady.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
-- In a floating Whispers window, click the speech bubbles or the count beside them to find an open conversation. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
+- In a floating Whispers window, click the speech bubble or the count beside it to find an open conversation. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
 
 Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
@@ -53,7 +53,7 @@ Click the main window’s bubbles for the next unread room. Whispers visits one 
 
 Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
 
-Dismissing a notification leaves the message unread. Open **Notification options…** and turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. The number beside **Jump to latest** shows how many new messages arrived while you were reading back. Click it to catch up.
+Dismissing a notification leaves the message unread. Open **Notification options…** and turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. The number beside **Jump to latest** shows how many new messages arrived while you were reading back. Choose **First new** to resume at the divider marking the first new message still in chat or **Jump to latest** to skip to the bottom.
 
 Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior → Idle timer…**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
 
@@ -67,7 +67,7 @@ For a custom sound, select **Custom file path** and enter an installed OGG, MP3 
 
 Use the magnifier in Whispers to search the selected conversation. Right-click a person and choose **Browse / search saved history** for older messages. Use `/sunder search` for **All history** or `/sunder history` to browse the character's log by date. Outside combat, **Ctrl+F** over a transcript opens **All history** when no text field has focus.
 
-Search matches all typed words, ignores case and accepts quoted phrases. Leave the query empty for recent messages. Select a result or use **Copy page** for up to 30 results.
+Search matches all typed words, ignores case and accepts quoted phrases. Leave the query empty for recent messages. Click a result to select its text for copying or use **Copy page** for up to 30 results. Choose **Show context** to read up to two messages before and after the match without opening the chat or clearing unread messages. **Back to results** returns you to the same spot.
 
 Under **History**, **Save and reopen conversations** is on by default. Character and Battle.net histories belong to this character. A saved Battle.net conversation needs a full BattleTag and reopens when Sunder can verify the current account. If presence drops, you can still browse the archive. You can also read or close an already open conversation if its account target remains unchanged and unambiguous. Replies require a verified account.
 

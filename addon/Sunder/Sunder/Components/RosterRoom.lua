@@ -141,8 +141,7 @@ function G:RenderRoster()
           button.accent:Show();GameTooltip:SetOwner(button,"ANCHOR_LEFT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(person.name,person),1,1,1)
           GameTooltip:AddLine(person.rank,.65,.68,.73)
           if profile().publicNotes and person.note~="" then GameTooltip:AddLine(person.note:gsub("|","||"),.65,.68,.73,true)end
-          local detail=Core.Components.WindowManager:FormatPersonDetail(person)
-          if detail~="" then GameTooltip:AddLine(detail,.8,.82,.85) end
+          Core.Components.WindowManager:AddPersonTooltipDetail(person)
           if person.zone~="" then GameTooltip:AddLine(person.zone,.65,.68,.73)end
           local status=person.status
           GameTooltip:AddLine(not person.online and L("Offline") or (status==1 or status=="AFK") and L("Away") or (status==2 or status=="DND") and L("Do not disturb") or L("Online"),.7,.75,.8)

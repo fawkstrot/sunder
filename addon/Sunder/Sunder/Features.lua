@@ -116,8 +116,15 @@ function Core:BuildOptions()
       }}},
     },
   }
+  local function groupIcon()
+    return Core.Components.WindowManager:RoomGlyph("party", Core:GetModule("PartyChat"))
+  end
+  args.home.args.party.nameLocalized = true
+  args.home.args.party.name = function()
+    return groupIcon()=="raid" and L("Open %s", L("Raid Chat")) or L("Open Party Chat")
+  end
   self.optionActionIcons = self.optionActionIcons or setmetatable({}, {__mode="k"})
-  for key, icon in pairs({whispers="inbox", favorites="favorite", guild="roster", party="roster",
+  for key, icon in pairs({whispers="whispers", favorites="favorite", guild="guild", party=groupIcon,
     search="search", history="archive", windows="windows", appearance="settings"}) do
     self.optionActionIcons[args.home.args[key]] = icon
   end

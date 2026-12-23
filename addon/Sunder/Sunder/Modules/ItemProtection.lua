@@ -279,26 +279,41 @@ local function savedState(self,id)
   end
   return state or "Checking native lock",item
 end
-local function protectionSummary()
+local function savedCounts()
   local saved,active=0,0
   for id in pairs(Core.db.char.protectedItems or {}) do
     saved=saved+1
-    if savedState(P,id)=="Native lock active" then active=active+1 end
+    if cfg().enabled and savedState(P,id)=="Native lock active" then active=active+1 end
   end
+  return saved,cfg().enabled and saved-active or 0
+end
+local function protectionSummary()
+  local saved,attention=savedCounts()
   if saved==0 then return "Protect one copy of an item without locking other copies." end
   if not cfg().enabled then return L("Saved copies: %d. Protection is off.",saved) end
-  return L("Saved copies: %d. Active locks: %d. Needs attention: %d.",saved,active,saved-active)
+  if attention==0 then return L("Saved copies: %d. Active locks: %d.",saved,saved) end
+  return L("Saved copies: %d. Active locks: %d. Needs attention: %d.",saved,saved-attention,attention)
 end
-function P:SavedValues()
+function P:SavedValues(attentionOnly)
   local values={}
   for id,record in pairs(self:Records()) do
     local state,item=savedState(self,id)
-    state=L(state)
-    local name=record.link or L("Item %s",tostring(record.itemID))
-    values[id]=item and L("%s (bag %d, slot %d) — %s",name,item.bag,item.slot,state)
-      or L("%s — %s",name,state)
+    if not attentionOnly or (cfg().enabled and state~="Native lock active") then
+      state=L(state)
+      local name=record.link or L("Item %s",tostring(record.itemID))
+      values[id]=item and L("%s (bag %d, slot %d) — %s",name,item.bag,item.slot,state)
+        or L("%s — %s",name,state)
+    end
   end
   return values
+end
+local function attentionDetails()
+  local lines={}
+  for _,line in pairs(P:SavedValues(true)) do lines[#lines+1]=line end
+  table.sort(lines)
+  if #lines==0 then return "" end
+  lines[#lines+1]=L("Read-only view. Manage protection under All copies.")
+  return table.concat(lines,"\n\n")
 end
 -- Independent controls: never replace or modify a secure bag button's click scripts.
 function P:IsBagButton(button)
@@ -552,6 +567,14 @@ end
 Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOptions=resetOptions,
   resetPrompt="Reset Item Protection settings? Your list of protected items will be kept.",
   buildOptions=function()
+  -- Keep the filter local to settings and fall back when the last issue clears.
+  local reviewing=false
+  local function noAttention()
+    local _,count=savedCounts()
+    if count==0 then reviewing=false end
+    return count==0
+  end
+  local function inReview() return reviewing and not noAttention() end
   return {type="group",args={
     overview={type="description",order=1,fontSize="medium",arg="liveDescription",name=protectionSummary},
     enabled={type="toggle",name="Enable item protection",order=2,disabled=function()return InCombatLockdown() end,
@@ -573,13 +596,23 @@ Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOpti
       name="Check before selling, trading or destroying an item. Locks may not prevent these actions."},
     protect={type="select",name="Protect a bag item",order=5,width="full",values=function()return P:Candidates() end,
       get=function()return "__choose" end,set=function(_,id)if id~="__choose" then P:Protect(id)end end,disabled=controlsDisabled},
-    savedHeader={type="header",name="Saved copies",order=6},
+    savedHeader={type="header",name="Saved copies",order=6,hidden=function()return not noAttention()end},
+    savedView={type="select",style="radio",name="Saved copies",order=6.05,width=1.25,
+      hidden=noAttention,sorting={"all","attention"},
+      values=function()
+        local saved,count=savedCounts()
+        return {all=L("All copies (%d)",saved),attention=L("Needs attention (%d)",count)}
+      end,
+      get=function()return inReview() and "attention" or "all" end,
+      set=function(_,value)reviewing=value=="attention" and not noAttention()end},
+    attention={type="description",order=6.15,arg="liveDescription",name=attentionDetails,
+      hidden=function()return not inReview()end},
     empty={type="description",order=6.1,name="No copies saved yet.",
       hidden=function()return next(P:Records())~=nil end},
     saved={type="multiselect",name="Uncheck a copy to remove its protection",order=6.2,
-      hidden=function()return next(P:Records())==nil end,disabled=function()return InCombatLockdown() end,
+      hidden=function()return next(P:Records())==nil or inReview() end,disabled=function()return InCombatLockdown() end,
       values=function()return P:SavedValues()end,get=function(_,id)return not not P:Records()[id]end,
-      set=function(_,id,value)if not value then P:Unprotect(id)end end},
+      set=function(_,id,value)if not value and not reviewing and P:Records()[id] then P:Unprotect(id)end end},
     display={type="header",name="Bags and tooltips",order=7},
     tooltip={type="toggle",name="Show protection in item tooltips",order=10,
       get=function()return cfg().tooltip end,set=function(_,value)cfg().tooltip=value end},

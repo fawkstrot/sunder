@@ -465,7 +465,7 @@ function WhisperTabs:OnConversationOpened(frame)
 end
 function WhisperTabs:ShowArchive(key)
   local entry=self:ImportArchive()[key]
-  if entry then Core:GetModule("ChatCopy"):ShowArchive(entry) end
+  if entry then Core:GetModule("ChatCopy"):ShowArchive(entry,key) end
 end
 function WhisperTabs:OpenArchive(key)
   local entry=self:ImportArchive()[key]

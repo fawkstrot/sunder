@@ -160,6 +160,22 @@ function Manager:RefreshWindowMinimums()
 end
 local ICONS="Interface\\AddOns\\Sunder\\Media\\Icons\\"
 Manager.CHAT_TITLE_TEXTURE=ICONS.."chat-title.tga"
+-- Whispers and its custom groups share one mark. Party can convert to a
+-- raid without replacing its host, so resolve the current mode on refresh.
+function Manager:RoomGlyph(id,owner)
+  if owner and id=="guild" then return "guild" end
+  if owner and id=="party" then return owner.raid and "raid" or "party" end
+  return "whispers"
+end
+
+function Manager:ApplyRoomIcon(texture,host)
+  local glyph=self:RoomGlyph(host.hostId,host.roomController)
+  if texture.roomGlyph~=glyph then
+    texture:SetTexture(ICONS..glyph..".tga")
+    texture.roomGlyph=glyph
+  end
+end
+
 -- A shallow bevel with lit top/left edges and subdued bottom/right edges.
 -- Points are relative to the actual surface so the rim follows resize and clipping.
 local bronzeSegments={
@@ -1858,6 +1874,7 @@ function Manager:LayoutRoomTitle(host,left,right,limit)
 end
 function Manager:UpdateRoomTitle(host,text)
   local chrome,title=host.hubChrome,host.hubTitle
+  if host.roomController and host.hubMark then self:ApplyRoomIcon(host.hubMark,host) end
   text=text or host:WorkspaceName()
   if title:GetText()~=text then title:SetText(text) end
   if not chrome.titleInsets then return end
@@ -2102,6 +2119,15 @@ function Manager:FormatPersonDetail(person)
   if class~="" then text=text~="" and text.." · "..class or class end
   return (text:gsub("|","||"))
 end
+function Manager:AddPersonTooltipDetail(person)
+  local detail=person and self:FormatPersonDetail(person) or ""
+  if detail~="" then GameTooltip:AddLine(detail,.8,.82,.85) end
+end
+function Manager:BeginPersonTooltip(row,anchor,name,person)
+  GameTooltip:SetOwner(row,anchor)
+  GameTooltip:AddLine(self:FormatPersonName(name,person),1,1,1)
+  self:AddPersonTooltipDetail(person)
+end
 function Manager:StylePersonDetail(host,label,person,available,memberDetail)
   person=person or {}
   local text=self:FormatPersonDetail(person)
@@ -2219,6 +2245,10 @@ local function memberRowMetrics(self,width)
 end
 function Manager:PersonRowHeight(host) return (memberRowMetrics(self,host and host:TabWidth())) end
 function Manager:LayoutPersonRow(host,row,options)
+  if row.personRowOptions and row.personRowOptions.identity~=options.identity
+    and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(row) then
+    GameTooltip:Hide()
+  end
   row.personRowOptions=options
   local height,size,detail,narrow=memberRowMetrics(self,options.unreadCount and row:GetWidth())
   row:SetHeight(height)

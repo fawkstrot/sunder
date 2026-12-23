@@ -4,6 +4,7 @@
 def verify_room_access(lua):
     from work.party_fixture import root
     lua.execute((root / "Components/ChatDock.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
+    lua.execute((root / "Components/ChatDockTabs.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
     lua.execute("""
 local wm,ui=Core.Components.WindowManager,Core:GetModule("UIManager")
 local G,W=Core:GetModule("GuildChat"),Core:GetModule("Whispers")
@@ -14,6 +15,9 @@ FCF_SelectDockFrame(ChatFrame1)
 -- Record independent expanded bounds before closing or cycling any room.
 -- An inactive tab only retains a header-sized hub until the next pop-out.
 local hosts={whispers=W,guild=guild,party=party}
+for id,host in pairs(hosts) do
+  assert(host.hubMark.roomGlyph==id,"floating title has the wrong room mark for "..id)
+end
 local geometry={}
 for _,host in pairs(hosts) do
   assert(not host.minimized and not host.tabMinimized)
@@ -339,11 +343,12 @@ do
     assert(owner==shortcut)
     local menu={}
     function menu:CreateButton(label,callback)
-      local room,state=label:match("^(.-)%s*·%s*(%a+)")
+      local room,state=label:match("^(.-)%s*·%s*(.-)%s*·")
+      if not room then room,state=label:match("^(.-)%s*·%s*(.+)$") end
       if label=="Window settings" then room=label end
       if room then
         assert(not entries[room],"duplicate room menu entry")
-        entries[room]={state=state,click=callback}
+        entries[room]={state=state,click=callback,label=label}
       end
       return {}
     end
@@ -355,7 +360,7 @@ do
     return entries
   end
   local stale=menu("LeftButton")
-  assert(stale.Guild.state=="Minimized" and stale.Whispers.state=="Closed" and stale.Party.state=="Open")
+  assert(stale.Guild.state=="Minimized" and stale.Whispers.state=="Closed" and stale.Party.state=="In main chat")
   general:Hide();stale.Whispers.click();general:Show()
   assert(not W.hub:IsShown(),"hidden bubble callback opened Whispers")
   local cfg=W:Settings()
@@ -371,13 +376,48 @@ do
   G.room=guild
   G:OnGuildMessage("Test Guild Member")
   local unread=menu().Guild
+  assert(unread.state=="Minimized" and unread.label:find("1 unread messages",1,true))
   assert(guild.tabMinimized and G.unread==1,"right-click consumed unread instead of opening the menu")
   unread.click()
   active(guild)
+  local function checkMark(host,id)
+    wm:LayoutRoomTabs(ui.dock,140,900)
+    local tab=host.minimizedTab
+    local mark=assert(tab.roomMark,"spacious active room missing its mark")
+    assert(mark:IsShown() and mark.roomGlyph==id and mark:GetWidth()==wm:TitleIconSize())
+    local natural=tab.naturalWidth
+    local withMark=natural+wm:TitleIconSize()+wm:HeaderIconGap(false)
+    assert(tab:GetWidth()==withMark)
+    local enabled=Core.db.profile.chatTitleIcons
+    Core.db.profile.chatTitleIcons=false
+    wm:LayoutRoomTabs(ui.dock,140,900)
+    assert(not mark:IsShown() and tab:GetWidth()==natural,"icons off left a gap")
+    Core.db.profile.chatTitleIcons=enabled
+    wm:LayoutRoomTabs(ui.dock,140,60,"frameWidth")
+    assert(not mark:IsShown() and tab:IsShown(),"decoration displaced tab access")
+    wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
+    assert(mark:IsShown() and tab:GetWidth()==withMark and tab.naturalWidth==natural)
+  end
+  checkMark(guild,"guild")
   menu().Whispers.click()
   active(W)
+  checkMark(W,"whispers")
+  assert(not guild.minimizedTab.roomMark:IsShown(),"inactive room retained the active glyph")
   menu().Party.click()
   active(party)
+  checkMark(party,"party")
+  do
+    local wasGrouped=partyActive
+    partyActive=true;partyRaid=false;Party:RefreshRoster();drain()
+    partyRaid=true;Party:RefreshRoster()
+    wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
+    assert(party.minimizedTab:GetText()=="Raid" and party.minimizedTab.roomMark.roomGlyph=="raid",
+      "active conversion showed inconsistent title and icon before next tick")
+    partyRaid=false;Party:RefreshRoster()
+    wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
+    assert(party.minimizedTab:GetText()=="Party" and party.minimizedTab.roomMark.roomGlyph=="party")
+    partyActive=wasGrouped;Party:RefreshRoster();drain()
+  end
   wm:LayoutRoomTabs(ui.dock,140,900)
   local original=W:CreateWorkspace("Guild friends")
   local id=original.hostId
@@ -386,7 +426,11 @@ do
   assert(old and old.state=="Closed")
   local firstLauncher=buttons[id]
   assert(firstLauncher and firstLauncher:IsVisible() and not firstLauncher.badge:IsShown(),"closed custom room missing a quiet shortcut")
+  original:RenameWorkspace("Renamed friends")
+  wm:LayoutRoomTabs(ui.dock,140,890,"frameWidth")
+  assert(firstLauncher:GetText()=="Renamed friends","width update restored a stale workspace title")
   assert(W:RemoveWorkspace(id))
+  wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
   assert(not firstLauncher:IsShown(),"removed custom room left a shortcut")
   local replacement=W:CreateWorkspace("Raid friends")
   assert(replacement==original and replacement.hostId==id,"fixture missed pooled group reuse")
@@ -394,11 +438,19 @@ do
   old.click()
   assert(not replacement.hub:IsShown(),"stale menu reopened a replacement group with the same ID and shell")
   local borrowed=buttons[id]
+  wm:LayoutRoomTabs(ui.dock,140,890,"frameWidth")
   assert(borrowed==firstLauncher,"pooled workspace discarded its reusable launcher")
   assert(borrowed:IsVisible() and borrowed:GetText()=="Raid friends","reused launcher retained the previous label")
   click(borrowed)
   active(replacement)
+  checkMark(replacement,"whispers")
   assert(replacement.hub:IsShown() and not borrowed:IsShown(),"launcher did not open its current group")
+  local tab=replacement.minimizedTab
+  local natural=tab:GetWidth()
+  wm:LayoutRoomTabs(ui.dock,140,60,"frameWidth")
+  assert(ui.dock.roomOverflow==tab and tab:GetWidth()<natural,"selected room did not compact")
+  wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
+  assert(not ui.dock.roomOverflow and tab:GetWidth()==natural and tab.tabWidth==natural,"selected room stayed compact")
   replacement:CloseMessages()
   assert(W:RemoveWorkspace(id))
   assert(not borrowed:IsShown() and not menu()["Raid friends"],"deleted group left a ghost launcher")
@@ -423,7 +475,7 @@ do
   entry.click()
   local group=assert(W.workspaces[cold],"saved group did not allocate on click")
   active(group)
-  assert(group.hub:IsShown() and not launcher:IsShown() and menu()["Saved group"].state=="Open")
+  assert(group.hub:IsShown() and not launcher:IsShown() and menu()["Saved group"].state=="In main chat")
   click(W.minimizedTab);active(W)
   assert(group.minimizedTab:IsVisible() and not launcher:IsShown())
   group:CloseMessages()
@@ -449,9 +501,10 @@ do
   config.InspectWindow=inspect
   assert(opened=="main","empty room menu missed General settings")
   cfg.enabled,pcfg.enabled,currentGuildName=true,true,member
+  click(W.minimizedTab);wm:PopOutRoomTab(W)
+  assert(menu().Whispers.state=="Floating")
   fonts.CreateContextMenu=create
 end
-click(W.minimizedTab);wm:PopOutRoomTab(W)
 G:CloseRoom();Party:CloseRoom()
 local cfg=Core.db.profile.partyChat
 cfg.enabled=false;wm:WindowAvailabilityChanged()
@@ -478,12 +531,61 @@ first.unread=1;second.unread=3
 wb.slidingMessageFrame.state.scrollAtBottom=false
 W:UpdateBadges()
 assert(W.minimizedTab.badge:GetText()=="4","Whispers did not total the two conversations")
+do
+  drain()
+  local dock,mixin=ui.dock,Core.Components.ChatDockMixin
+  local previous,width={},dock:GetWidth()
+  for _,key in ipairs({"ScheduleTabOrder","UpdateTabOrder","LayoutDockedTabs","GetOrderedDockFrames","LayoutTabViewport"}) do
+    previous[key]=dock[key] or false
+    dock[key]=mixin[key]
+  end
+  function dock:GetOrderedDockFrames() return {} end
+  function dock:LayoutTabViewport() end
+  local order,records,saved=W.hubOrder,W.records,Core.db.char.messageWorkspaces
+  local groups,visits,sorts=W.WorkspaceGroups,0,0
+  Core.db.char.messageWorkspaces={}
+  for i=1,8 do Core.db.char.messageWorkspaces["group"..i]={name="Saved "..i} end
+  function W:WorkspaceGroups() sorts=sorts+1;return groups(self) end
+  W.hubOrder={a,b}
+  for i=3,12 do W.hubOrder[i]={} end
+  W.records=setmetatable({},{__index=function(_,key)visits=visits+1;return records[key] end})
+  local function resize(n)
+    dock:SetWidth(n)
+    dock:ScheduleTabOrder("frameWidth")
+    drain()
+  end
+  dock:UpdateTabOrder()
+  assert(visits==12 and sorts==1,"missing warmup scans")
+  visits,sorts=0,0
+  for i=1,108 do resize(280+i*4) end
+  assert(visits==0 and sorts==0,"width-only scans: "..visits.." visits, "..sorts.." sorts")
+  resize(60)
+  assert(not W.minimizedTab:IsShown() and shortcut.unreadCount==4)
+  dock:ScheduleTabOrder("frameWidth")
+  first.unread=2;wm:RefreshMinimizedTabs();drain()
+  assert(shortcut.unreadCount==5,"pending width update discarded new unread")
+  first.unread=0
+  dock:ScheduleTabOrder("frameWidth");dock:ScheduleTabOrder();drain()
+  assert(shortcut.unreadCount==3,"coalesced refresh lost read")
+  first.unread=1
+  dock:ScheduleTabOrder();resize(900)
+  assert(W.minimizedTab:IsShown() and W.minimizedTab.unreadCount==4 and shortcut.unreadCount==0)
+  assert(visits==36 and sorts==3,"unexpected full refresh count")
+  wm.roomTabFontRevision=(wm.roomTabFontRevision or 0)+1
+  resize(850)
+  assert(visits==48 and sorts==4 and W.minimizedTab.fontRevision==wm.roomTabFontRevision,"width update reused old title metrics")
+  W.hubOrder,W.records,W.WorkspaceGroups=order,records,groups
+  Core.db.char.messageWorkspaces=saved
+  for key,value in pairs(previous) do dock[key]=value or nil end
+  dock:SetWidth(width)
+  wm:LayoutRoomTabs(dock,140,520)
+end
 local oldTitle,oldLine=ChatFrame1Tab,GameTooltip.AddLine
 ChatFrame1Tab={chatFrame=ChatFrame1,titleIcon=CreateFrame("Frame")}
 local hints={}
 function GameTooltip:AddLine(line)hints[line]=true end
 W.minimizedTab:GetScript("OnEnter")(W.minimizedTab)
-assert(hints["Click General’s icon for the next unread room."],"the unread tab did not explain how to cycle")
+assert(hints["Click the bubbles for the next unread room."],"the unread tab did not explain how to cycle")
 W.minimizedTab:GetScript("OnLeave")(W.minimizedTab)
 guild.hubTitleButton:GetScript("OnEnter")()
 assert(hints["Drag this title onto General to minimize."],"title did not explain the drop target")

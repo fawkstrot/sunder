@@ -182,7 +182,10 @@ function P:RefreshRoster()
   elseif initial then self.sessionKey=saved.lastSessionKey or "party:0";self.currentGuild=self.sessionKey end
   local changedLabel=self.raid~=raid
   self.groupInitialized=true;self.leftSinceRefresh=nil;self.grouped=active;self.raid=raid;self.channel=channel()
-  if changedLabel and not self.room then Core.Components.WindowManager:RefreshMinimizedTabs() end
+  if changedLabel and Core.RefreshFeatureOptions then Core:RefreshFeatureOptions("home",true) end
+  if changedLabel and (not self.room or Core.Components.WindowManager:UsesMainGeometry(self.room)) then
+    Core.Components.WindowManager:RefreshMinimizedTabs()
+  end
   self.members=list;self.totalCount=#list;self.onlineCount=online;self.leader=leader;self.roles=roles;self.readyCount=ready
   for _,member in ipairs(list)do member.guildKey=self.sessionKey;theme():RememberPersonDetails(member.name,member)end
   theme():QueuePersonRefresh()
@@ -424,7 +427,11 @@ function P:OnEnable()
     self.messageFilter=self.messageFilter or function(frame,event)return self:FilterMessage(frame,event)end
     for _,event in ipairs({"CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_RAID_WARNING","CHAT_MSG_INSTANCE_CHAT","CHAT_MSG_INSTANCE_CHAT_LEADER"})do ChatFrame_AddMessageEventFilter(event,self.messageFilter)end
   end
-  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function()if self.room then self:LayoutRoomChrome();self.room:LayoutHub()end end)
+  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+    -- RoomAccess resizes the active room. Floating rooms have their own bounds.
+    if key=="frameWidth" or key=="frameHeight" then return end
+    if self.room then self:LayoutRoomChrome();self.room:LayoutHub()end
+  end)
   Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER,function()if self.room and not self.room.tabMinimized then if self.room.minimized then self.room:SetMinimized(false,true)end;self.room.hubOverlay:Show()end end)
   Core:Subscribe(Constants.EVENTS.LOCK_MOVER,function()if self.room then self.room:StopHubMove();self.room.hubResize:FinishResize();self.room.hubOverlay:Hide()end end)
   Core.db.RegisterCallback(self,"OnDatabaseShutdown",function()self:SaveHistory()end)

@@ -147,6 +147,10 @@ MenuUtil = {CreateContextMenu=function(owner, build) build(owner,menu) end}
 core:GetModule("Fonts").CreateContextMenu = function(_, ...) MenuUtil.CreateContextMenu(...) end
 core.Components.WindowManager = {
   standardWindowNames={main="General"},
+  RoomGlyph=function(_,id,owner)
+    assert(id=="party" and owner==modules.PartyChat)
+    return owner.raid and "raid" or "party"
+  end,
   AddApplyWindowSizeAction=function(_,parent,source)
     assert(source==nil,"Minimap actions must target the default main window")
     table.insert(parent,"window actions")
@@ -252,7 +256,14 @@ for _,key in ipairs({"whispers","favorites","guild","party","search","history","
   local option=home[key]
   assert(option.width=="relative" and option.relWidth*440>=180 and 2*option.relWidth<1,
     "Keep Home shortcuts paired at compact and default widths")
-  assert(#option.name<=16,"Keep the English Home action labels concise")
+  local name=type(option.name)=="function" and option.name() or option.name
+  assert(#name<=16,"Keep the English Home action labels concise")
+  if key=="party" then
+    assert(name=="Open Party Chat")
+    modules.PartyChat.raid=true
+    assert(option.name()=="Open Raid Chat" and #option.name()<=16)
+    modules.PartyChat.raid=false
+  end
 end
 -- Ace lends the same top-level widget to other addons. Restrict resizing only
 -- during our use, without assuming the original dimensions were Ace defaults.

@@ -109,6 +109,28 @@ local function ensureCopyWindow()
   Core:GetModule("Ellesmere"):SkinWindow(copyFrame, {copyTextBox})
 end
 
+function ChatCopy:ShowWebAddress(address)
+  if not self.webFrame then
+    local window, box = AceGUI:Create("Frame"), AceGUI:Create("EditBox")
+    window:SetTitle(L("Copy web address"))
+    window:SetStatusText(L("Press Ctrl+C to copy, then close this window."))
+    window:EnableResize(false)
+    window:SetWidth(440)
+    window:SetHeight(118)
+    window:SetLayout("List")
+    window:SetCallback("OnClose", function(widget) widget:Hide() end)
+    box:DisableButton(true)
+    box:SetFullWidth(true)
+    window:AddChild(box)
+    Core:GetModule("Ellesmere"):SkinWindow(window, {box})
+    self.webFrame, self.webBox = window, box
+  end
+  self.webBox:SetText(address)
+  self.webFrame:Show()
+  self.webBox:SetFocus()
+  self.webBox:HighlightText()
+end
+
 function ChatCopy:ShowText(title, text)
   ensureCopyWindow()
   copyFrame:SetTitle(title)

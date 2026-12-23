@@ -1,6 +1,8 @@
 # Item protection
 
-Open **Item Protection** or use `/sunder items`. The summary separates saved copies from active native locks. **Protect a bag item** identifies a copy by bag and slot. Check **Saved copies** for its status, then uncheck a copy to remove its protection.
+Open **Item Protection** or use `/sunder items`. The summary separates saved copies from active native locks. **Protect a bag item** identifies a copy by bag and slot. Check **Saved copies** for its status. Uncheck a copy to remove its protection.
+
+When protection is enabled and a saved copy lacks a confirmed active lock, choose **Needs attention** to see the reason for each affected copy. This view is read-only. Choose **All copies** to manage protection. The filter disappears when the last issue clears.
 
 **Bag padlocks** offers **Off**, **On hover** and **Always**. Saved copies keep their badges when padlocks are off. **Show protection in item tooltips** is independent. Changing either control leaves the saved items and native locks intact.
 

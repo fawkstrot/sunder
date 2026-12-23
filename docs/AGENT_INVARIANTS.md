@@ -119,6 +119,12 @@ Nameplates.lua owns optional native friendly-nameplate preferences through capab
 
 ## Navigation, resizing and search
 
+Resolve floating and selected room icons through WindowManager. Update the visible Home shortcut and caption using the same room mode when Party converts to Raid or back. Keep other controls and drafts in place. Preserve all labels, unread counts, controls and the selected room before allocating optional icon space. A confirmed dock width change may reuse prepared data, but must refit the row. Rebuild on data, identity, title font or unknown changes. Pointer feedback on a favorite must not reflow the list.
+
+First new follows the earliest retained live receipt for the current period of reading back. Preserve the target while queued batches drain and cancel stale clicks or evictions. Keep both reading actions and the resize grip unobstructed. Search context validates the original result and isolates the conversation before reading bounded neighbors. Treat away and busy replies as private and show only the match when a mixed source lacks a reliable conversation key. Preserve click-to-copy and the caller's results page without reopening a recipient.
+
+Web links are display-only markup over accessible plain chat. Keep transcripts, native links, protected values and drafts intact. Only a verified click may focus the selected-address popup. Never launch an arbitrary URL or write the clipboard. Item Protection review reads saved copy status and never owns a lock.
+
 WindowManager owns unread text, the steady gold glow and the single bounded animation behind it. Keep the digits fully opaque. A live arrival can animate only the visible owner. Preserve the Unread filter zero and hide other zero counts. Clear animation and identity on read or reuse. Give sample and live filters distinct identities, even at equal counts. Do not start animation on refresh, replay, selection or transfer.
 
 Count only accepted live arrivals while reading older messages. Jump to latest clears the count. Keep clipping separate from input and leave space for pinned days during paging. Notification jumps belong to the newest click and its exact message. Never match repeated text alone. Cancel stale presses on recycled notification rows and prevent old cues from following a new recipient.

@@ -82,7 +82,7 @@ Core.Components.CreateRoomChrome=function(self,hub)
   local mark = chrome:CreateTexture(nil, "ARTWORK")
   local iconSize = self:ToolbarIconSize()
   mark:SetSize(iconSize, iconSize); mark:SetPoint("LEFT", chrome, "LEFT", 34, 0)
-  mark:SetTexture(Core.Components.WindowManager.CHAT_TITLE_TEXTURE)
+  Core.Components.WindowManager:ApplyRoomIcon(mark,self)
   mark:SetVertexColor(0.84, 0.66, 0.38)
   self.hubChrome, self.hubMark = chrome, mark
   local rule = chrome:CreateTexture(nil, "BORDER")
@@ -425,7 +425,6 @@ function W:AddHubTab(frame)
     tab.favoriteButton:SetSize(20, 22); tab.favoriteButton.icon:SetSize(15, 15); tab.favoriteButton:SetPoint("LEFT", 3, 0)
   end
   tab.favoriteButton:SetScript("OnClick",tab.favoriteAction)
-  tab.favoriteButton:SetScript("OnLeave", function () tab.favoriteButton.hovered=nil;Core.Components.WindowManager:RefreshAction(tab.favoriteButton);W:UpdateBadges(); GameTooltip:Hide() end)
   self:ConfigureTabPin(tab, W.records[frame], tab.pinAction)
   if not tab.conversationPressHook then
     tab.conversationPressHook = true
@@ -450,8 +449,9 @@ function W:AddHubTab(frame)
     else self:SelectConversation(frame, false, skipInput) end
   end)
   tab:SetScript("OnEnter", function ()
-    GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT")
-    GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(W:ConversationLabel(frame)), 1, 1, 1)
+    local record=W.records[frame]
+    local person=record and frame.chatType=="WHISPER" and W:PersonDetails(record.target or record.key)
+    Core.Components.WindowManager:BeginPersonTooltip(tab,"ANCHOR_TOPLEFT",W:ConversationLabel(frame),person)
     if frame.chatType=="BN_WHISPER" then
       GameTooltip:AddLine(W:AccountTag(frame) or L("Battle.net recipient unavailable"))
     end

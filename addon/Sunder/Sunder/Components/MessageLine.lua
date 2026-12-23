@@ -395,6 +395,12 @@ function MessageLineMixin:SetDateBoundary(receipt,previous,first)
   self:UpdateFrame()
 end
 
+function MessageLineMixin:SetNewBoundary(visible)
+  if self.hasNewBoundary == visible then return end
+  self.hasNewBoundary = visible
+  self:UpdateFrame()
+end
+
 function MessageLineMixin:UpdateFrame()
   local frameWidth,clearance = layoutMetrics(self)
   local leftPadding = Core.Components.WindowManager:BodyPadding()
@@ -421,6 +427,18 @@ function MessageLineMixin:UpdateFrame()
     self.dateDivider:ClearAllPoints()
     self.dateDivider:SetPoint("TOPLEFT",self,"TOPLEFT",leftPadding,0)
     dateHeight=self.dateDivider:Present(self.sunderDateLabel,textWidth)
+  end
+  if self.hasNewBoundary then
+    if not self.newDivider then self.newDivider=Dates:Create(self) end
+    local marker=self.newDivider
+    local color=Core:GetThemeColor("unreadMessageSeparatorColor") or Constants.COLORS.apache
+    marker.label:SetTextColor(color.r,color.g,color.b,1)
+    marker.left:SetColorTexture(color.r,color.g,color.b,.45)
+    marker.right:SetColorTexture(color.r,color.g,color.b,.45)
+    marker:SetPoint("TOPLEFT",self,"TOPLEFT",leftPadding,-dateHeight)
+    dateHeight=dateHeight+marker:Present(Core:Localize("New messages"),textWidth)
+  elseif self.newDivider then
+    self.newDivider:Hide()
   end
   self.sunderDateHeight=dateHeight
   if self.whisperJumpFlash then
@@ -466,6 +484,8 @@ local function CreateMessageLinePool(parent,renderer)
       -- Reset all animations and timers
       if message.whisperJumpFlash then message.whisperJumpFlash:StopJump() end
       message.whisperSourceToken=nil
+      message.hasNewBoundary=nil
+      if message.newDivider then message.newDivider:Hide() end
       message:QuickHide()
       message:SetScript("OnEnter",nil);message:SetScript("OnLeave",nil)
       message.text:ClearText()

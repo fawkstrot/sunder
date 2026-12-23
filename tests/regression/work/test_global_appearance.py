@@ -254,7 +254,12 @@ assert(not tab.titleIcon:IsShown() and tab.conversationIcon.points.LEFT.x==4 and
 tab.conversationIcon:Hide()
 tab:SetUnreadCount(0);assert(not tab.unreadText:IsShown() and tab.Text.points.LEFT.x==22)
 ChatFrame2=CreateFrame("Frame","ChatFrame2",UIParent)
-local combat=makeTab(ChatFrame2);combat:UpdateTextLayout();assert(combat.titleIcon.texture:find("read.tga",1,true))
+local combat=makeTab(ChatFrame2);combat:UpdateTextLayout()
+assert(combat.titleIcon.texture:find("combat-log.tga",1,true),"automatic Combat Log should use the page")
+Core.db.profile.chatTabIconOverrides.ChatFrame2="read"
+combat:UpdateTextLayout();assert(combat.titleIcon.texture:find("read.tga",1,true),"explicit native override lost")
+Core.db.profile.chatTabIconOverrides.ChatFrame2=nil
+combat:UpdateTextLayout()
 local wm=Core.Components.WindowManager
 local oldCycle,oldMenu,oldModule=wm.CycleUnreadRooms,wm.ShowRoomMenu,Core.GetModule
 local cycles,selections,copies,drags,menus,maximized,nativeMenus=0,0,0,0,0,0,0

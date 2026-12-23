@@ -127,7 +127,8 @@ local function buildSources(request)
     local lines = type(record) == "table" and record.lines
     if type(lines) ~= "table" or seen[lines] then return end
     seen[lines] = true
-    local source = {label = plainText(label) or "Saved history", key = key, context = context, lines = lines, count = #lines}
+    local source = {label = plainText(label) or "Saved history", key = key, context = context,
+      record = record, lines = lines, count = #lines}
     sources[#sources + 1] = source
     return source
   end
@@ -135,8 +136,15 @@ local function buildSources(request)
     if not frame or not frame.GetNumMessages or not frame.GetMessageInfo then return end
     local target = frame.chatTarget
     if frame.isTemporary and (not frame.inUse or not readable(target)) then return end
-    sources[#sources + 1] = {label = plainText(label) or "Chat", key = key, context = context, native = frame,
+    local source = {label = plainText(label) or "Chat", key = key, context = context, native = frame,
       count = frame:GetNumMessages() or 0, temporary = frame.isTemporary, target = target, kind = frame.chatType}
+    for _, name in ipairs({"GuildChat", "PartyChat"}) do
+      local owner = Core:GetModule(name, true)
+      if owner and owner.frame == frame and owner.currentGuild then
+        source.owner, source.session = owner, owner.currentGuild
+      end
+    end
+    sources[#sources + 1] = source
   end
   local function groupContext(record)
     local key = type(record) == "table" and readString(record.key)
@@ -146,9 +154,11 @@ local function buildSources(request)
   if request.scope == "window" then
     local context = request.archive and "window" or nil
     addNative(request.label, request.frame, "1", context)
-    addSaved(request.label, request.archive, "2", context)
+    local source = addSaved(request.label, request.archive, "2", context)
+    if source then source.archiveKey = request.archiveKey end
   elseif request.scope == "archive" then
-    addSaved(request.label, request.archive, "archive")
+    local source = addSaved(request.label, request.archive, "archive")
+    if source then source.archiveKey = request.archiveKey end
   else
     local character = Core.db.char or {}
     local journal = addSaved("Conversation log", SunderConversationLog, "1")
@@ -159,17 +169,22 @@ local function buildSources(request)
         local identity = readString(key)
         local context = identity and identity:match("^[A-Z_]+:.+$") and "peer:"..identity
         local source = addSaved("Whisper: "..target, record, "2"..tostring(key), context)
-        if source and context then source.peer = identity end
+        if source then source.peer, source.archiveKey = context and identity, key end
       end
     end
-    local function addRoom(label, record, key, context)
+    local function addRoom(label, record, key, field, index)
+      local context = field ~= "guildRoomHistory" and groupContext(record) or nil
       local source = addSaved(label, record, key, context)
-      if source then source.room = true end
+      if source then
+        source.room, source.session = field, record.key
+        source.archiveIndex = index
+        if index then source.archiveSize = #character[field] end
+      end
     end
-    addRoom("Guild", character.guildRoomHistory, "3")
-    addRoom("Current group", character.partyRoomHistory, "4", groupContext(character.partyRoomHistory))
+    addRoom("Guild", character.guildRoomHistory, "3", "guildRoomHistory")
+    addRoom("Current group", character.partyRoomHistory, "4", "partyRoomHistory")
     for index, record in ipairs(character.partyRoomArchive or {}) do
-      addRoom("Previous group", record, "5"..string.format("%09d", index), groupContext(record))
+      addRoom("Previous group", record, "5"..string.format("%09d", index), "partyRoomArchive", index)
     end
     addNative("Combat Log (this session)", ChatFrame2, "6")
   end
@@ -178,13 +193,14 @@ end
 
 local function readHit(source, index, terms)
   local line, text, red, green, blue, receipt, person, count
+  local typeID, accessID, lineID
   if source.native then
     local target = source.native.chatTarget
     if source.temporary and (not source.native.inUse or not readable(target)
       or target ~= source.target or source.native.chatType ~= source.kind) then return end
     count = source.native:GetNumMessages()
     if index > count then return end
-    text, red, green, blue = source.native:GetMessageInfo(index)
+    text, red, green, blue, typeID, accessID, lineID = source.native:GetMessageInfo(index)
   else
     line = source.lines[index]
     if type(line) ~= "table" then return end
@@ -211,6 +227,11 @@ local function readHit(source, index, terms)
     hit.text = plain
     hit.red, hit.green, hit.blue = readNumber(red), readNumber(green), readNumber(blue)
     hit.person = person
+    hit.typeID, hit.accessID, hit.lineID = readNumber(typeID), readNumber(accessID), readNumber(lineID)
+    if hit.lineID and hit.lineID <= 0 then hit.lineID = nil end
+    local buffer = source.native.historyBuffer
+    local entry = buffer and buffer:GetEntryAtIndex(count - index + 1)
+    if readable(entry) and type(entry) == "table" then hit.entry = entry end
   end
   return hit, plain
 end
@@ -306,6 +327,102 @@ function ChatCopy:CancelSearch()
   self.messageSearch = nil
 end
 
+-- A mixed journal can interleave many peers. Never infer private identity
+-- from a sender label, or let an unkeyed whisper collect other whispers.
+local function journalConversation(hit, text)
+  local peer = readString(hit.line.peer)
+  if peer and peer:match("^[A-Z_]+:.+$") then return "peer:"..peer end
+  if not readable(hit.line.peer) or hit.line.peer then return end
+  local channel = text:match("^%[([^%[%]]+)%] ")
+  if not channel or channel == "Afk" or channel == "Dnd" or channel:lower():find("whisper", 1, true) then return end
+  -- These headings carry no group, guild, club or specific channel identity.
+  if channel == "Group" or roomChannels[channel] or channel == "Officer" or channel == "Channel"
+    or channel == "Communities channel" or channel == "Raid warning"
+    or channel:match("^Battleground") or channel == "Bn conversation" then return end
+  return "channel:"..channel
+end
+
+local function needsNativePeer(hit)
+  if hit.source.temporary or hit.source.owner or (hit.accessID and hit.accessID > 0) then return false end
+  for _, kind in ipairs({"WHISPER", "WHISPER_INFORM", "BN_WHISPER", "BN_WHISPER_INFORM", "AFK", "DND", "CHANNEL",
+    "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER",
+    "BATTLEGROUND", "BATTLEGROUND_LEADER", "GUILD", "OFFICER", "COMMUNITIES_CHANNEL", "BN_CONVERSATION"}) do
+    local info = ChatTypeInfo and ChatTypeInfo[kind]
+    if info and info.id == hit.typeID then return true end
+  end
+  return false
+end
+
+local function currentSource(source)
+  if source.native then
+    return not source.owner or (source.owner.frame == source.native and source.owner.currentGuild == source.session)
+  end
+  if source.record.lines ~= source.lines then return false end
+  if source.isJournal then return SunderConversationLog == source.record end
+  if source.room then
+    local record = Core.db.char and Core.db.char[source.room]
+    if source.archiveIndex and record then
+      -- PartyHistory prepends new groups. Revalidate in constant time.
+      record = record[source.archiveIndex + #record - source.archiveSize]
+    end
+    return record and record.lines == source.lines and record.key == source.session
+  end
+  if source.archiveKey then
+    local archives = Core.db.char and Core.db.char.whisperArchive
+    local archive = archives and archives[source.archiveKey]
+    return archive and archive.lines == source.lines
+  end
+  return true
+end
+
+-- Confirm the exact occurrence at its original position. Searching by text
+-- or time after eviction could silently select another identical message.
+function ChatCopy:MessageContext(result)
+  local state = self.messageSearch
+  local hit = state and state.pageHits and state.pageHits[result]
+  if not hit or not currentSource(hit.source) then return end
+  local source, index = hit.source, hit.index
+  local empty = {}
+  local current, text = readHit(source, index, empty)
+  if not current or current.line ~= hit.line or current.receipt ~= hit.receipt or text ~= result.text then return end
+  if source.native then
+    local anchor = hit.entry or hit.lineID or hit.person
+    if not anchor or anchor ~= (current.entry or current.lineID or current.person)
+      or current.typeID ~= hit.typeID or current.accessID ~= hit.accessID or current.lineID ~= hit.lineID then return end
+  end
+  local selected = resultFor(current, state.terms)
+  selected.selected = true
+  local rows = {selected}
+  if source.native and needsNativePeer(hit) then return rows end
+  local conversation = source.isJournal and journalConversation(current, text)
+  if source.isJournal and not conversation then
+    local mirror = hit.mirror
+    if not mirror or not currentSource(mirror.source) then return rows end
+    local other, body = readHit(mirror.source, mirror.index, empty)
+    if not other or other.line ~= mirror.line or journalMirrorKey(other, body) ~= journalMirrorKey(current, text) then
+      return rows
+    end
+    source, index = mirror.source, mirror.index
+  end
+  local count = source.native and source.native:GetNumMessages() or #source.lines
+  for direction = -1, 1, 2 do
+    local found = 0
+    for distance = 1, math.floor((SEARCH_BATCH_SIZE - 1) / 2) do
+      local position = index + direction * distance
+      if position < 1 or position > count then break end
+      local neighbor, body = readHit(source, position, empty)
+      if neighbor and (not conversation or journalConversation(neighbor, body) == conversation)
+        and (not source.native or source.temporary
+          or (neighbor.typeID == hit.typeID and neighbor.accessID == hit.accessID)) then
+        table.insert(rows, direction < 0 and 1 or #rows + 1, resultFor(neighbor, empty))
+        found = found + 1
+        if found == 2 then break end
+      end
+    end
+  end
+  return rows
+end
+
 -- Scan in batches, retaining one reference per saved hit rather than one copy
 -- of its text. The heap provides deterministic chronological pages without
 -- having to sort or rescan the full archive when the user moves between pages.
@@ -316,9 +433,11 @@ function ChatCopy:SearchMessages(request, complete)
   local state = self.messageSearch
   local reuse = state and state.ready and state.page ~= page and state.pageSize == pageSize and state.query == query and state.scope == request.scope
     and state.frame == request.frame and state.archive == request.archive and state.label == request.label
+    and state.archiveKey == request.archiveKey
   if not reuse then
     state = {
-      query = query, scope = request.scope, frame = request.frame, archive = request.archive, label = request.label, pageSize = pageSize,
+      query = query, scope = request.scope, frame = request.frame, archive = request.archive,
+      archiveKey = request.archiveKey, label = request.label, pageSize = pageSize,
       terms = searchTerms(query), sources = buildSources(request), heap = {}, ordered = {}, count = 0,
     }
     self.messageSearch = state
@@ -342,7 +461,13 @@ function ChatCopy:SearchMessages(request, complete)
       return
     end
     local results = {}
-    for index = first, last do results[#results + 1] = resultFor(state.ordered[index], state.terms) end
+    state.pageHits = {}
+    for index = first, last do
+      local hit = state.ordered[index]
+      local result = resultFor(hit, state.terms)
+      results[#results + 1] = result
+      state.pageHits[result] = hit
+    end
     complete(results, state.count, state.page)
   end
 
@@ -351,7 +476,7 @@ function ChatCopy:SearchMessages(request, complete)
     return
   end
 
-  local sourceIndex, index, seen, journalCopies = 1, nil, {}, {}
+  local sourceIndex, index, seen, journalCopies, uniqueRoom = 1, nil, {}, {}, {}
   local function scan()
     if not current() then return end
     local remaining = SEARCH_BATCH_SIZE
@@ -363,7 +488,13 @@ function ChatCopy:SearchMessages(request, complete)
         if hit and isNewOccurrence(seen, hit, plain) then
           local key = journalMirrorKey(hit, plain)
           local copies = key and journalCopies[key] or 0
-          if key and source.isJournal then journalCopies[key] = copies + 1 end
+          if key and source.isJournal then
+            journalCopies[key] = copies + 1
+            if not readString(hit.line.peer) then uniqueRoom[key] = copies == 0 and hit or nil end
+          elseif source.room and uniqueRoom[key] then
+            -- A second room occurrence invalidates the first pairing.
+            uniqueRoom[key].mirror = copies == 1 and hit or nil
+          end
           if key and not source.isJournal and copies > 0 then
             journalCopies[key] = copies - 1
           else

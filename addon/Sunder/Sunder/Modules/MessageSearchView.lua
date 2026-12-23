@@ -81,6 +81,18 @@ local function resultRow(view, index)
   if view.rows[index] then return view.rows[index] end
   local row = CreateFrame("Button", nil, view.child)
   view.rows[index] = row
+  row.accent = row:CreateTexture(nil, "BACKGROUND")
+  row.accent:SetAllPoints()
+  row.showContext = WM:CreateTextAction(row, Core:Localize("Show context"), function()
+    local pressed = row.contextPress
+    row.contextPress = nil
+    if pressed and pressed == row.result then view:ShowContext(pressed) end
+  end)
+  row.showContext:SetScript("OnMouseDown", function() row.contextPress = row.result end)
+  row.showContext:SetScript("OnHide", function(button)
+    row.contextPress = nil
+    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+  end)
   row.source = row:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
   row.source:SetWordWrap(false)
   row.stamp = row:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
@@ -112,6 +124,25 @@ local function resultRow(view, index)
     if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
   end)
   return row
+end
+
+local function layoutNavigation(action, back, size, height, available)
+  local label = action:GetFontString()
+  font(label, size, "CENTER", height)
+  if not action.arrow then
+    local arrow = action:CreateTexture(nil, "ARTWORK")
+    action.arrow = arrow
+    arrow:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\"..(back and "left" or "right")..".tga")
+    arrow:SetSize(10, 10)
+    arrow:SetPoint(back and "LEFT" or "RIGHT", back and 5 or -5, 0)
+    label:ClearAllPoints()
+    label:SetPoint("TOPLEFT", action, "TOPLEFT", back and 18 or 6, -1)
+    label:SetPoint("BOTTOMRIGHT", action, "BOTTOMRIGHT", back and -6 or -18, 1)
+  end
+  local r, g, b = theme():InterfaceAccent()
+  action.arrow:SetVertexColor(r, g, b)
+  label:SetTextColor(r, g, b)
+  action:SetSize(math.min(available, WM:TextWidth(label, action:GetText(), size) + 28), height)
 end
 
 local function showRows(view, reset)
@@ -150,12 +181,26 @@ local function showRows(view, reset)
     row.body:SetText(preview(result))
     row.body:SetTextColor(.91, .93, .96)
     local height = vertical * 2 + detail + 5 + math.max(bodySize, row.body:GetStringHeight())
+    local red, green, blue = theme():InterfaceAccent()
+    row.accent:SetColorTexture(red, green, blue, .14)
+    row.accent:SetShown(result.selected == true)
+    local action = row.showContext
+    action:SetShown(not view.returnPage)
+    if not view.returnPage then
+      local actionHeight = math.max(24, detail + 8)
+      action:ClearAllPoints()
+      action:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -inset, vertical - 3)
+      layoutNavigation(action, false, detail + 1, actionHeight, width - 2 * inset)
+      height = height + actionHeight
+    elseif result.selected then
+      view.matchTop, view.matchHeight = top, height
+    end
     row:SetHeight(height)
     top = top + height
   end
   for index = #view.results + 1, #view.rows do
     local row = view.rows[index]
-    row.result, row.pressedResult = nil, nil
+    row.result, row.pressedResult, row.contextPress = nil, nil, nil
     row:Hide()
   end
   child:SetHeight(math.max(1, top))
@@ -164,6 +209,7 @@ local function showRows(view, reset)
 end
 
 local function showCount(view)
+  if view.returnPage then return end
   local count = view.count
   if not count or count == 0 then return view.status:SetText("") end
   if count == 1 then return view.status:SetText(view.hasQuery and "1 match" or "1 message") end
@@ -195,7 +241,8 @@ local function layout(view)
   -- A separate Whispers type size can exceed the native tab minimum.
   view.minimumWorkspaceWidth = footerWidth + view.detailSize * 6
   -- Empty hints use the interface font, which can be larger than messages.
-  local rowHeight = math.max(5, pad) * 2 + view.detailSize + 5 + math.ceil(view.bodySize * 1.3)
+  local rowHeight = math.max(5, pad) * 2 + view.detailSize + 11 + math.ceil(view.bodySize * 1.3)
+    + math.max(24, view.detailSize + 8)
   local hintHeight = 2 * math.ceil(size * 1.3) + 8
   view.minimumContentHeight = headerHeight + pad + footerInset + 3 * controlHeight + 12 + math.max(rowHeight, hintHeight)
   local width, height = WM:ClampWindowSize(root:GetWidth(), root:GetHeight(), view)
@@ -267,8 +314,26 @@ local function layout(view)
   view.empty:SetTextColor(.69, .74, .81)
   view.empty:SetWidth(math.max(1, width - pad * 2 - 20))
   view.scroll:ClearAllPoints()
-  view.scroll:SetPoint("TOPLEFT", view.scopes, "BOTTOMLEFT", -pad, -4)
-  view.scroll:SetPoint("BOTTOMRIGHT", view.next, "TOPRIGHT", footerInset + 22, 4)
+  local browsing = not view.returnPage
+  view.field:SetShown(browsing)
+  view.scopes:SetShown(browsing)
+  view.previous:SetShown(browsing)
+  view.next:SetShown(browsing)
+  view.copy:SetShown(browsing)
+  view.status:SetShown(browsing)
+  view.back:SetShown(not browsing)
+  if browsing then
+    view.title:SetText("Search messages")
+    view.scroll:SetPoint("TOPLEFT", view.scopes, "BOTTOMLEFT", -pad, -4)
+    view.scroll:SetPoint("BOTTOMRIGHT", view.next, "TOPRIGHT", footerInset + 22, 4)
+  else
+    view.title:SetText(escape(view.returnPage.label))
+    view.back:ClearAllPoints()
+    view.back:SetPoint("TOPLEFT", header, "BOTTOMLEFT", pad, -pad)
+    layoutNavigation(view.back, true, size, controlHeight, width - 2 * pad)
+    view.scroll:SetPoint("TOPLEFT", view.back, "BOTTOMLEFT", -pad, -4)
+    view.scroll:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 22)
+  end
   showRows(view)
   view.layingOut = nil
 end
@@ -296,7 +361,7 @@ local function search(view, page)
   end
   ChatCopy:SearchMessages({
     query = query, scope = view.scope, frame = frame, archive = context.archive,
-    label = context.label, page = page, pageSize = PAGE_SIZE,
+    label = context.label, archiveKey = context.archiveKey, page = page, pageSize = PAGE_SIZE,
   }, function(results, count, currentPage)
     if requestID ~= view.requestID or not view.root:IsShown() then return end
     view.results, view.page, view.count = results, currentPage, count
@@ -418,7 +483,7 @@ local function createView()
   input:SetScript("OnEditFocusLost", updateFocus)
   input:SetScript("OnTextChanged", function()
     -- A queued edit notification can arrive after OnHide released the source.
-    if view.opening or not view.context or not root:IsShown() then return end
+    if view.opening or view.returnPage or not view.context or not root:IsShown() then return end
     local query = input:GetText() or ""
     if query == view.query then return end
     local hasText = query ~= ""
@@ -448,6 +513,28 @@ local function createView()
 
   local scroll = CreateFrame("ScrollFrame", nil, root)
   view.scroll = scroll
+  function view:ShowContext(result)
+    if self.returnPage then return end
+    self.returnPage = {results = self.results, scroll = scroll:GetVerticalScroll(), label = result.label}
+    input:ClearFocus()
+    self.results = ChatCopy:MessageContext(result) or {}
+    self.empty:SetText(Core:Localize("This message is no longer available."))
+    self.empty:SetShown(#self.results == 0)
+    layout(self)
+    local offset = 0
+    if #self.results > 0 then
+      offset = self.matchTop - math.max(0, (scroll:GetHeight() - self.matchHeight) / 2)
+    end
+    scroll:SetVerticalScroll(math.max(0, math.min(offset, self.child:GetHeight() - scroll:GetHeight())))
+  end
+  view.back = WM:CreateTextAction(root, Core:Localize("Back to results"), function()
+    local page = view.returnPage
+    if not page then return end
+    view.results, view.returnPage = page.results, nil
+    view.empty:Hide()
+    layout(view)
+    scroll:SetVerticalScroll(math.max(0, math.min(page.scroll, view.child:GetHeight() - scroll:GetHeight())))
+  end)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(1, 1)
   view.child = child
@@ -474,6 +561,7 @@ local function createView()
     view.resize:FinishResize()
     if root:IsShown() then return end
     ChatCopy:CancelSearch()
+    view.returnPage = nil
     view.context, view.query, view.count, view.results = nil, nil, nil, {}
     showRows(view, true)
   end)
@@ -492,6 +580,7 @@ local function open(scope, context)
   ChatCopy.searchView = view
   local sameSource = view.context and view.context.frame == context.frame and view.context.archive == context.archive
   view.context = context
+  view.returnPage = nil
   view.scope = scope
   view.opening = true
   if not sameSource then
@@ -516,7 +605,7 @@ local function nativeContext(frame)
   if frame.isTemporary and canaccessvalue and not canaccessvalue(target) then
     return {scope = "all"}
   end
-  return {scope = "window", frame = frame, archive = key and archives[key],
+  return {scope = "window", frame = frame, archive = key and archives[key], archiveKey = key,
     temporary = frame.isTemporary, target = target, kind = frame.chatType,
     label = ChatCopy.PlainMessageText(ChatCopy.GetFrameLabel(frame)) or "Chat"}
 end
@@ -531,6 +620,7 @@ function ChatCopy:ShowAllSearch(chatFrame)
   return self.searchView.root:IsShown()
 end
 
-function ChatCopy:ShowArchive(entry)
-  open("archive", {scope = "archive", archive = entry, label = entry.displayName or entry.target or entry.battleTag or "Whisper"})
+function ChatCopy:ShowArchive(entry, key)
+  open("archive", {scope = "archive", archive = entry, archiveKey = key,
+    label = entry.displayName or entry.target or entry.battleTag or "Whisper"})
 end

@@ -10,6 +10,8 @@ The CurseForge project is unlisted. Share the direct download page above. Other 
 
 Unread counts now glow gold. While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the message that prompted it. For a steady glow, open **Chat → Visibility** and set **Motion** to **Reduced** or **Off**.
 
+In the [unreleased build](addon/Sunder/CHANGELOG.md#unreleased), choose **First new** to resume reading at the first new message still in chat, or **Jump to latest** to catch up immediately. In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
+
 ## Get started
 
 Extract the clean ZIP into `Interface/AddOns`. For an existing ROTBOT Forever installation, use the manual upgrade bundle once to replace the previous addon with a data-only loader. Leave that loader enabled through the first Sunder login and a successful logout or reload. Restart WoW to discover a new folder. Later Lua updates can use `/reload`. See [migration](docs/MIGRATION.md).

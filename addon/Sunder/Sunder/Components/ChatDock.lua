@@ -380,7 +380,7 @@ function ChatDockMixin:Init(parent)
 
         if key == "frameWidth" or key == "headerBackgroundColor" or key == "backgroundFade" then
           self:SetWidth(Core.db.profile.frameWidth)
-          if key == "frameWidth" then self:ScheduleTabOrder() end
+          if key == "frameWidth" then self:ScheduleTabOrder(key) end
 
           backgroundColor = Core.db.profile.headerBackgroundColor
           if parent.windowSurfaceRegistered then Core.Components.WindowManager:ApplyNativeSurface(parent,self)else self:SetGradientBackground(backgroundColor,backgroundColor.a)end

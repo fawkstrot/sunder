@@ -269,3 +269,89 @@ assert(not bound.ENTER and not bound.NUMPADENTER and bound.F9 and bound["/"])
 press("F9"); assert(ChatFrameUtil.GetActiveWindow() == generalBox)
 """)
 print("Chat input bindings passed: General fallback, room-channel resets, slash commands, focused inputs, focus overrides and combat-safe rebinding.")
+
+# Exercise the shared transcript path and dispatch without global link overrides.
+web = LuaRuntime(unpack_returned_tuples=True)
+web.execute("""
+local gui = {}
+strfind, strsub = string.find, string.sub
+modules = {TextProcessing={}, Hyperlinks={}, ChatCopy={}, Ellesmere={SkinWindow=function() end}}
+modules.Fonts={StyleTooltip=function() end}
+GameTooltip={SetOwner=function() end,AddLine=function(self,label)self.label=label end,
+  Show=function(self)self.visible=true end,Hide=function(self)self.visible=false end}
+local core = {db={profile={whispers={}, emojisEnabled=true}}, Libs={AceGUI=gui}}
+function core:GetModule(name) return modules[name] end
+function core:Subscribe(event, fn) self[event]=fn end
+function core:Localize(text) return text end
+args = {core, {ACTIONS={}, EVENTS={HYPERLINK_CLICK="click", HYPERLINK_ENTER="enter", HYPERLINK_LEAVE="leave"}}, {}}
+function hooksecurefunc() end
+function SetItemRef(link) nativeLink=link end
+function canaccessvalue(value) return value~=secret or value==nil end
+function gui:Create(kind)
+  local widget = {frame={}}
+  function widget:SetText(value) self.text=value end
+  function widget:SetFocus() focused=self end
+  function widget:HighlightText() self.selected=self.text end
+  function widget:Show() self.visible=true end
+  function widget:Hide() self.visible=false end
+  function widget:SetCallback(event, fn) self[event]=fn end
+  local function noop() end
+  for _,name in ipairs({"SetTitle","SetWidth","SetHeight","SetLayout","SetStatusText",
+      "AddChild","DisableButton","EnableResize","SetFullWidth","SetLabel"}) do widget[name]=noop end
+  return widget
+end
+""")
+for module in ("TextProcessing", "ChatCopy", "Hyperlinks"):
+    web.execute((addon / "Sunder" / "Modules" / (module + ".lua")).read_text(encoding="utf-8"),
+                "Sunder", web.globals().args)
+web.execute("""
+local tp, copy = modules.TextProcessing, modules.ChatCopy
+modules.Hyperlinks:OnInitialize()
+modules.Hyperlinks:OnEnable()
+local function render(raw)
+  local result, source = tp:ProcessText(raw)
+  assert(source==raw)
+  return result
+end
+local function markup(url) return "|cff66ccff|Hsunderweb:"..url.."|h"..url.."|h|r" end
+local first, second = "HtTpS://example.org:8443/a_(b)?q=2&v=7#x", "DiScOrD.gg/A-b"
+assert(render("("..first.."), "..second.."!")=="("..markup(first).."), "..markup(second).."!")
+local query="https://example.org/path?q[]=1&b[]"
+assert(render("["..query.."].")=="["..markup(query).."].","a query lost its closing bracket")
+assert(render("[www.example.org]")=="["..markup("www.example.org").."]")
+for _,url in ipairs({"http://example.org","WWW.Example.org","discord.com/invite/Code","discordapp.com/invite/XYZ"}) do
+  assert(render(url)==markup(url))
+end
+local protected = "|Hplayer:A|h[www.test.org]|h |Hitem:5|h[discord.gg/xyz]|h |Hurl:x|hhttp://test.org|h |K https://test.org |k |A www.test.org |a"
+assert(render(protected.." "..first)==protected.." "..markup(first))
+local sender = "|cffffffff|Hplayer:A|h|cffaa0022[A]|r|h|r: "
+assert(render(sender..first)==sender..markup(first))
+local formatted = "|cffffffffwww.test.org|r |Hitem:x|h|cffcccccc www.test.org |r|h "
+assert(render(formatted..first)==formatted..markup(first))
+assert(render(markup(first))==markup(first))
+for _,bad in ipairs({"|Hitem:5|h https://test.org","foo@www.example.org","discord.gg/",
+  "ftp://www.example.org", "https://user@example.org","https://bad..org","https://bad.org:99999",
+  "https://bad.org/"..string.rep("a",2049)}) do assert(render(bad)==bad, bad) end
+secret="https://secret.org"
+assert(render(secret)==secret and not focused and not copy.webFrame)
+local function click(link,text) args[1].click({link,text,"LeftButton",{}}) end
+args[1].enter({"sunderweb:"..first,markup(first)})
+assert(GameTooltip.visible and GameTooltip.label=="Copy web address" and not focused and not copy.webFrame)
+args[1].leave("sunderweb:"..first)
+assert(not GameTooltip.visible)
+args[1].enter({"sunderweb:"..first,markup(second)})
+assert(not GameTooltip.visible)
+click("sunderweb:javascript:abc", "javascript:abc")
+click("sunderweb:"..first,markup(second))
+click("sunderweb:"..first,secret)
+assert(not focused and not nativeLink)
+click("sunderweb:"..first, markup(first))
+local window=copy.webFrame
+assert(window.visible and focused.selected==first and not nativeLink)
+window:OnClose()
+assert(not window.visible)
+click("sunderweb:"..second, second)
+assert(copy.webFrame==window and window.visible and focused.selected==second)
+for _,link in ipairs({"player:A","item:5","url:x"}) do click(link,"test"); assert(nativeLink==link) end
+""")
+print("Web address presentation, protected markup, copy selection and native dispatch passed.")

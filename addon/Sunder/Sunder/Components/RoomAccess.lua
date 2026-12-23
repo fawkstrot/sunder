@@ -416,7 +416,8 @@ function Manager:ShowRoomMenu(owner)
       local host,controller,id=room.host,room.controller,room.id
       local saved=room.group and room.group.saved
       local live=host and host.tabMinimized
-      local state=host and host.inMain and L("Open") or live and L("Minimized") or isOpen(host) and L("Open") or L("Closed")
+      local state=host and host.inMain and L("In main chat") or live and L("Minimized")
+        or isOpen(host) and L("Floating") or L("Closed")
       local count=live and unreadRoom(room) or 0
       local suffix=count>0 and ("  ·  "..L("%d unread messages",count)) or ""
       menu:CreateButton(tabLabel(room).."  ·  "..state..suffix,function()
@@ -430,7 +431,7 @@ function Manager:HasRoomShortcut(tab)
   return self.roomShortcut and tab and tab.chatFrame and tab.chatFrame==_G.ChatFrame1 and tab.chatFrame.isDocked
 end
 function Manager:ShowRoomShortcutHint(tab)
-  if self:HasRoomShortcut(tab) then GameTooltip:AddLine(L("Click General’s icon for the next unread room."),.75,.8,.85) end
+  if self:HasRoomShortcut(tab) then GameTooltip:AddLine(L("Click the bubbles for the next unread room."),.75,.8,.85) end
 end
 
 local function tooltip(button)
@@ -463,6 +464,7 @@ local function styleTab(button)
   local hover=button.hovered
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
   local active=button.host and button.host.inMain and not button.launcher
+  if button.roomMark and button.roomMark:IsShown() then Manager:StyleTitleIcon(button.roomMark,hover) end
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
   Manager:StyleTitleLine(button,active,padding,padding,
     accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
@@ -529,25 +531,36 @@ local function prepareTab(manager,room,parent,size)
   button.savedGroup=saved
   local pad=manager.MINIMIZED_TAB_PADDING
   button.reserve=unread>0 and button.badge:GetWidth()+pad or 0
-  button.tabWidth=math.max(manager.MINIMIZED_TAB_MIN_WIDTH,button.textWidth+pad*2+button.reserve)
+  button.naturalWidth=math.max(manager.MINIMIZED_TAB_MIN_WIDTH,button.textWidth+pad*2+button.reserve)
   return button
 end
 
-local function placeTab(manager,button,x,parent)
+local function placeTab(manager,button,x,parent,markWidth)
   local width,height=button.tabWidth,manager:HeaderRowHeight()
   local pad,reserve=button.compactPadding or manager.MINIMIZED_TAB_PADDING,button.reserve
   local level=parent:GetFrameLevel()+1
   if button:GetFrameLevel()~=level then button:SetFrameLevel(level) end
-  if button.tabX~=x or button.layoutWidth~=width or button.layoutReserve~=reserve or button.layoutPad~=pad then
-    button.layoutPad=pad
+  if markWidth>0 then
+    if not button.roomMark then
+      button.roomMark=button:CreateTexture(nil,"ARTWORK")
+      button.roomMark:SetPoint("LEFT",manager.MINIMIZED_TAB_PADDING,0)
+    end
+    local size=manager:TitleIconSize()
+    manager:ApplyRoomIcon(button.roomMark,button.host)
+    if button.roomMark:GetWidth()~=size then button.roomMark:SetSize(size,size) end
+    button.roomMark:Show()
+  elseif button.roomMark then button.roomMark:Hide() end
+  if button.tabX~=x or button.layoutWidth~=width or button.layoutReserve~=reserve
+    or button.layoutPad~=pad or button.layoutMarkWidth~=markWidth then
+    button.layoutPad,button.layoutMarkWidth=pad,markWidth
     button.tabX,button.layoutWidth,button.layoutReserve=x,width,reserve
     button:ClearAllPoints();button:SetPoint("LEFT",parent,"LEFT",x,0)
     button:SetSize(width,height)
     local font=button:GetFontString()
-    font:ClearAllPoints();font:SetPoint("LEFT",pad,0);font:SetPoint("RIGHT",-pad-reserve,0)
+    font:ClearAllPoints();font:SetPoint("LEFT",pad+markWidth,0);font:SetPoint("RIGHT",-pad-reserve,0)
     -- Reanchoring can leave the label's own width at the previous font size.
-    font:SetWidth(math.max(1,width-pad*2-reserve))
-    font:SetJustifyH(reserve>0 and "LEFT" or "CENTER")
+    font:SetWidth(math.max(1,width-pad*2-reserve-markWidth))
+    font:SetJustifyH(reserve+markWidth>0 and "LEFT" or "CENTER")
   end
   styleTab(button)
   if not button:IsShown() then button:Show() end
@@ -625,11 +638,11 @@ local function fitTabs(manager,list,available,size)
     total=total-gap-last.tabWidth
     hidden=hidden+last.unreadCount
   until false
-  return visible,badgeWidth
+  return visible,badgeWidth,available-total-badgeWidth
 end
 
 -- Only borrow space left after the native slots, including a held drag gap.
-function Manager:LayoutRoomTabs(dock,nativeWidth,available)
+function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   local shortcut=self.roomShortcut
   if not shortcut or shortcut:GetParent()~=dock then return 0 end
   dock.roomOverflow=nil
@@ -637,13 +650,26 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available)
   local parent=dock.scrollFrame.child
   local size,gap=self:WindowTitleSize(),self.MINIMIZED_TAB_GAP
   local lead,inset=shortcutSize(self,dock,shortcut,size)
-  local list={}
-  for _,room in ipairs(rooms(self,false)) do
-    local button=prepareTab(self,room,parent,size)
-    list[#list+1]=button
-    button.priority=button.launcher and 3 or button.host.inMain and 0 or button.unreadCount>0 and 1 or 2
+  -- Room and badge changes refresh synchronously. Only the explicit dock
+  -- width notification may reuse the last complete set of prepared buttons.
+  local prepared=dock.preparedRoomTabs
+  if reason~="frameWidth" or not prepared or prepared.parent~=parent or prepared.size~=size
+    or prepared.revision~=self.roomTabFontRevision or prepared.profile~=Core.db.profile
+    or prepared.character~=Core.db.char then
+    prepared={parent=parent,size=size,revision=self.roomTabFontRevision,profile=Core.db.profile,character=Core.db.char}
+    for _,room in ipairs(rooms(self,false)) do
+      local button=prepareTab(self,room,parent,size)
+      prepared[#prepared+1]=button
+      button.priority=button.launcher and 3 or button.host.inMain and 0 or button.unreadCount>0 and 1 or 2
+    end
+    dock.preparedRoomTabs=prepared
   end
-  local visible,badgeWidth=fitTabs(self,list,available-nativeWidth-lead,size)
+  local list=prepared
+  for _,button in ipairs(list) do button.tabWidth=button.naturalWidth end
+  local visible,badgeWidth,spare=fitTabs(self,list,available-nativeWidth-lead,size)
+  -- Reserve every visible label and badge before spending space on artwork.
+  local mark=self:TitleIconSize()+self:HeaderIconGap(false)
+  if Core.db.profile.chatTitleIcons==false or spare<mark then mark=0 end
   lead=lead+badgeWidth
   if shortcut.hitWidth~=inset+lead then
     shortcut.hitWidth=inset+lead
@@ -655,6 +681,8 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available)
   for _,button in ipairs(list) do
     if visible[button] then
       button.compactPadding=nil
+      local markWidth=button.priority==0 and mark or 0
+      button.tabWidth=button.tabWidth+markWidth
       if button.priority==0 and x+gap+button.tabWidth>available-lead then
         -- Keep the active room at the end of the scrolling row, leaving
         -- the native overflow control free to select General or Combat Log.
@@ -665,7 +693,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available)
           math.floor((button.tabWidth-button.textWidth-button.reserve)/2)))
         dock.roomOverflow=button
       end
-      x=placeTab(self,button,x+gap,parent)
+      x=placeTab(self,button,x+gap,parent,markWidth)
     end
   end
   for _,button in pairs(self.roomLaunchers) do if not visible[button] then button:Hide() end end
@@ -725,7 +753,8 @@ function Manager:EnableRoomTabs()
     elseif not key or key=="font" or key=="messageFontSize" then
       self.roomTabFontRevision=(self.roomTabFontRevision or 0)+1
       self:RefreshMinimizedTabs()
-    elseif key=="chatHeaderStyle" or key=="tabHighlightTextColor" or key=="windowFrameStyle" then
+    elseif key=="chatHeaderStyle" or key=="tabHighlightTextColor" or key=="windowFrameStyle"
+      or key=="chatTitleIcons" or key=="chatTitleIconOpacity" or key=="chatTitleIconSize" or key=="chatTitleIconGap" then
       self:RefreshMinimizedTabs()
     end
   end)

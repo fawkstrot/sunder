@@ -649,6 +649,9 @@ renderer:AddMessageAt(1,native,"History");tick(.017)
 assert(not alert.badge:IsShown(),"history or a blank line counted as live")
 add("Visible only after reading back");tick(.017)
 assert(alert.badge:IsShown() and alert.badge:GetText()=="1" and alert.text:GetText()=="Jump to latest")
+local arrow=renderer.overlay.icon
+assert(arrow.points.BOTTOMRIGHT.x<=-20,"latest arrow overlaps the bottom-right resize grip")
+assert(alert.text.points.RIGHT.x<=arrow.points.BOTTOMRIGHT.x-arrow:GetWidth()-4,"latest label covers the arrow")
 assert(state.messages[#state.messages-state.scrollIndex+1]==pinned and state.messageOffset==2 and state.unreadMessages,
  "live arrival moved a readback anchor or acknowledged unread")
 verifyChain()
@@ -665,13 +668,69 @@ verifyChain()
 tick(1)
 assert(not alert.badge:IsShown())
 renderer:SetScrollPosition(3,0)
-for i=1,101 do add("Burst "..i)end
+for i=1,101 do add("Duplicate")end
+local target=state.incomingMessages[1]
+local first=assert(alert.firstNew,"missing First new action")
+local function press() first:GetScript("OnMouseDown")(first,"LeftButton") end
+local function release() first:GetScript("OnClick")(first,"LeftButton") end
+assert(first:IsShown() and first.label:GetText()=="First new")
+
 assert(alert.badge:GetText()=="99+")
 local oldSize=profile.messageFontSize
 profile.messageFontSize=32;alert:UpdateLayout()
 assert(alert.badge:GetText()=="99+" and not alert.text.wordWrap)
-assert(alert.text.points.LEFT.relative==alert.badge and alert.text.points.RIGHT.relative==alert)
+assert(first:GetHeight()>=24 and first:GetWidth()>alert.badge:GetWidth() and not first.label.wordWrap)
+assert(alert:GetHeight()==first:GetHeight()*2 and alert.text.points.RIGHT.relative==alert)
+assert(alert.text.points.LEFT.y==first:GetHeight()/2,"compact latest action overlaps First new")
 profile.messageFontSize=oldSize;alert:UpdateLayout()
+for i=1,10 do tick(.1)end
+local function verifyJump(token)
+ local top=renderer.slider:GetHeight()+state.messageOffset
+ for i=#state.messages-state.scrollIndex+1,1,-1 do
+  local row=state.messages[i]
+  top=top-row.sunderHeight
+  if row.whisperSourceToken==token then
+   assert(row.newDivider:IsShown() and row.newDivider.label:GetText()=="New messages" and row:IsShown())
+   assert(top>=renderer.messageClip.clipTop and top+row.sunderHeight<=renderer.slider:GetHeight(),"target clipped")
+   assert(not first:IsShown() and not alert.badge:IsShown() and not state.scrollAtBottom)
+   verifyChain()
+   return row
+  end
+ end
+ error("jump missed first retained message")
+end
+press();release()
+local marked=verifyJump(target)
+renderer:RefreshLayout(true)
+assert(verifyJump(target)==marked)
+renderer.overlay.snapToBottomFrame:GetScript("OnMouseUp")(renderer.overlay.snapToBottomFrame,"LeftButton")
+assert(state.scrollAtBottom and not marked.newDivider:IsShown())
+renderer:SetScrollPosition(3,0)
+add("Duplicate");tick(.1)
+press()
+for i=1,128 do add("Duplicate")end
+local survivor=state.incomingMessages[1]
+for i=1,10 do tick(.1)end
+local previous=state.scrollIndex
+release()
+assert(state.scrollIndex==previous and first:IsShown(),"stale press followed recycled row")
+press();release()
+verifyJump(survivor)
+assert(not marked.newDivider:IsShown(),"divider followed pooled row")
+renderer:SnapToBottom()
+renderer:SetScrollPosition(5,0)
+add("Queued first")
+local queued=state.incomingMessages[1]
+for i=1,15 do add("Queued later") end
+press();release()
+renderer:RefreshLayout(true)
+assert(state.scrollIndex==5,"click moved before the exact receipt rendered")
+tick(.1)
+verifyJump(queued)
+renderer:SetScrollPosition(5,0)
+add("Before hide");tick(.1)
+press();first:Hide();first:Show();release()
+assert(state.scrollIndex==6,"hidden action retained a press")
 renderer:SnapToBottom()
 for i=1,10 do tick(.1)end
 assert(not alert.badge:IsShown() and state.scrollAtBottom)
@@ -724,6 +783,55 @@ tick(.017)
 assert(recycled.text:GetWidth()==201 and recycled.sunderHeight>height,"reused message failed to wrap")
 verifyReadback()
 verifyChain()
+press()
+native:Clear()
+assert(not first:IsShown() and not renderer:FirstNewReceipt())
+for i=1,12 do add("Restored") end
+tick(.1)
+renderer:SetScrollPosition(4,0)
+add("Unread");tick(.1)
+release()
+assert(state.scrollIndex==5 and first:IsShown(),"rebuilt transcript kept a stale action")
+for i=1,128 do renderer:AddMessageAt(1,native,"Unread") end
+for i=1,10 do tick(.1) end
+assert(not first:IsShown() and not renderer:FirstNewReceipt(),"no retained live receipt was available")
+renderer:SnapToBottom()
+native:Clear()
+for i=1,64 do add("Initial") end
+for i=1,4 do tick(.1) end
+renderer:SetScrollPosition(3,0)
+for i=1,15 do renderer:AddMessageAt(1,native,"Same text") end
+for i=1,64 do add("Same text") end
+local boundary=state.incomingMessages[16]
+press();release()
+tick(.1)
+assert(not state.scrollAtBottom and first:IsShown(),"first batch acknowledged a jump before later arrivals rendered")
+for i=1,4 do tick(.1) end
+verifyJump(boundary)
+renderer:SnapToBottom()
+renderer:SetScrollPosition(3,0)
+add("One new line");tick(.1)
+press();release()
+local single=state.messages[#state.messages]
+assert(state.scrollAtBottom and single.newDivider:IsShown())
+renderer:RefreshLayout(true)
+assert(single.newDivider:IsShown(),"reflow discarded the single arrival marker")
+renderer:SetScrollPosition(2,0);renderer:SetScrollPosition(1,0)
+assert(not single.newDivider:IsShown(),"return to bottom kept the old marker")
+profile.scrollbackLines=16
+renderer:SetScrollPosition(3,0)
+for i=1,15 do renderer:AddMessageAt(1,native,"Same text") end
+for i=1,17 do add("Same text") end
+local replacement=state.incomingMessages[17]
+press();release()
+tick(.1);tick(.1)
+assert(not state.pendingFirst and not state.markedRow and not state.scrollAtBottom,"pending jump survived target eviction")
+assert(first:IsShown() and renderer:FirstNewReceipt()==replacement)
+renderer:SnapToBottom()
+state.isCombatLog=true
+renderer:SetScrollPosition(4,0)
+add("Combat log");tick(.1)
+assert(not first:IsShown() and not renderer:FirstNewReceipt())
 ''')
 print('Live General regression passed native arrival bursts, wrapping and reuse, bounded easing, protected rows, readback, wheel recovery and Whispers divider reflow.')
 

@@ -98,7 +98,7 @@ local function getLeftTextPadding()
   return Core.Components.WindowManager:HeaderTextPadding()
 end
 
-local TITLE_ICONS = {inbox=true, windows=true, read=true, reply=true, favorite=true, pin=true}
+local TITLE_ICONS = {inbox=true, windows=true, read=true, reply=true, favorite=true, pin=true, ["combat-log"]=true}
 
 function ChatTabMixin:GetUnreadWidth()
   local label = self.unreadText
@@ -121,7 +121,7 @@ function ChatTabMixin:UpdateTitleDecoration()
   local override = (profile.chatTabIconOverrides or {})[self.chatFrame:GetName()]
   local key = override
   if not key or key == "auto" then
-    key = self.chatFrame == _G.ChatFrame2 and "read" or self.chatFrame.isTemporary and "reply" or "inbox"
+    key = self.chatFrame == _G.ChatFrame2 and "combat-log" or self.chatFrame.isTemporary and "reply" or "inbox"
   end
   if not TITLE_ICONS[key] then key = "inbox" end
   local enabled = profile.chatTitleIcons ~= false and override ~= "none" and not native
@@ -515,9 +515,9 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
           Core.Components.WindowManager:ApplyWindowTitle(self.Text)
           if self.unreadText then Core.Components.WindowManager:ApplyWindowTitle(self.unreadText) end
         end
+        -- A main-frame resize only changes the dock's available space.
+        -- Let the dock fit the row once instead of rebuilding it per tab.
         if (
-          key == "frameWidth" or
-          key == "frameHeight" or
           key == "font" or
           key == "messageFontSize" or
           key == "tabFontSize" or

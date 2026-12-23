@@ -96,6 +96,11 @@ def run():
     local row=widget.frame
     local option
     function widget:GetUserData(key) assert(key=="option"); return option end
+    function widget:GetUserDataTable() return {"home",option=option} end
+    function widget:SetWidth(w) row:SetWidth(w); self:OnWidthSet(w) end
+    local function caption()
+      return type(option.name)=="function" and option.name() or option.name
+    end
     local tooltip
     function widget:Fire(event)
       if event=="OnClick" then option.func()
@@ -108,10 +113,38 @@ def run():
       option=home[key]
       assert(option.dialogControl==widget.type and option.width=="relative" and option.relWidth==.49)
       widget:OnAcquire()
-      widget:SetText(option.name)
+      widget:SetText(caption())
       widget:SetCustomData(option.arg)
-      widget:OnWidthSet(180)
-      assert(row.glyph and row.icon.shown and row.label.text==option.name and row.label.horizontal=="LEFT")
+      widget:SetWidth(180)
+      assert(row.glyph and row.icon.shown and row.label.text==caption() and row.label.horizontal=="LEFT")
+      if key=="whispers" or key=="guild" or key=="party" then
+        assert(row.icon.file:match(key.."%.tga$"),"wrong Home shortcut glyph for "..key)
+      end
+      if key=="party" then
+        local dialog=core.Libs.AceConfigDialog
+        local registry=core.Libs.AceConfigRegistry
+        local oldNotify=registry.NotifyChange
+        registry.NotifyChange=function() error("Group mode rebuilt the settings panel") end
+        dialog.OpenFrames={Sunder={children={widget}}}
+        modules.PartyChat.raid=true
+        core:RefreshFeatureOptions("home",true)
+        assert(row.glyph=="raid" and row.icon.file:match("raid%.tga$") and row.label.text=="Open Raid Chat",
+          "Home kept the Party shortcut during raid conversion")
+        widget:OnRelease()
+        widget:OnAcquire()
+        widget:SetText(caption())
+        widget:SetCustomData(option.arg)
+        widget:SetWidth(180)
+        assert(row.glyph=="raid" and row.label.text=="Open Raid Chat","opening Home while in a raid")
+        dialog.OpenFrames=nil
+        dialog.BlizOptions={Sunder={SunderSettingsWindow={children={widget}}}}
+        modules.PartyChat.raid=false
+        core:RefreshFeatureOptions("home",true)
+        assert(row.glyph=="party" and row.icon.file:match("party%.tga$") and row.label.text=="Open Party Chat",
+          "Home kept the Raid shortcut after leaving a raid")
+        dialog.BlizOptions=nil
+        registry.NotifyChange=oldNotify
+      end
       assert(row.edge.alpha==0 and row.fill.alpha==0 and row.label.width<180 and row:GetHeight()>=32)
       widget:OnRelease()
     end

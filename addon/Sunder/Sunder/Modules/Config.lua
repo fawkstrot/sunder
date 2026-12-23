@@ -442,6 +442,9 @@ local function refreshPanel(widget, state)
     state.visible = true
     if option.arg == "liveDescription" and type(option.name) == "function" then
       widget:SetText(option.name(info))
+    elseif option.arg == "openWindow" and type(option.name) == "function" and widget.SetCustomData then
+      widget:SetText(option.name(info))
+      widget:SetCustomData(option.arg)
     elseif option.type == "input" then
       if preserveEdit(widget, info, state) then state.editing = true end
     elseif option.type == "toggle" and widget.SetValue and type(option.get) == "function" then

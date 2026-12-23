@@ -414,7 +414,7 @@ function W:ConfigurePreviewTab(tab, c, index)
   tab.previewBound, tab.previewIndex = c, index
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   tab:SetScript("OnEnter", function ()
-    GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT"); GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(c.name,c), 1, 1, 1)
+    Core.Components.WindowManager:BeginPersonTooltip(tab,"ANCHOR_TOPLEFT",c.name,c)
     GameTooltip:AddLine(L("Right-click: conversation actions  •  Drag: move to another group"), 0.75, 0.75, 0.75)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
@@ -452,7 +452,6 @@ function W:ConfigurePreviewTab(tab, c, index)
     tab.pinAction = function () act(tab.pinControl, "Pin") end
   end
   tab.favoriteButton:SetScript("OnClick", tab.favoriteAction)
-  tab.favoriteButton:SetScript("OnLeave", function () tab.favoriteButton.hovered=nil;Core.Components.WindowManager:RefreshAction(tab.favoriteButton);self:UpdatePreviewBadges(); GameTooltip:Hide() end)
   Core.Components.WindowManager:SetActionSelected(tab.favoriteButton,c.favorite,"favorite")
   self:ConfigureTabPin(tab, c, tab.pinAction)
   if not tab.samplePressHook then

@@ -57,6 +57,39 @@ build_icon = generator['header_icon']
 for name, mask in masks.items():
     assert build_icon(name).getchannel('A').tobytes() == mask.tobytes(), f'Stale {name}.tga'
 
+# Look at the actual small silhouettes. In particular a miniature floating
+# window alone cannot stand in for the arrow leading out of its corner.
+small_icons = (
+    'detach', 'guild', 'party', 'raid', 'whispers', 'combat-log', 'unread',
+    'left', 'right', 'reply', 'settings', 'inbox', 'pin', 'pin-filled',
+    'favorite', 'favorite-filled',
+)
+compact_masks = {}
+for name in small_icons:
+    with Image.open(root / 'Media/Icons' / f'{name}.tga') as icon:
+        assert icon.mode == 'RGBA' and icon.size == (32, 32)
+        assert icon.convert('RGB').getextrema() == ((255, 255),) * 3, name
+        alpha = icon.getchannel('A')
+        for size in (10, 12, 15):
+            scaled = alpha.resize((size, size), Image.Resampling.LANCZOS)
+            bounds = scaled.point(lambda a: 255 if a >= 128 else 0).getbbox()
+            assert bounds, name
+            x0, y0, x1, y1 = bounds
+            assert max(x1 - x0, y1 - y0) >= size * (.55 if name == 'unread' else .74), (name, bounds)
+            minimum = 19 if name in ('left', 'right') else 28
+            assert sum(scaled.get_flattened_data()) >= minimum * 255 * (size / 12) ** 2, (name, size)
+            if size == 12:
+                compact_masks[name] = scaled
+        assert generator['small_icon'](name).getchannel('A').tobytes() == alpha.tobytes(), name
+assert len({m.tobytes() for m in compact_masks.values()}) == len(small_icons)
+assert compact_masks['left'].transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes() == compact_masks['right'].tobytes()
+arrow = compact_masks['detach'].getpixel
+assert min(arrow((x, 11-x)) for x in range(5, 11)) > 155
+assert min(arrow((x, y)) for x, y in [(7, 1), (10, 4), (1, 6), (5, 10)]) > 180
+for shape in ('pin', 'favorite'):
+    assert compact_masks[shape].getpixel((6, 5)) < 48
+    assert compact_masks[shape+'-filled'].getpixel((6, 5)) > 220
+
 # LibStub is the versioned registry for every Ace module Sunder loads.
 # Upstream tests use loadfile("../LibStub.lua") and fresh globals. Only the
 # library ships, so verify those exact bytes before running the source fixtures.

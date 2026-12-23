@@ -145,6 +145,11 @@ function Hyperlinks:OnEnable()
   Core:Subscribe(HYPERLINK_CLICK, function (payload)
     local link, text, button, chatFrame = unpack(payload)
     local accessible = not _G.canaccessvalue or _G.canaccessvalue(link)
+    if accessible and type(link) == "string" and link:sub(1,10) == "sunderweb:" then
+      local address = Core:GetModule("TextProcessing"):WebAddressFromLink(link, text)
+      if address and button == "LeftButton" then Core:GetModule("ChatCopy"):ShowWebAddress(address) end
+      return
+    end
     if accessible and button == "RightButton" then
       local recipeID = tonumber(link:match("^enchant:(%d+)"))
       if recipeID and showRecipeMenu(recipeID, text) then return end
@@ -167,7 +172,15 @@ function Hyperlinks:OnEnable()
     local link, text = unpack(payload)
     local t = string.match(link, "^(.-):")
 
-    if linkTypes[t] then
+    if t == "sunderweb" then
+      if Core:GetModule("TextProcessing"):WebAddressFromLink(link, text) then
+        self.state.showingTooltip = GameTooltip
+        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
+        GameTooltip:AddLine(L("Copy web address"), 1, 1, 1)
+        Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+        GameTooltip:Show()
+      end
+    elseif linkTypes[t] then
       if t == "battlepet" then
         self.state.showingTooltip = BattlePetTooltip
         GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")

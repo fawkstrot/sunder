@@ -1,5 +1,17 @@
 # Testing Sunder
 
+## Chat actions, search and saved copies
+
+Run `test --focus chat_input chat_spacing097 favorites095 party_chat guild_chat message_search test_archive item_clicks093 global_appearance settings094 entry_points sunder_platform` through the [project CLI](DEVELOPMENT.md#change--check--deploy--observe).
+
+- The icon generator and platform tests compare all generated masks with the shipped textures and check small sizes. Exercise Home, the floating title, selected tabs and the Party to Raid switch before a timer fires. Leave Home open for both conversions, then reopen in Raid. The label and glyph must agree without rebuilding the settings panel. Fit narrow and wide again, including hidden title icons, native overrides and unread badges.
+- With 12 live contacts and 10 practice contacts, leave the same star 100 times. Expect no row layouts or tab refreshes. Verify a click and an unrelated unread conversation, details on hover and tooltip cleanup after row reuse.
+- In `room_access_cases.py`, warm a dock with 12 records and eight saved groups. Run 108 width-only layouts and expect zero extra room record visits or workspace sorts. Then inject a read, arrival, font change and full update. Check the hidden and visible totals. These are work counts, not frame-rate estimates.
+- Follow identical arrivals past 99, a batch boundary, a reflow, a queued jump with eviction and a stale press. Keep the first retained live message below the divider. Verify both actions and the grip at compact widths.
+- Preserve the input draft, native links and saved source text during web link processing. Test bare Discord invites, mixed-case HTTP and HTTPS, www, punctuation, balanced brackets, rejected text and exact selection. Verify actual Ctrl+C separately on Forever.
+- Recheck the search result's source, peer, session and receipt before opening context. Limit each direction to two neighbors. Check keyed and unkeyed AFK and DND replies in General and the journal, ambiguous mirrors, a recycled native slot, cleared records and a second results page with a nonzero scroll offset. Confirm that a row still copies and Back restores the same page.
+- In Item Protection, confirm the review appears only for unconfirmed saved copies while protection is enabled. Resolve the last issue and verify that All copies returns. Opening and closing the review must not change a lock.
+
 ## Room access and Party startup
 
 Run `test --focus party_chat guild_chat favorites095 global_appearance chat_spacing097 editors_bounds chat_window_opacity chat_input settings094 edit_registration0910 sunder_platform entry_points` through the [project CLI](DEVELOPMENT.md#change--check--deploy--observe), then run the full suite.

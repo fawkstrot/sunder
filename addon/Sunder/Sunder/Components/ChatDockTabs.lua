@@ -156,7 +156,7 @@ function ChatDockMixin:UpdateCombatLogVisibility()
   end
 end
 
-function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap)
+function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap, reason)
   if self.windowControls and self.windowControls.fitMainActions then self.windowControls.fitMainActions() end
   local child = self.scrollFrame.child
   local totalWidth = 0
@@ -204,7 +204,7 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap)
   self.nativeTabWidth, self.nativeTabOffsets = totalWidth, offsets
   local wm = Core.Components.WindowManager
   local available = self:GetWidth() - (self.windowActionWidth or 0) - (self.windowTitleInset or wm:HeaderTitleInset())
-  local lead = wm:LayoutRoomTabs(self, totalWidth, available)
+  local lead = wm:LayoutRoomTabs(self, totalWidth, available, reason)
   self:LayoutTabViewport(lead, keepSelectedVisible)
 end
 
@@ -273,16 +273,21 @@ end
 
 -- Tab widths also change while Blizzard's FCFDock_UpdateTabs is mid-loop (its tab colour update reaches Sunder),
 -- and re-parenting tabs there makes its own anchors loop and abort the update, so changes lay out next frame.
-function ChatDockMixin:ScheduleTabOrder()
-  if self.tabOrderPending then return end
-  self.tabOrderPending = true
+function ChatDockMixin:ScheduleTabOrder(reason)
+  -- Coalesce the work, but never let a width change mask a full update.
+  if self.tabOrderPending then
+    if reason ~= "frameWidth" then self.tabOrderPending = "full" end
+    return
+  end
+  self.tabOrderPending = reason == "frameWidth" and reason or "full"
   C_Timer.After(0, function ()
+    local pending = self.tabOrderPending
     self.tabOrderPending = nil
-    self:UpdateTabOrder()
+    self:UpdateTabOrder(pending)
   end)
 end
 
-function ChatDockMixin:UpdateTabOrder()
+function ChatDockMixin:UpdateTabOrder(reason)
   if self.tabDrag then
     return
   end
@@ -291,7 +296,7 @@ function ChatDockMixin:UpdateTabOrder()
   if combatLogTab then
     combatLogTab:SetShown(not Core.db.profile.combatLogHidden)
   end
-  self:LayoutDockedTabs(self:GetOrderedDockFrames(), true)
+  self:LayoutDockedTabs(self:GetOrderedDockFrames(), true, nil, reason)
   self:UpdateTabVisualStates()
 end
 

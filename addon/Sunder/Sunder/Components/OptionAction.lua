@@ -164,7 +164,8 @@ gui:RegisterWidgetType("SunderAction",function()
   end
   -- AceConfigDialog supplies the option after text and fixed width.
   function widget:SetCustomData(role)
-    setAppearance(row,Core.optionActionIcons and Core.optionActionIcons[self:GetUserData("option")],role)
+    local glyph=Core.optionActionIcons and Core.optionActionIcons[self:GetUserData("option")]
+    setAppearance(row,type(glyph)=="function" and glyph() or glyph,role)
     -- Let AceConfigDialog read Home's current description without enabling clicks.
     if row.SetMotionScriptsWhileDisabled then row:SetMotionScriptsWhileDisabled(row.glyph~=nil and role=="openWindow") end
     local width=row:GetWidth()

@@ -744,7 +744,7 @@ function methods:SetTexture(path)self.file=path end
 local probe=setmetatable({CreateWindowControls=function()end},{__index=W})
 Core.Components.CreateRoomChrome(probe,parent)
 methods.SetTexture=original
-assert(probe.hubMark.file:match("chat%-title%.tga$"),"room title used another command's glyph")
+assert(probe.hubMark.file:match("whispers%.tga$"),"Whispers did not get its own title glyph")
 local counter=wm:CreateUnreadIndicator(parent)
 local label=counter:GetFontString()
 local mark=parent:CreateTexture();mark:SetSize(14,14)
@@ -1259,10 +1259,18 @@ W:RefreshPersonMetadata();drain()
 assert(W:PersonDetails("Test Friend").level==27 and W:PersonDetails("Test Friend").classFile=="MAGE")
 C_FriendList=api
 local filtered=G.filtered
-G.filtered={{name="Test Mage",level=34,class="Mage",classFile="MAGE",rank="Officer",note="Public note",online=true,key="test mage",guildKey=G.currentGuild}}
+G.filtered={{name="Test Mage",level=34,class="Mage",classFile="MAGE",rank="Officer",note="Public note",zone="",online=true,key="test mage",guildKey=G.currentGuild}}
 G:RenderRoster()
 assert(G.rows[1].details:GetText()=="34 · Mage" and G.rows[1].rank:GetText()=="Officer · Public note")
 assert(not G.rows[1].rank:IsShown() and G.rows[1].details.points.TOPLEFT.y-G.rows[1].details:GetHeight()>=-G.rowHeight,"compact row detail overflowed")
+local hints,add={},GameTooltip.AddLine
+function GameTooltip:AddLine(line) hints[#hints+1]=line end
+local member=G.rows[1]
+member:GetScript("OnEnter")(member)
+assert(hints[1]:find("Test Mage",1,true) and hints[2]=="Officer" and hints[3]=="Public note")
+assert(hints[4]==wm:FormatPersonDetail(member.member) and hints[5]=="Online" and #hints==6)
+member:GetScript("OnLeave")(member)
+GameTooltip.AddLine=add
 G.filtered=filtered;G:RenderRoster()
 """)
 print('Person metadata passed: dim class color/smaller font, level/class formatting, bounded detail width, recycled unknown clearing, passive friend lookup and preserved Guild rank/public notes.')

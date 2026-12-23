@@ -13,16 +13,21 @@ local Mixin = Mixin
 local ScrollOverlayFrame = {}
 local MIN_UNREAD_ROW_HEIGHT = 24
 
-local function getLeftTextPadding()
-    return math.max(0, tonumber(Core.db.profile.textLeftPadding) or Core.defaults.profile.textLeftPadding)
+local function arrowInset()
+    -- Keep the arrow clear of the 16-unit grip and its two-unit inset.
+    return math.max(20, tonumber(Core.db.profile.textLeftPadding) or Core.defaults.profile.textLeftPadding)
+end
+
+function ScrollOverlayFrame:LatestTextInset()
+    return arrowInset() + self.icon:GetWidth() + 5
 end
 
 function ScrollOverlayFrame:UpdateUnreadLayout()
     self.icon:ClearAllPoints()
     self.icon:SetPoint(
-      "BOTTOMLEFT",
-      getLeftTextPadding(),
-      math.max(0, (self.unreadRowHeight - self.icon:GetHeight()) / 2)
+      "BOTTOMRIGHT",
+      -arrowInset(),
+      math.max(0, ((self.newMessageAlertFrame and self.newMessageAlertFrame.rowHeight or self.unreadRowHeight) - self.icon:GetHeight()) / 2)
     )
 end
 
@@ -68,6 +73,8 @@ function ScrollOverlayFrame:UpdateUnreadBackground()
 end
 
 function ScrollOverlayFrame:UpdateFrame()
+    local alert = self.newMessageAlertFrame
+    if alert and alert.layoutWidth ~= self:GetParent().config.width then alert:UpdateLayout() end
     local visibleHeight = self:GetParent().config.height
     local topOffset = math.max(0, visibleHeight - self:GetHeight())
 
@@ -131,6 +138,7 @@ function ScrollOverlayFrame:Init()
 
           if key == "textLeftPadding" then
             self:UpdateUnreadLayout()
+            self.newMessageAlertFrame:UpdateLayout()
           end
 
           if key == "unreadMessageBackgroundColor" or key == "backgroundFade" then

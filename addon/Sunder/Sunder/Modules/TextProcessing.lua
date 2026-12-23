@@ -186,6 +186,102 @@ local function emojiProcessor(text)
   return table.concat(parts)
 end
 
+-- Only decorate ordinary web addresses. Validate again at click time because
+-- chat can also contain hyperlinks supplied by another addon.
+local function webAddress(url)
+  if #url > 2048 or url:find('[^!-~]') or url:find('[|\\<>"\']') then return false end
+  local lower = url:lower()
+  local address = lower:match("^https?://(.+)$")
+  if not address then
+    if lower:match("^discord%.gg/[%w_-]+") or lower:match("^discord%.com/invite/[%w_-]+")
+      or lower:match("^discordapp%.com/invite/[%w_-]+") then return true end
+    if not lower:match("^www%.") then return false end
+    address = lower
+  end
+  local host = address:match("^[^/?#]+")
+  if not host then return false end
+  local port = host:match(":(%d+)$")
+  if port then
+    if #port > 5 or tonumber(port) > 65535 or tonumber(port) == 0 then return false end
+    host = host:sub(1, -#port-2)
+  end
+  if #host > 253 or not host:match("^[%w][%w.-]*%.[%w]+$") or host:find("..",1,true) then return false end
+  for label in host:gmatch("[^.]+") do
+    if #label > 63 or label:match("^%-") or label:match("%-$") then return false end
+  end
+  return true
+end
+
+local WEB_PREFIX = "sunderweb:"
+local function webLink(url)
+  return "|H"..WEB_PREFIX..url.."|h"..url.."|h"
+end
+
+function TP:WebAddressFromLink(link, text)
+  if canaccessvalue and (not canaccessvalue(link) or not canaccessvalue(text)) then return end
+  if #link > 2048 + #WEB_PREFIX then return end
+  local url = link:sub(#WEB_PREFIX+1)
+  if not webAddress(url) then return end
+  local markup = webLink(url)
+  if text == url or text == markup or text == "|cff66ccff"..markup.."|r" then return url end
+end
+
+-- A closing bracket may belong to a wiki path or query (such as tags[]).
+-- Count just the delimiter at the end, and only for words with such a tail.
+local opening = {[")"]="(", ["]"]="[", ["}"]="{"}
+local function unmatchedClosers(url, tail)
+  local count = 0
+  for delimiter in url:gmatch("[%"..opening[tail].."%"..tail.."]") do
+    count = count + (delimiter == tail and 1 or -1)
+  end
+  return count
+end
+
+local function webWord(word)
+  if not word:find(".",1,true) then return end
+  local prefix, url = word:match("^([%(%[%{<\"']*)(.*)$")
+  local last = #url
+  local extra
+  while last > 0 do
+    local tail = url:sub(last,last)
+    if opening[tail] then
+      extra = extra or {}
+      local count = extra[tail] or unmatchedClosers(url, tail)
+      if count <= 0 then break end
+      extra[tail] = count-1
+    elseif not tail:find("[.,!?;:>\"']") then break end
+    last = last-1
+  end
+  local address = url:sub(1,last)
+  if webAddress(address) then
+    return prefix.."|cff66ccff"..webLink(address).."|r"..url:sub(last+1)
+  end
+end
+
+local endings = {H="|h", K="|k", T="|t", A="|a", n="", r="", ["|"]=""}
+local function webProcessor(text)
+  if type(text) ~= "string" or #text > 8192 or not text:find(".",1,true) then return text end
+  if not (text:find("://",1,true) or text:find("[Ww][Ww][Ww]%.") or text:find("[Dd][Ii][Ss][Cc][Oo][Rr][Dd]")) then return text end
+  -- Walk complete escape sequences once. Leave malformed/unknown tails alone.
+  local parts, cursor, colored = {}, 1, false
+  while cursor <= #text do
+    local start = text:find("|",cursor,true)
+    local plain = text:sub(cursor, start and start-1 or #text)
+    parts[#parts+1] = colored and plain or plain:gsub("%S+", webWord)
+    if not start then break end
+    local tag = text:sub(start+1,start+1)
+    local close = endings[tag]
+    local stop = close and (close == "" and start or text:find(close,start+2,true))
+    if tag == "c" then colored, stop = true, start end
+    if tag == "r" then colored = false end
+    if stop and tag == "H" then stop = text:find(close,stop+2,true) end
+    if not stop then parts[#parts+1] = text:sub(start); break end
+    parts[#parts+1] = text:sub(start,stop+1)
+    cursor = stop+2
+  end
+  return table.concat(parts)
+end
+
 local cachedTimestampRed
 local cachedTimestampGreen
 local cachedTimestampBlue
@@ -539,6 +635,7 @@ function TP:ProcessText(text, frame, receivedAt, typeID, lineID, own, grouped, m
   if Core.db.profile.timestampsEnabled or Core.db.profile.whispers and Core.db.profile.whispers.enabled then
     processedText = processSafely(timestampProcessor, processedText, frame, receivedAt, grouped)
   end
+  processedText = webProcessor(processedText)
   if Core.db.profile.emojisEnabled then
     processedText = processSafely(emojiProcessor, processedText)
   end

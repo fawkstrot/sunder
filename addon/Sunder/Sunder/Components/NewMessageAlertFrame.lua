@@ -16,11 +16,17 @@ local MIN_UNREAD_ROW_HEIGHT = 24
 local UNREAD_VERTICAL_PADDING = 8
 
 function NewMessageAlertFrameMixin:UpdateLayout()
+    local width = self:GetParent():GetParent().config.width
+    for _,label in ipairs({self.text,self.firstNew.label,self.badge}) do
+      label:SetFontObject("SunderMessageFont")
+      local path,size,flags = label:GetFont()
+      if path and size then label:SetFont(path,math.min(size,width < 270 and 12 or 15),flags) end
+    end
+    self.layoutWidth = width
     local lineHeight = self.text:GetLineHeight() or Core.db.profile.messageFontSize
     local rowHeight = math.max(MIN_UNREAD_ROW_HEIGHT, math.ceil(lineHeight + UNREAD_VERTICAL_PADDING))
+    self.rowHeight = rowHeight
     self:SetUnread(self.unread)
-    self:SetHeight(rowHeight)
-    self:GetParent():SetUnreadRowHeight(rowHeight)
 end
 
 function NewMessageAlertFrameMixin:SetHighlighted(highlighted)
@@ -38,11 +44,30 @@ end
 function NewMessageAlertFrameMixin:SetUnread(unread)
     self.unread = unread
     local manager = Core.Components.WindowManager
-    local size = Core.db.profile.messageFontSize
-    manager:UpdateUnreadBadge(self.badge, unread or 0, size, true)
+    local first = self.firstNew
+    local _, size = self.badge:GetFont()
+    size = size or 12
+    local badge = manager:UpdateUnreadBadge(self.badge, unread or 0, size, true)
+    local firstWidth = badge + manager:TextWidth(first.label,first.label:GetText(),size) + 26
+    local right = self:GetParent():LatestTextInset()
+    local latestWidth = manager:TextWidth(self.text,self.text:GetText(),size) + right + 8
+    local stacked = unread and firstWidth + latestWidth > self.layoutWidth
+    first:SetShown(not not unread)
+    first:SetHeight(self.rowHeight)
+    first:SetWidth(stacked and self.layoutWidth or firstWidth)
+    local height = self.rowHeight * (stacked and 2 or 1)
+    if self.alertHeight ~= height then
+      self.alertHeight = height
+      self:SetHeight(height)
+      self:GetParent():SetUnreadRowHeight(height)
+    end
     self.text:ClearAllPoints()
-    self.text:SetPoint("LEFT", unread and self.badge or self:GetParent().icon, "RIGHT", unread and 8 or 5, 0)
-    self.text:SetPoint("RIGHT", self, "RIGHT", -5, 0)
+    if unread and not stacked then
+      self.text:SetPoint("LEFT",first,"RIGHT",2,0)
+    else
+      self.text:SetPoint("LEFT",self,"BOTTOMLEFT",8,self.rowHeight/2)
+    end
+    self.text:SetPoint("RIGHT",self,"BOTTOMRIGHT",-right,self.rowHeight/2)
 end
 
 function NewMessageAlertFrameMixin:Init()
@@ -57,9 +82,39 @@ function NewMessageAlertFrameMixin:Init()
     end
     self.text:SetText(L("Jump to latest"))
     self.text:SetWordWrap(false)
-    self.text:SetJustifyH("LEFT")
-    self.badge = self:CreateFontString(nil, "OVERLAY", "SunderMessageFont")
-    self.badge:SetPoint("LEFT", self:GetParent().icon, "RIGHT", 8, 0)
+    self.text:SetJustifyH("RIGHT")
+    local first = CreateFrame("Button",nil,self)
+    self.firstNew = first
+    first:SetPoint("TOPLEFT")
+    self.badge = first:CreateFontString(nil,"OVERLAY","SunderMessageFont")
+    self.badge:SetPoint("LEFT",first,"LEFT",8,0)
+    first.label = first:CreateFontString(nil,"ARTWORK","SunderMessageFont")
+    first.label:SetText(L("First new"))
+    first.label:SetWordWrap(false)
+    first.label:SetJustifyH("LEFT")
+    first.label:SetPoint("LEFT",self.badge,"RIGHT",6,0)
+    first.label:SetPoint("RIGHT",first,"RIGHT",-4,0)
+    local renderer = self:GetParent():GetParent()
+    local function highlight(active)
+      local color = Core:GetThemeColor(active and "tabHighlightTextColor" or "tabTextColor") or Colors.apache
+      first.label:SetTextColor(color.r,color.g,color.b,1)
+    end
+    highlight(false)
+    first:SetScript("OnEnter",function() highlight(true) end)
+    first:SetScript("OnLeave",function() highlight(false) end)
+    first:SetScript("OnHide",function()
+      first.pressed = nil
+      if renderer.state then renderer.state.pendingFirst = nil end
+      highlight(false)
+    end)
+    first:SetScript("OnMouseDown",function(_,button)
+      first.pressed = button == "LeftButton" and renderer:FirstNewReceipt() or nil
+    end)
+    first:SetScript("OnClick",function(_,button)
+      local token = first.pressed
+      first.pressed = nil
+      if button == "LeftButton" then renderer:JumpToFirstNew(token) end
+    end)
     self:SetHighlighted(false)
     self:UpdateLayout()
 
@@ -84,6 +139,7 @@ function NewMessageAlertFrameMixin:Init()
 
           if key == "tabHighlightTextColor" or key == "tabTextColor" then
             self:SetHighlighted(self.highlighted)
+            highlight(false)
           end
         end)
       }

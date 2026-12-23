@@ -56,6 +56,7 @@ end
 FCF_GetNextOpenChatWindowIndex=previousNext
 Party:Open();drain()
 local frame=Party.frame;local h=Party.room;local window=ui:GetChatWindow(frame)
+assert(h.hubMark.roomGlyph=="party","Party needs the two-person mark")
 assert(frame and h.hub:IsShown() and not Party:CanSend() and not window.editBox:IsShown())
 do
   local previousMenu=MenuUtil
@@ -229,6 +230,7 @@ do
  Party:LayoutWindow(window)
 end
 assert(Party.sessionKey==session and Party.room:WorkspaceName()=="Raid Chat" and Party.configuredType=="RAID")
+assert(Party.room==h and h.hubMark.roomGlyph=="raid","the existing Party header did not convert to crossed swords")
 assertRoomInput("RAID")
 assert(Party.totalCount==40 and #Party.rows<40,"raid roster is not virtualized")
 do
@@ -344,8 +346,15 @@ print('Automatic state policy passed: default/old-default migration, current-par
 lua.execute("""
 partyActive=true;partyRaid=false;Party:RefreshRoster();Party:Open();assert(not Party.search:IsShown(),"party search retained")
 local partyTop=Party.scroll.points.TOPLEFT.y
+local refresh,changes=Core.RefreshFeatureOptions,{}
+function Core:RefreshFeatureOptions(section,valuesOnly)
+ if section=="home" then assert(valuesOnly);changes[#changes+1]=Party.raid end
+end
 partyRaid=true;Party:RefreshRoster();assert(Party.search:IsShown() and Party.scroll.points.TOPLEFT.y<partyTop,"raid search did not reserve its own space")
+Party:RefreshRoster()
 Party.search:SetText("no match");Party.search:GetScript("OnTextChanged")(Party.search);partyRaid=false;Party:RefreshRoster()
+Core.RefreshFeatureOptions=refresh
+assert(#changes==2 and changes[1]==true and changes[2]==false,"refresh the Home shortcut only on conversion")
 assert(not Party.search:IsShown() and Party.query=="" and #Party.filtered==3,"hidden party search still filters members: shown="..tostring(Party.search:IsShown()).." query="..tostring(Party.query).." count="..#Party.filtered.." members="..#Party.members.." minimized="..tostring(Party.room.minimized))
 """)
 

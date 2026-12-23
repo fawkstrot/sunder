@@ -376,7 +376,9 @@ function G:OnEnable()
   local util=_G.ChatFrameUtil
   local addFilter=util and util.AddMessageEventFilter or _G.ChatFrame_AddMessageEventFilter
   if addFilter then addFilter("CHAT_MSG_GUILD",function(frame,event)return self:FilterMessage(frame,event)end)end
-  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function()
+  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+    -- RoomAccess resizes the active room. Floating rooms have their own bounds.
+    if key=="frameWidth" or key=="frameHeight" then return end
     if self.frame then self:LayoutRoomChrome();Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
   end)
   Core:Subscribe(Constants.EVENTS.UNLOCK_MOVER,function()if self.room and not self.room.tabMinimized then if self.room.hub:IsShown() and self.room.minimized then self.room:SetMinimized(false,true)end;self.room.hubOverlay:Show()end end)
