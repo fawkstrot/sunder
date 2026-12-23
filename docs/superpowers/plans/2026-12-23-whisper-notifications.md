@@ -24,4 +24,4 @@ The user added Whispers tab typography and a related font audit during the same 
 
 - [x] Reproduce the baseline in focused tests. Trace the notification paths, receiver verification and shared animation. Compare Forever and maintained addon implementations.
 - [x] Implement and check the ten cases in the shared owners. Check both simulator styles with synthetic identities, short and wrapped rows, a stack and the visible unread counter. Run focused and full tests, package both ZIPs and verify the target.
-- [ ] Obtain independent review and verify the committed candidate. Back up and install locally on Forever. Record automated, simulator, deployment and pending in-game evidence separately.
+- [x] Obtain independent review and verify the committed candidate. Back up and install locally on Forever. Record automated, simulator, deployment and pending in-game evidence separately.
