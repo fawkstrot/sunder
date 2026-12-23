@@ -987,19 +987,36 @@ assert(#targets==0)
 G:OnGuildMessage("Guildie","Other")
 assert(#targets==1 and targets[1]==guild.minimizedTab.badge,"guild arrival missed the visible tab")
 assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=="Guild")
+local function checkRoomWidth(button)
+ local marked=not button.launcher and Core.db.profile.chatTitleIcons~=false
+ local mark=button.roomMark
+ if marked then
+  assert(mark and mark:IsShown() and mark:GetWidth()==wm:TitleIconSize(),"visible minimized room lost its symbol")
+  assert(mark.roomGlyph==wm:RoomGlyph(button.roomID,button.controller),"incorrect minimized room symbol")
+ else
+  assert(not mark or not mark:IsShown(),"closed shortcut or icons-off tab displayed a symbol")
+ end
+ local advance=marked and wm:TitleIconSize()+wm:HeaderIconGap(false) or 0
+ local pad=wm.MINIMIZED_TAB_PADDING
+ local label=button:GetFontString()
+ assert(button:GetWidth()==button.naturalWidth+advance,"room width must contain exactly one label, badge and optional mark")
+ assert(label.points.LEFT.x==pad+advance and label:GetWidth()==button:GetWidth()-2*pad-button.reserve-advance
+   and label:GetWidth()>=button.textWidth,"room label retained a stale width")
+ assert(not button.selectionLine or not button.selectionLine:IsShown(),"background room appeared selected")
+end
 local function checkTitle(button)
  local font="SunderWindowTitleFont"
  assert(button.normalFont==font and button.highlightFont==font and button.disabledFont==font,"native state can replace room typography")
  assert(button.pushedX==0 and button.pushedY==0,"press shifted room text")
  local width,size=button:GetWidth(),select(2,button:GetFontString():GetFont())
- assert(button:GetFontString():GetWidth()==width-2*wm.MINIMIZED_TAB_PADDING-button.reserve
-   and button:GetFontString():GetWidth()>=button.textWidth,"room label retained a stale width")
+ checkRoomWidth(button)
  local prior,hints=GameTooltip.AddLine,{}
  function GameTooltip:AddLine(line) hints[line]=true end
  for i=1,3 do
   button:GetScript("OnEnter")(button)
   assert(button:GetWidth()==width and select(2,button:GetFontString():GetFont())==size)
   button:GetScript("OnMouseDown")(button,"LeftButton")
+  checkRoomWidth(button)
   assert(button:GetWidth()==width and select(2,button:GetFontString():GetFont())==size)
   button:GetScript("OnMouseUp")(button,"LeftButton")
   button:GetScript("OnLeave")(button)
@@ -1028,13 +1045,28 @@ Party.grouped=wasGrouped
 assert(#targets==2 and targets[2]==party.minimizedTab.badge,"party arrival missed the visible tab")
 assert(party.minimizedTab.badge:GetText()=="3")
 Party.unread=0;Party:UpdateUnread()
-assert(party.minimizedTab:GetFontString().justifyH=="CENTER" and not party.minimizedTab.badge:IsShown(),"empty unread slot or off-center tab label")
+assert(party.minimizedTab:GetFontString().justifyH=="LEFT" and not party.minimizedTab.badge:IsShown(),"empty badge or label detached from symbol")
+checkRoomWidth(party.minimizedTab)
+local savedIcons=Core.db.profile.chatTitleIcons
+Core.db.profile.chatTitleIcons=false
+wm:LayoutRoomTabs(ui.dock,nativeWidth,520,"frameWidth")
+checkRoomWidth(guild.minimizedTab)
+checkRoomWidth(party.minimizedTab)
+assert(party.minimizedTab:GetFontString().justifyH=="CENTER","icons off left an uncentered quiet room label")
+Core.db.profile.chatTitleIcons=savedIcons
+wm:LayoutRoomTabs(ui.dock,nativeWidth,520,"frameWidth")
+checkRoomWidth(party.minimizedTab)
 assert(party.minimizedTab:GetFontString().points.RIGHT.x==-wm.MINIMIZED_TAB_PADDING,"zero unread reserved badge space")
 Party.unread=3;Party:UpdateUnread();assert(party.minimizedTab:GetFontString().justifyH=="LEFT")
 assert(Party:FilterMessage(ChatFrame1,"CHAT_MSG_PARTY")==not not Party.grouped,"tab minimization changed duplicate suppression")
 local oldSelected=W.selected;W.selected=nil
 wm:SetTabMinimized(W,true)
 assert(W.tabMinimized and not W.hub:IsShown() and wm:MinimizedToastAnchor(W)==ui.container)
+assert((not W.minimizedTab or not W.minimizedTab:IsShown())
+ and (not wm.roomLaunchers.whispers or not wm.roomLaunchers.whispers:IsShown()),"empty Whispers occupied the header")
+local peer=conversation("ChatFrameTabPeer","Rowan-Realm")
+W:Place(peer,"hub",false)
+assert(W.minimizedTab and W.minimizedTab:IsVisible(),"first conversation did not reveal minimized Whispers")
 W:PulseHeaderUnread()
 assert(#targets==3 and targets[3]==W.minimizedTab.badge,"whispers arrival missed the visible tab")
 wm.PulseUnreadText=oldPulse
@@ -1049,6 +1081,7 @@ local function assertTabBounds()
  for _,host in ipairs({guild,W,party}) do
   local b=host.minimizedTab
   if b:IsShown() then
+   checkRoomWidth(b)
    assert(b:GetParent()==ui.dock.scrollFrame.child and b.points.LEFT,"room detached from native tabs")
    table.insert(visible,b)
   end
@@ -1066,6 +1099,13 @@ local function assertTabBounds()
 end
 layout(440)
 assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown())
+local fitWidth=nativeWidth+wm.roomLead+3*wm.MINIMIZED_TAB_GAP
+for _,host in ipairs({guild,W,party}) do fitWidth=fitWidth+host.minimizedTab:GetWidth() end
+layout(fitWidth-1)
+assert(assertTabBounds()==2 and not W.minimizedTab:IsShown() and not wm.roomShortcut.badge:IsShown(),
+ "partial symbol fit displaced unread rooms or put a quiet tab on the badge")
+layout(fitWidth)
+assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown(),"exact fit omitted a complete room")
 local compactWidth=party.minimizedTab:GetWidth()
 layout(900)
 assert(party.minimizedTab:GetWidth()==compactWidth,"tab stretched to fill unused General space")
@@ -1073,6 +1113,7 @@ local foundPartial=false
 for width=200,440,10 do
  layout(width)
  local count=assertTabBounds()
+ assert((count==3)==(width>=fitWidth),"row failed to fit whole tabs with symbols")
  if count==1 then
   foundPartial=true
   local hidden=guild.minimizedTab:IsShown() and Party.unread or G.unread
@@ -1142,6 +1183,21 @@ ui.SelectMessageInput=originalClaim
 Party:CloseRoom();assert(not party.tabMinimized and not party.minimizedTab:IsShown())
 assert(not wm.roomShortcut:GetScript("OnUpdate") and not wm.roomLaunchers.party:GetScript("OnUpdate"))
 checkTitle(wm.roomLaunchers.party)
+do
+ local b=wm.roomLaunchers.party
+ local label=b:GetFontString()
+ local r,g,blue=unpack(label.textColor)
+ local idle=r*label:GetAlpha()
+ assert(math.max(r,g,blue)-math.min(r,g,blue)<.1 and idle<.64,"closed shortcut needs a subdued neutral label")
+ b:GetScript("OnEnter")(b)
+ assert(label.textColor[1]*label:GetAlpha()>idle,"closed shortcut gave no hover feedback")
+ b:GetScript("OnMouseDown")(b,"LeftButton")
+ layout(150)
+ assert(not b:IsShown() and not b.hovered and not b.pressed,"hidden shortcut retained pointer state")
+ layout(520)
+ assert(b:IsVisible() and label.textColor[1]*label:GetAlpha()==idle,"reused shortcut retained hover styling")
+ checkRoomWidth(b)
+end
 W.WorkspaceName=function()return "Chat" end
 wm:SetTabMinimized(W,true)
 local foundQuiet=false
@@ -1154,8 +1210,19 @@ assert(foundQuiet,"no layout favored minimized Whispers over the closed shortcut
 layout(520)
 wm:SetTabMinimized(W,false)
 assert(wm.roomLaunchers.party:IsShown() and wm.roomLaunchers.party:GetScript("OnClick"),"closed Party needs an idle clickable launcher")
-local extra=W:CreateWorkspace("Tab cleanup");wm:SetTabMinimized(extra,true);W:RemoveWorkspace(extra.hostId)
+local extra=W:CreateWorkspace("Tab cleanup")
+wm:SetTabMinimized(extra,true)
+assert(not extra.minimizedTab or not extra.minimizedTab:IsShown(),"empty group kept a minimized tab")
+W:MoveToWorkspace(peer,extra.hostId)
+assert(extra.minimizedTab and extra.minimizedTab:IsVisible(),"populated group did not gain a minimized tab")
+wm:LeaveRoomTab()
+assert(not wm.activeRoomTab and not extra.inMain and extra.minimizedTab:IsVisible(),"leaving the populated group hid its tab")
+layout(520)
+checkRoomWidth(extra.minimizedTab)
+W:RemoveWorkspace(extra.hostId)
 assert(not extra.tabMinimized and not extra.minimizedTab:IsShown() and not wm.minimizedHosts[extra],"deleted workspace retained a ghost tab")
+assert(W:HubFor(peer)==W,"removed group lost its conversation")
+W:OnWindowClosed(peer)
 W.WorkspaceName=originalWorkspaceName
 """)
 print("Minimized tabs passed: shared actions, remembered state, hover typography, Guild tooltip, General toast anchor, single-row bounds, priority, overflow pulse, long names, combat deferral, exact restoration and cleanup.")

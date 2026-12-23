@@ -3,13 +3,14 @@
 - While reading older messages, choose **First new** to start at the divider beside the first new message still available, or **Jump to latest** to go straight to the bottom.
 - Choose **Show context** beside a search result to read up to two messages on either side in the same conversation. **Back to results** keeps your place. Clicking the result still selects its text for copying.
 - Click a web address or Discord invite in chat to select it for **Ctrl+C**. You choose whether to copy it. No browser opens.
-- General keeps its double bubbles. Whispers, Guild, Party and Raid have distinct icons in floating titles, on Home and on selected tabs with enough space. Combat Log has a page and Unread has a dot. **Pop out room** and conversation detach share the same corner arrow. Look for updated navigation arrows, Reply, Settings, All whispers, Pin, Favorite and Return to General icons.
+- General keeps its double bubbles. Whispers, Guild, Party and Raid have distinct icons in floating titles, on Home and on minimized tabs, even while you read another room. Combat Log has a page and Unread has a dot. **Pop out room** and conversation detach share the same corner arrow. Look for updated navigation arrows, Reply, Settings, All whispers, Pin, Favorite and Return to General icons.
 - The room list shows **In main chat**, **Floating**, **Minimized** or **Closed** alongside unread counts. Resizing reuses room details when only the width changes.
 - Hover over a shortened name to see the full name and available character details. Moving off a favorite star leaves the rest of the Whispers list alone, including in practice.
 - In Item Protection, **Needs attention** appears only when a saved copy needs review. Check the reason there and use **All copies** to change protection.
 
 - Party Chat stays hidden when you log in or reload solo. In a group, Sunder restores your last window state. Joining or forming a group still opens the room unless you chose manual opening.
-- Click a room name beside General or Combat Log to show it in the main window. Dim names open closed rooms. Choose **Pop out room** to float the selected room. The minus button or a title drag onto General’s header puts it back on the row.
+- Click a room name beside General or Combat Log to show it in the main window. Gray names without icons open closed rooms. Choose **Pop out room** to float the selected room. The minus button or a title drag onto General’s header puts it back on the row.
+- Empty Whispers and custom groups stay off the tab row. Right-click the bubbles to open them. Guild appears when you belong to one. Party remains available while solo.
 - Each room remembers separate list widths in the main window and its floating window.
 - Room names keep the same title font and size through hover, minimize and restore. Gold numbers show unread messages. Hover over a minimized Guild tab to see how many members are online.
 - Click the bubbles for the next unread room. With nothing unread, you get the room list. Right-click to open the list any time. When space runs out, the bubbles show the unread total for the rooms that don’t fit.

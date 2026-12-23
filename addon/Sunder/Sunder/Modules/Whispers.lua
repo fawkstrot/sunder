@@ -284,6 +284,33 @@ function W:ConversationName(frame)
   return "Whisper"
 end
 
+-- Return presence, unread total and the next unread conversation together.
+-- A draft is a live conversation even before the first message.
+function W:RoomTabState(host,selecting)
+  if not host or host.previewActive or host.transientSettings then return false,0 end
+  local live,passed=false,false
+  local total,first,afterSelected=0
+  for _,frame in ipairs(host.hubOrder or {}) do
+    local record=self.records and self.records[frame]
+    if frame.inUse and record and record.placement=="hub" then
+      if not selecting and not host.tabMinimized then return true,0 end
+      live=true
+      if (record.unread or 0)>0
+        and (not selecting or host:ConversationGuard(frame)() and host:HubFor(frame)==host) then
+        total=total+record.unread
+        first=first or frame
+        if passed then afterSelected=afterSelected or frame end
+      end
+    end
+    if frame==host.selected then passed=true end
+  end
+  if live or selecting or host~=self or not self:IsConversationList() then
+    return live,total,afterSelected or first
+  end
+  local history=Core:GetModule("WhisperTabs",true)
+  return history and history:HasSavedConversations(self.records) or false,0
+end
+
 function W:HasConversationHistory(frame)
   local record=self.records and self.records[frame]
   if record and record.hasMessages then return true end

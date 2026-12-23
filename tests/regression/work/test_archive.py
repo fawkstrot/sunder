@@ -663,3 +663,62 @@ assert(count==1 and result[1]:find("Fixture friend",1,true) and result[1]:find(d
 assert(#SunderConversationLog.lines==450 and Core.db.char.whisperArchive.a.lines[1][1]=="needle private","search mutated saved history")
 Core.db.char=oldChar;SunderConversationLog=oldLog;ChatFrame2=oldCombat;C_Timer.After=oldAfter
 """)
+
+# Main All owns closed transcripts, custom groups own only their live conversations.
+for name in ("WhisperPeople","WhisperUnified"):
+    lua.execute(root.joinpath("Modules",name+".lua").read_text(encoding="utf-8"),"Sunder",lua.globals().vars)
+lua.execute("""
+Core.db.profile.keepWhisperTabs=true
+Core.db.char.whisperArchive=nil
+Core.db.char.whisperTabs=nil
+Core.db.char.whisperFavorites={contact="Contact"}
+cfg.conversationLayout="list"
+W.hubOrder={};W.records={}
+local group={hostId="group1",hubOrder={}}
+assert(not W:RoomTabState(W) and not Core.db.char.whisperArchive,"header imported history or counted a contact")
+local frame=conversation("RoomDraft","Draft-Realm")
+local record=W:Record(frame)
+record.placement="hub";group.hubOrder={frame}
+assert(W:RoomTabState(group),"live draft lost")
+group.previewActive=true
+assert(not W:RoomTabState(group),"preview counted")
+group.previewActive=nil
+local entry={kind="WHISPER",target="Draft-Realm",lines={{"retained"}}}
+History:UpdateArchive({entry})
+assert(not W:RoomTabState(W),"group history counted twice")
+group.hubOrder={};record.placement="detached"
+assert(not W:RoomTabState(group) and not W:RoomTabState(W),"detached history counted")
+W.records[frame]=nil
+assert(W:RoomTabState(W),"closed history missing")
+cfg.conversationLayout="tabs"
+assert(not W:RoomTabState(W),"saved row shown in tabs layout")
+cfg.conversationLayout="list"
+local original=pairs
+pairs=function(t) assert(t~=Core.db.char.whisperArchive,"header rescanned history");return original(t) end
+for i=1,100 do assert(W:RoomTabState(W)) end
+pairs=original
+local wm=Core.Components.WindowManager
+local refresh=wm.RefreshMinimizedTabs
+local visible=true
+function wm:RefreshMinimizedTabs() visible=W:RoomTabState(W) end
+History:RequestDelete("WHISPER:draft-realm")
+StaticPopupDialogs.SUNDER_DELETE_HISTORY.OnAccept(nil,popupData)
+assert(not visible and not W:RoomTabState(W),"last confirmed deletion left a shortcut")
+Core.db.char.whisperArchive=nil
+Core.db.char.whisperTabs={{kind="WHISPER",target="Recovered-Realm",lines={{"older"}}}}
+assert(not W:RoomTabState(W) and not Core.db.char.whisperArchive,"reading the header consumed the checkpoint")
+History:OnEnable()
+assert(visible,"checkpoint import did not refresh the room shortcut")
+wm.RefreshMinimizedTabs=refresh
+Core.db.char.whisperArchive={empty={kind="WHISPER",target="Contact",lines={}}}
+assert(not W:RoomTabState(W),"a different archive inherited the previous count")
+local twin=conversation("RoomTwin","Draft-Realm")
+W.records={[frame]={placement="main"},[twin]={placement="detached"}}
+History:UpdateArchive({entry,{kind="WHISPER",target="Elsewhere-Realm",lines={{"saved"}}}})
+assert(W:RoomTabState(W),"two receivers for one person hid someone else's saved messages")
+local other=conversation("RoomOther","Elsewhere-Realm")
+W.records[other]={placement="detached"}
+assert(not W:RoomTabState(W),"archive contained only live identities and an empty contact")
+other.inUse=false
+assert(W:RoomTabState(W),"retired receiver masked a saved conversation")
+""")

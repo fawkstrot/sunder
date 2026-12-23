@@ -11,6 +11,9 @@ local G,W=Core:GetModule("GuildChat"),Core:GetModule("Whispers")
 local guild,party=G.room,Party.room
 local general=ui.container
 local nativeWindow=ui:GetChatWindow(ChatFrame1)
+-- The minimal dock's UpdateTabOrder stub skips RoomAccess entirely.
+local updateOrder=ui.dock.UpdateTabOrder
+function ui.dock:UpdateTabOrder() wm:RefreshMinimizedTabs() end
 FCF_SelectDockFrame(ChatFrame1)
 -- Record independent expanded bounds before closing or cycling any room.
 -- An inactive tab only retains a header-sized hub until the next pop-out.
@@ -27,6 +30,12 @@ W:CloseMessages();G:CloseRoom();Party:CloseRoom()
 wm:RefreshMinimizedTabs()
 local shortcut=assert(wm.roomShortcut)
 local buttons=assert(wm.roomLaunchers,"closed windows have no return path")
+assert(not buttons.whispers or not buttons.whispers:IsShown(),"empty Whispers left a shortcut")
+assert(buttons.party:IsVisible(),"Party must remain available without a conversation")
+local anchor=conversation("ChatFrameHeader","Header-Realm")
+W:Place(anchor,"hub",false)
+W:CloseMessages()
+assert(buttons.whispers and buttons.whispers:IsVisible(),"first conversation did not enable a closed shortcut")
 local function click(b)
   assert(b:IsVisible())
   for _,name in ipairs({"PreClick","OnClick","PostClick"}) do
@@ -51,7 +60,7 @@ local function active(host)
   for other in pairs(wm.minimizedHosts) do
     if other~=host then
       assert(not other.inMain and other.minimized and not other.hub:IsShown(),"background room remained visible")
-      local line=other.minimizedTab.selectionLine
+      local line=other.minimizedTab and other.minimizedTab.selectionLine
       assert(not line or not line:IsVisible(),"multiple tabs marked active")
     end
   end
@@ -393,6 +402,9 @@ do
     wm:LayoutRoomTabs(ui.dock,140,900)
     assert(not mark:IsShown() and tab:GetWidth()==natural,"icons off left a gap")
     Core.db.profile.chatTitleIcons=enabled
+    wm:LayoutRoomTabs(ui.dock,300,280,"frameWidth")
+    assert(ui.dock.roomOverflow==tab and mark:IsShown() and tab:GetWidth()==withMark,
+      "the selected icon fit inside the scrolling viewport but disappeared")
     wm:LayoutRoomTabs(ui.dock,140,60,"frameWidth")
     assert(not mark:IsShown() and tab:IsShown(),"decoration displaced tab access")
     wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
@@ -402,7 +414,8 @@ do
   menu().Whispers.click()
   active(W)
   checkMark(W,"whispers")
-  assert(not guild.minimizedTab.roomMark:IsShown(),"inactive room retained the active glyph")
+  assert(guild.minimizedTab.roomMark:IsVisible() and guild.minimizedTab.roomMark.roomGlyph=="guild",
+    "switching tabs hid the background Guild symbol")
   menu().Party.click()
   active(party)
   checkMark(party,"party")
@@ -424,6 +437,11 @@ do
   original:CloseMessages()
   local old=menu()["Guild friends"]
   assert(old and old.state=="Closed")
+  assert(not buttons[id] or not buttons[id]:IsShown(),"empty new group kept a shortcut")
+  local peer=conversation("ChatFrameGroupPeer","Group-Realm")
+  W:Place(peer,"hub",false)
+  W:MoveToWorkspace(peer,id)
+  original:CloseMessages()
   local firstLauncher=buttons[id]
   assert(firstLauncher and firstLauncher:IsVisible() and not firstLauncher.badge:IsShown(),"closed custom room missing a quiet shortcut")
   original:RenameWorkspace("Renamed friends")
@@ -437,6 +455,9 @@ do
   replacement:CloseMessages()
   old.click()
   assert(not replacement.hub:IsShown(),"stale menu reopened a replacement group with the same ID and shell")
+  assert(not firstLauncher:IsShown(),"replacement without a conversation inherited a shortcut")
+  W:MoveToWorkspace(peer,id)
+  replacement:CloseMessages()
   local borrowed=buttons[id]
   wm:LayoutRoomTabs(ui.dock,140,890,"frameWidth")
   assert(borrowed==firstLauncher,"pooled workspace discarded its reusable launcher")
@@ -469,23 +490,32 @@ do
   wm:RefreshMinimizedTabs()
   local entry=menu()["Saved group"]
   assert(entry and entry.state=="Closed","saved group missing from the room menu")
-  local launcher=buttons[cold]
-  assert(launcher and launcher:IsVisible() and launcher:GetText()=="Saved group","saved group missing its shortcut")
+  assert(not buttons[cold] or not buttons[cold]:IsShown(),"saved empty group displayed a shortcut")
   assert(not W.workspaces[cold],"reading the menu allocated a saved group")
   entry.click()
   local group=assert(W.workspaces[cold],"saved group did not allocate on click")
   active(group)
-  assert(group.hub:IsShown() and not launcher:IsShown() and menu()["Saved group"].state=="In main chat")
+  assert(group.hub:IsShown() and menu()["Saved group"].state=="In main chat")
   click(W.minimizedTab);active(W)
-  assert(group.minimizedTab:IsVisible() and not launcher:IsShown())
+  assert(not group.minimizedTab:IsShown() and menu()["Saved group"].state=="Minimized",
+    "empty background group should only be in the menu")
+  W:MoveToWorkspace(peer,cold)
+  assert(group.minimizedTab:IsVisible(),"first conversation did not restore the group tab")
   group:CloseMessages()
+  local launcher=assert(buttons[cold])
   assert(launcher:IsVisible() and not group.minimizedTab:IsShown())
+  W:MoveToWorkspace(peer,"messages")
+  assert(not launcher:IsShown(),"moving the final conversation left an empty shortcut")
+  W:MoveToWorkspace(peer,cold)
+  group:CloseMessages()
+  assert(launcher:IsVisible() and launcher:GetText()=="Saved group","saved group missing its shortcut")
   click(launcher)
   active(group)
   assert(group.hub:IsShown() and not launcher:IsShown())
   assert(W:RemoveWorkspace(cold))
   assert(not wm.activeRoomTab and not group.inMain,"removed workspace retained the main body")
   assert(not launcher:IsShown() and not group.minimizedTab:IsShown(),"removed group retained dock controls")
+  W:OnWindowClosed(peer)
   wm:LayoutRoomTabs(ui.dock,140,520)
 
   local pcfg=Core.db.profile.partyChat
@@ -517,6 +547,8 @@ currentGuildName=nil;wm:RefreshMinimizedTabs()
 assert(not buttons.guild:IsShown(),"guildless player got unusable shortcut")
 currentGuildName=member;wm:RefreshMinimizedTabs()
 assert(buttons.guild:IsShown())
+W:OnWindowClosed(anchor)
+assert(not buttons.whispers:IsShown(),"last conversation left a closed Whispers shortcut")
 
 -- Cycling opens the actual unread whisper, preserves readback and drafts,
 -- and moves on to another room even when the selected whisper stays unread.
@@ -647,6 +679,7 @@ wm:PopOutRoomTab(W)
 W:OnWindowClosed(a);W:OnWindowClosed(b);W:OnWindowClosed(c)
 
 -- A later, explicit Open wins over restoring a tab after combat.
+W:Place(anchor,"hub",false)
 W:OpenMessages();wm:SetTabMinimized(W,true);W:StartPreview()
 combat=true;W:StopPreview()
 assert(buttons.whispers:IsVisible() and wm.pendingTabStates[W])
@@ -655,5 +688,7 @@ assert(not W.hub:IsShown() or W.inMain,"combat click floated Whispers")
 combat=false;wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents)
 active(W)
 wm:PopOutRoomTab(W)
+W:OnWindowClosed(anchor)
+ui.dock.UpdateTabOrder=updateOrder
 """)
     print("Room access passed: shared body selection, native return, pop-out geometry, custom groups, unread cycling, draft and menu ownership.")

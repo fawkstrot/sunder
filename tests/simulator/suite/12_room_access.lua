@@ -61,10 +61,19 @@ local function checkMain()
     return pop
 end
 
+local function checkBackgroundMark(tab)
+    assert(tab.roomMark and tab.roomMark:IsVisible(), "Missing background Whispers icon")
+    assertEquals("whispers", tab.roomMark.roomGlyph)
+    assertFalse(tab.selectionLine and tab.selectionLine:IsShown(), "Background tab kept its underline")
+    assertTrue(tab.roomMark:GetLeft() >= tab:GetLeft() - .5, "Icon outside tab")
+    assertTrue(tab.roomMark:GetRight() <= tab:GetFontString():GetLeft() + .5, "Icon overlaps title")
+end
+
 local function checkBackground()
     assert(not wm.activeRoomTab and not host.inMain and host.tabMinimized and host.minimized,
         "Switching to a native tab discarded the room")
     assert(host.minimizedTab:IsVisible() and not host.hub:IsVisible(), "Room body stayed visible")
+    checkBackgroundMark(host.minimizedTab)
 end
 
 local function popOut(width, height)
@@ -92,8 +101,14 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
     local enabled, mouseOver = settings.enabled, ui.dock.IsMouseOver
     local editor = ui:GetChatWindow(ChatFrame1).editBox
     local draft, caret = editor:GetText(), editor:GetCursorPosition()
+    local archive = core.db.char.whisperArchive
     local ok, failure = pcall(function()
         settings.enabled = true
+        -- A retained conversation keeps the closed shortcut available independently of earlier tests.
+        core.db.char.whisperArchive = {
+            ["WHISPER:nera"] = {kind="WHISPER", target="Nera", closed=true,
+                lines={{"Meet at the inn", 1, .55, .86, receivedAt=100}}},
+        }
         if not enabledLog then visible.set(nil, true) end
         if not docked then FCF_DockFrame(ChatFrame2) end
         ui:RefreshChatFrameLayout(ChatFrame2)
@@ -108,10 +123,19 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
         assertTrue(shortcut:IsVisible(), "Closing Whispers did not reveal its shortcut")
         checkInline(shortcut)
         checkTitle(shortcut)
+        assertFalse(shortcut.roomMark and shortcut.roomMark:IsShown(), "Closed shortcut kept a room icon")
+        assertFalse(shortcut.selectionLine and shortcut.selectionLine:IsShown(), "Closed shortcut is underlined")
+        local label = shortcut:GetFontString()
+        local idle = label:GetTextColor() * label:GetAlpha()
+        shortcut:GetScript("OnEnter")(shortcut)
+        assertTrue(label:GetTextColor() * label:GetAlpha() > idle, "Closed shortcut did not brighten on hover")
+        shortcut:GetScript("OnLeave")(shortcut)
+        assertAlmostEquals(idle, label:GetTextColor() * label:GetAlpha())
         shortcut:Click()
         assertTrue(host.hub:IsVisible() and not shortcut:IsVisible(), "Shortcut did not open Whispers")
 
         checkMain()
+        assert(host.minimizedTab.roomMark and host.minimizedTab.roomMark:IsVisible(), "Missing selected icon")
         assertEquals(197, host:ConversationListWidth())
         local divider = assert(host.peopleDivider)
         assertTrue(divider:IsVisible(), "Missing docked sidebar divider")
@@ -201,6 +225,7 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
         popOut(floatingWidth, floatingHeight)
     end)
     GetCursorPosition, IsMouseButtonDown = cursor, pressed
+    core.db.char.whisperArchive = archive
     ui.dock.IsMouseOver = mouseOver
     if (ui.mainControls.minimized or false) ~= collapsed then ui:SetMainMinimized(collapsed, true) end
     if host.hubMoving then host:StopHubMove() end
@@ -250,6 +275,7 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
             assertTrue(host.tabMinimized and not host.hub:IsShown() and host.minimizedTab:IsVisible())
             checkInline(host.minimizedTab)
             checkTitle(host.minimizedTab)
+            checkBackgroundMark(host.minimizedTab)
             local shortcut = wm.roomLaunchers and wm.roomLaunchers.whispers
             assertFalse(shortcut and shortcut:IsVisible(), "Minimized room also has a closed shortcut")
             sender:AddMessage("At the inn", 1, .55, .86, ChatTypeInfo.WHISPER.id)
@@ -275,6 +301,8 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
                         resize(900)
                         checkInline(tab)
                         checkTitle(tab)
+                        checkBackgroundMark(tab)
+                        assertTrue(tab:GetFontString():GetRight() <= tab.badge:GetLeft() + .5, "Title overlaps unread badge")
                         resize(240)
                         assertTrue(not tab:IsVisible() and bubbles.badge:GetText() == "1")
                         bubbles:Click()

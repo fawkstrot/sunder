@@ -299,32 +299,18 @@ local function rooms(manager,includeOpen)
   return list
 end
 
-local function unreadRoom(room,selecting)
+local function roomState(room,selecting)
   local controller=room.controller
-  if controller then
-    local count=controller.unread or 0
-    if selecting and count>0 then
-      local frame=controller.frame
-      if not (frame and Core:GetModule("UIManager"):GetChatWindow(frame))
-        and not (controller.CanRecallUnread and controller:CanRecallUnread()) then return 0 end
-    end
-    return count
+  if not controller then
+    return Core:GetModule("Whispers"):RoomTabState(room.host,selecting)
   end
-  local host=room.host
-  if not host then return 0 end
-  local total,first,afterSelected=0
-  local passed=false
-  for _,frame in ipairs(host.hubOrder or {}) do
-    local record=host.records[frame]
-    if record and record.placement=="hub" and (record.unread or 0)>0
-      and (not selecting or host:ConversationGuard(frame)() and host:HubFor(frame)==host) then
-      total=total+record.unread
-      first=first or frame
-      if passed then afterSelected=afterSelected or frame end
-    end
-    if frame==host.selected then passed=true end
+  local count=controller.unread or 0
+  if selecting and count>0 then
+    local frame=controller.frame
+    if not (frame and Core:GetModule("UIManager"):GetChatWindow(frame))
+      and not (controller.CanRecallUnread and controller:CanRecallUnread()) then return true,0 end
   end
-  return total,afterSelected or first
+  return true,count
 end
 
 -- Move the cursor by room, even when the first conversation is scrolled
@@ -336,7 +322,7 @@ function Manager:CycleUnreadRooms()
   for i,room in ipairs(list) do if room.id==self.lastUnreadRoom then start=i end end
   for step=1,#list do
     local room=list[(start+step-1)%#list+1]
-    local unread,frame=unreadRoom(room,true)
+    local _,unread,frame=roomState(room,true)
     if unread>0 then
       self:CancelRoomSelection()
       local controller=room.controller
@@ -418,7 +404,7 @@ function Manager:ShowRoomMenu(owner)
       local live=host and host.tabMinimized
       local state=host and host.inMain and L("In main chat") or live and L("Minimized")
         or isOpen(host) and L("Floating") or L("Closed")
-      local count=live and unreadRoom(room) or 0
+      local count=live and select(2,roomState(room)) or 0
       local suffix=count>0 and ("  ·  "..L("%d unread messages",count)) or ""
       menu:CreateButton(tabLabel(room).."  ·  "..state..suffix,function()
         if current() then openRoom(id,host,controller,saved) end
@@ -446,6 +432,7 @@ local function tooltip(button)
     GameTooltip:AddLine(L("Right-click for the room list."),.75,.8,.85)
   elseif button.launcher then
     GameTooltip:AddLine(button.openLabel,1,1,1)
+    GameTooltip:AddLine(L("Closed"),.70,.73,.78)
   else
     GameTooltip:AddLine(button.host:WorkspaceName(),1,1,1)
     if button.roomID=="guild" then GameTooltip:AddLine(L("%d members online",button.controller.onlineCount or 0),.75,.8,.85) end
@@ -468,10 +455,10 @@ local function styleTab(button)
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
   Manager:StyleTitleLine(button,active,padding,padding,
     accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
-  if hover then
+  if button.launcher then
+    if hover then label:SetTextColor(.81,.84,.88) else label:SetTextColor(.60,.63,.68) end
+  elseif hover then
     label:SetTextColor(1,.95,.82)
-  elseif button.launcher then
-    label:SetTextColor(.74,.70,.62)
   elseif accent then
     label:SetTextColor(accent.r,accent.g,accent.b)
   else
@@ -498,16 +485,20 @@ end
 
 local function prepareTab(manager,room,parent,size)
   local host=room.host
+  local populated,unread=roomState(room)
+  -- Explicitly opening an empty pane from the bubbles still needs a
+  -- selected tab and Pop out. It leaves the row as soon as we switch away.
+  if not populated and not (host and host.inMain) then return end
   local launcher=not (host and host.tabMinimized)
   local button
   if launcher then
+    unread=0
     button=manager.roomLaunchers[room.id] or newTab(parent,true)
     manager.roomLaunchers[room.id]=button
   else
     button=host.minimizedTab or newTab(parent,false)
     host.minimizedTab=button
   end
-  local unread=launcher and 0 or unreadRoom(room)
   local label,openLabel=tabLabel(room)
   local revision=manager.roomTabFontRevision
   if button.roomLabel~=label or button.fontRevision~=revision or button.titleSize~=size then
@@ -611,7 +602,10 @@ local function fitTabs(manager,list,available,size)
   local shortcut,gap=manager.roomShortcut,manager.MINIMIZED_TAB_GAP
   local admitted,visible={},{}
   local total,hidden=0,0
+  local missedRoom=false
   for priority=0,3 do
+    -- Don't advertise a closed room while a minimized one is in the menu.
+    if priority==3 and missedRoom then break end
     for _,button in ipairs(list) do
       if button.priority==priority then
         if priority==0 or total+gap+button.tabWidth<=available then
@@ -619,6 +613,7 @@ local function fitTabs(manager,list,available,size)
           visible[button]=true
           total=total+gap+button.tabWidth
         else
+          missedRoom=true
           hidden=hidden+button.unreadCount
         end
       end
@@ -638,7 +633,7 @@ local function fitTabs(manager,list,available,size)
     total=total-gap-last.tabWidth
     hidden=hidden+last.unreadCount
   until false
-  return visible,badgeWidth,available-total-badgeWidth
+  return visible,badgeWidth
 end
 
 -- Only borrow space left after the native slots, including a held drag gap.
@@ -659,17 +654,21 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     prepared={parent=parent,size=size,revision=self.roomTabFontRevision,profile=Core.db.profile,character=Core.db.char}
     for _,room in ipairs(rooms(self,false)) do
       local button=prepareTab(self,room,parent,size)
-      prepared[#prepared+1]=button
-      button.priority=button.launcher and 3 or button.host.inMain and 0 or button.unreadCount>0 and 1 or 2
+      if button then
+        prepared[#prepared+1]=button
+        button.priority=button.launcher and 3 or button.host.inMain and 0 or button.unreadCount>0 and 1 or 2
+      end
     end
     dock.preparedRoomTabs=prepared
   end
   local list=prepared
-  for _,button in ipairs(list) do button.tabWidth=button.naturalWidth end
-  local visible,badgeWidth,spare=fitTabs(self,list,available-nativeWidth-lead,size)
-  -- Reserve every visible label and badge before spending space on artwork.
-  local mark=self:TitleIconSize()+self:HeaderIconGap(false)
-  if Core.db.profile.chatTitleIcons==false or spare<mark then mark=0 end
+  -- Admit a minimized room as a complete icon, label and count. Quiet
+  -- shortcuts are text only and compete for space after all live rooms.
+  local mark=Core.db.profile.chatTitleIcons~=false and self:TitleIconSize()+self:HeaderIconGap(false) or 0
+  for _,button in ipairs(list) do
+    button.tabWidth=button.naturalWidth+(button.launcher and 0 or mark)
+  end
+  local visible,badgeWidth=fitTabs(self,list,available-nativeWidth-lead,size)
   lead=lead+badgeWidth
   if shortcut.hitWidth~=inset+lead then
     shortcut.hitWidth=inset+lead
@@ -681,16 +680,20 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   for _,button in ipairs(list) do
     if visible[button] then
       button.compactPadding=nil
-      local markWidth=button.priority==0 and mark or 0
-      button.tabWidth=button.tabWidth+markWidth
+      local markWidth=button.launcher and 0 or mark
       if button.priority==0 and x+gap+button.tabWidth>available-lead then
         -- Keep the active room at the end of the scrolling row, leaving
         -- the native overflow control free to select General or Combat Log.
         local overflow=dock.overflowButton
         local width=available-lead-(overflow and (overflow.width or overflow:GetWidth()) or 16)-5
-        button.tabWidth=math.max(1,math.min(button.tabWidth,width))
-        button.compactPadding=math.max(1,math.min(self.MINIMIZED_TAB_PADDING,
-          math.floor((button.tabWidth-button.textWidth-button.reserve)/2)))
+        if width<button.tabWidth then
+          -- Sacrifice the selected icon only if the tab itself cannot fit
+          -- in the viewport even after scrolling the native labels away.
+          markWidth=0
+          button.tabWidth=math.max(1,math.min(button.naturalWidth,width))
+          button.compactPadding=math.max(1,math.min(self.MINIMIZED_TAB_PADDING,
+            math.floor((button.tabWidth-button.textWidth-button.reserve)/2)))
+        end
         dock.roomOverflow=button
       end
       x=placeTab(self,button,x+gap,parent,markWidth)

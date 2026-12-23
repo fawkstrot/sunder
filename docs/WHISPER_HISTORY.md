@@ -148,7 +148,7 @@ Whispers and each custom group remember separate people list widths for the main
 
 The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
-Click a Whispers or group name beside General to show that room in the main window. A dim name opens a closed room. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows a gold unread count. Right-click the bubbles for the full room list. Notifications sit above General when there’s space and below it near the top of the screen.
+Click a Whispers or group name beside General to show that room in the main window. A gray name with no icon opens a closed room. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) keeps its icon and shows unread messages in gold. Empty groups stay off the row. Main Whispers includes saved conversations in **All**, excluding conversations already open elsewhere. Right-click the bubbles for the full room list. Notifications sit above General when there’s space and below it near the top of the screen.
 
 Choose **Pop out room** to float the room again. To put it back on the row, use the minus button, drag its unlocked title to General’s header or choose **Arrange window → Minimize to General**. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
 

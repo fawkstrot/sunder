@@ -309,6 +309,8 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
           if history then history.liveSnapshot=nil;history.awaitingRestore=nil;history.archiveCaptured={};history.loadingArchive={};history.archiveGeneration=(history.archiveGeneration or 0)+1;history.pendingHistory=nil;history.restoreArchive=nil;history.restoreGeneration=(history.restoreGeneration or 0)+1 end
           if Core.Components.ConversationLog then Core.Components.ConversationLog:ForgetPeer() end
           Core.db.profile.keepWhisperTabs = false
+          if history then history.countedArchive,history.transcriptCount=nil,nil end
+          Core.Components.WindowManager:RefreshMinimizedTabs()
         end},
       help = {type = "description", order = 7,
         name = "All includes closed conversations with saved messages. Favorites also includes starred contacts you haven’t messaged. Right-click a person to search older messages or delete that conversation’s history. Battle.net conversations reopen when the matching BattleTag is available. Forget saved conversation history turns off saving and leaves current messages visible until you close them."},

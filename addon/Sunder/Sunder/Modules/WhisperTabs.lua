@@ -317,7 +317,9 @@ function WhisperTabs:ScheduleSave(frame)
   end)
 end
 function WhisperTabs:OnEnable()
-  self:ImportArchive()
+  local previous=Core.db.char.whisperArchive
+  local archive=self:ImportArchive()
+  if archive~=previous and next(archive) then Core.Components.WindowManager:RefreshMinimizedTabs() end
   self.awaitingRestore=Core.db.profile.keepWhisperTabs and type(Core.db.char.whisperTabs)=="table"
     and #Core.db.char.whisperTabs>0 or nil
   local events=CreateFrame("Frame")
@@ -370,6 +372,37 @@ function WhisperTabs:ArchiveKey(frame)
     if battleTag then return identity({kind="BN_WHISPER",battleTag=battleTag}) end
   end
 end
+local function hasTranscript(entry)
+  return type(entry)=="table" and type(entry.lines)=="table" and #entry.lines>0
+end
+
+-- Mirror All: a retained transcript belongs to the saved list only while
+-- its native identity isn't open elsewhere. Never import history on a read.
+function WhisperTabs:HasSavedConversations(records)
+  local archive=Core.db.char.whisperArchive
+  if type(archive)~="table" then return false end
+  if self.countedArchive~=archive then
+    local total=0
+    for _,entry in pairs(archive) do
+      if hasTranscript(entry) then total=total+1 end
+    end
+    self.countedArchive,self.transcriptCount=archive,total
+  end
+  local remaining=self.transcriptCount
+  if remaining==0 then return false end
+  if not records or not next(records) then return true end
+  local seen={}
+  for frame in pairs(records) do
+    local key=frame.inUse and self:ArchiveKey(frame)
+    if key and not seen[key] and hasTranscript(archive[key]) then
+      seen[key]=true
+      remaining=remaining-1
+      if remaining==0 then return false end
+    end
+  end
+  return true
+end
+
 function WhisperTabs:UpdateArchive(tabs)
   if not Core.db.profile.keepWhisperTabs then return end
   local archive=self:ImportArchive()
@@ -396,8 +429,9 @@ function WhisperTabs:UpdateArchive(tabs)
       elseif old then old.closed=false end
     end
   end
-  local bytes=0
+  local bytes,total=0,0
   for _,entry in pairs(archive) do
+    if hasTranscript(entry) then total=total+1 end
     if not entry.lineBytes then
       local size=0
       for _,line in ipairs(entry.lines or {}) do size=size+#line[1]+64 end
@@ -405,6 +439,7 @@ function WhisperTabs:UpdateArchive(tabs)
     end
     bytes=bytes+entry.lineBytes
   end
+  self.countedArchive,self.transcriptCount=archive,total
   self.archiveBytes=bytes
   Utils.warnHistorySize(bytes,"Whispers","Review saved people in Whispers to clear individual conversations.")
 
@@ -502,6 +537,10 @@ function WhisperTabs:RequestDelete(key)
       for frame in pairs(whispers.records or {}) do if self:ArchiveKey(frame)==archiveKey then close[#close+1]=frame end end
       for _,frame in ipairs(close) do FCF_Close(frame) end
       self:ImportArchive()[archiveKey]=nil
+      if self.countedArchive==Core.db.char.whisperArchive and hasTranscript(current) then
+        self.transcriptCount=self.transcriptCount-1
+      end
+      Core.Components.WindowManager:RefreshMinimizedTabs()
       if Core.Components.ConversationLog then Core.Components.ConversationLog:ForgetPeer(archiveKey) end
       for i=#(Core.db.char.whisperTabs or {}),1,-1 do
         if identity(Core.db.char.whisperTabs[i])==archiveKey then table.remove(Core.db.char.whisperTabs,i) end

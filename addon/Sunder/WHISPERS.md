@@ -45,7 +45,9 @@ Drag the title or empty header space to move a window. Drag the lower-right corn
 
 The arrow collapses the room to its title. Choose the fixed edge under **Window behavior** for Whispers or **Whisper groups…** for each custom group.
 
-Click **Whispers** or a group name beside General to show that room in the main window. A dim name opens a closed room. Click **General** to switch back. Choose **Pop out room** to return to a floating window.
+Click **Whispers** or a group name beside General to show that room in the main window. Minimized rooms keep their icons. A gray name without an icon opens a closed room. Click **General** to switch back. Choose **Pop out room** to return to a floating window.
+
+Whispers appears when it has a conversation. In list view, a saved conversation in **All** also counts. A favorite with no conversation does not. Each custom group appears when it has a conversation of its own. Right-click the bubbles to open an empty room. Its tab stays visible while selected and disappears when you leave it empty.
 
 To put a floating room back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. Whispers and each group remember separate people list widths for the two layouts.
 

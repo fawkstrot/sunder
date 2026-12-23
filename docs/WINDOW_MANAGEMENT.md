@@ -255,9 +255,11 @@ Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid
 
 | What you see beside General | What clicking does |
 | --- | --- |
-| A dim room or group name | Opens the closed room inside the main window. Guild requires membership. Party is available solo for reading. Disabled rooms have no shortcut. |
-| A bright room name | Shows the live room inside the main window. Gold digits count unread messages. Hover over Guild for the number of members online. |
+| A gray name without an icon | Opens the closed room inside the main window. Guild requires membership. Party is available solo for reading. Disabled rooms have no shortcut. |
+| A bright name with the room icon | Shows the live room inside the main window. The icon stays when you switch tabs unless you turn off title icons. Gold digits count unread messages. Hover over Guild for the number of members online. |
 | No entry for a floating room | Use its floating title. The arrow expands a room collapsed in place. |
+
+Empty Whispers and custom groups stay off the row. Main Whispers includes saved conversations shown in **All**. A favorite alone won’t add a tab. Right-click the bubbles to open an empty room. If you leave it empty and switch away, the tab disappears.
 
 Click **General**, **Combat Log** or another room to switch views. If the selection indicator is on, the underline follows the selected tab. The room keeps its drafts and history. Use the window menu for room actions such as **Close room**. Outside combat, choose **Pop out room** to return the selected room to its saved floating position. Moving or resizing the main window leaves that position and size alone.
 
@@ -314,7 +316,7 @@ MessageLine uses explicit measured row heights for readable text, with text inse
 
 Room buttons use the native 22-unit row and the effective title font in every button state. Normally allow eight units on each side, at least 44 units per button and one unit between buttons. Measure the actual title and visible unread digits. Use the shared gold light and the same `99+` cap as other unread counts.
 
-Keep the selected room visible, scrolling the row or trimming its padding and width if needed. Give remaining space to unread rooms, then other live rooms and finally closed shortcuts. Keep names in a stable order as their state changes. Recalculate after resizing, font changes, group changes and unread changes. Reserve the overflow count before placing the final buttons. Moving a count never starts a pulse. The room list shows long custom names.
+Keep the selected room visible, scrolling the row or trimming its padding and width if needed. Fit the selected icon against the scrolling viewport. Fit each background room with its icon, name and count together. Prioritize unread rooms, then other live rooms. Offer gray shortcuts only when all live rooms fit. Keep names in a stable order as their state changes. Recalculate after resizing, font changes, group changes and unread changes. Reserve the overflow count before placing the final buttons. Moving a count never starts a pulse. The room list shows long custom names.
 
 ### Resize synchronization and minimums follow-up
 
