@@ -18,4 +18,4 @@
 - [x] Cover these cases in the Party and archive regression fixtures and native simulator tests. Record which behaviors the previous build missed.
 - [x] Extend RoomAccess for icon fitting, closed-state styling and header eligibility. Let Whispers determine conversation ownership from its real lists. Keep menu and tab eligibility separate.
 - [x] Compare both simulator styles at normal and constrained widths using synthetic conversations. Check live and closed labels, missing and populated groups, overflow and membership. Verify the full regression suite, both packages and the Forever dry run.
-- [ ] Obtain independent review and record the kept build and backed-up local delivery. Separate simulated results from in-game observations.
+- [x] Obtain independent review and record the kept build and backed-up local delivery. Separate simulated results from in-game observations.
