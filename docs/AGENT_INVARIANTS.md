@@ -135,7 +135,7 @@ First new follows the earliest retained live receipt for the current period of r
 
 Web links are display-only markup over accessible plain chat. Keep transcripts, native links, protected values and drafts intact. Only a verified click may focus the selected-address popup. Never launch an arbitrary URL or write the clipboard. Item Protection review reads saved copy status and never owns a lock.
 
-WindowManager owns unread text, the steady gold glow and the single bounded animation behind it. Keep the digits fully opaque. A live arrival can animate only the visible owner. Preserve the Unread filter zero and hide other zero counts. Clear animation and identity on read or reuse. Give sample and live filters distinct identities, even at equal counts. Do not start animation on refresh, replay, selection or transfer.
+WindowManager owns unread text and glow. Keep digits fully opaque. Preserve the Unread filter zero and hide other zero counts. Clear animation and identity on read or reuse. Give sample and live filters distinct identities, even at equal counts. Only a live arrival may trigger a finite arrival cue on the visible owner. Refresh, replay, selection and transfer must never trigger that cue. Visible unread titles and counts follow the shared loop and motion preferences described above.
 
 Match Whispers filter labels, their counts and horizontal conversation tabs to the title role. Match people rows to the member role. Rebind all button state fonts whenever a pooled control changes role. Preserve custom room settings. Use one headerless WindowManager surface and the message font for one or two lines per notification. Measure whole rows and the pager before placing the stack.
 
