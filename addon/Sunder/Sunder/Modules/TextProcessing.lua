@@ -502,24 +502,42 @@ function TP:RememberBattleNetSender(lineID,accountID,guid)
   if self.battleNetSenders[lineID] then return end
 
   local whispers=Core:GetModule("Whispers")
-  local name=whispers:BattleNetCharacterName(accountID,guid)
-  self.battleNetSenders[lineID]={accountID=accountID,name=name}
+  local name,_,key=whispers:BattleNetCharacterName(accountID,guid)
+  self.battleNetSenders[lineID]={accountID=accountID,name=name,key=key}
   table.insert(self.battleNetSenderOrder,lineID)
   if #self.battleNetSenderOrder>256 then
     self.battleNetSenders[table.remove(self.battleNetSenderOrder,1)]=nil
   end
 end
 
-function TP:BattleNetReceiptName(sender,lineID)
-  if canaccessvalue and (not canaccessvalue(sender) or not canaccessvalue(lineID)) then return end
+function TP:BattleNetReceiptName(sender,lineID,accountID)
+  if canaccessvalue and (not canaccessvalue(sender) or not canaccessvalue(lineID) or not canaccessvalue(accountID)) then return end
   if type(sender)~="string" or not self.battleNetSenders then return end
   local payload=sender:match("|HBNplayer:(.-)|h")
   local id=payload and (payload:match("^[^:]*:(%d+):") or payload:match("^[^:]*:(%d+)$"))
-  if lineID==nil and payload then lineID=tonumber(payload:match("^[^:]*:%d+:(%d+):")) end
+  local linked=payload and tonumber(payload:match("^[^:]*:%d+:(%d+):"))
+  if lineID==nil then lineID=linked end
   if type(lineID)~="number" then return end
   local observed=self.battleNetSenders[lineID]
   if not observed or not observed.name then return end
-  if tonumber(id)==observed.accountID then return observed.name end
+  if accountID and accountID~=observed.accountID then return end
+  if tonumber(id)==observed.accountID then
+    if linked and linked~=lineID then return end
+    return observed.name,observed.key,observed.accountID
+  end
+end
+
+-- Forever passes two history IDs before the event and SafePack payload.
+-- Neither history ID is a line number. Require event, sender and line to agree.
+function TP:NativeBattleNetReceipt(sender,event,args)
+  if canaccessvalue and (not canaccessvalue(event) or not canaccessvalue(args)) then return end
+  if event==nil and args==nil then return self:BattleNetReceiptName(sender) end
+  if event~="CHAT_MSG_BN_WHISPER" or type(args)~="table" or (canaccesstable and not canaccesstable(args)) then return end
+  local lineID,accountID=args[11],args[13]
+  if canaccessvalue and (not canaccessvalue(lineID) or not canaccessvalue(accountID)) then return end
+  if type(lineID)=="number" and type(accountID)=="number" then
+    return self:BattleNetReceiptName(sender,lineID,accountID)
+  end
 end
 
 function TP:OnEnable()

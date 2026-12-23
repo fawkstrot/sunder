@@ -4,6 +4,21 @@ local WM = Core.Components.WindowManager
 local L = Core.Translate or string.format
 local EMPTY_CONVERSATION = L("No conversation selected.\n\nSelect a conversation to view its messages.")
 
+-- Rooms and notification stacks honor the same chat or room-specific override.
+function W:HubSurfaceOptions()
+  local cfg=self:Settings();local unified=self:UsesChatAppearance()
+  -- Practice can overlap a live room on smaller screens.
+  local opaque=self.isolatedRoom
+  return {
+    color=not unified and cfg.hubBackgroundColor or nil,
+    opacity=opaque and 1 or not unified and cfg.hubBackgroundOpacity or nil,
+    headerColor=not unified and cfg.hubBackgroundColor or nil,
+    headerOpacity=opaque and 1 or not unified and cfg.hubHeaderOpacity or nil,
+    borderOpacity=not unified and cfg.hubBorderOpacity or nil,
+    fade=not opaque and (unified or cfg.hubUseChatFade),
+  }
+end
+
 -- Room structure stays legible even where the shared chat edge fade reaches zero.
 -- These are passive textures: native links, scrolling and editor ownership stay intact.
 function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
@@ -26,20 +41,10 @@ function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
     local width,height=Core.Components.WindowManager:ClampWindowSize(self.hub:GetWidth(),self.hub:GetHeight(),self)
     if width~=self.hub:GetWidth() or height~=self.hub:GetHeight() then self.hub:SetSize(width,height) end
   end
-  local cfg=self:Settings();local unified=self:UsesChatAppearance()
-  -- Practice can overlap a live room on smaller screens. Keep its private
-  -- transcript legible without changing the player's chat transparency.
-  local opaque=self.isolatedRoom
-  self.roomStructure=Core.Components.WindowManager:ApplySurface(self.hub,{
-    color=not unified and cfg.hubBackgroundColor or nil,
-    opacity=opaque and 1 or not unified and cfg.hubBackgroundOpacity or nil,
-    headerColor=not unified and cfg.hubBackgroundColor or nil,
-    headerOpacity=opaque and 1 or not unified and cfg.hubHeaderOpacity or nil,
-    borderOpacity=not unified and cfg.hubBorderOpacity or nil,
-    sidebarWidth=sidebarWidth,listTop=listTop,
-    bodyVisible=not not (not self.minimized or self.collapseAnimation or self.transitionBody),
-    fade=not opaque and (unified or cfg.hubUseChatFade),
-  })
+  local options=W.HubSurfaceOptions(self)
+  options.sidebarWidth,options.listTop=sidebarWidth,listTop
+  options.bodyVisible=not not (not self.minimized or self.collapseAnimation or self.transitionBody)
+  self.roomStructure=WM:ApplySurface(self.hub,options)
   self.whisperSurface=self.roomStructure.bodyFrame
   Core.Components.WindowManager:LayoutPeopleDivider(self,sidebarWidth,listTop)
   if self.roomResize then self.roomResize:SetShown(not self.minimized and not Core.sunderMoverUnlocked)end
@@ -394,6 +399,10 @@ function W:RefreshHubStyle()
   if not self.hub then return end
   self:ApplyHubAppearance()
   self:ApplyWorkspaceMetrics()
+  if self.minimizedWhisperTray and self.minimizedWhisperTray:IsShown() then
+    self.minimizedWhisperTray.stamp=nil
+    self:UpdateMinimizedWhispers()
+  end
 end
 
 function W:AddHubTab(frame)

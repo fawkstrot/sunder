@@ -108,6 +108,32 @@ function W:IsMessageInputAvailable(frame)
   return window and window.slidingMessageFrame and window.slidingMessageFrame:IsVisible()
 end
 
+local function normalizedRealm(value)
+  if accessible(value) and type(value)=="string" and value:find("%S") and not value:find("|",1,true) then
+    return value:gsub("%s",""):lower()
+  end
+end
+local function localRealm()
+  return GetNormalizedRealmName and normalizedRealm(GetNormalizedRealmName()) or GetRealmName and normalizedRealm(GetRealmName())
+end
+function W:LocalNameAlias(key)
+  local realm=localRealm()
+  if not realm then return end
+  local name,suffix=key:match("^(.+)%-(.+)$")
+  if not suffix then return key.."-"..realm end
+  if normalizedRealm(suffix)==realm then return name end
+end
+-- Notification decoration only. Never make the account a character contact.
+function W:IsNotificationFavorite(frame,args)
+  if W:IsFavorite(frame) then return true end
+  local record=W.records and W.records[frame]
+  local key=args and args.battleNetCharacterKey
+  if not record or frame.chatType~="BN_WHISPER" or record.accountConflict or record.accountMismatch
+    or not accessible(key) or type(key)~="string" or not accessible(args.battleNetAccountID)
+    or not args.battleNetAccountID or args.battleNetAccountID~=record.verifiedAccountID then return false end
+  return W:IsPersonFavorite(key) or W:IsPersonFavorite(W:LocalNameAlias(key))
+end
+
 function W:Key(frame)
   local target = frame and frame.chatTarget
   if frame and frame.chatType == "WHISPER" and accessible(target)
@@ -166,6 +192,21 @@ function W:ConversationMenuButton(menu,frame)
   end
 end
 
+-- Build a contact key from the session itself, before display-only name expansion.
+local function sessionKey(game,name,realm)
+  if not accessible(game.realmName) or not accessible(realm) or not accessible(game.wowProjectID)
+    or game.wowProjectID and _G.WOW_PROJECT_ID and game.wowProjectID~=_G.WOW_PROJECT_ID then return end
+  -- GetPlayerInfoByGUID uses "" for a same-realm character. Missing presence
+  -- realm data alone carries no such guarantee.
+  local session=normalizedRealm(game.realmName)
+  local player=realm=="" and localRealm() or normalizedRealm(realm)
+  -- Without a local GUID lookup, a name and realm can belong to another
+  -- WoW edition. Require the presence record to confirm this client.
+  if not player and (not game.wowProjectID or game.wowProjectID~=_G.WOW_PROJECT_ID) then return end
+  if session and player and session~=player then return end
+  if (session or player) and not name:find("-",1,true) then return name:lower().."-"..(session or player) end
+end
+
 local function onlineBattleNetCharacter(game)
   if accessible(game) and type(game)=="table" and accessible(game.isOnline)
     and game.isOnline and accessible(game.clientProgram) and game.clientProgram==(_G.BNET_CLIENT_WOW or "WoW")
@@ -174,20 +215,35 @@ local function onlineBattleNetCharacter(game)
     -- Forever's player-name API may include the surname omitted by presence.
     local guid=game.playerGuid
     if accessible(guid) and type(guid)=="string" and guid:match("^Player%-") and _G.GetPlayerInfoByGUID then
-      local ok,_,_,_,_,_,full=pcall(_G.GetPlayerInfoByGUID,guid)
+      local ok,_,_,_,_,_,full,realm=pcall(_G.GetPlayerInfoByGUID,guid)
       if ok and accessible(full) and type(full)=="string" and not full:find("|",1,true)
         and (full==game.characterName or full:sub(1,#game.characterName+1)==game.characterName.." ") then
-        return full
+        return full,sessionKey(game,full,realm)
       end
+      if not ok or not accessible(full) or full~=nil then return game.characterName end
     end
-    return game.characterName
+    return game.characterName,accessible(guid) and sessionKey(game,game.characterName)
   end
+end
+
+-- With no receipt GUID the account's active game and the enumerated WoW
+-- session must agree. The desktop app supplies no competing character.
+local function agreesWithPrimary(game,primaryKey,session,key)
+  if not accessible(game) then return false end
+  if game==nil then return true end
+  if type(game)~="table" or not accessible(game.isOnline) or not accessible(game.clientProgram) then return false end
+  if game.isOnline==false or game.clientProgram and game.clientProgram~=(_G.BNET_CLIENT_WOW or "WoW") then return true end
+  if not key or primaryKey~=key then return false end
+  local a,b=game.playerGuid,session.playerGuid
+  return accessible(a) and accessible(b) and (not a or not b or a==b)
 end
 
 function W:BattleNetCharacterName(accountID,guid,record)
   if not accessible(accountID) or type(accountID)~="number" or accountID<=0 then return end
   local api=_G.C_BattleNet
-  if not accessible(guid) or type(guid)~="string" or not guid:match("^Player%-") then guid=nil end
+  if accessible(guid) and guid=="" then guid=nil end
+  local trusted=accessible(guid) and (guid==nil or type(guid)=="string" and guid:match("^Player%-"))
+  if not trusted then guid=nil end
   local info=Utils.battleNetAccountInfo(accountID)
   if record then
     observeAccount(record,accountID,info)
@@ -196,38 +252,55 @@ function W:BattleNetCharacterName(accountID,guid,record)
   if not info then return end
   if not accessible(info.bnetAccountID) or info.bnetAccountID and info.bnetAccountID~=accountID then return end
   local game=info.gameAccountInfo
-  local name=onlineBattleNetCharacter(game)
-  if guid and name and accessible(game.playerGuid) and game.playerGuid==guid then
-    return self:ConversationName({chatType="WHISPER",chatTarget=name}),info
+  local function result(character,key)
+    local label=character and self:ConversationName({chatType="WHISPER",chatTarget=character})
+    return label,info,trusted and label==character and key or nil
   end
-  if guid and api.GetAccountInfoByGUID and api.GetGameAccountInfoByGUID then
+  local matchedAccount
+  if guid and api.GetAccountInfoByGUID then
     local matched,account=pcall(api.GetAccountInfoByGUID,guid)
-    if matched and accessible(account) and type(account)=="table"
-      and accessible(account.bnetAccountID) and account.bnetAccountID==accountID then
-      local resolved,session=pcall(api.GetGameAccountInfoByGUID,guid)
-      local character=resolved and onlineBattleNetCharacter(session)
-      if character then return self:ConversationName({chatType="WHISPER",chatTarget=character}),info end
+    if not matched or not accessible(account) or account and (type(account)~="table"
+      or not accessible(account.bnetAccountID) or account.bnetAccountID~=accountID) then trusted=false
+    else matchedAccount=account end
+  end
+  local name,key=onlineBattleNetCharacter(game)
+  if guid and name and accessible(game.playerGuid) and game.playerGuid==guid then
+    return result(name,key)
+  end
+  if matchedAccount and api.GetGameAccountInfoByGUID then
+    local resolved,session=pcall(api.GetGameAccountInfoByGUID,guid)
+    if resolved then
+      local character,identity=onlineBattleNetCharacter(session)
+      if character then return result(character,accessible(session.playerGuid) and session.playerGuid==guid and identity) end
     end
   end
   -- Account-level presence can select the desktop app or another active game.
   -- Inspect only this friend's sessions, and never guess between WoW alts.
   if _G.BNGetFriendIndex and api.GetFriendNumGameAccounts and api.GetFriendGameAccountInfo then
+    local primaryKey=key
+    key=nil
     local found,index=pcall(_G.BNGetFriendIndex,accountID)
     if found and accessible(index) and type(index)=="number" and index>0 then
       local counted,count=pcall(api.GetFriendNumGameAccounts,index)
       if counted and accessible(count) and type(count)=="number" and count>32 then return nil,info end
       if counted and accessible(count) and type(count)=="number" and count>0 and count<=32 then
-        local candidate,characters
-        characters=0
+        local candidate,characters=nil,0
         for i=1,count do
           local success,session=pcall(api.GetFriendGameAccountInfo,index,i)
           if not success or not accessible(session) or type(session)~="table" then return nil,info end
-          local character=onlineBattleNetCharacter(session)
+          local character,identity=onlineBattleNetCharacter(session)
           if character then
             if guid and accessible(session.playerGuid) and session.playerGuid==guid then
-              return self:ConversationName({chatType="WHISPER",chatTarget=character}),info
+              return result(character,identity)
             end
-            if not guid then candidate=character;characters=characters+1 end
+            if not guid then
+              candidate=character
+              if agreesWithPrimary(game,primaryKey,session,identity) then key=identity end
+              characters=characters+1
+            end
+          elseif not accessible(session.isOnline) or session.isOnline and
+            (not accessible(session.clientProgram) or session.clientProgram==(_G.BNET_CLIENT_WOW or "WoW")) then
+            trusted=false
           end
         end
         name=characters==1 and candidate or nil
@@ -237,7 +310,7 @@ function W:BattleNetCharacterName(accountID,guid,record)
     name=nil
   end
   if guid then return nil,info end
-  return name and self:ConversationName({chatType="WHISPER",chatTarget=name}),info
+  return result(name,key)
 end
 
 function W:ConversationName(frame)

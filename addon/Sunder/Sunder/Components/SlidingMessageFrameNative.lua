@@ -327,12 +327,15 @@ function SlidingMessageFrameMixin:HookNativeMessages(chatFrame, chatFrameWasShow
   self:SecureHook(chatFrame, "AddMessage", function (...)
     local inserted=self.historyBuffer and self.historyBuffer:GetEntryAtIndex(1)
     local receipt=getReceivedAt(inserted) or GetServerTime()
-    local person
+    local person,characterKey,accountID
     local typeID=select(6,...)
     local bn=ChatTypeInfo and ChatTypeInfo.BN_WHISPER
     if bn and (not canaccessvalue or canaccessvalue(typeID)) and typeID==bn.id then
       local tp=Core:GetModule("TextProcessing")
-      local character=tp.BattleNetReceiptName and tp:BattleNetReceiptName(select(2,...),select(8,...))
+      local character
+      if tp.NativeBattleNetReceipt then
+        character,characterKey,accountID=tp:NativeBattleNetReceipt(select(2,...),select(9,...))
+      end
       if character then person={battleNetCharacter=character} end
     end
     if not self.state.isCombatLog then Utils.trackReceipt(chatFrame,select(2,...),receipt,nil,person) end
@@ -345,7 +348,10 @@ function SlidingMessageFrameMixin:HookNativeMessages(chatFrame, chatFrameWasShow
     local whispers = Core:GetModule("Whispers", true)
     if queued and whispers and whispers.OnNativeMessage then
       local args=self.state.incomingMessages[#self.state.incomingMessages]
-      if person then args.battleNetCharacter=person.battleNetCharacter end
+      if person then
+        args.battleNetCharacter=person.battleNetCharacter
+        args.battleNetCharacterKey,args.battleNetAccountID=characterKey,accountID
+      end
       whispers:OnNativeMessage(chatFrame, select(6, ...), args)
     end
     if queued and not self.state.isCombatLog then wm:OnLiveChatMessage(chatFrame, select(6, ...)) end

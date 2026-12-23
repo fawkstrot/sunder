@@ -93,7 +93,8 @@ function G:LayoutGuildDashboard(width,pad,size)
   local available=math.max(1,width-pad*2)
   for i,b in ipairs(p.tabs)do
     b:ClearAllPoints();b:SetPoint("TOPLEFT",pad+(i-1)*available/3,-top);b:SetSize(available/3,NAV_HEIGHT);b:Show()
-    b.selected=b.key==tab;b:Refresh();wm():ApplyPersonDetailFont(theme(),b:GetFontString())
+    theme():ApplyConversationFont(b:GetFontString(),b)
+    b.selected=b.key==tab;b:Refresh()
   end
   top=top+NAV_HEIGHT+pad
   local members=tab=="members"

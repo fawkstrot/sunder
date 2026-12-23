@@ -867,8 +867,10 @@ for _,padding in ipairs({0,8,12,24}) do
  assert(W.minimizedWhispers[1]==entry and not tray:GetScript("OnUpdate"))
  W:FlashWhisperMessage(toast)
  assert(not toast.whisperJumpFlash:IsShown())
- assert(toast:IsVisible() and toast.snippet:GetText()=="Spacing test","queued spacing notification is missing")
- assert(toast.name.points.TOPLEFT.x==padding and toast.snippet.points.TOPLEFT.x==padding)
+ local inline=toast.snippet:GetText():gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+ assert(toast:IsVisible() and inline:gsub("|T.-|t *","")==person.name..": Spacing test","queued inline notification is missing")
+ local firstPart=toast.star:IsShown() and toast.star or toast.snippet
+ assert(not toast.name and firstPart.points.TOPLEFT.x==padding,"inline notification lost the shared body inset")
  W:SetMinimized(false)
  assert(not W.hub:GetScript("OnUpdate") and not W.collapseAnimation and W.previewBody:IsShown())
 end
@@ -1583,4 +1585,84 @@ room.raid=false
 check(room.frame,41,"[Party] "..line,line)
 room.channel="PARTY"
 check(room.frame,42,"[Party Leader] "..line,line)
+""")
+
+# Use a fresh room so divergent font choices cannot affect the spacing checks.
+from runpy import run_path
+type_room = run_path("work/room_fixture.py")["lua"]
+type_room.execute("""
+local m=getmetatable(UIParent).__index
+function m:SetAutoFocus() end
+function m:SetMaxLetters() end
+function m:SetFocus() end
+function m:ClearFocus() end
+local profile=Core.db.profile
+profile.windowTitleFontSize,profile.memberListFontSize,profile.tabFontSize=17,16,9
+cfg.singleRowHeader=false
+local title="SunderWindowTitleFont"
+local function roleFont(role,size) return role..":"..size end
+local member=roleFont("memberListFont",16)
+
+local function check(button,role,size,font)
+ local label=button:GetFontString()
+ local name=button:GetText()
+ assert(label.role==role and select(2,label:GetFont())==size,name.." has wrong label face or size")
+ assert(button.normalFont==font and button.highlightFont==font and button.disabledFont==font,
+  name.." has inconsistent state fonts")
+end
+local frame=conversation("TypeRoom","Fenn Last")
+W:OnWindowOpened(frame);W:MoveToWorkspace(frame,"messages");W:OpenMessages()
+W.hub:SetSize(300,320)
+W.records[frame].unread=147
+W:RefreshHubStyle();W:LayoutConversationStrip(false)
+local bar=W.peopleFilters
+local lines={}
+function GameTooltip:AddLine(text) lines[#lines+1]=text end
+for i,button in ipairs(bar.buttons) do
+ check(button,"windowTitleFont",17,title)
+ lines={}
+ button:GetScript("OnEnter")(button)
+ assert(lines[1]==({"All whispers","Unread whispers","Favorites"})[i])
+ check(button,"windowTitleFont",17,title)
+ button:GetScript("OnLeave")(button)
+ check(button,"windowTitleFont",17,title)
+end
+local unread=bar.buttons[2]
+assert(bar.unread:GetText()=="99+" and bar.unread.role=="windowTitleFont" and select(2,bar.unread:GetFont())==17,
+ "narrow count lost title typography or compact total")
+assert(bar.unread:GetWidth()>=Core.Components.WindowManager:TextWidth(bar.unread,"99+",17))
+assert(unread:GetFontString():GetWidth()+5+bar.unread:GetWidth()<=unread:GetWidth())
+local row=W.hubTabs[frame]
+check(row,"memberListFont",16,member)
+Core.db.char.whisperFavorites={["saved last"]="Saved Last"}
+W:SetPeopleFilter("favorites")
+check(W.savedFavoriteRows[1],"memberListFont",16,member)
+W:SetPeopleFilter("all")
+cfg.conversationLayout="tabs";W:RefreshHubStyle()
+assert(row==W.hubTabs[frame])
+check(row,"windowTitleFont",17,title)
+local label=row:GetFontString()
+local three=label:GetWidth()
+assert(row.unread:GetText()=="99+" and row.unread:IsShown())
+W.records[frame].unread=1;W:UpdateBadges()
+local one=label:GetWidth()
+assert(one>three,"single digit still reserved space for 99+")
+W.records[frame].unread=0;W:UpdateBadges()
+assert(not row.unread:IsShown() and label:GetWidth()>one,"read tab did not return badge space to the name")
+assert(label.points.LEFT.x+label:GetWidth()<=row:GetWidth()-4)
+W:ShowConversationPicker(false,W.conversationNavigation.all)
+check(W.conversationPicker.rows[1],"memberListFont",16,member)
+profile.memberListFontSize=18;W:RefreshHubStyle()
+check(W.conversationPicker.rows[1],"memberListFont",18,roleFont("memberListFont",18))
+profile.memberListFontSize=16
+W.conversationPicker:Hide()
+cfg.hubMatchChat=false;cfg.tabFontSize=14;W:RefreshHubStyle()
+check(row,"headerFont",14,roleFont("headerFont",14))
+cfg.hubMatchChat=true;cfg.conversationLayout="list";W:RefreshHubStyle()
+check(row,"memberListFont",16,member)
+W:StartPreview()
+check(W.previewTabs[1],"memberListFont",16,member)
+check(W.peopleFilters.buttons[1],"windowTitleFont",17,title)
+cfg.conversationLayout="tabs";W:RefreshHubStyle()
+check(W.previewTabs[1],"windowTitleFont",17,title)
 """)

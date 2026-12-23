@@ -744,6 +744,10 @@ assert(not practice.timer and practice.controls.step.disabled)
 Party.room.minimized=true;Party:OnGroupMessage("CHAT_MSG_PARTY","OtherGUID")
 assert(Party.unread==realUnread+1)
 controls.chapters[3]:GetScript("OnClick")()
+for _,button in ipairs(controls.chapters) do
+ assert(button.normalFont and button.normalFont==button.highlightFont and button.normalFont==button.disabledFont,
+  "practice chapter can change font on hover")
+end
 assert(practice.chapter=="Groups" and practice.index==1)
 chapterIs("Groups")
 local groupRow=r.rows[1]

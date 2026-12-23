@@ -346,7 +346,23 @@ assert(leaves==0 and wm.activeRoomTab,"modified or context clicks left the room"
 click(tab)
 assert(leaves==1 and tab:IsSelected(),"clicking the underlying native tab failed to return to it")
 local item=CreateFrame("Button",nil,dock.overflowButton.list)
-local overflowList={buttons={item}}
+local overflowList=dock.overflowButton.list
+do
+ local unused=CreateFrame("Button",nil,overflowList);unused:Hide()
+ overflowList.buttons={item,unused}
+ overflowList.numTabs=overflowList:CreateFontString()
+ function overflowList.numTabs:SetFontObject(font) self.font=font end
+ function overflowList.numTabs:GetStringHeight() return 18 end
+ item:SetText("Combat Log");item:SetHeight(8)
+ function item:GetTextHeight() return self.normalFont=="SunderWindowTitleFont" and 36 or 8 end
+ dock:StyleOverflowList()
+ assert(overflowList.numTabs.font=="SunderWindowTitleFont" and item.normalFont==overflowList.numTabs.font
+   and item.highlightFont==item.normalFont and item.disabledFont==item.normalFont,"overflow kept the legacy dock size")
+ item:GetScript("OnEnter")(item);item:GetScript("OnLeave")(item)
+ local top=-item.points.TOPLEFT.y
+ assert(top>=5+18 and item:GetHeight()==36 and overflowList:GetHeight()==top+36+3+6,
+   "overflow must refit the heading and wrapped row once, excluding hidden buttons")
+end
 dock:BindOverflowSelection(overflowList);dock:BindOverflowSelection(overflowList)
 item.chatFrame=ChatFrame2
 wm.activeRoomTab={inMain=true}

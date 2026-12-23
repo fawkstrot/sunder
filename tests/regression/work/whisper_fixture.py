@@ -127,7 +127,11 @@ eui={SkinWindow=function() end,IsActive=function() return false end,GetAccentCol
 Core={defaults={profile={}},Components={},features={},Libs={LSM={HashTable=function() return {} end,
 Fetch=function(_,_,name) return name end}}, db={profile={editBoxAnchor={position="BELOW",yOfs=-2}},char={},global={}}}
 fontAdapter={ResolvePath=function(_,_,selected) return selected and selected~="INHERIT" and selected or "Fonts/FRIZQT__.TTF" end,
- ApplyLabel=function(_,label,size)label:SetFont("Fonts/FRIZQT__.TTF",size,"")end,
+ ApplyLabel=function(_,label,size,role)
+  label:SetFont("Fonts/FRIZQT__.TTF",size,"")
+  label.role=role
+  return tostring(role)..":"..tostring(size)
+ end,
  StyleMenu=function()end,StyleTree=function()end,StyleTooltip=function()end,
  CreateContextMenu=function(_,...) return MenuUtil.CreateContextMenu(...) end}
 function Core:GetModule(name) return ({Whispers=W,UIManager=ui,Config=config,Ellesmere=eui,Fonts=fontAdapter})[name] end

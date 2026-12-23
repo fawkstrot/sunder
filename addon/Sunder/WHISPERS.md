@@ -20,7 +20,7 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 
 - **All** includes open conversations and closed ones with saved messages. A starred contact with no messages appears only in **Favorites** until your first exchange.
 - The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
-- **Unread** shows people with unread messages. New unread messages give the gold numbers in the title, list and filter two soft pulses. A burst shares one cycle. Reduced and Off keep the light steady.
+- **Unread** shows people with unread messages. The gold light behind a new count pulses twice in two seconds. A burst shares one cycle. Reduced and Off keep the light steady.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
 - In a floating Whispers window, click the speech bubble or the count beside it to find an open conversation. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
@@ -28,6 +28,8 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
 
 A Battle.net conversation may show the friend's current WoW character. Hover the row to check the account. A **BN** label appears when the character is unknown. Replies go to the Battle.net account even when a character name is visible. A direct character whisper to the same friend has separate history, unread counts and favorites. Earlier messages keep the name observed at receipt when available.
+
+When Sunder can verify the character at delivery, the Battle.net notification also shows that character’s favorite star. This leaves the account favorite unchanged. A later switch to an alt does not change which character sent the message.
 
 ## Organize conversations
 
@@ -52,6 +54,8 @@ Whispers appears when it has a conversation. In list view, a saved conversation 
 To put a floating room back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. Whispers and each group remember separate people list widths for the two layouts.
 
 Click the main window’s bubbles for the next unread room. Whispers visits one conversation at a time and keeps your place while you read older messages. Right-click for the full room list. It also opens when there’s nothing unread. Gold digits beside the bubbles count unread messages in rooms that don’t fit.
+
+Under **Chat → Appearance**, the title settings control Whispers filters, their count and the conversation tabs when matching chat. The member settings control names in the list. Notifications use your message font, message size and body padding. Each preview starts with the sender and message together and can wrap onto a second line.
 
 Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
 

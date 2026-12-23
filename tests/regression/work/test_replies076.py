@@ -3,6 +3,29 @@ source=root.joinpath('Modules/TextProcessing.lua').read_text(encoding='utf-8')
 style=source[source.index('function TP:SenderDetails'):source.index('function TP:ProcessText(')]
 lua.execute('TP={};canaccessvalue=_G.canaccessvalue;ChatTypeInfo.WHISPER_INFORM={id=80};ChatTypeInfo.BN_WHISPER_INFORM={id=81}')
 lua.execute(style)
+native=root.joinpath('Components/SlidingMessageFrameNative.lua').read_text(encoding='utf-8')
+lua.execute('''
+local SlidingMessageFrameMixin={}
+local getReceivedAt=function() return 100 end
+local Utils={trackReceipt=function() end}
+local Core={GetModule=function(_,name) return name=="TextProcessing" and TP or W end,
+  Components={WindowManager={GetChatRoom=function()end,OnLiveChatMessage=function()end}}}
+''' + native[native.index('function SlidingMessageFrameMixin:HookNativeMessages'):native.index('  hookMessage(self, chatFrame, "Clear"')] + '''
+end
+function notificationArgs(frame,text,id,payload,event)
+  local renderer={state={incomingMessages={{}}},SecureHook=function(self,_,_,fn) self.deliver=fn end,
+    AddLiveMessageAt=function()return true end}
+  local original=W.OnNativeMessage
+  local args
+  W.OnNativeMessage=function(_,_,_,live) args=live end
+  SlidingMessageFrameMixin.HookNativeMessages(renderer,frame)
+  -- Forever repeats the history identifiers. Only the packed event and
+  -- BNplayer link carry the per-message line ID.
+  renderer.deliver(frame,text,1,1,1,ChatTypeInfo.BN_WHISPER.id,71,72,event or "CHAT_MSG_BN_WHISPER",payload or {[11]=id,[13]=42})
+  W.OnNativeMessage=original
+  return args
+end
+''')
 lua.execute('''
 cfg.enabled=true;cfg.distinguishReplies=true;cfg.replyColor={.70,.73,.78}
 local f={chatType="WHISPER"}
@@ -95,9 +118,97 @@ filters.CHAT_MSG_BN_WHISPER(nil,"CHAT_MSG_BN_WHISPER",body,"|Kq9|k",nil,nil,nil,
 assert(TP:CompactMessageLabels(tokenNative,bn,ChatTypeInfo.BN_WHISPER.id,false,103)==tokenLink.."Mage Player|h: "..body)
 local receiptName=TP:BattleNetReceiptName(tokenNative,103)
 assert(receiptName=="Mage Player")
+local oldRealm,oldProject,oldFavorites=GetNormalizedRealmName,WOW_PROJECT_ID,Core.db.char.whisperFavorites
+GetNormalizedRealmName=function()return "Forever"end
+WOW_PROJECT_ID=1
+bn.chatTarget=42;bn.GetName=function() return "SyntheticBN" end
+local record={verifiedAccountID=42}
+whispers.records[bn]=record
+local favorites={["mage player"]=true}
+Core.db.char.whisperFavorites=favorites
+local args=notificationArgs(bn,tokenNative,103)
+assert(args.battleNetCharacterKey=="mage player-forever","native receipt dropped verified character key")
+assert(whispers:IsNotificationFavorite(bn,args) and not whispers:IsFavorite(bn))
+assert(not whispers:IsNotificationFavorite(bn,notificationArgs(bn,tokenNative,103,{[11]=103,[13]=43})))
+assert(not whispers:IsNotificationFavorite(bn,notificationArgs(bn,tokenNative,103,{[11]=secret,[13]=42})))
+assert(not whispers:IsNotificationFavorite(bn,notificationArgs(bn,tokenNative,103,secret)))
+assert(not whispers:IsNotificationFavorite(bn,notificationArgs(bn,tokenNative,103,nil,"CHAT_MSG_BN_WHISPER_INFORM")))
+local wrongLine=notificationArgs(bn,tokenNative:gsub(":103:",":104:"),103)
+assert(not wrongLine.battleNetCharacter and not whispers:IsNotificationFavorite(bn,wrongLine))
+assert(not whispers:IsNotificationFavorite(bn,notificationArgs(bn,tokenNative:gsub(":42:",":43:"),103)))
+favorites["mage player"]=nil;favorites.mage=true
+assert(not whispers:IsNotificationFavorite(bn,args))
+favorites["mage player-forever"]=true
+assert(whispers:IsNotificationFavorite(bn,args))
+assert(not whispers:IsNotificationFavorite(bn,{battleNetCharacter=receiptName}))
+record.verifiedAccountID=99
+assert(not whispers:IsNotificationFavorite(bn,args))
+record.verifiedAccountID=42
+record.favorite=true
+assert(whispers:IsNotificationFavorite(bn,nil))
+record.favorite=nil
+local function checkReceipt(id,guid)
+  TP:RememberBattleNetSender(id,42,guid)
+  return whispers:IsNotificationFavorite(bn,notificationArgs(bn,tokenNative:gsub(":103:",":"..id..":"),id))
+end
+mage.realmName="Elsewhere";assert(not checkReceipt(106,mage.playerGuid))
+mage.realmName="Forever";mage.wowProjectID=2;assert(not checkReceipt(107,mage.playerGuid))
+mage.wowProjectID=1;assert(not checkReceipt(108,secret))
+mage.realmName=secret;assert(not checkReceipt(109,mage.playerGuid));mage.realmName="Forever"
+assert(checkReceipt(112,nil),"unique WoW session was ignored")
+do
+  local guid=mage.playerGuid
+  mage.playerGuid=nil;mage.characterName="Mage Player";mage.wowProjectID=nil
+  assert(not checkReceipt(121,nil),"name and realm alone borrowed a star from an unknown WoW project")
+  mage.wowProjectID=1
+  assert(checkReceipt(122,nil),"exact name and realm in the current WoW project lost the star")
+  mage.playerGuid=guid;mage.characterName="Mage";mage.wowProjectID=nil
+  assert(checkReceipt(123,nil),"verified local player lookup should work without a presence project")
+  mage.wowProjectID=1
+end
+do
+  local other={isOnline=true,clientProgram="WoW",characterName="Other Alt",playerGuid="Player-1-456",realmName="Forever",wowProjectID=1}
+  account.gameAccountInfo=other
+  assert(not checkReceipt(124,nil),"conflicting active WoW characters supplied a favorite")
+  assert(checkReceipt(125,mage.playerGuid),"a verified receipt could not disambiguate active characters")
+  other.characterName="Mage Player"
+  assert(not checkReceipt(126,nil),"same label masked two different player GUIDs")
+  other.characterName=secret
+  assert(not checkReceipt(127,nil),"concealed primary character accepted the enumerated favorite")
+  account.gameAccountInfo=mage
+  assert(checkReceipt(128,nil),"agreeing primary and enumerated characters lost the favorite")
+  account.gameAccountInfo=app
+end
+C_BattleNet.GetAccountInfoByGUID=function()return {bnetAccountID=99}end
+C_BattleNet.GetGameAccountInfoByGUID=function()return mage end
+assert(not checkReceipt(115,mage.playerGuid),"conflicting account accepted via friend index")
+account.gameAccountInfo=mage
+assert(not checkReceipt(120,mage.playerGuid),"conflicting account accepted via primary session")
+account.gameAccountInfo=app
+C_BattleNet.GetAccountInfoByGUID=nil;C_BattleNet.GetGameAccountInfoByGUID=nil
+local lookup=GetPlayerInfoByGUID
+-- Forever reports an empty normalized realm for a local player GUID.
+GetPlayerInfoByGUID=function()return nil,nil,nil,nil,nil,"Mage Player",""end
+mage.realmName=nil
+assert(checkReceipt(116,mage.playerGuid),"same-realm GUID lost its local favorite")
+assert(checkReceipt(117,""),"one verified session with no player GUID was ignored")
+mage.realmName="Elsewhere"
+assert(not checkReceipt(118,mage.playerGuid),"foreign realm overrode the local GUID")
+mage.realmName="Forever"
+assert(not checkReceipt(119,"not-a-guid"),"invalid GUID was treated as absent")
+GetPlayerInfoByGUID=function()return nil,nil,nil,nil,nil,"Other Alt","Forever"end
+mage.characterName="Mage Player"
+assert(not checkReceipt(113,mage.playerGuid),"conflicting GUID lookup supplied a favorite")
+mage.characterName="Mage";GetPlayerInfoByGUID=lookup
+sessions[3]={isOnline=true,clientProgram="WoW",characterName=secret}
+assert(not checkReceipt(114,nil),"private second WoW session was treated as absent")
 assert(TP:BattleNetReceiptName(tokenNative,nil)==receiptName,"native link line ID did not recover the receipt observation")
 assert(TP:CompactMessageLabels("BattleTag whispers: "..body,bn,ChatTypeInfo.BN_WHISPER.id,false,nil,{battleNetCharacter=receiptName})=="Mage Player: "..body)
 sessions[3]={isOnline=true,clientProgram="WoW",characterName="Other Alt",playerGuid="Player-1-456"}
+assert(not checkReceipt(110,nil) and not checkReceipt(111,"Player-1-999"))
+assert(whispers:IsNotificationFavorite(bn,args),"later presence changed the receipt")
+whispers.records[bn]=nil
+GetNormalizedRealmName,WOW_PROJECT_ID,Core.db.char.whisperFavorites=oldRealm,oldProject,oldFavorites
 assert(whispers:ConversationName({chatType="BN_WHISPER",chatTarget=42})=="BattleTag","ambiguous WoW sessions guessed a character")
 TP:RememberBattleNetSender(104,42,mage.playerGuid)
 TP:RememberBattleNetSender(105,42,"Player-1-999")

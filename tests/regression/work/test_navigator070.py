@@ -14,8 +14,13 @@ local tray=W.minimizedWhisperTray;local anim=tray:GetScript('OnUpdate');if anim 
 assert(tray:IsShown() and tray.rows[5]:IsShown() and (not tray.rows[6] or not tray.rows[6]:IsShown()) and tray.navigation:IsShown())
 do
  local top,bottom=W.hub.GetTop,W.hub.GetBottom
- local stride=tray.rows[1]:GetHeight()+4
- local fit=3*stride+22-4
+ -- Use the actual top of the third row, including the pager and separators.
+ local fit=tray.rows[3].currentY+tray.rows[3]:GetHeight()
+ assert(tray.rows[1].currentY>=tray.navigation:GetHeight(),"first row covered the pager")
+ for i=2,5 do
+   local prior=tray.rows[i-1]
+   assert(tray.rows[i].currentY>=prior.currentY+prior:GetHeight(),"paged notifications overlap")
+ end
  function W.hub:GetTop() return UIParent:GetTop()-6-fit-1 end
  local function settle()
    W:UpdateMinimizedWhispers()
@@ -32,6 +37,56 @@ do
  function W.hub:GetBottom() return UIParent:GetBottom()+6+fit+2 end
  settle()
  assert(tray.points.TOPLEFT and tray.points.TOPLEFT.relative==W.hub and tray:GetHeight()<=fit+1,"stack could not clear the top edge")
+ -- A short first row and pager can fit above even when a wrapped row cannot.
+ -- Keep placement stable across backfill, paging and the next refresh.
+ local queue,width=W.minimizedWhispers,W.hub:GetWidth()
+ local profile=Core.db.profile
+ local size,pad,leading=profile.messageFontSize,profile.bodyPadding,profile.messageLeading
+ profile.messageFontSize,profile.bodyPadding,profile.messageLeading=13,8,0
+ W.hub:SetWidth(360)
+ function W.hub:GetTop() return UIParent:GetTop()-66 end
+ function W.hub:GetBottom() return UIParent:GetBottom()+300 end
+ W.minimizedWhispers={}
+ W:QueueMinimizedWhisper(c,true,("Words "):rep(40))
+ W:QueueMinimizedWhisper(c,true,"Short.")
+ settle()
+ if tray.pageSize==1 then W:PageWhisperToasts(1) end
+ settle();settle()
+ assert(tray.pageSize==2 and tray.below==W.hub and not tray.navigation:IsShown(),
+   "older wrapped whisper vanished on the next refresh")
+ assert(tray.rows[2]:GetHeight()>tray.rows[1]:GetHeight())
+ cfg.minimizedPreviewRows=1;settle()
+ W:PageWhisperToasts(1);settle()
+ assert(tray.below==W.hub and W.whisperToastOffset==1 and tray.rows[1].entry==W.minimizedWhispers[2])
+ W:PageWhisperToasts(-1);settle()
+ assert(tray.below==W.hub and W.whisperToastOffset==0 and tray.rows[1].entry==W.minimizedWhispers[1])
+ -- A star can push a prior page over the wrapping threshold while it is
+ -- offscreen. Newer must still land on the adjacent message in both cases.
+ cfg.minimizedPreviewRows=5
+ W.minimizedWhispers={}
+ function W.hub:GetTop() return UIParent:GetTop()-100 end
+ local measure=tray.measure.GetUnboundedStringWidth
+ function tray.measure:GetUnboundedStringWidth()
+   return self:GetText():find("borderline",1,true) and 307 or 40
+ end
+ for i=6,1,-1 do W:QueueMinimizedWhisper({name="Sera",host=W},true,i==2 and "borderline" or "Yo") end
+ settle()
+ local second=W.minimizedWhispers[2]
+ assert(tray.pageSize==2 and tray.rows[2].entry==second)
+ W:PageWhisperToasts(2);settle()
+ assert(tray.newer==2)
+ second.person.favorite=true;W:RefreshPersonFavorites();settle()
+ tray.navigation.previous:GetScript("OnClick")(tray.navigation.previous,"LeftButton");settle()
+ assert(tray.pageSize==1 and tray.rows[1].entry==second,"Newer skipped a newly starred whisper")
+ W:PageWhisperToasts(1);settle()
+ second.person.favorite=false;W:RefreshPersonFavorites();settle()
+ assert(tray.newer==2,"Newer did not reclaim space after unstarring")
+ W:PageWhisperToasts(-tray.newer);settle()
+ assert(W.whisperToastOffset==0 and tray.pageSize==2 and tray.rows[2].entry==second)
+ tray.measure.GetUnboundedStringWidth=measure
+ W.minimizedWhispers=queue;cfg.minimizedPreviewRows=5
+ profile.messageFontSize,profile.bodyPadding,profile.messageLeading=size,pad,leading
+ W.hub:SetWidth(width)
  W.hub.GetTop,W.hub.GetBottom=top,bottom
  settle()
  assert(tray.rows[5]:IsShown() and tray.navigation.label:GetText()=="1–5 / 50" and #W.minimizedWhispers==50)

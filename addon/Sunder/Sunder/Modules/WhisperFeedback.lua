@@ -257,25 +257,133 @@ function W:EnsureMinimizedWhisperTray()
     if tray:GetScript("OnUpdate") then tray:SetScript("OnUpdate",nil);tray.stamp=nil end
   end)
 end
-local PAGER_HEIGHT,ROW_GAP=22,4
-local function toastLimit(space,height,count,limit)
-  local stride=height+ROW_GAP
-  if count<=limit and count*stride-ROW_GAP<=space then return limit end
-  return math.min(limit,math.floor((space+ROW_GAP-PAGER_HEIGHT)/stride))
+local WM=Core.Components.WindowManager
+local ACTION=24
+local STAR=12
+local function styleControl(button)
+  button:SetSize(ACTION,ACTION)
+  WM:StyleHeaderAction(button)
 end
 
--- Prefer the space above the owning window, then use its lower edge.
-local function fitToasts(anchor,inset,height,count,limit)
-  local top=anchor:GetTop()
-  if not accessible(top) or not top then return limit end
+local function createNavigation(self,tray)
+  local nav=CreateFrame("Frame",nil,tray);tray.navigation=nav;nav:SetPoint("BOTTOMLEFT");nav:SetPoint("BOTTOMRIGHT")
+  nav.previous=self:IconButton(nav,"left","Newer whispers",function() self:PageWhisperToasts(-tray.newer) end);nav.previous:SetPoint("LEFT",4,0)
+  nav.next=self:IconButton(nav,"right","Older whispers",function() self:PageWhisperToasts(tray.pageSize) end);nav.next:SetPoint("RIGHT",-4,0)
+  nav.label=nav:CreateFontString(nil,"OVERLAY","SunderMessageFont");nav.label:SetPoint("CENTER");nav.label:SetJustifyH("CENTER");nav.label:SetWordWrap(false)
+  tray.setRailOffset=function(owner,value)
+    self.whisperToastOffset=math.floor(owner.scrollRail.maximum-value+.5)
+    self:UpdateMinimizedWhispers()
+  end
+  tray:EnableMouseWheel(true);tray:SetScript("OnMouseWheel",function(_,delta) self:PageWhisperToasts(-delta) end)
+  styleControl(nav.next);styleControl(nav.previous)
+  tray.measure=tray:CreateFontString(nil,"OVERLAY","SunderMessageFont")
+  tray.measure:SetWordWrap(false);tray.measure:Hide()
+end
+
+local function createRow(self,tray,i)
+  local row=CreateFrame("Button",nil,tray);tray.rows[i]=row
+  row:EnableMouse(true);row:RegisterForClicks("LeftButtonUp")
+  row:EnableMouseWheel(true);row:SetScript("OnMouseWheel",function(_,delta) self:PageWhisperToasts(-delta) end)
+  row.rule=row:CreateTexture(nil,"BORDER");row.rule:SetHeight(1)
+  row.star=row:CreateTexture(nil,"ARTWORK")
+  row.star:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\favorite-filled.tga")
+  row.star:SetSize(STAR,STAR);row.star:SetVertexColor(1,.78,.32)
+  row.snippet=row:CreateFontString(nil,"OVERLAY","SunderMessageFont")
+  row.snippet:SetJustifyH("LEFT");row.snippet:SetJustifyV("TOP")
+  row.snippet:SetWordWrap(true);row.snippet:SetMaxLines(2)
+  if row.snippet.SetNonSpaceWrap then row.snippet:SetNonSpaceWrap(true) end
+  row.close=self:IconButton(row,"close","Dismiss this whisper preview",function() if row.entry then self:DismissMinimizedWhisper(row.entry.person,row.entry) end end)
+  -- One arrival can rebind every visible row before mouse-up.
+  row.close.windowSource=function() return row.revision end
+  styleControl(row.close)
+  row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
+  row:SetScript("OnMouseDown",function(_,button)
+    if button=="LeftButton" then row.pressedRevision=row.revision end
+  end)
+  row:SetScript("OnClick",function()
+    local pressed=row.pressedRevision
+    row.pressedRevision=nil
+    if row.entry and (not pressed or pressed==row.revision) then self:OpenMinimizedWhisper(row.entry) end
+  end)
+  row:SetScript("OnEnter",function()
+    GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(WM:FormatPersonName(row.entry and row.entry.name or L("Whisper")),1,1,1)
+    GameTooltip:AddLine(L("Click to open this message. Mouse-wheel for older whispers."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+  end)
+  row:SetScript("OnLeave",function() GameTooltip:Hide() end)
+  return row
+end
+
+local function favorite(entry)
+  if entry.sample then return entry.person.favorite end
+  return W:IsNotificationFavorite(entry.person,entry.nativeToken)
+end
+
+local function stackSpace(anchor,inset)
+  local top,bottom=anchor:GetTop(),anchor:GetBottom()
   local scale=anchor:GetEffectiveScale()/UIParent:GetEffectiveScale()
-  local above=UIParent:GetTop()-top*scale-inset
-  local rows=toastLimit(above,height,count,limit)
-  if rows>=1 then return rows end
-  local bottom=anchor:GetBottom()
-  if not accessible(bottom) or not bottom then return 1 end
-  local below=bottom*scale-UIParent:GetBottom()-inset
-  return math.max(1,toastLimit(below,height,count,limit)),anchor
+  local above=accessible(top) and top and UIParent:GetTop()-top*scale-inset or math.huge
+  local below=accessible(bottom) and bottom and bottom*scale-UIParent:GetBottom()-inset or 0
+  return above,below,anchor:GetWidth()*scale
+end
+
+-- Measure only the page and its neighbors, never the entire queue on a tick.
+-- A short whisper should not pay for an unused second line.
+local function fitPage(tray,queue,offset,limit,above,below,width,pad,size,leading,accent)
+  local measure=tray.measure
+  Core:GetModule("Fonts"):ApplyLabel(measure,size,"messageFont")
+  measure:SetText("Mg")
+  local measured=measure.GetStringHeight and measure:GetStringHeight()
+  local lineHeight=math.max(size+2,accessible(measured) and measured or 0)
+  local lines={}
+  local edge=3
+  local function rowHeight(height) return math.max(ACTION+4,height+2*pad) end
+  local wrapped=lineHeight*2+leading
+  local function line(index)
+    local item=lines[index]
+    if not item then
+      local entry=queue[index]
+      local star=favorite(entry)
+      local name=WM:FormatPersonName(entry.name,entry.sample and entry.person or nil,accent)
+      local text=name..": "..entry.text
+      measure:SetText(text)
+      local plain=entry.name..": "..entry.text
+      item={text=text,width=WM:TextWidth(measure,plain,size),indent=star and STAR+4 or 0,lineHeight=lineHeight}
+      lines[index]=item
+    end
+    local available=width-pad-edge-ACTION-2-item.indent
+    item.textHeight=item.width>available and wrapped or lineHeight
+    item.height=rowHeight(item.textHeight)
+    return item
+  end
+  local function fit(first,step,space)
+    local count=0
+    for i=first,first+step*(limit-1),step do
+      if not queue[i] then break end
+      space=space-line(i).height
+      if space<0 then break end
+      count=count+1
+    end
+    return count
+  end
+  local pager=ACTION+2
+  -- A paged stack needs room for any entry on the same side. Basing the
+  -- side on the current row made the last page jump back on the next tick.
+  local lower=above<rowHeight(wrapped)+pager and below>above
+  if #queue<=limit then
+    if fit(1,1,above)==#queue then return lines,0,#queue,0,edge,false,0 end
+    if lower and fit(1,1,below)==#queue then return lines,0,#queue,0,edge,true,0 end
+  end
+  edge=WM:ScrollRightInset(0)
+  local available=(lower and below or above)-pager
+  local count=math.max(1,fit(offset+1,1,available))
+  -- Fill a partial last page backwards. The previous page can fit a different
+  -- number of entries, so never step over a tall row when navigating back.
+  if offset+count==#queue then
+    count=math.max(1,fit(#queue,-1,available))
+    offset=#queue-count
+  end
+  local newer=math.max(1,fit(offset,-1,available))
+  return lines,offset,count,pager,edge,lower,newer
 end
 function W:UpdateMinimizedWhispers()
   local now=GetTime();local cfg=self:Settings()
@@ -290,23 +398,43 @@ function W:UpdateMinimizedWhispers()
   local limit=clamp(tonumber(cfg.minimizedPreviewRows) or 5,1,10)
   -- An active hub can remain locally shown while its parent General hides.
   -- The tray is parented to UIParent, so follow the actual anchor instead.
-  local anchor=Core.Components.WindowManager:MinimizedToastAnchor(self)
+  local anchor=WM:MinimizedToastAnchor(self)
   local visible=anchor:IsShown() or not self.tabMinimized and self==W and cfg.singleToasterStack
   local count=cfg.enabled and visible and cfg.minimizedPreviews~=false and math.min(#queue,limit) or 0
   if count==0 and not self.minimizedWhisperTray then return end
   self:EnsureMinimizedWhisperTray()
   local tray=self.minimizedWhisperTray
   local inset=self.simulationStatus and self.simulationStatus:IsShown() and W.previewSimulation and self.simulationStatus:GetHeight()+12 or 6
+  if count==0 and tray.stamp=="hidden" and tray.anchorWindow==anchor and tray.anchorInset==inset then return end
+  local profile=Core.db.profile
+  local size=clamp(tonumber(profile.messageFontSize) or 13,6,100)
+  local leading=clamp(tonumber(profile.messageLeading) or 0,0,10)
   local padding=self:BodyPadding()
-  local rowHeight=math.max(40,self:InterfaceTextSize()*2+padding*2+8)
-  local lower=tray.below
-  if count>0 then
-    limit,lower=fitToasts(anchor,inset,rowHeight,#queue,limit)
-    count=math.min(count,limit)
+  local offset=clamp(self.whisperToastOffset or 0,0,math.max(0,#queue-1))
+  local above,below,width=stackSpace(anchor,inset)
+  local stamp=count==0 and "hidden" or table.concat({limit,offset,#queue,padding,size,leading,
+    Core.messageFontRevision or 0,tostring(profile.messageFont),width,above,below,tostring(anchor),inset},":")
+  -- Newer measures the preceding page too. An offscreen favorite can
+  -- change its wrapping without changing the visible rows or queue length.
+  for i=math.max(1,offset-count+1),math.min(#queue,offset+count) do
+    local entry=queue[i]
+    stamp=stamp..tostring(entry)..tostring(favorite(entry))
   end
-  tray.pageSize=limit
-  self.whisperToastOffset=clamp(self.whisperToastOffset or 0,0,math.max(0,#queue-limit))
-  local offset=self.whisperToastOffset
+  if count>0 and tray.stamp==stamp then return end
+  tray.stamp=stamp
+  if not tray.navigation then createNavigation(self,tray) end
+  local r,g,b=self:InterfaceAccent()
+  local lines,navHeight,edge,lower,newer={},0,3,tray.below,0
+  if count>0 then
+    lines,offset,count,navHeight,edge,lower,newer=fitPage(tray,queue,offset,limit,above,below,width,padding,size,leading,{r=r,g=g,b=b})
+    lower=lower and anchor or nil
+    tray.measure:SetText("")
+    local options=W.HubSurfaceOptions(self)
+    options.headerless=true
+    WM:ApplySurface(tray,options)
+  end
+  self.whisperToastOffset=offset
+  tray.pageSize,tray.newer=count,newer
   if tray.anchorInset~=inset or tray.anchorWindow~=anchor or tray.below~=lower then
     tray.anchorInset,tray.anchorWindow,tray.below=inset,anchor,lower
     tray:ClearAllPoints()
@@ -316,98 +444,59 @@ function W:UpdateMinimizedWhispers()
       tray:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",0,inset);tray:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,inset)
     end
   end
-  if not tray.navigation then
-    local nav=CreateFrame("Frame",nil,tray);tray.navigation=nav;nav:SetHeight(PAGER_HEIGHT);nav:SetPoint("BOTTOMLEFT");nav:SetPoint("BOTTOMRIGHT")
-    nav.previous=self:IconButton(nav,"left","Newer whispers",function() self:PageWhisperToasts(-tray.pageSize) end);nav.previous:SetPoint("LEFT",4,0)
-    nav.next=self:IconButton(nav,"right","Older whispers",function() self:PageWhisperToasts(tray.pageSize) end);nav.next:SetPoint("RIGHT",-4,0)
-    nav.label=nav:CreateFontString(nil,"OVERLAY","SunderChatDockFont");nav.label:SetPoint("CENTER");self:WorkspaceFont(nav.label,self:InterfaceTextSize())
-    tray.setRailOffset=function(owner,value)
-      self.whisperToastOffset=math.floor(owner.scrollRail.maximum-value+.5)
-      self:UpdateMinimizedWhispers()
-    end
-    tray:EnableMouseWheel(true);tray:SetScript("OnMouseWheel",function(_,delta) self:PageWhisperToasts(-delta) end)
+  local nav=tray.navigation
+  local fonts=Core:GetModule("Fonts")
+  nav:SetShown(navHeight>0)
+  if navHeight>0 then
+    nav:SetHeight(navHeight)
+    nav.previous:SetEnabled(offset>0);nav.next:SetEnabled(offset+count<#queue)
+    nav.label:SetWidth(math.max(1,width-2*(ACTION+4)))
+    fonts:ApplyLabel(nav.label,math.min(size,16),"messageFont")
+    nav.label:SetText(string.format("%d–%d / %d",offset+1,offset+count,#queue))
   end
-  local navHeight=#queue>limit and count>0 and PAGER_HEIGHT or 0
-  tray.navigation:SetShown(navHeight>0)
-  tray.navigation.previous:SetEnabled(offset>0);tray.navigation.next:SetEnabled(offset+limit<#queue)
-  tray.navigation.label:SetText(string.format("%d–%d / %d",offset+1,offset+count,#queue))
-  local bg=Core.db.profile.chatBackgroundColor or {}
-  local stamp=tostring(padding)..":"..tostring(bg.r)..tostring(bg.g)..tostring(bg.b)..tostring(bg.a)..tostring(count)..":"..offset..":"..#queue..":"..self:InterfaceTextSize()..":"..anchor:GetWidth()
-  for i=1,count do
-    local entry=queue[i+offset]
-    local starred=entry.sample and entry.person.favorite or not entry.sample and W:IsFavorite(entry.person)
-    stamp=stamp..tostring(entry)..entry.received..tostring(starred)
-  end
-  if tray.stamp==stamp then return end
-  tray.stamp=stamp
-  local spacing=ROW_GAP
-  local r,g,b=self:InterfaceAccent()
+  local target=navHeight
+  local rebound=count==0
   for i=1,10 do
     local row=tray.rows[i]
     if i<=count then
-      if not row then
-        row=CreateFrame("Button",nil,tray);tray.rows[i]=row
-        row:EnableMouse(true);row:RegisterForClicks("LeftButtonUp")
-        row:EnableMouseWheel(true);row:SetScript("OnMouseWheel",function(_,delta) self:PageWhisperToasts(-delta) end)
-        row.fill=row:CreateTexture(nil,"BACKGROUND");row.fill:SetAllPoints()
-        row.name=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-        row.name:SetPoint("TOPLEFT",10,-6);row.name:SetPoint("TOPRIGHT",-30,-6);row.name:SetJustifyH("LEFT");row.name:SetWordWrap(false)
-        row.snippet=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-        row.snippet:SetPoint("TOPLEFT",10,-22);row.snippet:SetPoint("TOPRIGHT",-12,-22);row.snippet:SetJustifyH("LEFT");row.snippet:SetWordWrap(false)
-        row.close=self:IconButton(row,"close","Dismiss this whisper preview",function() if row.entry then self:DismissMinimizedWhisper(row.entry.person,row.entry) end end)
-        -- One arrival can rebind every visible row before mouse-up.
-        row.close.windowSource=function() return row.revision end
-        row.close:SetSize(18,18);row.close.icon:SetSize(10,10);row.close:SetPoint("TOPRIGHT",-3,-3)
-        row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");row:GetHighlightTexture():SetVertexColor(r,g,b,.06)
-        row:SetScript("OnMouseDown",function(_,button)
-          if button=="LeftButton" then row.pressedRevision=row.revision end
-        end)
-        row:SetScript("OnClick",function()
-          local pressed=row.pressedRevision
-          row.pressedRevision=nil
-          if row.entry and (not pressed or pressed==row.revision) then self:OpenMinimizedWhisper(row.entry) end
-        end)
-        row:SetScript("OnEnter",function()
-          GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(row.entry and row.entry.name or L("Whisper")),1,1,1)
-          GameTooltip:AddLine(L("Click to open this message. Mouse-wheel for older whispers."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-        end)
-        row:SetScript("OnLeave",function() GameTooltip:Hide() end)
-      end
-      local entry=queue[i+offset];local changed=row.entry~=entry
+      row=row or createRow(self,tray,i)
+      local entry,item=queue[i+offset],lines[i+offset]
+      local changed=row.entry~=entry
       if changed then
+        rebound=true
         row.revision=(row.revision or 0)+1
         if GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
       end
-      row.entry=entry;row:SetHeight(rowHeight);row:SetWidth(anchor:GetWidth())
-      row.fromY=row.currentY or (i-1)*(rowHeight+spacing);row.targetY=navHeight+(i-1)*(rowHeight+spacing)
+      row.entry=entry;row:SetHeight(item.height);row:SetWidth(width)
+      row.fromY=row.currentY or target;row.targetY=target
+      target=target+item.height
       row.fromAlpha=changed and 0 or row:GetAlpha()
       row:SetAlpha(row.fromAlpha);row.retiring=nil;row:Enable()
-      local textSize=self:InterfaceTextSize()
-      row.name:ClearAllPoints();row.name:SetPoint("TOPLEFT",padding,-padding);row.name:SetPoint("TOPRIGHT",-padding-24,-padding)
-      row.name:SetHeight(textSize+2)
-      row.snippet:ClearAllPoints();row.snippet:SetPoint("TOPLEFT",padding,-padding-textSize-6);row.snippet:SetPoint("TOPRIGHT",-padding,-padding-textSize-6);row.snippet:SetHeight(textSize+2)
-      self:WorkspaceFont(row.name,textSize);row.name:SetTextColor(self:ConversationLabelColor(false,entry.person))
-      self:WorkspaceFont(row.snippet,self:InterfaceTextSize());row.snippet:SetTextColor(.78,.81,.84)
-      local starred=entry.sample and entry.person.favorite or not entry.sample and W:IsFavorite(entry.person)
-      local badge=starred and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\favorite-filled.tga:12:12:0:0|t " or ""
-      row.name:SetText(badge..entry.name);row.snippet:SetText(entry.text)
-      local color=Core.db.profile.chatBackgroundColor or {r=.035,g=.04,b=.05,a=.25}
-      if Core.Components.PaintGradientTexture then Core.Components.PaintGradientTexture(row.fill,color,color.a or .25,true)
-      else row.fill:SetColorTexture(color.r,color.g,color.b,color.a or .25) end
-      row.close:SetPoint("TOPRIGHT",navHeight>0 and -14 or -3,-3)
+      row:GetHighlightTexture():SetVertexColor(r,g,b,.06)
+      row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT",math.max(5,padding),0);row.rule:SetPoint("BOTTOMRIGHT",-math.max(5,edge),0)
+      row.rule:SetColorTexture(r,g,b,.16);row.rule:SetShown(i>1 or navHeight>0)
+      local label=row.snippet
+      local y=-math.floor((item.height-item.textHeight)/2)
+      row.star:SetShown(item.indent>0)
+      row.star:SetPoint("TOPLEFT",padding,y-math.floor((item.lineHeight-STAR)/2))
+      fonts:ApplyLabel(label,size,"messageFont")
+      if label.SetSpacing then label:SetSpacing(leading) end
+      label:ClearAllPoints();label:SetPoint("TOPLEFT",padding+item.indent,y);label:SetPoint("TOPRIGHT",-edge-ACTION-2,y)
+      label:SetHeight(item.textHeight);label:SetText(item.text);label:SetTextColor(.96,.94,.9)
+      row.close:ClearAllPoints();row.close:SetPoint("RIGHT",-edge,0)
       row:Show()
     elseif row then row.retiring=row:IsShown();row.fromAlpha=row:GetAlpha();row.entry=nil;row:Disable() end
   end
-  local target=count>0 and count*(rowHeight+spacing)-spacing+navHeight or 1
+  target=math.max(1,target)
   local from=tray:GetHeight()
-  if count>0 and from>target and #queue>limit then from=target end
+  if navHeight>0 then from=target end
   local fromAlpha=tray:GetAlpha();local elapsed=0
-  Core.Components.WindowManager:UpdateScrollRail(tray,navHeight>0,math.min(from,target)-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset)
+  WM:UpdateScrollRail(tray,navHeight>0,math.min(from,target)-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset)
   tray:Show()
   local function advance(_,delta)
     elapsed=elapsed+delta;local t=math.min(1,elapsed/.18);local eased=t*t*(3-2*t)
     tray:SetHeight(from+(target-from)*eased)
-    if navHeight>0 then Core.Components.WindowManager:UpdateScrollRail(tray,true,tray:GetHeight()-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset) end
+    if navHeight>0 then WM:UpdateScrollRail(tray,true,tray:GetHeight()-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset) end
     tray:SetAlpha(count>0 and 1 or fromAlpha*(1-eased))
     for i=1,count do
       local row=tray.rows[i];local y=row.fromY+(row.targetY-row.fromY)*eased
@@ -418,11 +507,11 @@ function W:UpdateMinimizedWhispers()
     if t==1 then
       if Core.chatTransitions then Core.chatTransitions[tray]=nil end
       tray:SetScript("OnUpdate",nil)
-      for i=count+1,10 do local row=tray.rows[i];if row then row:Hide();row.retiring=nil;row.name:SetText("");row.snippet:SetText("") end end
+      for i=count+1,10 do local row=tray.rows[i];if row then row:Hide();row.retiring=nil;row.snippet:SetText("") end end
       if count==0 then tray:Hide() end
     end
   end
-  if not visible or Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
+  if not visible or not rebound or Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
   tray:SetScript("OnUpdate",advance)
   if Core.chatTransitions then Core.chatTransitions[tray]=function(owner) advance(owner,.18) end end
 end

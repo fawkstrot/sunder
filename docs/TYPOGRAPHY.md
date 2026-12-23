@@ -13,6 +13,12 @@ Under **Typography**, **Match chat** follows the font or size your messages actu
 
 For larger names in the same typeface, leave **Member list font** on **Match chat** and increase **Member size**. Choosing a specific title or member font overrides Ellesmere for that text. Choose **Match chat** again to restore inheritance for just that setting. The size limits in the table also apply when matching chat. Level and class appear smaller than the name. The compact conversation picker limits names to 22 to fit each result. If a saved font is missing, the list shows it as unavailable and uses the message font until it returns.
 
+## Whispers
+
+**All**, **Unread**, **Favorites**, the filter count and the horizontal conversation tabs use **Title bar font** and **Title size** when matching chat. A narrow filter drops its icon before shortening the label. The full filter name and exact unread total are available on hover. The conversation list and picker use the member settings. Hover, selection and press change emphasis without changing type.
+
+Whisper notifications use **Message text size**, message font, wrapped line spacing and body padding. The name and message share a row that can wrap once. The native speech bubbles above characters have their own settings.
+
 ## The cascade
 
 With **Use the Ellesmere font** enabled (default), Sunder uses Ellesmere's global font first, except for the explicit title and member fonts above. This works with Ellesmere's core alone. The Blizzard Skin child addon and the Sunder skin can both be disabled. The font path does not have to be registered in LibSharedMedia.

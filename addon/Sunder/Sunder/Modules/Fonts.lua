@@ -262,7 +262,8 @@ function Fonts:ApplyLabel(label, size, setting)
   local entry = self.roleFonts[key]
   if not entry then
     self.roleFontCount = (self.roleFontCount or 0) + 1
-    entry = {font = createChatFont("SunderRoleFont" .. self.roleFontCount), size = size, setting = setting}
+    local name = "SunderRoleFont" .. self.roleFontCount
+    entry = {name = name, font = createChatFont(name), size = size, setting = setting}
     self.roleFonts[key] = entry
     setFont(entry.font, size, setting)
   end
@@ -275,6 +276,8 @@ function Fonts:ApplyLabel(label, size, setting)
   if type(h)=="string" then label:SetJustifyH(h) end
   if type(v)=="string" then label:SetJustifyV(v) end
   if type(r)=="number" and label.SetTextColor then label:SetTextColor(r,g,b,a) end
+  -- A Button can reapply its own font independently of the child FontString.
+  return entry.name
 end
 
 -- Only explicitly owned UI trees. Never enumerate UIParent or change GameFontNormal.

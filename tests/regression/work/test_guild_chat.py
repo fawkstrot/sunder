@@ -781,12 +781,15 @@ assert(label:GetAlpha()==1 and group.plays==0,"style refresh dimmed the digits o
 wm:PulseUnreadIndicator(counter);wm:PulseUnreadIndicator(counter)
 assert(group.plays==1 and #group.animations==4,"an in-flight pulse restarted or allocated again")
 local base=glow:GetAlpha()
-assert(base>0 and base<.3)
+assert(base==.15)
+local duration=0
 for i,a in ipairs(group.animations)do
- assert(a.Order==i and a.Smoothing=="IN_OUT" and a.Duration>=.9 and a.Duration<1.8,"abrupt motion")
+ assert(a.Order==i and a.Smoothing=="IN_OUT" and a.Duration>=.3 and a.Duration<=.8,"unexpected pulse timing")
+ duration=duration+a.Duration
  assert(a.FromAlpha==(i==1 and base or group.animations[i-1].ToAlpha),"jump in glow intensity")
- if i%2==0 then assert(a.ToAlpha==base)else assert(a.ToAlpha>base+.15 and a.ToAlpha<.6)end
+ if i%2==0 then assert(a.ToAlpha==base)else assert(a.ToAlpha>=base+.4 and a.ToAlpha<=.8)end
 end
+assert(duration<2.5 and group.animations[1].Duration<=.45 and group.animations[1].ToAlpha>=base+.55,"weak or late first pulse")
 assert(group.animations[3].ToAlpha<group.animations[1].ToAlpha,"second pulse must settle")
 wm:StyleUnreadIndicator(counter,2)
 assert(label.unreadGlow==glow and group.plays==1 and group.playing and label:GetAlpha()==1)
@@ -1355,6 +1358,8 @@ local function checkFilters(width,expected)
   if index<3 then
    local label=button:GetFontString()
    assert(label:GetText()==(index==1 and expected or "Zone"))
+   assert(button.normalFont and button.normalFont==button.highlightFont and button.normalFont==button.disabledFont,
+    "roster filter can change font on hover")
    assert(label.points.CENTER and label:GetHeight()>=label.font[2] and label:GetWidth()<=button:GetWidth(),"filter text lacks a bounded line box")
    assert(label:GetWidth()>=label:GetStringWidth(),"filter label clipped")
    assert(label.font[2]>=math.min(12,W:InterfaceTextSize()),"filter labels too small")
@@ -1413,6 +1418,10 @@ local function exerciseFilter(button)
  GameTooltip=tooltip
 end
 exerciseFilter(filters.buttons[3]);exerciseFilter(G.infoDrawer.tabs[1])
+for _,button in ipairs(G.infoDrawer.tabs) do
+ assert(button.normalFont and button.normalFont==button.highlightFont and button.normalFont==button.disabledFont,
+   "guild tab can change font on hover")
+end
 local whisper=W.OpenSavedFavorite;local sent=0;W.OpenSavedFavorite=function()sent=sent+1 end
 G:ShowMemberCard(a);assert(sent==0 and G.infoDrawer.title:GetText()==Core.Components.WindowManager:FormatPersonName("Alpha",a))
 combat=true;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_DISABLED");assert(G.infoDrawer.whisper.disabled and G.infoDrawer.invite.disabled)

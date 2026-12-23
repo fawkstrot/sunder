@@ -1,5 +1,11 @@
 # Testing Sunder
 
+## Whisper typography and arrivals
+
+Run `test --focus favorites095 chat_spacing097 party_chat guild_chat fonts global_appearance archive message_search chat_input sunder_platform`. The nested reply case separates the two repeating history IDs from the real event line ID. It covers account, link, realm, character, project, competing sessions and privacy failures. Check that a name and realm from an unknown WoW project require local player verification. With no sender GUID, test both agreeing and conflicting primary and enumerated WoW sessions. For the stack, leave 60 units above chat with one short and one wrapped message. Check each direction and refresh the page twice. Star and unstar a sender on the previous page whose message is just short enough to fit on one line. Newer must keep the adjacent entry reachable. The feedback and navigation cases check rows, the filled star, paging, reuse and stale clicks. The spacing case deliberately separates legacy tab size 9, title 17 and names 16. Check the filter counter at 99+, selection and pooled list-to-tab changes. See [simulator checks](SIMULATOR.md#current-validation) for button fonts and actual animation samples.
+
+In Forever, verify one favorite contacting the same player in game and through Battle.net. Observe the two notifications and the original reply destinations. Check a long whisper at the player's UI scale, then hover and select the filters and conversation tabs. A simulation cannot verify live account data, physical pointer routing or client text rendering.
+
 ## Chat actions, search and saved copies
 
 Run `test --focus chat_input chat_spacing097 favorites095 party_chat guild_chat message_search test_archive item_clicks093 global_appearance settings094 entry_points sunder_platform` through the [project CLI](DEVELOPMENT.md#change--check--deploy--observe).

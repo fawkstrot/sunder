@@ -271,6 +271,7 @@ end
 function W:RefreshPersonFavorites()
   for _,host in pairs(W.workspaces or {})do
     if host.hub and host.LayoutPeopleRows and not host.previewActive then host:LayoutPeopleRows(false);host:RefreshConversationNavigation(false)end
+    if host.minimizedWhisperTray then host:UpdateMinimizedWhispers() end
   end
   for _,room in pairs(Core.Components.WindowManager.chatRooms or {})do
     if room.panel and room.FilterRoster then room:FilterRoster(false)end
@@ -1061,14 +1062,15 @@ function W:RenderConversationPicker()
   picker.selection:SetColorTexture(r,g,b,.12)
   local manager=Core.Components.WindowManager
   manager:ApplyWindowTitle(picker.title)
-  self:WorkspaceFont(picker.status,manager:HeaderFontSize(math.max(10,self:InterfaceTextSize()-1)))
+  self:ApplyConversationFont(picker.status)
+  Core:GetModule("Fonts"):ApplyLabel(picker.search,self:ConversationFontSize(),self:UsesChatAppearance() and "windowTitleFont" or "headerFont")
   local nameSize=math.min(manager:MemberListSize(),22) -- 27-unit picker rows
   picker.offset = math.max(0, math.min(picker.offset or 0, math.max(0, #matches - page)))
   for i, row in ipairs(picker.rows) do
     local entry = matches[picker.offset + i]
     row.entry = entry; row:SetShown(entry ~= nil)
     if entry then
-      manager:ApplyMemberFont(row:GetFontString(),nameSize)
+      manager:ApplyMemberFont(row:GetFontString(),nameSize,row)
       row:GetFontString():SetWordWrap(false)
       local size=math.min(nameSize,16)
       manager:ApplyMemberFont(row.badge,size)
@@ -1207,16 +1209,33 @@ function W:HeaderHeight()
 end
 function W:ConversationTabHeight()
   if self:SingleRowHeader() then return Core.Components.WindowManager:HeaderRowHeight() end
-  if self:UsesChatAppearance() then return math.max(Constants.DOCK_HEIGHT, self:InterfaceTextSize() + 8) end
+  if self:UsesChatAppearance() then return math.max(Constants.DOCK_HEIGHT, self:ConversationFontSize() + 8) end
   return math.max(Constants and Constants.DOCK_HEIGHT or 28, metric("conversationTabHeight", 28, 28, 44))
 end
-function W:TabWidth() if self:UsesChatAppearance() then return math.max(110, math.min(240, self:InterfaceTextSize() * 10 + 40)) end; return metric("conversationTabWidth", 170, 130, 260) end
+function W:TabWidth() if self:UsesChatAppearance() then return math.max(110, math.min(240, self:ConversationFontSize() * 10 + 40)) end; return metric("conversationTabWidth", 170, 130, 260) end
 function W:TabStep() return self:TabWidth() + 1 end
 
-function W:WorkspaceFont(label, size)
+function W:WorkspaceFont(label, size, button)
   if not label then return end
   -- Supporting text keeps its own metrics, independent of the title and people list.
-  Core:GetModule("Fonts"):ApplyLabel(label,size,self:UsesChatAppearance() and "tabFont" or "headerFont")
+  local font=Core:GetModule("Fonts"):ApplyLabel(label,size,self:UsesChatAppearance() and "tabFont" or "headerFont")
+  if font and button then Core.Components.WindowManager:BindButtonFont(button,font) end
+end
+
+function W:ConversationFontSize()
+  return self:UsesChatAppearance() and Core.Components.WindowManager:WindowTitleSize() or self:InterfaceTextSize()
+end
+
+-- A pooled conversation can move between a member list and a tab strip.
+-- Rebind the button as well as its label when its role changes.
+function W:ApplyConversationFont(label,button)
+  if self:UsesChatAppearance() then
+    local manager=Core.Components.WindowManager
+    if button then manager:BindTitleButtonFont(button) end
+    manager:ApplyWindowTitle(label)
+  else
+    self:WorkspaceFont(label,self:ConversationFontSize(),button)
+  end
 end
 
 function W:ConfigureTabPin(tab, record, action)
@@ -1241,26 +1260,28 @@ function W:StyleConversationTab(tab)
   local pad = self:UsesChatAppearance() and self:HeaderPadding() or metric("tabPadding", 6, 4, 12)
   local manager=Core.Components.WindowManager
   local inline=self:SingleRowHeader()
-  local fontSize = inline and manager:WindowTitleSize() or self:InterfaceTextSize()
+  local fontSize = self:ConversationFontSize()
   local icon = self:UsesChatAppearance() and math.max(10, math.min(16, fontSize + 1)) or math.max(15, fontSize)
   tab:SetSize(self:TabWidth(), self:ConversationTabHeight())
+  local left,right=pad+(icon+4)*2+4,pad
+  if tab.unread then
+    self:ApplyConversationFont(tab.unread)
+    local count=self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0
+    local width=manager:UpdateUnreadBadge(tab.unread,count,fontSize,true,tab.pinRecord)
+    if count>0 then right=width+10 end -- 5 on the right and 5 before the count
+  end
   local label = tab:GetFontString()
   if label then
-    label:ClearAllPoints(); label:SetPoint("LEFT", pad + (icon + 4) * 2 + 4, 0)
-    label:SetWordWrap(false)
-    label:SetWidth(math.max(30, self:TabWidth() - pad * 2 - (icon + 4) * 2 - math.max(24,fontSize*2.2+8)))
+    self:ApplyConversationFont(label,tab)
+    label:ClearAllPoints(); label:SetPoint("LEFT", left, 0)
+    label:SetWordWrap(false);label:SetJustifyH("LEFT")
+    label:SetWidth(math.max(1,tab:GetWidth()-left-right))
     if inline then
-      manager:ApplyWindowTitle(label)
       manager:CenterHeaderLabel(label)
     else
-      self:WorkspaceFont(label, fontSize)
       label:SetHeight(self:ConversationTabHeight())
       label:SetJustifyV("MIDDLE")
     end
-  end
-  if tab.unread then
-    if inline then manager:ApplyWindowTitle(tab.unread) else self:WorkspaceFont(tab.unread,fontSize) end
-    manager:UpdateUnreadBadge(tab.unread,self:Settings().unreadBadges and tab.pinRecord and tab.pinRecord.unread or 0,fontSize,false,tab.pinRecord)
   end
   if tab.pinControl then
     local pin = tab.pinControl

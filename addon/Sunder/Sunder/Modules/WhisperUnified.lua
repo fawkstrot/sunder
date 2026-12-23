@@ -75,7 +75,7 @@ local function positionFilter(button)
   local available=math.max(1,button:GetWidth()-6)
   local tail=0
   if counter then
-    local width=manager:TextWidth(counter,counter:GetText(),size-1)
+    local width=manager:TextWidth(counter,counter:GetText(),size)
     counter:SetSize(width,size+2)
     tail=width+5
   end
@@ -118,16 +118,17 @@ function W:LayoutConversationStrip(preview)
   bar:SetShown(not self.minimized)
   self:RefreshPeopleFilterCounts()
   local width=bar:GetWidth()/3
-  -- Leave space for a 12-unit icon, two gaps and a three-character count.
-  local size=math.max(10,math.min(18,self:InterfaceTextSize()-1,math.floor((width-20)/6)))
+  -- Keep one readable size. positionFilter gives the label and count priority
+  -- over the decorative icon as the available width decreases.
+  local size=self:ConversationFontSize()
   for i,b in ipairs(bar.buttons) do
     local left=math.floor((i-1)*width);local right=i==3 and bar:GetWidth() or math.floor(i*width)
     b:ClearAllPoints();b:SetPoint("TOPLEFT",left,0);b:SetSize(right-left,bar:GetHeight())
     b.filterSize=size
-    self:WorkspaceFont(b:GetFontString(),size)
+    self:ApplyConversationFont(b:GetFontString(),b)
     b:SetText(b.key=="all" and L("All") or b.key=="unread" and L("Unread") or L("Favorites"))
     if b.counter then
-      self:WorkspaceFont(b.counter,size-1)
+      self:ApplyConversationFont(b.counter)
       Core.Components.WindowManager:StyleUnreadText(b.counter,b.unreadTotal,nil,b.unreadPreview)
     end
     positionFilter(b)
@@ -399,7 +400,8 @@ function W:LayoutPeopleRows(preview,reflow)
   if not self.peopleEmpty then self.peopleEmpty=child:CreateFontString(nil,"OVERLAY","SunderChatDockFont") end
   local empty=self.peopleEmpty;empty:SetParent(child);empty:ClearAllPoints();empty:SetPoint("TOPLEFT",child.rowInset,-pad)
   empty:SetWidth(self:TabWidth());empty:SetJustifyH("LEFT");empty:SetTextColor(.48,.53,.61)
-  self:WorkspaceFont(empty,math.max(10,self:InterfaceTextSize()-1))
+  self:ApplyConversationFont(empty)
+  empty:SetWordWrap(true)
   empty:SetText(filter=="unread" and L("No unread whispers.") or filter=="favorites" and L("No favorites yet.\nStar a conversation to save it here.") or L("Your conversations appear here."))
   empty:SetShown(#rows==0)
   self:UpdatePeopleScrollIndicator(scroll,child)

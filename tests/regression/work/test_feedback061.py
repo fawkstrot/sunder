@@ -1,6 +1,7 @@
 exec(open('work/test_interactions060.py',encoding='utf-8').read())
 lua.execute('''
 local m=getmetatable(UIParent).__index
+function m:SetTexture(path) self.file=path end
 function m:SetOrientation(v) self.orientation=v end
 function m:SetValueStep(v) self.step=v end
 function m:SetObeyStepOnDrag(v) end
@@ -44,15 +45,77 @@ local animate=tray:GetScript('OnUpdate');assert(animate);animate(tray,.2)
 assert(tray.rows[1].entry.person==fourth and tray.rows[3].entry.person==second)
 assert(not tray.rows[4] or not tray.rows[4]:IsShown())
 assert(tray:GetHeight()>100 and not tray:GetScript('OnUpdate'))
-fourth.favorite=true;W:UpdateMinimizedWhispers();assert(tray.rows[1].name:GetText():find('favorite-filled.tga',1,true),'favorite toaster used outline');fourth.favorite=false
+local function inline(row)
+ local text=row.snippet:GetText()
+ assert(text:find("|c%x%x%x%x%x%x%x%x") and text:find("|r",1,true),"sender lost its color")
+ return (text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("|T.-|t *",""))
+end
+local row=tray.rows[1]
+assert(not row.name and inline(row)==fourth.name..": A whisper from "..fourth.name,"notification must show sender and message inline")
+assert(tray.windowSurface and tray.windowSurface.bodyTop==0 and not row.fill and not tray.rows[2].fill,
+ "notifications need a single shared surface without a title band")
+assert(row.close:GetWidth()==24 and row.close:GetHeight()==24 and row.close.icon:GetWidth()==12 and row.close.icon:GetHeight()==12)
+fourth.favorite=true;W:UpdateMinimizedWhispers()
+assert(row.star and row.star:IsShown() and row.star.file:find('favorite-filled.tga',1,true),'favorite notification lost its filled star')
+assert(row.star:GetWidth()==12 and row.snippet.points.TOPLEFT.x>=row.star.points.TOPLEFT.x+12)
+fourth.favorite=false
 W:UpdateMinimizedWhispers()
+assert(not row.star:IsShown(),"unstar left a stale notification badge")
 local oldPadding=Core.db.profile.bodyPadding
-Core.db.profile.bodyPadding=0;W:UpdateMinimizedWhispers();assert(tray.rows[1].name.points.TOPLEFT.x==0)
+Core.db.profile.bodyPadding=0;W:UpdateMinimizedWhispers();assert(row.snippet.points.TOPLEFT.x==0)
 Core.db.profile.bodyPadding=19;W:UpdateMinimizedWhispers();assert(tray.rows[1].snippet.points.TOPLEFT.x==19)
 Core.db.profile.bodyPadding=oldPadding
 local original=#W.minimizedWhispers
 W:QueueMinimizedWhisper(fourth,true,'Updated whisper');assert(#W.minimizedWhispers==original+1)
-assert(tray.rows[1].snippet:GetText()=='Updated whisper')
+assert(tray.rows[1]==row and inline(row)==fourth.name..': Updated whisper' and row.entry.text=='Updated whisper')
+do
+ -- Model native unwrapped width and a same-size font swap on a recycled row.
+ local methods=getmetatable(UIParent).__index
+ local measure,apply,resolve=methods.GetUnboundedStringWidth,fontAdapter.ApplyLabel,fontAdapter.ResolvePath
+ local p=Core.db.profile
+ local oldSize,oldTab,oldFace,oldWidth=p.messageFontSize,p.tabFontSize,p.messageFont,W.hub:GetWidth()
+ function methods:GetUnboundedStringWidth()
+   local text=(self:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("|T.-|t","*")
+   return #text*select(2,self:GetFont())*.5
+ end
+ function fontAdapter:ResolvePath(role,...)
+   if role=="messageFont" then return p.messageFont end
+   return resolve(self,role,...)
+ end
+ function fontAdapter:ApplyLabel(label,size,role)
+   if role=="messageFont" then label:SetFont(self:ResolvePath(role),size,"")
+   else apply(self,label,size,role) end
+ end
+ local entry=row.entry
+ local function check()
+   W:RefreshHubStyle()
+   local face,size=row.snippet:GetFont()
+   assert(row.entry==entry and tray.rows[1]==row and inline(row)==fourth.name..": Updated whisper")
+   assert(face==p.messageFont and size==p.messageFontSize,"queued notification retained a stale font")
+   assert(tray.navigation:IsShown() and tray.navigation.label:GetText()=="1–3 / "..(original+1),"font change lost the current page")
+ end
+ W.hub:SetWidth(760)
+ p.tabFontSize,p.messageFontSize,p.messageFont=8,13,"First.ttf"
+ check()
+ local small=row:GetHeight()
+ p.messageFontSize=24
+ check()
+ local single=row:GetHeight()
+ assert(single>small,"font growth did not resize the notification")
+ p.messageFont="Second.ttf"
+ check()
+ W.hub:SetWidth(200);W:UpdateMinimizedWhispers()
+ assert(tray.navigation:IsShown() and tray.scrollRail:IsShown(),"narrow notifications lost their pager or rail")
+ assert(row.snippet.maxLines==2 and row:GetHeight()>single and row:GetHeight()<=single*2,
+   "narrow notification should wrap once")
+ assert(row.snippet.points.TOPLEFT.x==W:BodyPadding() and inline(row)==fourth.name..": Updated whisper")
+ assert(tray.rows[2].targetY>=row.targetY+row:GetHeight(),"wrapped notification covered its neighbor")
+ W.hub:SetWidth(760);W:UpdateMinimizedWhispers()
+ assert(row:GetHeight()==single and row.entry==entry,"widened notification retained a second line")
+ methods.GetUnboundedStringWidth,fontAdapter.ApplyLabel,fontAdapter.ResolvePath=measure,apply,resolve
+ p.messageFontSize,p.tabFontSize,p.messageFont=oldSize,oldTab,oldFace
+ W.hub:SetWidth(oldWidth);W:RefreshHubStyle();W:UpdateMinimizedWhispers()
+end
 local remaining=0;for _,entry in ipairs(W.minimizedWhispers) do if entry.person~=fourth then remaining=remaining+1 end end
 tray.rows[2]:GetScript('OnClick')()
 assert(not W.minimized and W.previewConversations[W.previewSelected]==fourth)
@@ -70,7 +133,25 @@ W:ClearPreviewData();assert(#detached.minimizedWhispers==0)
 W:OpenMessages();local real=conversation('ChatFramePreviewReal','PreviewReal-Realm')
 W:OnWindowOpened(real);drain();W:MoveToWorkspace(real,'messages');W:SetMinimized(true,true)
 W.records[real].unread=1;W:QueueMinimizedWhisper(real,false,'A real incoming whisper')
-local row=W.minimizedWhisperTray.rows[1];row:GetScript('OnClick')()
+local realRow=W.minimizedWhisperTray.rows[1]
+assert(inline(realRow)==realRow.entry.name..": A real incoming whisper")
+do
+ local bn=CreateFrame("Frame","ChatFrameNotificationAccount")
+ bn.chatType,bn.chatTarget="BN_WHISPER",42
+ local record={verifiedAccountID=42,frame=bn}
+ W.records[bn]=record
+ local evidence={battleNetCharacter="Tala River",battleNetCharacterKey="tala river-realm",battleNetAccountID=42}
+ W:QueueMinimizedWhisper(bn,false,"[Tala] whispers: At the bridge.",false,evidence)
+ assert(inline(realRow)=="Tala River: At the bridge." and not realRow.star:IsShown())
+ W:SetPersonFavorite("tala river-realm","Tala River-Realm",true)
+ assert(realRow.star:IsShown() and not W:IsFavorite(bn),"queued account label did not follow a character favorite")
+ W:SetPersonFavorite("tala river-realm","Tala River-Realm",false)
+ assert(not realRow.star:IsShown(),"queued account retained a removed character favorite")
+ W:DismissMinimizedWhisper(bn)
+ W.records[bn]=nil
+ assert(realRow.entry.person==real and not realRow.star:IsShown())
+end
+realRow:GetScript('OnClick')()
 assert(not W.minimized and W.selected==real)
 for _,entry in ipairs(W.minimizedWhispers) do assert(entry.person~=real) end
 local f=W.hub:GetScript('OnUpdate');if f then f(W.hub,.3) end

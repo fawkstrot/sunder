@@ -291,14 +291,6 @@ local function plain(value)return type(value)=="string" and (not _G.canaccessval
 local function readable(value)
   return not _G.canaccessvalue or _G.canaccessvalue(value)
 end
-local function localNameAlias(key)
-  local realm=GetNormalizedRealmName and plain(GetNormalizedRealmName()) or GetRealmName and plain(GetRealmName())
-  if not realm or realm=="" then return end
-  local name,suffix=key:match("^(.+)%-(.+)$")
-  realm=realm:gsub("%s",""):lower()
-  if not suffix then return key.."-"..realm end
-  if suffix:gsub("%s","")==realm then return name end
-end
 -- Retain only bounded last-known identity, never roster presence or public notes.
 function W:RememberPersonDetails(name,person)
   name=plain(name);if not name or not person or not Core.db then return end
@@ -319,7 +311,7 @@ end
 function W:PersonDetails(name)
   name=plain(name);if not name then return end
   local key=name:lower()
-  local alias=localNameAlias(key)
+  local alias=W:LocalNameAlias(key)
   local party=Core:GetModule("PartyChat",true)
   if party and party.grouped then
     for _,member in ipairs(party.members or {})do

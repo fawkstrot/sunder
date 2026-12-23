@@ -46,6 +46,7 @@ local function bindDrag(region,frame)
   manager:BindDrag(region,function()manager:StartNativeMove(frame,frame,nil,stop)end,stop)
 end
 
+local layoutControls
 local function createRoom()
   local state,profile={}, {rosterShown=true}
   local r={kind="General",members={},filtered={},records={},log={},archives={},profile=profile}
@@ -156,10 +157,25 @@ local function createRoom()
     if r.historyPanel then r:LayoutHistory() end
   end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
-    if Practice.active and (key=="font" or key=="messageFontSize") then
+    if not Practice.active then return end
+    local fontChanged=key=="font" or key=="messageFontSize"
+    if h.minimizedWhisperTray and h.minimizedWhisperTray:IsShown() and
+      (fontChanged or key=="bodyPadding" or key=="messageLeading" or key=="windowFrameStyle"
+       or key=="tabHighlightTextColor" or key=="chatBackgroundColor" or key=="backgroundFade") then
+      h.minimizedWhisperTray.stamp=nil
+      h:UpdateMinimizedWhispers()
+    end
+    if fontChanged or key=="editBoxFontSize" then
+      local bar=Practice.controls
+      if bar then layoutControls(bar,h,bar:GetWidth()) end
+    end
+    if fontChanged then
       r:LayoutRoomChrome()
       h:LayoutHub()
-      if Practice.detached then C.WindowManager:ApplyWindowTitle(Practice.detached.title) end
+      if Practice.detached then
+        C.WindowManager:ApplyWindowTitle(Practice.detached.title)
+        Practice.detached.attach:SetWidth(math.max(60,C.WindowManager:WindowTitleSize()*4))
+      end
     end
   end)
   h.hubActionButtons.Archive.windowEnabled=function()return #r.archives>0 and not h.minimized end
@@ -262,8 +278,10 @@ function Practice:SetDetached(person)
     header:SetFrameLevel(f:GetFrameLevel()+3);f.header=header
     bindDrag(header,f)
     local attach=action(header,"Return",function()self:SetDetached(nil)end,60)
-    attach:SetHeight(manager:HeaderRowHeight());attach:SetNormalFontObject("SunderChatDockFont")
-    Core:GetModule("Fonts"):ApplyLabel(attach:GetFontString(),13,"tabFont")
+    f.attach=attach
+    attach:SetHeight(manager:HeaderRowHeight())
+    manager:BindTitleButtonFont(attach)
+    attach:SetWidth(math.max(60,manager:WindowTitleSize()*4))
     attach:SetPoint("TOPRIGHT",-3,-manager:HeaderRowInset())
     manager:CenterHeaderLabel(attach:GetFontString())
     f.title=header:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
@@ -398,16 +416,19 @@ function Practice:EnsureControls()
   end)
 end
 
-local function layoutControls(bar,host,width)
+layoutControls=function(bar,host,width)
   local manager=C.WindowManager
   local padding=manager:BodyPadding()
   local header=manager:HeaderHeight()
   local content=width-2*padding
   local compact=content<456
   local summaryHeight=content<352 and 52 or 34
-  local size=math.min(host:InterfaceTextSize(),compact and 13 or 15)
+  local size=math.min(manager:WindowTitleSize(),compact and 13 or 15)
   local fonts=Core:GetModule("Fonts")
-  local function style(text) fonts:ApplyLabel(text,size,"tabFont") end
+  local function style(text,button)
+    local font=fonts:ApplyLabel(text,size,"windowTitleFont")
+    if button and font then manager:BindButtonFont(button,font) end
+  end
   local r,g,b=host:InterfaceAccent()
   bar:SetSize(width,header+80+summaryHeight+padding)
   manager:ApplySurface(bar,privateSurface)
@@ -418,14 +439,18 @@ local function layoutControls(bar,host,width)
   bar.title:SetWidth(compact and 92 or 136)
   bar.exit:SetText(compact and "Exit" or "Exit practice")
   bar.step:SetText(compact and "Next" or "Next event")
-  for _,text in ipairs({bar.title,bar.status,bar.live:GetFontString(),bar.upcoming,bar.draftHint,bar.placeholder,bar.draft}) do style(text) end
-  fonts:ApplyLabel(bar.inspection,math.min(size,12),"tabFont")
+  for _,text in ipairs({bar.title,bar.status,bar.upcoming,bar.draftHint}) do style(text) end
+  local typing=math.min(18,tonumber(Core.db.profile.editBoxFontSize) or 13)
+  fonts:ApplyLabel(bar.placeholder,typing,"editBoxFont")
+  fonts:ApplyLabel(bar.draft,typing,"editBoxFont")
+  style(bar.live:GetFontString(),bar.live)
+  fonts:ApplyLabel(bar.inspection,math.min(size,12),"windowTitleFont")
   local function row(buttons,y,gap,inset)
     local stride=(width-2*inset+gap)/#buttons
     for i,button in ipairs(buttons) do
       button:SetPoint("TOPLEFT",inset+math.floor(stride*(i-1)),-y)
       button:SetSize(math.floor(stride*i)-math.floor(stride*(i-1))-gap,26)
-      style(button:GetFontString())
+      style(button:GetFontString(),button)
     end
   end
   row(bar.chapters,header,0,1)

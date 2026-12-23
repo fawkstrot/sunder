@@ -1,5 +1,10 @@
 # Unreleased
 
+- Whisper notifications use the chat font and frame. Short replies fit on one line and longer previews wrap once.
+- A Battle.net notification shows your character favorite when Sunder can verify who sent it. Account favorites, histories and reply destinations stay separate.
+- Whispers filters, counts and conversation tabs follow title settings when matching chat. Names follow the member settings. Hovering or clicking keeps each font steady. Read tabs give the count space back to the name.
+- New unread counts glow brighter and pulse twice in two seconds. **Reduced** and **Off** keep the glow steady.
+
 - While reading older messages, choose **First new** to start at the divider beside the first new message still available, or **Jump to latest** to go straight to the bottom.
 - Choose **Show context** beside a search result to read up to two messages on either side in the same conversation. **Back to results** keeps your place. Clicking the result still selects its text for copying.
 - Click a web address or Discord invite in chat to select it for **Ctrl+C**. You choose whether to copy it. No browser opens.

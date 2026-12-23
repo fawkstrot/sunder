@@ -2,6 +2,8 @@
 
 ## Behavior
 
+Whisper previews share a single frame, use message text and wrap once. A gold star in a Battle.net preview can reflect a favorite character verified at delivery. The account keeps its own favorite setting. Switching characters later cannot move the star to another sender. If the game cannot identify the character with confidence, the preview uses only the account favorite.
+
 In **Chat → Whispers**, choose **Whispers window**, **Tabs in main chat** or **Regular WoW chat**. Under **History**, choose **Manage history…** to review reopening limits and deletion. **Chat → Messages** has the shared timestamp switch and separate Whispers settings. Use `/sunder history` to browse the character's conversation log and `/sunder search` to search current and recorded chat.
 
 The people list keeps a bounded pool of saved rows. Scrolling to an older contact keeps that position through ordinary refreshes. A row press, drag, menu or confirmation must still identify the same recipient when the action finishes. Closing a conversation keeps its retained messages. Confirmed deletion targets that transcript only. Replacing a group or opening a new transcript under an old key invalidates any pending destructive action on the previous one.
@@ -132,7 +134,7 @@ WhisperWorkspace owns the open/minimized checkpoint for each workspace. Startup 
 
 Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Help & about → Practice**.
 
-Click the single speech bubble beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the icon and the name. The count is clickable. A new unread whisper starts two slow swells of gold light. A burst shares one cycle. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
+Click the single speech bubble beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the icon and the name. The count is clickable. A new unread whisper starts two swells of gold light over two seconds. A burst shares one cycle. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
 
 The [notification stack](../addon/Sunder/WHISPERS.md#manage-windows-and-alerts) shows whole rows. Scroll or use the arrows for more. Clicking a notification opens the matching conversation and jumps to the exact message if available, even when the text repeats. In **Normal** motion, an amber line briefly marks the message. **Reduced** and **Off** keep the unread glow steady and skip the marker.
 

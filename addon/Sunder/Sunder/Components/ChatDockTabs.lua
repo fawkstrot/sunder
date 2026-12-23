@@ -35,7 +35,6 @@ function ChatDockMixin:FilterOverflowList(list)
   end
 
   local orderedFrames = self:GetOrderedDockFrames()
-  local totalHeight = 25
   if list.numTabs then
     list.numTabs:SetFormattedText(CHAT_WINDOWS_COUNT, #orderedFrames)
   end
@@ -44,14 +43,12 @@ function ChatDockMixin:FilterOverflowList(list)
     local button = list.buttons[index]
     if button then
       FCFDockOverflowListButton_SetValue(button, chatFrame)
-      totalHeight = totalHeight + button:GetHeight() + 3
     end
   end
 
   for index = #orderedFrames + 1, #list.buttons do
     list.buttons[index]:Hide()
   end
-  list:SetHeight(totalHeight)
 end
 
 function ChatDockMixin:StyleOverflowList()
@@ -63,13 +60,23 @@ function ChatDockMixin:StyleOverflowList()
     local color = Constants.COLORS.apache
     list:SetBackdropBorderColor(color.r, color.g, color.b, 0.5)
   end
+  -- Forever measures before we apply the title font. Keep its 19-unit
+  -- minimum inset and linked row anchors, allowing taller text to wrap.
+  local inset = 19
   if list.numTabs then
-    list.numTabs:SetFontObject("SunderChatDockFont")
+    list.numTabs:SetFontObject("SunderWindowTitleFont")
     list.numTabs:SetTextColor(0.65, 0.65, 0.65)
+    inset = math.max(inset, 5 + list.numTabs:GetStringHeight() + 3)
   end
 
-  for _, button in ipairs(list.buttons or {}) do
-    button:SetNormalFontObject("SunderChatDockFont")
+  local totalHeight = inset + 6
+  for index, button in ipairs(list.buttons or {}) do
+    Core.Components.WindowManager:BindTitleButtonFont(button)
+    if index == 1 then button:SetPoint("TOPLEFT", list, "TOPLEFT", 5, -inset) end
+    if button:IsShown() then
+      button:SetHeight(button:GetTextHeight())
+      totalHeight = totalHeight + button:GetHeight() + 3
+    end
     local fontString = button:GetFontString()
     if fontString then
       local tab = button.chatFrame and _G[button.chatFrame:GetName().."Tab"]
@@ -94,6 +101,7 @@ function ChatDockMixin:StyleOverflowList()
       button.highlight:SetTexture(nil)
     end
   end
+  list:SetHeight(totalHeight)
 end
 
 function ChatDockMixin:UpdateOverflowButtonHighlight()

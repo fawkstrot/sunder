@@ -61,7 +61,7 @@ function G:LayoutRosterFilters(top,width)
     end
   end
   local bar=self.rosterFilters;local pad=theme():BodyPadding()
-  local size=math.max(math.min(12,theme():InterfaceTextSize()),wm():PersonDetailSize(theme()))
+  local size=theme():ConversationFontSize()
   local height=math.max(22,size+6)
   bar:SetShown(not self.compact)
   if self.compact then return top end
@@ -69,9 +69,7 @@ function G:LayoutRosterFilters(top,width)
   first:SetText(Core.db.profile.guildChat.offline and L("All") or L("Online"))
   local function measure(button)
     local label=button:GetFontString()
-    theme():WorkspaceFont(label,size)
-    local path,_,flags=label:GetFont()
-    if path then label:SetFont(path,size,flags or "")end
+    theme():ApplyConversationFont(label,button)
     return wm():TextWidth(label,button:GetText(),size)+6
   end
   local firstWidth,zoneWidth=measure(first),measure(zone)

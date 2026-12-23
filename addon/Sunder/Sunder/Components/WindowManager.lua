@@ -55,16 +55,20 @@ function Manager:ApplyWindowTitle(label)
   Core:GetModule("Fonts"):ApplyLabel(label,self:WindowTitleSize(),"windowTitleFont")
   label:SetWordWrap(false)
 end
-function Manager:BindTitleButtonFont(button)
+function Manager:BindButtonFont(button,font)
   -- A native hover or press can reapply the button's font to its label.
   -- Match the face and size used for layout, including while held.
-  button:SetNormalFontObject("SunderWindowTitleFont")
-  button:SetHighlightFontObject("SunderWindowTitleFont")
-  button:SetDisabledFontObject("SunderWindowTitleFont")
+  button:SetNormalFontObject(font)
+  button:SetHighlightFontObject(font)
+  button:SetDisabledFontObject(font)
   button:SetPushedTextOffset(0,0)
 end
-function Manager:ApplyMemberFont(label,size)
-  Core:GetModule("Fonts"):ApplyLabel(label,size or self:MemberListSize(),"memberListFont")
+function Manager:BindTitleButtonFont(button)
+  self:BindButtonFont(button,"SunderWindowTitleFont")
+end
+function Manager:ApplyMemberFont(label,size,button)
+  local font=Core:GetModule("Fonts"):ApplyLabel(label,size or self:MemberListSize(),"memberListFont")
+  if font and button then self:BindButtonFont(button,font) end
 end
 function Manager:CenterHeaderLabel(label)
   label:SetHeight(self:HeaderRowHeight())
@@ -388,7 +392,7 @@ function Manager:ApplySurface(root,options)
   local header=options.headerColor or profile.headerBackgroundColor or color
   local alpha=math.max(0,math.min(1,options.opacity or color.a or .5))
   local headerAlpha=math.max(0,math.min(1,options.headerOpacity or header.a or alpha))
-  local top=self:HeaderHeight()
+  local top=options.headerless and 0 or self:HeaderHeight()
   local sidebar=options.sidebarWidth or 0
   local listTop=options.listTop or top
   local extent=options.bottomExtent or 0
@@ -414,8 +418,15 @@ function Manager:ApplySurface(root,options)
   t.bodyTop=top;t.bottomExtent=extent
   t.frame:ClearAllPoints();t.frame:SetPoint("TOPLEFT",root,"TOPLEFT");t.frame:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT",0,-extent)
   t.frame:SetFrameLevel(root:GetFrameLevel());t.bodyFrame:SetFrameLevel(t.frame:GetFrameLevel())
-  t.bodyFrame:ClearAllPoints();t.bodyFrame:SetPoint("TOPLEFT",root,"TOPLEFT",0,-top);t.bodyFrame:SetPoint("TOPRIGHT",root,"TOPRIGHT",0,-top)
-  t.bodyFrame:SetHeight(math.max(1,root:GetHeight()-top+extent));t.bodyFrame:SetShown(visible)
+  t.bodyFrame:ClearAllPoints()
+  if top==0 then
+    -- A notification stack can grow and shrink without repainting each tick.
+    t.bodyFrame:SetAllPoints(t.frame)
+  else
+    t.bodyFrame:SetPoint("TOPLEFT",root,"TOPLEFT",0,-top);t.bodyFrame:SetPoint("TOPRIGHT",root,"TOPRIGHT",0,-top)
+    t.bodyFrame:SetHeight(math.max(1,root:GetHeight()-top+extent))
+  end
+  t.bodyFrame:SetShown(visible)
   -- The animated body frame gates all its paints, including on the first restore tick.
   t.body:SetColorTexture(color.r,color.g,color.b,alpha*.85)
   -- Continue the same backing behind the translucent title art. Its tapered
@@ -431,7 +442,9 @@ function Manager:ApplySurface(root,options)
   t.sidebar:SetColorTexture(.025,.03,.04,alpha+(1-alpha)*math.min(.4,alpha*.7));t.sidebar:SetShown(sidebar>0)
   self:AnchorPeopleDivider(t.divider,root,sidebar,listTop);t.divider:SetWidth(1)
   t.divider:SetColorTexture(.64,.69,.76,alpha>0 and .18 or 0);t.divider:SetShown(sidebar>0)
-  PaintWindowHeader(t,top,bronze,band,headerRed,headerGreen,headerBlue,headerAlpha)
+  t.headerBacking:SetShown(top>0);t.header:SetShown(top>0)
+  if top>0 then PaintWindowHeader(t,top,bronze,band,headerRed,headerGreen,headerBlue,headerAlpha)
+  else t.headerRule:Hide();t.headerShadow:Hide() end
   ShapeWindowBacking(t,mask)
   PaintWindowBorder(t,bronze,borderAlpha)
   return t
@@ -1326,7 +1339,7 @@ end
 
 function Manager:CreateUnreadIndicator(parent)
   local button=CreateFrame("Button",nil,parent)
-  button:SetNormalFontObject("SunderWindowTitleFont")
+  self:BindTitleButtonFont(button)
   button:SetText("0")
   self:StyleUnreadIndicator(button,0)
   return button
@@ -1379,10 +1392,10 @@ function Manager:PulseUnreadText(label)
     pulse=glow:CreateAnimationGroup()
     label.unreadPulse=pulse
     -- Two breaths, the second softer. Bursts share one bounded cycle.
-    swell(pulse,1,UNREAD_REST,.48,.95)
-    swell(pulse,2,.48,UNREAD_REST,1.35)
-    swell(pulse,3,UNREAD_REST,.36,1.05)
-    swell(pulse,4,.36,UNREAD_REST,1.45)
+    swell(pulse,1,UNREAD_REST,.75,.35)
+    swell(pulse,2,.75,UNREAD_REST,.55)
+    swell(pulse,3,UNREAD_REST,.60,.40)
+    swell(pulse,4,.60,UNREAD_REST,.70)
     pulse:SetScript("OnFinished",forgetPulse)
     label:GetParent():HookScript("OnHide",function() stopPulse(pulse) end)
   end
@@ -2326,7 +2339,7 @@ function Manager:LayoutPersonRow(host,row,options)
     end
     if count>0 and not narrow then right=right+badgeWidth+5 end
   end
-  self:ApplyMemberFont(label,size)
+  self:ApplyMemberFont(label,size,not options.label and row)
   -- Native font glyphs sit below their line-box center. Raise the identity block
   -- two pixels so the separator has balanced visible breathing room.
   label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(math.max(1,row:GetWidth()-right-9),size+2)
@@ -2389,9 +2402,9 @@ function Manager:PersonColor(name,person)
   local token=self:PersonClass(name,person)
   return token and ((_G.CUSTOM_CLASS_COLORS or _G.RAID_CLASS_COLORS or {})[token])
 end
-function Manager:FormatPersonName(name,person)
+function Manager:FormatPersonName(name,person,fallback)
   if type(name)~="string" or (_G.canaccessvalue and not canaccessvalue(name)) then return "" end
-  local color=self:PersonColor(name,person)
+  local color=self:PersonColor(name,person) or fallback
   if not color then return name end
   return string.format("|cff%02x%02x%02x%s|r",
     math.floor(color.r*255+.5),math.floor(color.g*255+.5),math.floor(color.b*255+.5),name)
