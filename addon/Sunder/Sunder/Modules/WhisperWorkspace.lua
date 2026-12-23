@@ -839,7 +839,7 @@ function W:ApplyHubAppearance()
   if not self.tabStripBackground then self.tabStripBackground=self.hub:CreateTexture(nil,"BACKGROUND");wm:RetirePaint(self.tabStripBackground)end
   for _,line in ipairs(self.hubBorders or {})do line:SetColorTexture(0,0,0,0)end
   if self.hubMark then wm:StyleTitleIcon(self.hubMark,false)end
-  if self.hubTitle then self.hubTitle:SetTextColor(r,g,b)end
+  if self.hubTitle then wm:StyleUnreadTitle(self) end
   if self.hubEmptyIcon then self.hubEmptyIcon:SetVertexColor(r,g,b)end
   if self.previewBackground then self.previewBackground:SetColorTexture(0,0,0,0)end
   local sidebar,toolbar
@@ -1273,6 +1273,10 @@ function W:StyleConversationTab(tab)
   local label = tab:GetFontString()
   if label then
     self:ApplyConversationFont(label,tab)
+    if tab.unread and tab.pinRecord and not manager:StyleUnreadTab(tab.unread,label) then
+      local frame=tab.pinRecord.frame
+      label:SetTextColor(self:ConversationLabelColor(self.selected==frame,frame))
+    end
     label:ClearAllPoints(); label:SetPoint("LEFT", left, 0)
     label:SetWordWrap(false);label:SetJustifyH("LEFT")
     label:SetWidth(math.max(1,tab:GetWidth()-left-right))

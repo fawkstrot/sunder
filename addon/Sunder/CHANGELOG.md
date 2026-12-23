@@ -3,7 +3,10 @@
 - Whisper notifications use the chat font and frame. Short replies fit on one line and longer previews wrap once.
 - A Battle.net notification shows your character favorite when Sunder can verify who sent it. Account favorites, histories and reply destinations stay separate.
 - Whispers filters, counts and conversation tabs follow title settings when matching chat. Names follow the member settings. Hovering or clicking keeps each font steady. Read tabs give the count space back to the name.
-- New unread counts glow brighter and pulse twice in two seconds. **Reduced** and **Off** keep the glow steady.
+- In **Normal** motion, unread names and counts pulse gold together on tabs and floating room headers until you catch up. **Reduced** and **Off** keep the glow steady.
+- In Guild Chat, hover over the green presence dot for online and offline totals. **More** opens a long announcement in **Overview**. The open book leads to the same view, with guild information and links you can select for copying.
+- **Overview** and **Members** fill the Guild room. Filter members by favorites or **My zone** and return from a member card to your place in the list.
+- **Back to chat** counts messages you missed in Guild info. If you were at the bottom, you return to the latest messages with **First new** beside the book. If you scrolled up, you keep your place.
 
 - While reading older messages, choose **First new** to start at the divider beside the first new message still available, or **Jump to latest** to go straight to the bottom.
 - Choose **Show context** beside a search result to read up to two messages on either side in the same conversation. **Back to results** keeps your place. Clicking the result still selects its text for copying.
@@ -17,7 +20,7 @@
 - Click a room name beside General or Combat Log to show it in the main window. Gray names without icons open closed rooms. Choose **Pop out room** to float the selected room. The minus button or a title drag onto General’s header puts it back on the row.
 - Empty Whispers and custom groups stay off the tab row. Right-click the bubbles to open them. Guild appears when you belong to one. Party remains available while solo.
 - Each room remembers separate list widths in the main window and its floating window.
-- Room names keep the same title font and size through hover, minimize and restore. Gold numbers show unread messages. Hover over a minimized Guild tab to see how many members are online.
+- Room names keep the same title font and size through hover, minimize and restore. Gold numbers show unread messages. Hover over a minimized Guild tab for online and offline totals.
 - Click the bubbles for the next unread room. With nothing unread, you get the room list. Right-click to open the list any time. When space runs out, the bubbles show the unread total for the rooms that don’t fit.
 - The selected chat tab now sits on the header divider, with a soft highlight just above it. Whispers, Guild and Party/Raid use the same treatment. The line stays visible at smaller UI scales.
 

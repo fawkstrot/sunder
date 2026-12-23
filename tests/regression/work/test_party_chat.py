@@ -949,6 +949,57 @@ end
 function ui.container:GetTop() return UIParent:GetTop()-120 end
 local W=Core:GetModule("Whispers");local G=Core:GetModule("GuildChat")
 local guild,party=G.room,Party.room
+local oldAnimation,oldMotion=methods.CreateAnimationGroup,Core.db.profile.chatMotion
+Core.db.profile.chatMotion="normal"
+function methods:CreateAnimationGroup()
+ local group={plays=0,animations={}}
+ function group:SetScript(event,fn)self[event]=fn end
+ function group:SetLooping(mode)self.loop=mode end
+ function group:CreateAnimation(kind)
+  assert(kind=="Alpha")
+  local animation={Target=self.owner}
+  for _,key in ipairs({"FromAlpha","ToAlpha","Duration","Order","Smoothing","Target"})do
+   animation["Set"..key]=function(self,value)self[key]=value end
+  end
+  self.animations[#self.animations+1]=animation
+  return animation
+ end
+ function group:IsPlaying()return self.playing end
+ function group:Play()self.plays=self.plays+1;self.playing=true end
+ function group:Stop()self.playing=false end
+ group.owner=self
+ return group
+end
+local function checkPulse(badge,title)
+ local pulse=badge.unreadPulse
+ assert(pulse and pulse:IsPlaying() and pulse.loop=="REPEAT","visible unread did not keep pulsing")
+ for _,label in ipairs({badge,title})do
+  local color=label.textColor
+  assert(color[1]==1 and color[2]==.82 and color[3]==0 and color[4]==1,
+   "unread "..(label==badge and "count" or "title").." lost gold: "..table.concat(color,","))
+ end
+ local tracks={}
+ for _,group in ipairs({pulse,pulse.titlePulse,pulse.lightPulse})do
+  assert(group:IsPlaying() and group.loop=="REPEAT" and group.plays==pulse.plays,"unread animation lost sync")
+  for _,a in ipairs(group.animations)do
+   assert(a.Target==title or a.Target==badge.unreadGlow or a.Target==badge.unreadTitleGlow,"unrelated text or digits faded")
+   tracks[a.Target]=tracks[a.Target] or {}
+   tracks[a.Target][a.Order]=a
+  end
+ end
+ for phase=1,2 do
+  local light=tracks[badge.unreadGlow][phase]
+  local name=title and tracks[title][phase]
+  assert(light and (phase==1)==(light.ToAlpha>light.FromAlpha))
+  if title then
+   local back=tracks[badge.unreadTitleGlow][phase]
+   assert(back and back.Duration==light.Duration and (phase==1)==(back.ToAlpha>back.FromAlpha))
+   assert(name and name.Duration==light.Duration and (phase==1)==(name.ToAlpha>name.FromAlpha),
+    "title and unread glow are out of sync")
+  end
+ end
+ return pulse
+end
 assert(not party.unreadBadge.icon and party.unreadBadge.points.LEFT.relative==party.hubChrome)
 local previous=Party.unread
 Party:AcknowledgeMessages()
@@ -957,9 +1008,13 @@ local start=party.hubChrome.selectionLine.points.BOTTOMLEFT
 assert(start.relative==party.hubChrome and start.rpoint=="LEFT" and start.x==12 and start.y==-14)
 assert(party.unreadBadge.points.LEFT.x==12 and not party.unreadBadge:GetFontString():IsShown())
 Party.unread=1;Party:UpdateUnread()
+local headerPulse=checkPulse(party.unreadBadge:GetFontString(),party.hubTitle)
+Party:UpdateUnread()
+assert(headerPulse.plays==1,"refresh restarted a header pulse")
 assert(party.unreadBadge:GetFontString().points.LEFT.x==party.hubMark:GetWidth()+3)
 assert(party.hubTitle.points.LEFT.x==party.unreadBadge.points.LEFT.x+party.unreadBadge:GetWidth()+3)
 Party.unread=previous;Party:UpdateUnread()
+assert(not headerPulse:IsPlaying() and not headerPulse.titlePulse:IsPlaying() and not headerPulse.lightPulse:IsPlaying(),"read room kept pulsing")
 local savedMinWidth,savedMinHeight=Core.db.profile.windowMinWidth,Core.db.profile.windowMinHeight
 Core.db.profile.windowMinWidth,Core.db.profile.windowMinHeight=1000,800
 for _,host in ipairs({W,guild,party})do
@@ -991,6 +1046,7 @@ assert(#targets==0)
 G:OnGuildMessage("Guildie","Other")
 assert(#targets==1 and targets[1]==guild.minimizedTab.badge,"guild arrival missed the visible tab")
 assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=="Guild")
+local guildPulse=checkPulse(guild.minimizedTab.badge,guild.minimizedTab:GetFontString())
 local function checkRoomWidth(button)
  local marked=not button.launcher and Core.db.profile.chatTitleIcons~=false
  local mark=button.roomMark
@@ -1018,6 +1074,7 @@ local function checkTitle(button)
  function GameTooltip:AddLine(line) hints[line]=true end
  for i=1,3 do
   button:GetScript("OnEnter")(button)
+  if button==guild.minimizedTab then checkPulse(button.badge,button:GetFontString()) end
   assert(button:GetWidth()==width and select(2,button:GetFontString():GetFont())==size)
   button:GetScript("OnMouseDown")(button,"LeftButton")
   checkRoomWidth(button)
@@ -1031,7 +1088,7 @@ local function checkTitle(button)
 end
 local savedHints=Core.db.profile.chatTabTooltips
 Core.db.profile.chatTabTooltips=false
-assert(checkTitle(guild.minimizedTab)["12 members online"],"Guild tooltip lost online count")
+assert(checkTitle(guild.minimizedTab)[G:GuildCountText()] and G:GuildCountText():find("^12 Online · %d+ Offline$"),"Guild tooltip lost presence totals")
 Core.db.profile.chatTabTooltips=savedHints
 assert(guild.minimizedTab:GetFontString().points.RIGHT.x==-(guild.minimizedTab.badge:GetWidth()+wm.MINIMIZED_TAB_PADDING*2),"tab label overlaps its unread badge")
 guild.hub:Show();assert(not guild.hub:IsShown(),"automatic presentation escaped the minimized tab")
@@ -1039,6 +1096,7 @@ local priorPoint=guild.minimizedTab.SetPoint
 guild.minimizedTab.SetPoint=function()error("unchanged tab was repositioned")end
 wm:RefreshMinimizedTabs()
 guild.minimizedTab.SetPoint=priorPoint
+assert(guildPulse.plays==1 and guild.minimizedTab.badge.unreadPulse==guildPulse,"hover or refresh restarted unread")
 wm:RemoveMinimizedTab(guild);G:RestoreWindow();assert(guild.tabMinimized and not guild.hub:IsShown(),"reload restore lost minimized tab state")
 checkTitle(guild.minimizedTab)
 wm:SetTabMinimized(party,true);Party.unread=2;Party:UpdateUnread()
@@ -1048,7 +1106,9 @@ Party:OnGroupMessage("CHAT_MSG_PARTY","Other")
 Party.grouped=wasGrouped
 assert(#targets==2 and targets[2]==party.minimizedTab.badge,"party arrival missed the visible tab")
 assert(party.minimizedTab.badge:GetText()=="3")
+local partyPulse=checkPulse(party.minimizedTab.badge,party.minimizedTab:GetFontString())
 Party.unread=0;Party:UpdateUnread()
+assert(not partyPulse:IsPlaying() and guildPulse:IsPlaying(),"reading Party changed the wrong pulse")
 assert(party.minimizedTab:GetFontString().justifyH=="LEFT" and not party.minimizedTab.badge:IsShown(),"empty badge or label detached from symbol")
 checkRoomWidth(party.minimizedTab)
 local savedIcons=Core.db.profile.chatTitleIcons
@@ -1103,6 +1163,7 @@ local function assertTabBounds()
 end
 layout(440)
 assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown())
+assert(not W.minimizedTab.badge.unreadPulse or not W.minimizedTab.badge.unreadPulse:IsPlaying(),"quiet Whispers pulsed")
 local fitWidth=nativeWidth+wm.roomLead+3*wm.MINIMIZED_TAB_GAP
 for _,host in ipairs({guild,W,party}) do fitWidth=fitWidth+host.minimizedTab:GetWidth() end
 layout(fitWidth-1)
@@ -1130,6 +1191,8 @@ layout(150)
 local shortcut=wm.roomShortcut
 assert(assertTabBounds()==0 and shortcut:IsVisible() and shortcut.badge:IsVisible(),"narrow dock lost overflow access")
 assert(shortcut.badge:GetText()=="11" and shortcut.badge.textColor[2]==.82,"overflow must total unread in gold")
+local overflowPulse=checkPulse(shortcut.badge)
+assert(not guildPulse:IsPlaying() and not partyPulse:IsPlaying(),"hidden rooms kept pulsing behind overflow")
 guild.minimizedTab:GetScript("OnClick")(guild.minimizedTab,"LeftButton")
 assert(guild.tabMinimized and not guild.hub:IsShown(),"hidden tab intercepted click")
 wm.PulseUnreadText=function(_,label) targets[#targets+1]=label end
@@ -1139,21 +1202,22 @@ do
  local g,p=G.unread,Party.unread
  G.unread,Party.unread=4,0;wm:RefreshMinimizedTabs()
  local prior=shortcut.badge.unreadIdentity
- local pulse={playing=true,IsPlaying=function(self)return self.playing end,Stop=function(self)self.playing=false end}
- shortcut.badge.unreadPulse=pulse
+ local pulse=checkPulse(shortcut.badge)
+ local plays=pulse.plays
  wm:RefreshMinimizedTabs()
- assert(pulse.playing,"an unchanged count interrupted its pulse")
+ assert(pulse:IsPlaying() and pulse.plays==plays,"an unchanged count interrupted its pulse")
  G.unread,Party.unread=0,4;wm:RefreshMinimizedTabs()
- assert(not pulse.playing and prior~=shortcut.badge.unreadIdentity and shortcut.badge:GetText()=="4",
+ assert(pulse.plays==plays+1 and pulse:IsPlaying() and prior~=shortcut.badge.unreadIdentity and shortcut.badge:GetText()=="4",
    "the previous room's pulse followed a different owner with the same unread total")
- shortcut.badge.unreadPulse=nil
  G.unread,Party.unread=g,p;wm:RefreshMinimizedTabs()
 end
 G.unread=999;G:UpdateUnread();assert(shortcut.badge:GetText()=="99+")
 layout(440)
 assert(assertTabBounds()==3 and guild.minimizedTab.badge:GetText()=="99+" and not shortcut.badge:IsShown())
+assert(not overflowPulse:IsPlaying() and guildPulse:IsPlaying() and partyPulse:IsPlaying(),"restored tabs failed to resume")
 assert(#targets==4,"reflow pulsed unread")
 wm.PulseUnreadText=oldPulse
+methods.CreateAnimationGroup,Core.db.profile.chatMotion=oldAnimation,oldMotion
 local oldMeasure=methods.GetUnboundedStringWidth
 function methods:GetUnboundedStringWidth()return self:GetStringWidth()*3 end
 tabConfigChanged("font")

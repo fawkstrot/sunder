@@ -15,9 +15,9 @@ The header close button hides the room while retaining its native recipient and 
 ## A living roster
 
 - Compact two-line rows show class-colored full names with smaller muted level/class details. Rank and optional public notes appear in the selected member card and tooltip, not a taller default row. Shared person-row metrics, separators, idle backgrounds and right-side pin/star controls match Whispers and Party.
-- Sort priority is pinned favorites, favorites, pinned, then the configured stable rank/name order. Favorites are shared per character across real contact views; Guild pins are current-guild/per-character scoped. Filters do not change the header's online/total count.
-- The caption shows a slightly larger guild name with the bounded message of the day beneath it. The MOTD is excluded from the dedicated transcript/recall. Guild Info opens a responsive body drawer, sharing the window shell.
-- Search matches names, ranks and permitted public notes. Enter leaves search; Escape clears it. Offline inclusion is optional and never changes the native guild roster's global preference.
+- Sort priority is pinned favorites, favorites, pinned, then the configured stable rank/name order. Favorites are shared per character across real contact views; Guild pins are current-guild/per-character scoped. The green dot beside **Members** marks the online count. Hover for **Online** and **Offline** totals across the whole guild, even when you filter the list.
+- A thin bronze line separates the guild name and message of the day from chat. The name uses your title font, the announcement uses your message font and member names use your member font. Change them under **Chat → Appearance**.
+- Search matches names, classes, zones, ranks and visible public notes. Enter leaves search and Escape clears it. Offline inclusion is optional and never changes the native guild roster's global preference.
 - Left-click selects a member/card without opening a whisper. Double-click or an explicit Whisper action opens the recipient without sending. Context actions include identity-checked Inspect when a nearby unit is available. Invite or other explicit actions resolve the current identity when clicked; opening a card performs none of them.
 - Outside combat, unlock Guild and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Guild remembers separate roster widths in the main window and its floating window.
 - Short windows compact the roster. Choose **Show members** to make room for it. Clicking the member count on a collapsed header restores the room and reveals the roster.
@@ -70,7 +70,9 @@ Drag the title or an empty part of the header when unlocked. Shared edge fades p
 
 ### Quiet minimized Guild activity
 
-The chevron collapses Guild Chat toward the saved edge and points back to expand it. To choose a direction, open the window menu while expanded and select **Arrange window → Collapse upward** or **Collapse downward**. In the floating header, the gold number between the tower and name tracks incoming guild messages while the room is closed or minimized. A new message makes the light behind the visible count swell twice. Rapid messages share a pulse. Click the tower or number to restore the room and acknowledge messages. The number disappears when caught up. Own messages are excluded when the native sender GUID is available. The tooltip also shows how many members are online. Counter state resets on reload or guild change.
+The chevron collapses Guild Chat toward the saved edge and points back to expand it. To choose a direction, open the window menu while expanded and select **Arrange window → Collapse upward** or **Collapse downward**.
+
+The gold count tracks incoming guild messages when you can’t see the conversation, including when Guild info covers it. In **Normal** motion the name and count glow together while unread. **Reduced** and **Off** keep the glow steady. Click the tower or number on a collapsed header to restore chat. Your own messages are excluded when the client identifies you. The count resets on reload or guild change.
 
 Common action rendering and position-lock policy now come from Components/WindowManager.lua. Native chat adapters preserve native tabs and combat filters; Guild extends the common controls with roster, collapse direction, expanded view and unread behavior.
 
@@ -98,19 +100,33 @@ Member scroll feedback: fitting rosters retain a subtle track; overflow shows a 
 
 Scrollbar placement follows Whispers: viewport reaches the member/transcript divider; the rail sits at its right edge. Row content retains internal clearance without a second outer gutter. Search and member headings keep their normal inset.
 
-Guild member header now shows online/total beside the roster icon, independent of search and offline filtering. Event-driven bounded scans continue while the room header is visible, including minimized mode; hidden rooms remain idle. Guild messages wrap against their actual renderer column width using the common message-row policy.
+The roster button in the window header shows online/total regardless of roster filters. The count updates while the header is visible, including when collapsed.
 
 Character-rename recovery (2026-11-13): Guild can reconnect a unique, open native Guild Chat slot when its per-character frameID is missing/stale. Recovery requires the expected title and GUILD-only native filters; it recognizes a visible Sunder renderer even when its native frame is hidden. Mixed-purpose, closed and ambiguous slots are excluded. Recovered rooms rebuild the normal member pane/header without allocating another native slot or rewriting another character’s saved data.
 
 Player identity details: rows show name and a smaller muted class-colored level/class line; rank/public notes are in member cards and tooltips. Rank and note remain available in full in the tooltip. Row height and visible-row virtualization use the combined typography metrics; narrow rows truncate instead of wrapping into adjacent controls. Guild metadata comes from the existing bounded roster model; its name index also supplies matching Whispers contacts.
 
-Caption hierarchy: guild name uses the inherited face at body size +2 px and a brighter neutral tint. MOTD appears directly below in a subdued single line; hover shows full text. Empty MOTD removes the extra caption row. Caption space is reserved before the transcript. New/history MOTD notices are excluded from Guild rendering; first connection rebuilds already-rendered native rows so the login notice does not remain at the bottom. Original native history is not deleted.
+The message of the day appears above chat only when available. Guild Chat omits login announcements from the transcript and recent recall. Native history stays intact.
 
 ## Guild information and member cards
 
-Choose **Show guild information** in the window menu to open the **Overview**, **Members** and **About** tabs. Overview has clickable online/offline/total counts, class-colored distribution bars and current online locations. Class/location clicks open a filtered Members table. Members supports its own search, everyone/online/offline filter, clear filters and ascending/descending name, level, rank and location sorting. About shows guild identity, your rank, MOTD and available public guild information. Clicking a member opens a card with level/class, status, zone, rank/public note and explicit Whisper/Invite/Favorite actions. The back arrow returns to the overview; close returns to chat. Cards resolve current roster data, reject stale guild identities, disable offline/combat actions and check party permissions before invite. No action sends on card open.
+Click the **open book** beside the guild name or choose **Show guild information** in the window menu. The message of the day above chat takes up to two lines. When it runs longer, **More** opens the full announcement in **Overview**.
 
-The dashboard uses the full conversation column while the native Guild receiver continues operating. Individual member cards retain the responsive drawer: at wide widths they reserve 280 px beside the transcript; below 520 px of conversation space they replace the conversation view. Closing restores chat, draft and readback. Caption and controls do not overlap the drawer. Drawer content scrolls with the shared list affordance.
+**Overview** and **Members** use the full room below the title bar. Guild chat keeps receiving messages in the background.
+
+- **Overview** shows the message of the day, public guild information and your rank when available. Click a recognized web address or Discord invite in either text to select it for **Ctrl+C**. Sunder checks the link against the displayed address and leaves your browser closed.
+- Click an online, offline or total count, a class or a location to see matching **Members**. Search the directory, switch between **Everyone**, **Online** and **Offline**, or use the star to narrow results to favorites. **My zone** shows online members in your current zone. Toggle it off to restore your previous location and presence filters. **Clear filters** resets the search and filters. Sort by name, level, rank or location. Click the same heading again to reverse the order.
+- Select a member to open a full-size card. **Back to Members** keeps your search, filters and sort order and returns to the same row position when the member still matches. Otherwise it restores the previous scroll position as far as the list allows.
+
+A card opened from the chat roster sits beside chat when there’s room and covers it in narrow windows. Cards show available level, class, status, zone, rank and public note. Opening one sends nothing. Choose **Whisper**, **Invite** or **Favorite** to act on that member. Sunder checks current membership and invite permissions before inviting.
+
+### Catch up after reading Guild info
+
+**Back to chat** counts incoming guild messages you missed while chat was covered. Returning to visible chat clears the room count. If you were following the latest messages, you return to the bottom. Choose **First new** beside the book to read from the first missed message still available.
+
+If you were reading older messages, you keep your place. The count beside **Jump to latest** tracks arrivals since you scrolled up, independently of the room count. Use **First new** there to resume at the divider or **Jump to latest** to go straight to the bottom.
+
+### Chat roster filters
 
 Member rows now use name plus level/class only, with subtle 1 px separators. Rank/public notes remain in cards and hover tooltips. Compact Online (All when offline display is enabled), Zone and Favorites filters combine with search; Favorites includes offline favorites. Favorites share the per-character Whispers contact store; starring or unstarring here updates Whispers and vice versa, including people without an open conversation. Zone uses native local zone information, not location queries. Filters/drawer state are session-only.
 
@@ -133,12 +149,10 @@ GuildDashboard.lua owns the session-only dashboard model, controls and virtualiz
 
 Guild Info scroll content is nested inside an explicit clipped viewport, shared by the dashboard and member-card body. Partially visible pooled rows must remain clipped at both viewport edges. Overview count cards explicitly support two lines rather than inheriting single-line action text.
 
-The Guild Info subtitle displays the current MOTD across Overview, Members and About, rather than repeating roster totals. It stays a single bounded line, normalizes announcement line breaks, and clears when no MOTD exists. About retains the complete announcement. Member cards retain their person metadata.
-
-Click **Guild** beside General to show Guild Chat in the main window, even when the name is dim. Guild Chat must be enabled and you must belong to a guild. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows unread messages in gold. Hover for the number of members online. Right-click the bubbles for the full room list.
+Click **Guild** beside General to show Guild Chat in the main window, even when the name is dim. Guild Chat must be enabled and you must belong to a guild. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows unread messages in gold. Hover for online and offline totals. Right-click the bubbles for the full room list.
 
 Choose **Pop out room** to float Guild Chat. To put it back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**.
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 
-Dashboard sections use a title/caption hierarchy and whitespace rather than full-width rules. Overview places Class presence and Where members are side by side when typography and width permit, stacking them in narrow windows. Presence bars show online members divided by each class total; offline-only classes are quieter. Location rows show up to three class-colored member names and a remaining count, with click-through to the full filtered directory. Summary controls separate larger values from small captions. Members adds a contextual result count and subtle alternating rows. About uses the same heading typography. All scrolling remains clipped and pooled.
+Dashboard sections use a title/caption hierarchy and whitespace rather than full-width rules. Overview places Class presence and Where members are side by side when typography and width permit, stacking them in narrow windows. Presence bars show online members divided by each class total; offline-only classes are quieter. Location rows show up to three class-colored member names and a remaining count, with click-through to the full filtered directory. Summary controls separate larger values from small captions. Members adds a contextual result count and subtle alternating rows. All scrolling remains clipped and pooled.

@@ -116,7 +116,45 @@ async_test("Unread light swells twice while digits stay steady and stops on read
     end)
 end)
 
-async_test("A new whisper pulses the visible room badge beside General", function(done)
+local function sampleRoomPulse(tab, refresh, finish)
+    local title, badge = tab:GetFontString(), tab.badge
+    local glow, back, pulse = badge.unreadGlow, badge.unreadTitleGlow, badge.unreadPulse
+    local width, elapsed, peak, trough = tab:GetWidth(), 0, 0, 1
+    local steady, synced = true, true
+    local lowTitle, highTitle, lowBack, highBack = 1, 0, 1, 0
+    local function gold(label)
+        local r, g, b = label:GetTextColor()
+        return r > .95 and g > .75 and g < .9 and b < .1
+    end
+    local sampler = CreateFrame("Frame", nil, UIParent)
+    sampler:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed >= .6 and elapsed - dt < .6 then refresh() end
+        steady = steady and tab:GetWidth() == width and badge:GetText() == "1" and badge:GetAlpha() == 1
+            and badge.unreadPulse == pulse and pulse:IsPlaying() and title:IsVisible() and glow:IsVisible()
+            and back and back:IsVisible() and gold(title) and gold(badge)
+        -- Observe another complete cycle after an ordinary arrival cue would have ended.
+        if elapsed > 2.1 then
+            local light, alpha = glow:GetAlpha(), title:GetAlpha()
+            peak, trough = math.max(peak, light), math.min(trough, light)
+            lowTitle, highTitle = math.min(lowTitle, alpha), math.max(highTitle, alpha)
+            lowBack, highBack = math.min(lowBack, back:GetAlpha()), math.max(highBack, back:GetAlpha())
+            if light > .75 then synced = synced and alpha > .85 and back and back:GetAlpha() > .45 end
+            if light < .25 then synced = synced and alpha < .75 and alpha >= .5 and back and back:GetAlpha() < .2 end
+        end
+        if elapsed < 3.4 then return end
+        sampler:SetScript("OnUpdate", nil)
+        sampler:Hide()
+        finish(function()
+            assertTrue(steady, "Room pulse stopped, lost gold or shifted the tab")
+            assert(synced and peak > .75 and trough < .25,
+                ("Pulse mismatch: count %.3f–%.3f, text %.3f–%.3f, light %.3f–%.3f"):format(
+                    trough, peak, lowTitle, highTitle, lowBack, highBack))
+        end)
+    end)
+end
+
+async_test("A new whisper keeps the visible room title and badge pulsing together until read", function(done)
     local w, ui = core:GetModule("Whispers"), core:GetModule("UIManager")
     local settings, old = w:Settings(), {}
     local changes = {enabled=true, mode="hub", autoSelect=false, showOnIncoming=false,
@@ -129,7 +167,7 @@ async_test("A new whisper pulses the visible room badge beside General", functio
         ui.dock:SetWidth(size)
         ui.dock:UpdateTabOrder()
     end
-    core.db.profile.chatMotion = "normal"
+    core:SetChatMotion("normal")
     if not originalID or originalID == ChatTypeInfo.WHISPER_INFORM.id then ChatTypeInfo.WHISPER.id = 251 end
     resize(900)
     w:OpenMessages()
@@ -141,7 +179,8 @@ async_test("A new whisper pulses the visible room badge beside General", functio
             FCF_Close(sender)
             if wasOpen then w:OpenMessages() else w:CloseMessages() end
             for key in pairs(changes) do settings[key] = old[key] end
-            core.db.profile.chatMotion, ChatTypeInfo.WHISPER.id = motion, originalID
+            core:SetChatMotion(motion)
+            ChatTypeInfo.WHISPER.id = originalID
             resize(width)
             assert(ok, failure)
         end)
@@ -160,7 +199,35 @@ async_test("A new whisper pulses the visible room badge beside General", functio
                 assertTrue(tab:GetParent() == ui.dock.scrollFrame.child and tab:GetLeft() >= ChatFrame1Tab:GetRight() - .5)
                 assertEquals("1", tab.badge:GetText())
                 assertTrue(tab.badge.unreadPulse:IsPlaying())
-                samplePulse(tab, tab.badge, function() w:PulseHeaderUnread(w.records[sender]) end, finish)
+                sampleRoomPulse(tab, function()
+                    ui.dock:UpdateTabOrder()
+                    w:PulseHeaderUnread(w.records[sender])
+                end, function(verify)
+                    finish(function()
+                        verify()
+                        local pulse = tab.badge.unreadPulse
+                        for _, mode in ipairs({"off", "reduced"}) do
+                            core:SetChatMotion(mode)
+                            assertFalse(pulse:IsPlaying())
+                            assertFalse(pulse.titlePulse:IsPlaying() or pulse.lightPulse:IsPlaying())
+                            assertTrue(tab.badge.unreadGlow:IsVisible() and tab:GetFontString():GetAlpha() == 1)
+                            assertTrue(math.abs(tab.badge.unreadGlow:GetAlpha() - .15) < .001)
+                            assertTrue(math.abs(tab.badge.unreadTitleGlow:GetAlpha() - .08) < .001)
+                        end
+                        core:SetChatMotion("normal")
+                        assertTrue(pulse:IsPlaying())
+                        resize(240)
+                        local bubbles = core.Components.WindowManager.roomShortcut
+                        assertFalse(tab:IsVisible() or pulse:IsPlaying())
+                        local overflow = bubbles.badge.unreadPulse
+                        assertTrue(bubbles.badge:IsVisible() and overflow:IsPlaying())
+                        resize(900)
+                        assertTrue(pulse:IsPlaying() and not overflow:IsPlaying())
+                        tab:Click()
+                        assertTrue(w.hub:IsVisible() and w.selected == sender)
+                        assertFalse(tab.badge:IsVisible() or pulse:IsPlaying())
+                    end)
+                end)
             end)
             if not ready then finish(function() error(reason) end) end
         end)
@@ -185,16 +252,20 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
     local reader = FCF_OpenTemporaryWindow("WHISPER", "Rina", nil, false)
     local sender = FCF_OpenTemporaryWindow("WHISPER", "Tala", nil, false)
     local function finish(verify)
-        done(function()
-            local ok, failure = pcall(verify)
-            FCF_Close(sender)
-            FCF_Close(reader)
-            w.hub:ClearAllPoints()
-            w.hub:SetPoint(unpack(point))
-            for key in pairs(changes) do settings[key] = old[key] end
-            core.db.profile.chatMotion, ChatTypeInfo.WHISPER.id = motion, originalID
-            if wasOpen then w:RefreshHubStyle() else w:CloseMessages() end
-            assert(ok, failure)
+        local ok, afterRefresh = pcall(verify)
+        -- The people list and its aggregate filter update together next frame.
+        C_Timer.After(0, function()
+            done(function()
+                if ok and afterRefresh then ok, afterRefresh = pcall(afterRefresh) end
+                FCF_Close(sender)
+                FCF_Close(reader)
+                w.hub:ClearAllPoints()
+                w.hub:SetPoint(unpack(point))
+                for key in pairs(changes) do settings[key] = old[key] end
+                core.db.profile.chatMotion, ChatTypeInfo.WHISPER.id = motion, originalID
+                if wasOpen then w:RefreshHubStyle() else w:CloseMessages() end
+                assert(ok, afterRefresh)
+            end)
         end)
     end
     C_Timer.After(0, function()
@@ -210,7 +281,10 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
             finish(function()
                 local view = ui:GetSlidingMessageFrame(sender)
                 local badge = w.hubTabs[sender].unread
+                local pulse = badge.unreadPulse
                 local filter = w.peopleFilters.unread
+                local filterPulse = filter.unreadPulse
+                assertTrue(filterPulse and filterPulse.titlePulse and filterPulse.titlePulse:IsPlaying())
                 for _, label in ipairs({badge,filter,w.conversationNavigation.all:GetFontString()}) do
                     assertEquals("8", label:GetText())
                     assertTrue(label.unreadGlow:IsVisible() and label.unreadPulse:IsPlaying())
@@ -243,7 +317,7 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
                     view:OnFrame()
                     w:Tick()
                 end
-                assertTrue(w.selected == sender and not badge:IsShown() and not badge.unreadPulse:IsPlaying())
+                assertTrue(w.selected == sender and not badge:IsShown() and not pulse:IsPlaying())
                 assertEquals(2, view.state.scrollIndex, ("Jump index %d, rows %d, incoming %d, pending %s, target %s, shown %s"):format(
                     view.state.scrollIndex, #view.state.messages, #view.state.incomingMessages, tostring(w.pendingWhisperToast),
                     tostring(target.nativeToken), tostring(w:IsConversationDisplayed(sender, true))))
@@ -252,6 +326,10 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
                 assertFalse(cue:IsMouseEnabled())
                 cue:GetScript("OnUpdate")(cue, 1)
                 assertFalse(cue:IsShown() or cue:GetScript("OnUpdate"))
+                return function()
+                    assertEquals("0", filter:GetText())
+                    assertFalse(filterPulse:IsPlaying() or filterPulse.titlePulse:IsPlaying() or filter.unreadTitleGlow:IsShown())
+                end
             end)
         end)
     end)

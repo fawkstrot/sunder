@@ -942,6 +942,16 @@ local function stopPulse(pulse)
   if not pulse then return end
   forgetPulse(pulse)
   if pulse:IsPlaying() then pulse:Stop() end
+  if pulse.titlePulse then
+    if pulse.titlePulse:IsPlaying() then pulse.titlePulse:Stop() end
+    if pulse.lightPulse:IsPlaying() then pulse.lightPulse:Stop() end
+  end
+  local badge=pulse.tabBadge
+  if badge then
+    badge.unreadGlow:SetAlpha(UNREAD_REST)
+    if badge.unreadTitleGlow then badge.unreadTitleGlow:SetAlpha(.08) end
+    if badge.unreadTitle then badge.unreadTitle:SetAlpha(1) end
+  end
 end
 local function styleUnreadGlow(label,shown)
   local glow=label.unreadGlow
@@ -1370,6 +1380,7 @@ function Manager:StyleUnreadIndicator(button,count)
   local label=button:GetFontString()
   self:StyleUnreadText(label,count,button)
   label:SetShown(label.headerUnreadCount>0)
+  if button.titleHost then self:StyleUnreadTitle(button.titleHost,button) end
   local previousWidth=button.unreadSlotWidth
   if previousWidth and previousText~=button:GetText() then
     return self:LayoutUnreadIndicator(button)~=previousWidth
@@ -1380,17 +1391,136 @@ local function swell(group,order,from,to,duration)
   local alpha=group:CreateAnimation("Alpha")
   alpha:SetFromAlpha(from);alpha:SetToAlpha(to)
   alpha:SetDuration(duration);alpha:SetOrder(order);alpha:SetSmoothing("IN_OUT")
+  return alpha
+end
+
+-- Use each region's own animation group. Start the three tracks on the
+-- same frame and manage them as one cue. The digits stay fully opaque.
+local function repeatingLight(region,low,high)
+  local group=region:CreateAnimationGroup()
+  group:SetLooping("REPEAT")
+  swell(group,1,low,high,.45)
+  swell(group,2,high,low,.45)
+  return group
+end
+
+local litTabs={}
+local watchingMotion
+local function refreshTabPulse(label)
+  local title=label.unreadTitle
+  local parent=label:GetParent()
+  if not litTabs[label] or not label:IsVisible() or (title and not title:IsVisible())
+    or (parent.IsEnabled and not parent:IsEnabled()) or label.headerUnreadCount==0
+    or (Core.GetChatMotion and Core:GetChatMotion()~="normal") then
+    stopPulse(label.tabPulse)
+    return
+  end
+  local pulse=label.tabPulse
+  if not pulse then
+    local glow=label.unreadGlow
+    if not (glow and glow.CreateAnimationGroup) then return end
+    pulse=repeatingLight(glow,UNREAD_REST,.90)
+    pulse.tabBadge=label
+    label.tabPulse=pulse
+    if title and title.CreateAnimationGroup then
+      pulse.lightPulse=repeatingLight(label.unreadTitleGlow,.08,.60)
+      pulse.titlePulse=repeatingLight(title,.58,1)
+    end
+  end
+  label.unreadPulse=pulse
+  if not pulse:IsPlaying() then
+    if Core.chatTransitions then Core.chatTransitions[pulse]=stopPulse end
+    pulse:Play()
+    if pulse.titlePulse then
+      pulse.lightPulse:Play()
+      pulse.titlePulse:Play()
+    end
+  end
+end
+
+local function clearTabPulse(label)
+  if not litTabs[label] then return end
+  stopPulse(label.tabPulse)
+  if label.unreadTitleGlow then label.unreadTitleGlow:Hide() end
+  litTabs[label],label.unreadTitle,label.unreadPulse=nil,nil,label.arrivalPulse
+end
+
+function Manager:StyleUnreadTab(label,title,setColor)
+  if not label or (label.headerUnreadCount or 0)==0 then
+    if label then clearTabPulse(label) end
+    return false
+  end
+  if title then
+    local paint=setColor or title.SetTextColor
+    paint(title,1,.82,0,1)
+    if not litTabs[label] then title:SetAlpha(1) end
+    if label.unreadGlow then
+      local glow=label.unreadTitleGlow
+      if not glow then
+        glow=label:GetParent():CreateTexture(nil,"BORDER")
+        label.unreadTitleGlow=glow
+        glow:SetAtlas(UNREAD_ATLAS,false)
+        glow:SetVertexColor(.57,.345,.02)
+        glow:SetPoint("LEFT",title,"LEFT",-5,0)
+        if not label:GetParent().titleHost then glow:SetPoint("RIGHT",title,"RIGHT",5,0) end
+        glow:SetHeight(24)
+        glow:SetAlpha(.08)
+      end
+      glow:Show()
+    end
+  end
+  if not litTabs[label] then
+    stopPulse(label.arrivalPulse)
+    litTabs[label],label.unreadTitle=true,title
+    if not label.tabPulseHooks then
+      label.tabPulseHooks=true
+      local parent=label:GetParent()
+      parent:HookScript("OnHide",function() stopPulse(label.tabPulse) end)
+      parent:HookScript("OnShow",function() refreshTabPulse(label) end)
+      if parent.IsEnabled then
+        parent:HookScript("OnDisable",function() stopPulse(label.tabPulse) end)
+        parent:HookScript("OnEnable",function() refreshTabPulse(label) end)
+      end
+    end
+    if not watchingMotion and Core.Subscribe then
+      watchingMotion=true
+      Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+        if key=="chatMotion" then for badge in pairs(litTabs) do refreshTabPulse(badge) end end
+      end)
+    end
+  end
+  refreshTabPulse(label)
+  return true
+end
+
+function Manager:StyleUnreadTitle(host,changed)
+  local button=host.unreadBadge or host.headerConversationNavigation and host.headerConversationNavigation.all
+  -- Live and practice counters share a single title. Only the active one paints it.
+  if changed and changed~=button then
+    clearTabPulse(changed:GetFontString())
+    return
+  end
+  if button then button.titleHost=host end
+  local title=host.hubTitle
+  if not button or not self:StyleUnreadTab(button:GetFontString(),title) then
+    title:SetTextColor(host:InterfaceAccent())
+    return
+  end
+  -- The floating title fills the free header span. Light just the rendered name.
+  local glow=button:GetFontString().unreadTitleGlow
+  if glow then glow:SetWidth(math.min(title:GetWidth(),self:TextWidth(title,title:GetText() or "",self:WindowTitleSize()))+10) end
 end
 
 function Manager:PulseUnreadText(label)
   if Core.GetChatMotion and Core:GetChatMotion() ~= "normal" then return end
   if not label or not label.headerUnreadCount or label.headerUnreadCount==0 or not label:IsVisible() then return end
+  if litTabs[label] then refreshTabPulse(label);return end
   local pulse=label.unreadPulse
   if not pulse then
     local glow=label.unreadGlow
     if not (glow and glow.CreateAnimationGroup) then return end
     pulse=glow:CreateAnimationGroup()
-    label.unreadPulse=pulse
+    label.unreadPulse,label.arrivalPulse=pulse,pulse
     -- Two breaths, the second softer. Bursts share one bounded cycle.
     swell(pulse,1,UNREAD_REST,.75,.35)
     swell(pulse,2,.75,UNREAD_REST,.55)
@@ -1896,6 +2026,7 @@ function Manager:UpdateRoomTitle(host,text)
   local available=math.max(1,host.hub:GetWidth()-chrome.titleInsets)
   if chrome.titleLimit then available=math.min(available,chrome.titleLimit) end
   title:SetWidth(available)
+  self:StyleUnreadTitle(host)
   local line=self:StyleTitleLine(chrome,text~="",chrome.titleStart,nil,host:InterfaceAccent())
   if not line:IsShown() then return end
   local lead=chrome.titleLeadWidth
@@ -2116,6 +2247,10 @@ function Manager:BindWidgetScrollRail(scroll,native,child)
 end
 
 local function detailSize(size) return math.max(9,math.floor(size*.78)) end
+function Manager:MemberDetailSize()
+  local size=self:MemberListSize()
+  return math.min(size-1,detailSize(size))
+end
 -- Cards, search and history use fixed controls sized for supporting text.
 function Manager:PersonDetailSize(host) return detailSize(host:InterfaceTextSize()) end
 function Manager:ApplyPersonDetailFont(host,label)
@@ -2196,6 +2331,11 @@ function Manager:StyleFilterButton(button,active,hover,r,g,b)
     button.icon:SetAlpha(alpha)
   end
   local label=button:GetFontString()
+  if button.counter and self:StyleUnreadTab(button.counter,label) then
+    local pulse=button.counter.tabPulse
+    if not pulse or not pulse:IsPlaying() then label:SetAlpha(alpha) end
+    return
+  end
   label:SetAlpha(alpha)
   if active then label:SetTextColor(1,hover and .94 or .88,hover and .8 or .67)
   elseif hover then label:SetTextColor(.94,.91,.84)
@@ -2250,7 +2390,7 @@ function Manager:PersonPriority(favorite,pinned)
 end
 local function memberRowMetrics(self,width)
   local size=self:MemberListSize()
-  local detail=math.min(size-1,detailSize(size))
+  local detail=self:MemberDetailSize()
   -- A very narrow conversation row needs a separate line for its actions.
   -- Reserve it for the whole list so arrivals never change anyone's position.
   local narrow=width and width<14+size*3.5
@@ -2324,6 +2464,7 @@ function Manager:LayoutPersonRow(host,row,options)
     local count=options.unreadCount or 0
     local badgeSize=narrow and math.max(8,math.min(detail,math.floor((row:GetWidth()-6)/2.2))) or size
     self:ApplyMemberFont(row.unread,badgeSize)
+    clearTabPulse(row.unread)
     local badgeWidth=self:UpdateUnreadBadge(row.unread,count,badgeSize,true,options.identity)
     row.unread:ClearAllPoints()
     if narrow then
@@ -2380,14 +2521,17 @@ function Manager:ResolveInspectUnit(name)
     end
   end
 end
-function Manager:AddInspectAction(menu,name)
+function Manager:AddInspectAction(menu,name,eligible)
   if type(name)~="string" or (_G.canaccessvalue and not canaccessvalue(name)) or name:find("|K",1,true)then return end
   local button=menu:CreateButton(L("Inspect"),function()
+    if eligible and not eligible() then return end
     local unit=self:ResolveInspectUnit(name)
     if unit and not (InCombatLockdown and InCombatLockdown())then InspectUnit(unit)
     else Core:GetModule("Config"):Print(L("Inspect requires an available nearby player outside combat."))end
   end)
-  if button and button.SetEnabled then button:SetEnabled(not (InCombatLockdown and InCombatLockdown()) and self:ResolveInspectUnit(name)~=nil)end
+  if button and button.SetEnabled then
+    button:SetEnabled(not (InCombatLockdown and InCombatLockdown()) and (not eligible or eligible()) and self:ResolveInspectUnit(name)~=nil)
+  end
 end
 -- Names use a saved class token when present, then current known character metadata.
 -- Unknown names retain the caller's neutral color.

@@ -210,13 +210,33 @@ function SlidingMessageFrameMixin:AnimateSlide(start, duration, easing, jumping)
 end
 
 local function clearReadback(state)
+  if state.guildFirstButton then state.guildFirstButton:Hide() end
   state.unreadMessages = false
   state.readback = nil
   state.queuedFirst = nil
+  state.guildQueuedLast, state.guildQueue = nil, nil
   state.pendingFirst = nil
   if state.markedRow then
     state.markedRow:SetNewBoundary(nil)
     state.markedRow = nil
+  end
+end
+
+-- The covered Guild transcript keeps following latest. Only the caption
+-- exposes its readback until the reader scrolls away from the bottom.
+function SlidingMessageFrameMixin:SetGuildReadingCovered(covered, key, button)
+  local state = self.state
+  if state.guildReadingKey and state.guildReadingKey ~= key then
+    clearReadback(state)
+    self.overlay:HideNewMessageAlert()
+  end
+  if state.guildFirstButton and state.guildFirstButton ~= button then state.guildFirstButton:Hide() end
+  state.guildReadingKey = key
+  state.guildFirstButton = key and button or nil
+  state.guildCovered = key and covered or nil
+  if covered then state.pendingFirst = nil end
+  if button then
+    button:SetShown(key and not covered and state.scrollAtBottom and state.readback ~= nil or false)
   end
 end
 
@@ -248,7 +268,7 @@ end
 function SlidingMessageFrameMixin:JumpToFirstNew(pressed)
   local token, index = self:FirstNewReceipt()
   local state = self.state
-  if not pressed or pressed ~= token then
+  if state.guildCovered or not pressed or pressed ~= token then
     if state.pendingFirst == pressed then state.pendingFirst = nil end
     return
   end
@@ -292,6 +312,10 @@ function SlidingMessageFrameMixin:SetScrollPosition(index, offset)
   self.state.messageOffset = count > 0 and math.max(0, offset) or 0
   self.state.scrollAtBottom = self.state.scrollIndex == 1 and self.state.messageOffset == 0
   if self.state.scrollAtBottom and not wasAtBottom then clearReadback(self.state) end
+  if wasAtBottom and not self.state.scrollAtBottom and self.state.guildFirstButton and self.state.readback then
+    self.state.guildFirstButton:Hide()
+    self.overlay.newMessageAlertFrame:SetUnread(self.state.unreadMessages)
+  end
   self:LayoutMessages()
   self:SetSlideOffset(0)
   self:UpdateViewportHeight()
@@ -451,15 +475,16 @@ function SlidingMessageFrameMixin:CreateMessageFrame(messageArgs)
   message:QuickHide()
   message.text:ClearText()
   message.text:SetFontObject("SunderMessageFont")
-  local processedText, sourceText = TP:ProcessText(text, frame, messageArgs.receivedAt, messageArgs[6],messageArgs[8],nil,true,messageArgs)
+  local lineID = messageArgs[8]
+  local processedText, sourceText = TP:ProcessText(text, frame, messageArgs.receivedAt, messageArgs[6],lineID,nil,true,messageArgs)
   message.sender,message.classFile=messageArgs.sender,messageArgs.classFile
   message.battleNetCharacter=messageArgs.battleNetCharacter
   if not message.sender and TP.SenderDetails then message.sender,message.classFile=TP:SenderDetails(text) end
   message.sourceColor={red,green,blue}
   message.sourceTypeID=messageArgs[6]
-  message.sourceLineID=messageArgs[8]
-  message.sunderOwnMessage=TP.IsOwnChatLine and TP:IsOwnChatLine(text,messageArgs[6],messageArgs[8])
-  local replyRed,replyGreen,replyBlue=TP:WhisperReplyStyle(frame,messageArgs[6],message.sunderOwnMessage,text,messageArgs[8])
+  message.sourceLineID=lineID
+  message.sunderOwnMessage=TP.IsOwnChatLine and TP:IsOwnChatLine(text,messageArgs[6],lineID)
+  local replyRed,replyGreen,replyBlue=TP:WhisperReplyStyle(frame,messageArgs[6],message.sunderOwnMessage,text,lineID)
   if replyRed then red,green,blue=replyRed,replyGreen,replyBlue end
   message.sourceText = sourceText
   message.sourceFrame = frame
@@ -485,14 +510,27 @@ end
 function SlidingMessageFrameMixin:AddLiveMessageAt(receivedAt, ...)
   if not self:AddMessageAt(receivedAt, ...) then return end
   local state = self.state
-  if not state.scrollAtBottom and not state.isCombatLog then
-    local token = state.incomingMessages[#state.incomingMessages]
+  local token = state.incomingMessages[#state.incomingMessages]
+  token[8] = Utils.chatLineID(token[8],token[9],token[10])
+  if (state.guildCovered or not state.scrollAtBottom) and not state.isCombatLog then
+    if state.guildCovered then
+      local guild = ChatTypeInfo and ChatTypeInfo.GUILD
+      if (canaccessvalue and not canaccessvalue(token[6])) or (guild and token[6] ~= guild.id)
+        or (TP.IsOwnChatLine and TP:IsOwnChatLine(token[2],token[6],token[8])) then return true end
+    end
     state.readback = state.readback or {queued=0}
     state.readback.queued = state.readback.queued + 1
+    -- Own lines can evict an entire Guild batch before the next eligible
+    -- receipt renders. Link only queued receipts and unlink as they drain.
+    if state.guildReadingKey then
+      state.guildQueue = state.guildQueue or {}
+      if state.guildQueuedLast then state.guildQueue[state.guildQueuedLast] = token end
+      state.guildQueuedLast = token
+    end
     state.queuedFirst = state.queuedFirst or token
     token.readback = state.readback
     state.unreadMessages = math.min(100, (state.unreadMessages or 0) + 1)
-    self.overlay:ShowNewMessageAlert(state.unreadMessages)
+    if not state.scrollAtBottom then self.overlay:ShowNewMessageAlert(state.unreadMessages) end
   end
   return true
 end
@@ -611,7 +649,7 @@ function SlidingMessageFrameMixin:ReloadMessagesFromChatFrame()
   local messageCount = self.chatFrame:GetNumMessages()
   local firstMessage = math.max(1, messageCount - getRenderedMessageLimit() + 1)
   for index = firstMessage, messageCount do
-    local text, r, g, b, typeID, accessID, lineID = self.chatFrame:GetMessageInfo(index)
+    local text, r, g, b, typeID, accessID, lineID, event, payload = self.chatFrame:GetMessageInfo(index)
     if text then
       local queued=self:AddMessageAt(
         Utils.frameReceipt(self.chatFrame,index,messageCount,text),
@@ -619,7 +657,7 @@ function SlidingMessageFrameMixin:ReloadMessagesFromChatFrame()
         text,
         r,
         g,
-        b, typeID, accessID, lineID
+        b, typeID, accessID, Utils.chatLineID(lineID,event,payload)
       )
       local person=queued and Utils.framePerson(self.chatFrame,index,messageCount,text)
       if person then
@@ -707,7 +745,12 @@ function SlidingMessageFrameMixin:ReleaseOldestMessages(removeCount)
 end
 
 function SlidingMessageFrameMixin:ReleaseOverflowMessages()
-  return self:ReleaseOldestMessages(#self.state.messages - getRenderedMessageLimit())
+  local removed = self:ReleaseOldestMessages(#self.state.messages - getRenderedMessageLimit())
+  if removed > 0 and self.state.guildReadingKey and self.state.readback and not self:FirstNewReceipt() then
+    clearReadback(self.state)
+    self.overlay:HideNewMessageAlert()
+  end
+  return removed
 end
 
 function SlidingMessageFrameMixin:ScheduleLayoutRefresh(reprocessText)
@@ -763,9 +806,16 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
 
   local readback = self.state.readback
   if readback then
+    local queue = self.state.guildQueue
     for _,token in ipairs(incoming) do
       if token.readback == readback then readback.queued = readback.queued - 1 end
-      if token == self.state.queuedFirst then self.state.queuedFirst = nil end
+      if token == self.state.queuedFirst then
+        self.state.queuedFirst = queue and queue[token]
+        if queue then
+          queue[token] = nil
+          if not self.state.queuedFirst then self.state.guildQueuedLast, self.state.guildQueue = nil, nil end
+        end
+      end
     end
   end
   local incomingCount = lastIncoming - firstIncoming + 1

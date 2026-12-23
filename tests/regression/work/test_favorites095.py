@@ -622,6 +622,10 @@ local function switch(layout)
 end
 switch("tabs")
 assert(filtered:IsShown() and W.hubTabs[b]:IsShown(),"Unread kept a read conversation hidden in horizontal tabs")
+local tab=W.hubTabs[b]
+local glow=tab.unread.unreadTitleGlow
+assert(glow and glow:IsShown() and tab:GetFontString().textColor[2]==.82,"unread conversation title missed gold")
+assert(not filtered.unread.unreadTitleGlow or not filtered.unread.unreadTitleGlow:IsShown(),"quiet conversation lit up")
 stale()
 assert(position(c)<position(a),"a delayed filter sort applied to all tabs")
 W:SelectConversation(hidden,false,true)
@@ -629,9 +633,11 @@ local line=filtered.underline
 assert(W.selected==hidden and line:IsShown() and line.rgba[4]>0 and line.points.BOTTOMLEFT and line.points.BOTTOMRIGHT,
  "a selected horizontal tab kept its list indicator hidden")
 switch("list")
+assert(not glow:IsShown() and tab.unread:IsShown(),"list row kept the title pulse or lost its count")
 assert(W.peopleFilter=="unread" and not filtered:IsShown() and W.hubTabs[b]:IsShown(),
  "returning to the list did not restore the Unread filter")
 switch("tabs")
+assert(tab.unread.unreadTitleGlow==glow and glow:IsShown(),"switching back failed to reuse the unread glow")
 assert(filtered:IsShown() and line:IsShown() and line.rgba[4]>0,"a second layout switch lost the selected tab")
 local previousBattleNet=C_BattleNet
 local account={bnetAccountID=42,battleTag="Abbey#1234",gameAccountInfo={isOnline=true,clientProgram="WoW",characterName="Ren Hazel"}}

@@ -483,7 +483,12 @@ function W:RemoveHubTab(frame)
   if window then window.slidingMessageFrame:Hide() end
   self.retiredHubTabs = self.retiredHubTabs or {}
   self.retiredHubTabs[frame] = self.hubTabs[frame]
-  self.hubTabs[frame]:Hide()
+  local tab=self.hubTabs[frame]
+  tab:Hide()
+  if tab.unread then
+    Core.Components.WindowManager:StyleUnreadText(tab.unread,0)
+    Core.Components.WindowManager:StyleUnreadTab(tab.unread,tab.label)
+  end
   self.hubTabs[frame] = nil
   for i = #self.hubOrder, 1, -1 do if self.hubOrder[i] == frame then table.remove(self.hubOrder, i) end end
   if self.selected == frame then self.selected = self.hubOrder[1] end
@@ -544,7 +549,6 @@ function W:LayoutHubTabs()
     if not self.IsConversationList or not self:IsConversationList() then
       tab:Show() -- A people filter may have hidden this open conversation.
       self:StyleConversationTab(tab)
-      tab:GetFontString():SetTextColor(self:ConversationLabelColor(self.selected == frame, frame))
     end
     x = x + self:TabStep()
   end
@@ -616,9 +620,6 @@ function W:RefreshHubSelection()
       window.slidingMessageFrame:SetShown(selected)
       if not selected and window.editBox then window.editBox:Hide() end
       self:SetTabAppearance(self.hubTabs[frame], selected, W.records[frame].unread > 0)
-      if not self.IsConversationList or not self:IsConversationList() then
-        self.hubTabs[frame].label:SetTextColor(self:ConversationLabelColor(selected, frame))
-      end
     end
   end
   self:LayoutHub()

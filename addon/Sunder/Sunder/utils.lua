@@ -96,6 +96,16 @@ function Utils.sameWhisperTarget(kind,first,second)
   return type(first)=="string" and type(second)=="string" and first:lower()==second:lower()
 end
 
+-- Forever's Guild history ID is reused. Sender attribution needs the chat
+-- event's line ID, or the structured sender link when the payload is private.
+function Utils.chatLineID(fallback,event,payload)
+  if not readable(event) then return end
+  if event~="CHAT_MSG_GUILD" then return fallback end
+  if not readable(payload) or type(payload)~="table" or (canaccesstable and not canaccesstable(payload)) then return end
+  local line=payload[11]
+  if readable(line) and type(line)=="number" and line>0 then return line end
+end
+
 -- Native buffers may expose either wall time or seconds on the client clock.
 -- A backfilled entry's new native timestamp describes replay, not receipt.
 function Utils.getMessageReceipt(entry)

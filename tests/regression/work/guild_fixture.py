@@ -76,12 +76,24 @@ roster={
 function GetNumGuildMembers()return #roster end
 rosterReads=0
 function GetGuildRosterInfo(i)rosterReads=rosterReads+1;return unpack(roster[i])end
+-- Provide native slots for layout cases that construct their own member models.
+function useGuildRosterFixture(list)
+ local old=roster
+ roster={}
+ for i,member in ipairs(list)do
+  member.rosterIndex=i
+  roster[i]={member.name,member.rank or "",member.rankIndex or 0,member.level or 0,
+    member.class or "",member.zone or "",member.note or "","",member.online,0,member.classFile or ""}
+ end
+ return old
+end
 function GuildRoster()rosterRequests=(rosterRequests or 0)+1 end
 ChatTypeInfo.GUILD={id=40};ChatTypeInfo.OFFICER={id=41}
 RAID_CLASS_COLORS={MAGE={r=.3,g=.7,b=.9},PRIEST={r=1,g=1,b=1},WARRIOR={r=.8,g=.6,b=.4}}
 """)
 lua.execute(root.joinpath('Components/RosterRoom.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildChat.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute(root.joinpath('Modules/GuildCaption.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildInfo.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildDashboard.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute("""

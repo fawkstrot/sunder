@@ -136,6 +136,7 @@ Sunder\Modules\WhisperUnified.lua
 Sunder\Components\ReadOnlyTranscript.lua
 Sunder\Components\RosterRoom.lua
 Sunder\Modules\GuildChat.lua
+Sunder\Modules\GuildCaption.lua
 Sunder\Modules\GuildInfo.lua
 Sunder\Modules\GuildDashboard.lua
 Sunder\Modules\PartyChat.lua

@@ -259,7 +259,7 @@ local function webWord(word)
 end
 
 local endings = {H="|h", K="|k", T="|t", A="|a", n="", r="", ["|"]=""}
-local function webProcessor(text)
+function TP:DecorateWebLinks(text)
   if type(text) ~= "string" or #text > 8192 or not text:find(".",1,true) then return text end
   if not (text:find("://",1,true) or text:find("[Ww][Ww][Ww]%.") or text:find("[Dd][Ii][Ss][Cc][Oo][Rr][Dd]")) then return text end
   -- Walk complete escape sequences once. Leave malformed/unknown tails alone.
@@ -653,7 +653,7 @@ function TP:ProcessText(text, frame, receivedAt, typeID, lineID, own, grouped, m
   if Core.db.profile.timestampsEnabled or Core.db.profile.whispers and Core.db.profile.whispers.enabled then
     processedText = processSafely(timestampProcessor, processedText, frame, receivedAt, grouped)
   end
-  processedText = webProcessor(processedText)
+  processedText = self:DecorateWebLinks(processedText)
   if Core.db.profile.emojisEnabled then
     processedText = processSafely(emojiProcessor, processedText)
   end

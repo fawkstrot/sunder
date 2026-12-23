@@ -1,3 +1,4 @@
+from work.guild_firstnew_cases import guild_firstnew_cases
 from work.whisper_fixture import create_whispers, root
 
 lua = create_whispers()
@@ -828,6 +829,7 @@ tick(.1);tick(.1)
 assert(not state.pendingFirst and not state.markedRow and not state.scrollAtBottom,"pending jump survived target eviction")
 assert(first:IsShown() and renderer:FirstNewReceipt()==replacement)
 renderer:SnapToBottom()
+''' + guild_firstnew_cases + '''
 state.isCombatLog=true
 renderer:SetScrollPosition(4,0)
 add("Combat log");tick(.1)
@@ -1101,7 +1103,7 @@ print('Whispers presence passed: realm aliases, known offline dimming, Battle.ne
 native=root.joinpath('Components/SlidingMessageFrameNative.lua').read_text(encoding='utf-8')
 a=native.index('    hookMessage(self, self.historyBuffer, "PushBack"')
 b=native.index('  self:HookChatFrameVisibility',a)
-lua.execute('local captured;local self={historyBuffer={},chatFrame={GetMessageInfo=function()return "native",1,1,1,80,42,99 end}};local getReceivedAt=function()return 1234 end;local hookMessage=function(_,_,_,fn)captured=fn end;function self:BackFillMessageAt(...) nativeBackfill={...}end;'+native[a:b].rsplit('  end',1)[0]+' captured(nil,{message="native",r=1,g=1,b=1});assert(nativeBackfill[7]==80 and nativeBackfill[8]==42 and nativeBackfill[9]==99,"native backfill dropped direction/type metadata")')
+lua.execute('local Utils=vars[3];local captured;local self={historyBuffer={},chatFrame={GetMessageInfo=function()return "native",1,1,1,80,42,99 end}};local getReceivedAt=function()return 1234 end;local hookMessage=function(_,_,_,fn)captured=fn end;function self:BackFillMessageAt(...) nativeBackfill={...}end;'+native[a:b].rsplit('  end',1)[0]+' captured(nil,{message="native",r=1,g=1,b=1});assert(nativeBackfill[7]==80 and nativeBackfill[8]==42 and nativeBackfill[9]==99,"native backfill dropped direction/type metadata")')
 
 # Live inserts without native time acquire one receipt. Reads later retain it.
 start=native.index('  if self.historyBuffer and type(self.historyBuffer.PushFront)')

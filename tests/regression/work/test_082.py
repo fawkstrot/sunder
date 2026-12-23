@@ -50,7 +50,14 @@ checkRowFill(tab)
 local badge=tab.unread
 assert(badge.unreadGlow and badge.unreadGlow:IsShown() and badge.unreadGlow.atlas and not badge.unreadPlate,"unread row missing soft gold badge")
 assert(unreadTab.counter.unreadGlow and unreadTab.counter.unreadGlow:IsShown(),"unread filter missing glow")
+local filterName,filterGlow=unreadTab:GetFontString(),unreadTab.counter.unreadTitleGlow
+assert(filterGlow and filterGlow:IsShown(),"Unread tab is missing its gold title light")
+for _,event in ipairs({"OnEnter","OnMouseDown","OnMouseUp","OnLeave"})do
+ unreadTab:GetScript(event)(unreadTab,"LeftButton")
+ assert(filterName.textColor[1]==1 and filterName.textColor[2]==.82 and filterName.textColor[3]==0,"Unread title lost gold")
+end
 W:MarkRead(f);W:UpdateBadges();drain()
+assert(not filterGlow:IsShown() and filterName:GetAlpha()==1 and filterName.textColor[3]~=0,"Unread tab stayed lit after read")
 assert(not badge.unreadIdentity, "read badge kept a stale person")
 assert(W.conversationNavigation.all:GetText()=="0" and not badge.unreadGlow:IsShown() and not unreadTab.counter.unreadGlow:IsShown(),"read counter stayed stale")
 checkIdle()

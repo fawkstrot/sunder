@@ -435,7 +435,7 @@ local function tooltip(button)
     GameTooltip:AddLine(L("Closed"),.70,.73,.78)
   else
     GameTooltip:AddLine(button.host:WorkspaceName(),1,1,1)
-    if button.roomID=="guild" then GameTooltip:AddLine(L("%d members online",button.controller.onlineCount or 0),.75,.8,.85) end
+    if button.roomID=="guild" then GameTooltip:AddLine(button.controller:GuildCountText(),.75,.8,.85) end
     if button.unreadCount>0 then GameTooltip:AddLine(L("%d unread messages",button.unreadCount),1,.8,.4) end
     if hints then
       GameTooltip:AddLine(L("Select room"),.75,.8,.85)
@@ -455,6 +455,8 @@ local function styleTab(button)
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
   Manager:StyleTitleLine(button,active,padding,padding,
     accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
+  button.hoverWash:SetShown(Core.db.profile.chatHoverWash and hover or false)
+  if Manager:StyleUnreadTab(button.badge,label) then return end
   if button.launcher then
     if hover then label:SetTextColor(.81,.84,.88) else label:SetTextColor(.60,.63,.68) end
   elseif hover then
@@ -465,7 +467,6 @@ local function styleTab(button)
     label:SetTextColor(1,.88,.67)
   end
   label:SetAlpha(button.pressed and .72 or button.launcher and not hover and .9 or 1)
-  button.hoverWash:SetShown(Core.db.profile.chatHoverWash and hover or false)
 end
 
 local function newTab(parent,launcher)
@@ -708,8 +709,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     end
   end
   if badgeWidth>0 then
-    -- A different set of rooms can have the same total. Retire the old
-    -- pulse on transfer, and leave new animation to the arrival handler.
+    -- A different set of rooms can have the same total.
     local owners={}
     for _,button in ipairs(list) do
       if not visible[button] and button.unreadCount>0 then
@@ -722,6 +722,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
       self:StyleUnreadText(shortcut.badge,shortcut.unreadCount,nil,identity)
     end
   end
+  self:StyleUnreadTab(shortcut.badge)
   self.roomLead=lead
   return lead
 end

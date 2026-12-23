@@ -34,12 +34,13 @@ Core.defaults.profile.guildChat={enabled=true,rosterShown=true,publicNotes=true,
 Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",editKey="Sunder_GuildChat",settings="guild",nativeTitle="Guild Chat",nativeGroups={GUILD=true},info=true,infoAction=function(g)g:ToggleGuildInfo()end,infoSelected=function(g)return g.infoMode=="guild"end,
   title=function()return L("Guild Chat")end,caption=function()return guildName()end,inputChannel=function()return "GUILD"end,
   canReuseSavedFrame=function(frame)return savedSubscription(frame)~=nil end,
-  subtitle=function()return GetGuildRosterMOTD and text(GetGuildRosterMOTD()) or C_GuildInfo and C_GuildInfo.GetMOTD and text(C_GuildInfo.GetMOTD()) or ""end,
+  subtitle=function(g)return g:GuildAnnouncement()end,
   state=state,profile=profile,scope=guildKey,historyKey="guildRoomHistory",historyTypes={"GUILD"}})
 
 
 -- Unread is session-only and driven by incoming guild events, never history replay.
 function G:UpdateUnread(skipTitleLayout)
+  if self.UpdateGuildBackCount then self:UpdateGuildBackCount() end
   Core.Components.WindowManager:RefreshMinimizedTabs()
   local h=self.room;if not h then return end
   if h.unreadBadge then
@@ -108,15 +109,52 @@ function G:RecordClosedMessage(body,sender,lineID,guid)
   end
   return lines[#lines]
 end
+local function clearRoster(self)
+  self.rosterOrder=nil;self.infoDashboardStamp=nil
+  self.members={};self.filtered={};self.memberByName={};self.onlineCount=0;self.totalCount=0
+end
+local function isOnline(value)
+  if accessible(value) then return value==true or value==1 end
+end
+function G:IsCurrentMember(person)
+  if not person or not self.currentGuild or person.guildKey~=self.currentGuild
+    or not self.memberByName or self.memberByName[person.key]~=person or guildKey()~=self.currentGuild
+    or not person.rosterIndex or not GetGuildRosterInfo then return false end
+  -- A row can outlive a departure or a reorder while the next scan is queued
+  -- or yielding. Recheck just its native slot, never scan the list on a click.
+  local ok,name,_,_,_,_,_,_,_,online=pcall(GetGuildRosterInfo,person.rosterIndex)
+  return ok and text(name):lower()==person.key and isOnline(online)==person.online
+end
+-- Opening the room can observe a membership change before PLAYER_GUILD_UPDATE.
+-- Retire the old native transcript before a save can use the new guild key.
+local function syncGuild(self)
+  local key=guildKey()
+  if self.currentGuild==key then return key end
+  self:DismissGuildInfo(true)
+  self.historyGeneration=(self.historyGeneration or 0)+1;self.restoringHistory=nil
+  self.rosterGeneration=(self.rosterGeneration or 0)+1
+  self.selectedMember=nil;self.selectedGuild=nil
+  if self.frame then
+    self.frame:Clear();self.restoredFrame=nil
+    local window=Core:GetModule("UIManager"):GetChatWindow(self.frame)
+    local renderer=window and window.slidingMessageFrame
+    if renderer and renderer.ReloadMessagesFromChatFrame then renderer:ReloadMessagesFromChatFrame()end
+  end
+  self.currentGuild=key;clearRoster(self)
+  self:AcknowledgeMessages()
+  if self.search then self.search:SetText("")end
+  self:RenderRoster()
+  return key
+end
 function G:RefreshRoster()
+  local key=syncGuild(self)
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   local generation=self.rosterGeneration
   self.rosterDirty=nil
-  local key=guildKey()
   if not key or not GetGuildRosterInfo or not GetNumGuildMembers then
-    self.members={};self.filtered={};self.memberByName={};self.onlineCount=0;self.totalCount=0
+    clearRoster(self)
     self.rosterStatus=not key and L("Join a guild to enter its chat room.") or L("Guild roster is unavailable on this client.")
-    self:RenderRoster();return
+    self:RenderRoster();self:RefreshGuildInfo();return
   end
   local ok,count=pcall(GetNumGuildMembers,true)
   count=ok and math.max(0,math.min(MAX_MEMBERS,number(count,0))) or 0
@@ -130,9 +168,9 @@ function G:RefreshRoster()
       name=text(name)
       if success and name~="" and not seen[name:lower()] then
         seen[name:lower()]=true
-        local present=accessible(online) and (online==true or online==1) or false
+        local present=isOnline(online) or false
         if present then onlineCount=onlineCount+1 end
-        members[#members+1]={name=name,key=name:lower(),guildKey=key,rank=text(rank),rankIndex=number(rankIndex,999),
+        members[#members+1]={name=name,key=name:lower(),guildKey=key,rosterIndex=i,rank=text(rank),rankIndex=number(rankIndex,999),
           level=number(level,0),class=text(class),classFile=text(classFile),zone=text(zone),note=text(note):gsub("[\r\n]"," "),online=present,
           status=accessible(status) and status or nil}
       end
@@ -159,35 +197,74 @@ function G:ScheduleRoster(request)
   self.rosterScheduled=true
   C_Timer.After(.2,function()self.rosterScheduled=nil;if self.room and (self.room.hub:IsVisible() or self.room.tabMinimized) then self:RefreshRoster() end end)
 end
-function G:FilterRoster(resetScroll)
-  local list={};local query=(self.query or ""):lower()
-  for _,member in ipairs(self.members or {}) do
-    local filter=self.rosterFilter or "all"
-    local zone=GetRealZoneText and GetRealZoneText() or GetZoneText and GetZoneText() or ""
-    local visible=(filter=="favorites" and self:IsMemberFavorite(member)) or (filter~="favorites" and (profile().offline or member.online))
-    if filter=="zone"then visible=member.online and zone~="" and member.zone==zone end
-    if visible and (query=="" or
-      (member.name.." "..member.rank.." "..(profile().publicNotes and member.note or "")):lower():find(query,1,true)) then list[#list+1]=member end
+function G:CurrentZone()
+  return GetRealZoneText and GetRealZoneText() or GetZoneText and GetZoneText() or ""
+end
+function G:MatchesGuildMember(member,query)
+  if not query or query=="" then return true end
+  -- Native scans replace member records. Keep optional notes separate so switching
+  -- their visibility takes effect immediately in both searches.
+  if not member.searchText then
+    member.searchText=table.concat({member.name,member.rank or "",member.class or "",member.zone or ""}," "):lower()
   end
-  table.sort(list,function(a,b)
-    local ap=Core.Components.WindowManager:PersonPriority(self:IsMemberFavorite(a),self:IsMemberPinned(a))
-    local bp=Core.Components.WindowManager:PersonPriority(self:IsMemberFavorite(b),self:IsMemberPinned(b))
-    if ap~=bp then return ap<bp end
+  if member.searchText:find(query,1,true) then return true end
+  if not profile().publicNotes then return false end
+  member.searchNote=member.searchNote or (member.note or ""):lower()
+  return member.searchNote:find(query,1,true)~=nil
+end
+local function buildRosterOrder(self,members,sort)
+  local order={members=members,sort=sort,guild=self.currentGuild,sorted={},favorites={}}
+  local priority={}
+  for i,member in ipairs(members)do
+    order.sorted[i]=member
+    local favorite=self:IsMemberFavorite(member)
+    order.favorites[member]=favorite
+    priority[member]=Core.Components.WindowManager:PersonPriority(favorite,self:IsMemberPinned(member))
+  end
+  table.sort(order.sorted,function(a,b)
+    if priority[a]~=priority[b] then return priority[a]<priority[b] end
     if a.online~=b.online then return a.online end
-    if profile().sort=="rank" and a.rankIndex~=b.rankIndex then return a.rankIndex<b.rankIndex end
+    if sort=="rank" and a.rankIndex~=b.rankIndex then return a.rankIndex<b.rankIndex end
     return a.key<b.key
   end)
-  self.memberByName={}
-  for _,member in ipairs(self.members or {})do self.memberByName[member.name:lower()]=member end
-  if theme().QueuePersonRefresh then theme():QueuePersonRefresh()end
+  return order
+end
+function G:FilterRoster(resetScroll)
+  local settings,order=profile(),self.rosterOrder
+  local members=self.members or {}
+  local changed=not order or order.members~=members or order.guild~=self.currentGuild
+  if changed then
+    self.memberByName={}
+    for _,member in ipairs(members)do self.memberByName[member.key]=member end
+    if theme().QueuePersonRefresh then theme():QueuePersonRefresh()end
+  end
+  -- Scans, pin changes and shared Whispers favorite changes all preserve scroll.
+  if changed or resetScroll==false or order.sort~=settings.sort then
+    order=buildRosterOrder(self,members,settings.sort)
+    self.rosterOrder=order
+  end
+  local list,query,filter={},(self.query or ""):lower(),self.rosterFilter or "all"
+  local zone=filter=="zone" and self:CurrentZone()
+  for _,member in ipairs(order.sorted)do
+    local visible=settings.offline or member.online
+    if filter=="favorites" then visible=order.favorites[member]
+    elseif filter=="zone" then visible=member.online and zone~="" and member.zone==zone end
+    if visible and self:MatchesGuildMember(member,query) then list[#list+1]=member end
+  end
   self.filtered=list
-
-  if self.scroll and resetScroll~=false then self.scroll:SetVerticalScroll(0) end
-  self:RenderRoster()
-  if self.room then self:LayoutRoomChrome();self.room:LayoutHub();if self.RefreshGuildInfo then self:RefreshGuildInfo()end end
+  if self.scroll and resetScroll~=false and self.scroll:IsVisible() and self.scroll:GetVerticalScroll()~=0 then
+    self.scroll:SetVerticalScroll(0)
+  end
+  if order.filter==filter and order.offline==settings.offline and order.publicNotes==settings.publicNotes then
+    self:RenderRoster()
+    return
+  end
+  order.filter,order.offline,order.publicNotes=filter,settings.offline,settings.publicNotes
+  self.infoDashboardStamp=nil
+  if self.room then self:LayoutRoomChrome();self.room:LayoutHub() else self:RenderRoster() end
 end
 function G:OpenWhisper(member)
-  if not member or not member.online or InCombatLockdown() or self.currentGuild~=guildKey() or member.guildKey~=self.currentGuild then return end
+  if not self:IsCurrentMember(member) or not member.online or InCombatLockdown() then return end
   theme():OpenSavedFavorite({key=member.key,target=member.name})
 end
 function G:EnsureGuildReceiver(frame)
@@ -239,7 +316,8 @@ end
 function G:ConfigureFrame(frame,created)
   local firstConfiguration=self.configuredFrame~=frame
   if self.closedSlots then self.closedSlots[frame]=nil end
-  self.frame=frame;self.currentGuild=guildKey()
+  syncGuild(self)
+  self.frame=frame
   if created then
     if not native(frame,"RemoveAllMessageGroups","ChatFrame_RemoveAllMessageGroups") then
       self.frame=nil;if FCF_Close then FCF_Close(frame)end;self:Report(L("This client cannot create a dedicated guild chat window."));return false
@@ -282,7 +360,7 @@ function G:Open(passive)
   local inMain=self.openInMain or not passive and self.room and self.room.tabMinimized
   self.openInMain=nil
   if not profile().enabled then self:Report(L("Enable Guild Chat in Sunder's Chat settings first."));return end
-  if not guildKey() then if not passive then self:Report(L("Join a guild to open its Guild Chat room."))end;return end
+  if not syncGuild(self) then if not passive then self:Report(L("Join a guild to open its Guild Chat room."))end;return end
   local frame=self.frame or self:SavedFrame();local created=false
   if InCombatLockdown() and (inMain or not frame or frame:IsProtected()) then
     self.pendingOpen,self.pendingOpenInMain,self.pendingPassive=true,inMain,passive
@@ -297,11 +375,13 @@ function G:Open(passive)
   if frame.isDocked then FCF_UnDockFrame(frame)end
   frame:Show();state().open=true
   local h=self:EnsureRoom();h.windowManuallyClosed=false
+  if not passive and self.infoMode then self:DismissGuildInfo() end
   if inMain then return Core.Components.WindowManager:SelectRoomTab(h,passive)end
   Core.Components.WindowManager:RemoveMinimizedTab(h)
   if h.minimized then h:SetMinimized(false,true)end
-  h.hub:Show();h.hubContent:Show();self:AcknowledgeMessages()
+  h.hub:Show();h.hubContent:Show()
   Core:GetModule("UIManager"):RefreshChatFrameLayout(frame)
+  if self:IsRoomConversationVisible() then self:AcknowledgeMessages() end
   if not passive then Core:GetModule("UIManager"):SelectMessageInput(frame)end
   self:ScheduleRoster(true)
   return h.hub:IsShown()
@@ -309,6 +389,7 @@ end
 function G:OnWindowClosed(frame)
   if self.frame~=frame then return end
   self:CancelRoomOpen()
+  self:DismissGuildInfo()
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   self.historyGeneration=(self.historyGeneration or 0)+1
   self:SaveHistory(true);self.rosterGeneration=(self.rosterGeneration or 0)+1
@@ -319,6 +400,7 @@ function G:OnWindowClosed(frame)
   if window then
     self:ClearRoomLayout(window)
   end
+  self.rosterOrder=nil;self.infoDashboardStamp=nil;self.memberByName=nil
   self.frame=nil;self.panel=nil;self.members=nil;self.restoredFrame=nil;self.configuredFrame=nil;self.roomFrame=nil;self.restoringHistory=nil
 end
 -- Native MOTD uses the GUILD type too, but is a fresh login notice, not history.
@@ -338,6 +420,7 @@ function G:OnEnable()
   for _,event in ipairs({"CHAT_MSG_GUILD","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","UPDATE_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
   events:SetScript("OnEvent",function(_,event,unit,...)
     if event=="CHAT_MSG_GUILD" then
+      if not self.frame then syncGuild(self) end
       local sender,_,_,_,_,_,_,_,_,lineID,guid=...
       local closedLine=self:RecordClosedMessage(unit,sender,lineID,guid)
       self:OnGuildMessage(sender,guid,closedLine)
@@ -361,15 +444,7 @@ function G:OnEnable()
       return
     end
     if event=="PLAYER_GUILD_UPDATE" and unit and unit~="player" then return end
-    if self.currentGuild~=guildKey() then
-      self.historyGeneration=(self.historyGeneration or 0)+1;self.restoringHistory=nil
-      self.selectedMember=nil;self.selectedGuild=nil
-      self:AcknowledgeMessages()
-      self.currentGuild=guildKey();self.members={};self.filtered={};self.memberByName={};self.onlineCount=0;self.totalCount=0;self.rosterGeneration=(self.rosterGeneration or 0)+1
-      if self.search then self.search:SetText("")end
-      if self.frame then self.frame:Clear();self.restoredFrame=nil end
-      self:RenderRoster()
-    end
+    syncGuild(self)
     if event=="GUILD_MOTD" and self.room then self.room:LayoutHub()end
     self:ScheduleRoster(false)
   end)

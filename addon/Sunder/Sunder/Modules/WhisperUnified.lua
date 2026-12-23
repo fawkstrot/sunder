@@ -100,6 +100,7 @@ function W:RefreshPeopleFilterCounts()
       button.unreadTotal,button.unreadPreview=total,preview
       Core.Components.WindowManager:StyleUnreadText(button.counter,total,nil,preview)
       positionFilter(button)
+      self:StylePeopleFilter(button)
     end
   end
 end

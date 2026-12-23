@@ -20,7 +20,7 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 
 - **All** includes open conversations and closed ones with saved messages. A starred contact with no messages appears only in **Favorites** until your first exchange.
 - The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
-- **Unread** shows people with unread messages. The gold light behind a new count pulses twice in two seconds. A burst shares one cycle. Reduced and Off keep the light steady.
+- **Unread** shows people with unread messages. Its label and count pulse gold together until you catch up. The count beside a person pulses twice on arrival. Reduced and Off keep the gold steady.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
 - In a floating Whispers window, click the speech bubble or the count beside it to find an open conversation. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
@@ -52,6 +52,8 @@ Click **Whispers** or a group name beside General to show that room in the main 
 Whispers appears when it has a conversation. In list view, a saved conversation in **All** also counts. A favorite with no conversation does not. Each custom group appears when it has a conversation of its own. Right-click the bubbles to open an empty room. Its tab stays visible while selected and disappears when you leave it empty.
 
 To put a floating room back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. Whispers and each group remember separate people list widths for the two layouts.
+
+In **Normal** motion, unread names and counts pulse gold together on tabs and floating room headers until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**.
 
 Click the main window’s bubbles for the next unread room. Whispers visits one conversation at a time and keeps your place while you read older messages. Right-click for the full room list. It also opens when there’s nothing unread. Gold digits beside the bubbles count unread messages in rooms that don’t fit.
 

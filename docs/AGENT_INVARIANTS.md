@@ -8,6 +8,16 @@ Sunder owns one settings window. Ellesmere Quick access opens Home and exposes n
 
 `Localization.lua` owns exact phrase lookup and argument formatting. Keep all shipped catalogs in sync. Keep translated pages addressable through stable Sunder settings paths. Translate complete messages before substituting names or other user data. Keep saved identifiers, shortcut syntax, user choices and font paths intact. Expose the full label when an unusually long menu choice must be clipped.
 
+## Guild reading and unread feedback
+
+Use the Guild caption's open book for Guild info. Retain the castle icon on the Guild tab. The guild name follows title typography. The message of the day follows chat and takes at most two lines above a bronze rule. More opens the full announcement. The green count covers the entire current roster and its tooltip shows both Online and Offline.
+
+Overview and Members share the full available body and hide the chat roster. Keep drafts, scroll positions, window geometry and roster widths intact. Retain the directory search, filters and clicked row offset when returning from a card. Check the live guild and member index before actions. Use public notes only when enabled. Search can reuse the roster order until its inputs change. A guild change must retire the old transcript, queued replay, member data and drawer state before rebinding.
+
+Only a visible conversation can acknowledge incoming Guild messages. While chat is covered, count arrivals and keep a reference to the first retained incoming line in the renderer. Use the event line in the Guild payload for sender identity. History IDs repeat. Restore scrollback or latest as appropriate and keep First new reachable. Guild text is plain text. Only validated visible addresses can open the copy field.
+
+WindowManager owns synchronized title and badge animation. Keep numbers opaque. Normal motion loops on visible unread tabs and room titles only, including the Whispers Unread tab. The bubbles light only their overflow count. Stop on read, hide, disable, transfer or reuse. Leave steady gold in Reduced and Off. Keep other arrival cues finite. Do not create idle Lua animation work.
+
 ## Shared person-list contract
 
 The main Whispers people list stays flat within each filter. Whispers dims offline and unconfirmed names through WindowManager, including selected rows. Presence is session-only and event-driven. A confirmed outgoing whisper selects and reveals its owning conversation after native placement without opening its editor.

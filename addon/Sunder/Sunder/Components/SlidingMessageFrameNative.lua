@@ -258,7 +258,10 @@ function SlidingMessageFrameMixin:InitializeScrollFrame()
     self.gapBackground:SetAlpha(0)
     self.gapBackground:SetScript("OnUpdate", function () self:UpdateGapBackground() end)
     self:HookScript(self, "OnShow", function () self.gapBackground:Show() end)
-    self:HookScript(self, "OnHide", function () self.gapBackground:Hide() end)
+    self:HookScript(self, "OnHide", function ()
+      self.gapBackground:Hide()
+      if self.state.guildReadingKey then self.state.pendingFirst = nil end
+    end)
   end
   self.gapBackground:SetParent(self:GetParent())
   self.gapBackground:SetFrameStrata(self:GetFrameStrata())
@@ -384,7 +387,7 @@ function SlidingMessageFrameMixin:HookNativeMessages(chatFrame, chatFrameWasShow
 
   if self.historyBuffer and not self.state.isCombatLog then
     hookMessage(self, self.historyBuffer, "PushBack", function (_, message)
-      local _,_,_,_,nativeType,nativeAccess,nativeLine=self.chatFrame:GetMessageInfo(1)
+      local _,_,_,_,nativeType,nativeAccess,nativeLine,event,payload=self.chatFrame:GetMessageInfo(1)
       self:BackFillMessageAt(
         getReceivedAt(message),
         self.chatFrame,
@@ -394,7 +397,7 @@ function SlidingMessageFrameMixin:HookNativeMessages(chatFrame, chatFrameWasShow
         message.b,
         nativeType or message.messageType or message.typeID,
         nativeAccess or message.accessID,
-        nativeLine or message.lineID
+        Utils.chatLineID(nativeLine or message.lineID,event,payload)
       )
     end, true)
   end

@@ -219,6 +219,7 @@ function ChatTabMixin:SetUnreadCount(count)
   end
   Core.Components.WindowManager:StyleUnreadText(self.unreadText, shown and count or 0)
   self.unreadText:SetShown(shown)
+  self:StyleTabText()
 
   -- In a narrow detached bar the tab may hold its width while its count changes.
   local width = self:GetLayoutWidth()
@@ -243,7 +244,21 @@ function ChatTabMixin:UpdateVisualState()
   self:UpdateTitleDecoration()
   -- Whisper tabs keep their own colors below, but their unread count still clears once they are read.
   if not self.sunderWhisperManaged and (self.sunderUnreadCount or 0) > 0 and self:IsSelected() then self:SetUnreadCount(0) end
-  if self.chatFrame.isTemporary or self.sunderHooks.hooks[self.Text] == nil then
+  self:StyleTabText()
+end
+
+function ChatTabMixin:StyleTabText()
+  local hooks=self.sunderHooks.hooks[self.Text]
+  local paint=hooks and hooks.SetTextColor or self.Text.SetTextColor
+  if self.chatFrame.isTemporary and self.unreadText and self.unreadText:IsShown() and not self.sunderTemporaryColor and self.Text.GetTextColor then
+    self.sunderTemporaryColor={self.Text:GetTextColor()}
+  end
+  if Core.Components.WindowManager:StyleUnreadTab(self.unreadText,self.Text,paint) then return end
+  if self.sunderTemporaryColor then
+    paint(self.Text,unpack(self.sunderTemporaryColor))
+    self.sunderTemporaryColor=nil
+  end
+  if self.chatFrame.isTemporary or not hooks then
     return
   end
 
@@ -255,7 +270,7 @@ function ChatTabMixin:UpdateVisualState()
     color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
   end
 
-  self.sunderHooks.hooks[self.Text].SetTextColor(
+  paint(
     self.Text,
     color.r,
     color.g,
@@ -280,6 +295,7 @@ end
 
 function ChatTabMixin:Init(slidingMessageFrame, dock)
   self.sunderWhisperManaged, self.sunderWhisperBadge = false, nil
+  if self.unreadText then self:SetUnreadCount(0) end
   self.slidingMessageFrame = slidingMessageFrame
   self.chatFrame = slidingMessageFrame.chatFrame
   self.sunderDock = dock
@@ -325,7 +341,11 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
     Utils.hookPresentation(self.sunderHooks, self.Text, "SetTextColor", function (...)
       -- Temporary chat frames retain their color
       if self.chatFrame.isTemporary then
-        self.sunderHooks.hooks[self.Text].SetTextColor(...)
+        if self.unreadText and self.unreadText:IsShown() then
+          self.sunderTemporaryColor={select(2,...)}
+        else
+          self.sunderHooks.hooks[self.Text].SetTextColor(...)
+        end
       else
         self:UpdateVisualState()
       end

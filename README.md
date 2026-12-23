@@ -10,7 +10,9 @@ The CurseForge project is unlisted. Share the direct download page above. Other 
 
 Unread counts now glow gold. While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the message that prompted it. For a steady glow, open **Chat → Visibility** and set **Motion** to **Reduced** or **Off**.
 
-In the [unreleased build](addon/Sunder/CHANGELOG.md#unreleased), choose **First new** to resume reading at the first new message still in chat, or **Jump to latest** to catch up immediately. In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
+In the [unreleased build](addon/Sunder/CHANGELOG.md#unreleased), tab and room names pulse gold with their counts while unread in **Normal** motion. Choose **First new** to resume reading at the first new message still in chat, or **Jump to latest** to catch up immediately. In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
+
+In [Guild Chat](docs/GUILD_CHAT.md#guild-information-and-member-cards), click the open book to read the full announcement or find a member. **Back to chat** counts messages you missed. If you were following the latest messages, **First new** beside the book takes you to the first missed line still in chat.
 
 ## Get started
 

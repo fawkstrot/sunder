@@ -68,8 +68,10 @@ function G:RenderRoster()
   if self.renderingRoster then return end
   if not self.panel or not self.panel:IsVisible() then return end
   self.renderingRoster=true
-  local pad=theme():BodyPadding();local size=theme():InterfaceTextSize()
+  local pad=theme():BodyPadding()
+  local size=self.LayoutGuildCount and Core.Components.WindowManager:MemberListSize() or theme():InterfaceTextSize()
   if self.compact then
+    if self.countHelp then self.countHelp:Hide()end
     self.scroll:Hide();self.search:Hide();self.guildLabel:Hide();self.countLabel:Hide();self.empty:Hide()
     Core.Components.WindowManager:UpdateListScrollIndicator(self.scroll,self.child,false)
     for _,row in ipairs(self.rows)do row:Hide()end
@@ -78,19 +80,23 @@ function G:RenderRoster()
   self.scroll:Show();self.search:SetShown(not options.showSearch or options.showSearch(G))
   local wm=Core.Components.WindowManager
   local available=math.max(1,self.panel:GetWidth()-2*pad)
-  local count=L("%d online",self.onlineCount or 0)
-  local members=L("Members")
-  self.guildLabel:SetText(members)
-  self.countLabel:SetText(count)
-  local titleWidth=wm:TextWidth(self.guildLabel,members,size)
-  local countWidth=wm:TextWidth(self.countLabel,count,size)
-  local both=titleWidth+4+countWidth<=available
-  if countWidth>available then self.countLabel:SetText((self.onlineCount or 0).."/"..(self.totalCount or 0)) end
-  self.guildLabel:SetWidth(titleWidth)
-  self.guildLabel:SetShown(both)
-  self.countLabel:SetWidth(both and available-titleWidth-4 or available)
-  self.countLabel:SetJustifyH(both and "RIGHT" or "LEFT")
-  self.countLabel:Show()
+  if self.LayoutGuildCount then
+    self:LayoutGuildCount(available,size)
+  else
+    local count=L("%d online",self.onlineCount or 0)
+    local members=L("Members")
+    self.guildLabel:SetText(members)
+    self.countLabel:SetText(count)
+    local titleWidth=wm:TextWidth(self.guildLabel,members,size)
+    local countWidth=wm:TextWidth(self.countLabel,count,size)
+    local both=titleWidth+4+countWidth<=available
+    if countWidth>available then self.countLabel:SetText((self.onlineCount or 0).."/"..(self.totalCount or 0)) end
+    self.guildLabel:SetWidth(titleWidth)
+    self.guildLabel:SetShown(both)
+    self.countLabel:SetWidth(both and available-titleWidth-4 or available)
+    self.countLabel:SetJustifyH(both and "RIGHT" or "LEFT")
+    self.countLabel:Show()
+  end
   local list=self.filtered or {};local rowHeight=wm:PersonRowHeight()
   self.rowHeight=rowHeight
   local height=math.max(1,self.scroll:GetHeight());local maximum=math.max(0,#list*rowHeight-height)
@@ -118,17 +124,26 @@ function G:RenderRoster()
         row.selectedFill=row:CreateTexture(nil,"BACKGROUND");row.selectedFill:SetAllPoints();row.selectedFill:SetColorTexture(r,g,b,.075)
         row:SetScript("OnMouseDown",function(button)button.pressedMember=button.member and button.member.key end)
         row:SetScript("OnClick",function(button,mouse)
-          if button.pressedMember and button.pressedMember~=button.member.key then button.pressedMember=nil;button.cancelDoubleClick=true;return end
+          if not button.member or button.pressedMember and button.pressedMember~=button.member.key
+            or self.IsCurrentMember and not self:IsCurrentMember(button.member) then
+            button.pressedMember=nil;button.cancelDoubleClick=true;return
+          end
           button.cancelDoubleClick=nil;button.pressedMember=nil
           if mouse=="RightButton" and MenuUtil and MenuUtil.CreateContextMenu then
             local person=button.member
             Core:GetModule("Fonts"):CreateContextMenu(button,function(_,menu)
               menu:CreateTitle(person.name)
-              if not options.isolated then Core.Components.WindowManager:AddInspectAction(menu,person.name) end
+              if not options.isolated then
+                Core.Components.WindowManager:AddInspectAction(menu,person.name,self.IsCurrentMember and function()
+                  return person.online and self:IsCurrentMember(person)
+                end)
+              end
               if options.memberAction or person.online then
                 menu:CreateButton(options.memberAction or L("Open whisper"),function()self:OpenWhisper(person)end)
               end
-              menu:CreateButton(L("Copy player name"),function()Core:GetModule("ChatCopy"):ShowText(L("Player name"),person.name)end)
+              menu:CreateButton(L("Copy player name"),function()
+                if not self.IsCurrentMember or self:IsCurrentMember(person) then Core:GetModule("ChatCopy"):ShowText(L("Player name"),person.name) end
+              end)
             end)
           else
             self.selectedMember=button.member.key;self.selectedGuild=button.member.guildKey
@@ -137,7 +152,7 @@ function G:RenderRoster()
         end)
         row:SetScript("OnDoubleClick",function(button,mouse)if mouse=="LeftButton" and not button.cancelDoubleClick then self:OpenWhisper(button.member)end;button.cancelDoubleClick=nil end)
         row:SetScript("OnEnter",function(button)
-          local person=button.member;if not person then return end
+          local person=button.member;if not person or self.IsCurrentMember and not self:IsCurrentMember(person) then return end
           button.accent:Show();GameTooltip:SetOwner(button,"ANCHOR_LEFT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(person.name,person),1,1,1)
           GameTooltip:AddLine(person.rank,.65,.68,.73)
           if profile().publicNotes and person.note~="" then GameTooltip:AddLine(person.note:gsub("|","||"),.65,.68,.73,true)end
@@ -184,9 +199,12 @@ end
 function G:SelectInput()
   if self.frame and (not self.CanSend or self:CanSend()) then Core:GetModule("UIManager"):SelectMessageInput(self.frame)end
 end
+local function chatCovered()
+  return G.GuildInfoFullWidth and G:GuildInfoFullWidth() or G.LayoutGuildInfo and G.column and not G.column:IsShown()
+end
 function G:IsRoomConversationVisible()
   local h=self.room
-  if not h or h.minimized or h.collapseAnimation or h.dockTransition or self.historyMode or not h.hub:IsVisible() then return false end
+  if not h or h.minimized or h.collapseAnimation or h.dockTransition or self.historyMode or chatCovered() or not h.hub:IsVisible() then return false end
   if not h.inMain then return true end
   local root=Core:GetModule("UIManager").container
   return Core.Components.WindowManager.activeRoomTab==h and root and not root.mainBodyClipped
@@ -251,7 +269,7 @@ function G:SetRosterShown(show,restore)
 end
 function G:ToggleRoster()
   if not self.room or options.hasRoster and not options.hasRoster(G)then return end
-  local restore=self.room.minimized
+  local restore=self.room.minimized or self.GuildInfoFullWidth and self:GuildInfoFullWidth()
   self:SetRosterShown(restore or self.compact or not profile().rosterShown,restore)
 end
 function G:ToggleMaximized()
@@ -326,9 +344,12 @@ function G:EnsureRoom()
   end
   function h:SetMinimized(value,instant)
     if self.minimized==not not value and not self.collapseAnimation then return end
+    if G.LayoutGuildInfo then self.restoringGuildChat=not value and not self.dockTransition and not self.inMain and not self.tabMinimized end
     Core.Components.SetRoomMinimized(self,value,instant)
     -- Restoring a read-only archive leaves the live conversation unseen.
-    if not value and not self.tabMinimized and not G.historyMode then G:AcknowledgeMessages()end
+    if not G.LayoutGuildInfo and not value and not self.tabMinimized and not G.historyMode then
+      G:AcknowledgeMessages()
+    end
   end
   function h:PresentCollapsedHeader()
     Core.Components.WindowManager:RefreshRoomActions(self)
@@ -415,11 +436,14 @@ function G:EnsureRoom()
   if info then info.windowSelected=function()return options.infoSelected(G) and not h.minimized end end
   h.hubActionButtons.Roster.windowCount=function()return tostring(self.onlineCount or 0).."/"..tostring(self.totalCount or 0)end
   h.hubActionButtons.Roster.windowEnabled=function()return not options.hasRoster or options.hasRoster(G)end
-  h.hubActionButtons.Roster.windowSelected=function()return (not options.hasRoster or options.hasRoster(G)) and profile().rosterShown and not h.minimized and not self.autoCompact end
+  h.hubActionButtons.Roster.windowSelected=function()return (not options.hasRoster or options.hasRoster(G)) and profile().rosterShown and not h.minimized and not self.autoCompact and not (G.GuildInfoFullWidth and G:GuildInfoFullWidth()) end
   h.minimizeButton=h.hubActionButtons.CollapseTop -- compatibility alias; no duplicate hidden control
   local badge=Core.Components.WindowManager:CreateUnreadIndicator(h.hubChrome);h.unreadBadge=badge
   badge:SetScript("OnClick",function()
     if options.unreadAction then options.unreadAction(G)
+    elseif chatCovered() then
+      G:CloseGuildInfo()
+      if h.minimized then h:SetMinimized(false)end
     elseif h.minimized then h:SetMinimized(false)
     else G:AcknowledgeMessages() end
   end)
@@ -427,7 +451,7 @@ function G:EnsureRoom()
     local count=G.unread or 0
     local hint=options.unreadHint and options.unreadHint(G) or L("Click to restore or mark read. No message toasters.")
     GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(count==1 and L("%d unread message",count) or L("%d unread messages",count),1,.8,.4)
-    GameTooltip:AddLine(L("%d members online",G.onlineCount or 0),.7,.75,.8)
+    GameTooltip:AddLine(G.GuildCountText and G:GuildCountText() or L("%d members online",G.onlineCount or 0),.7,.75,.8)
     GameTooltip:AddLine(hint,.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
@@ -496,12 +520,13 @@ function G:CreatePanel(window)
     self:ToggleRoster()
   end)
   self.toggle:HookScript("OnEnter",function()
-    GameTooltip:AddLine(L("%d online",self.onlineCount or 0),.7,.75,.8)
+    GameTooltip:AddLine(self.GuildCountText and self:GuildCountText() or L("%d online",self.onlineCount or 0),.7,.75,.8)
     if self.autoCompact then GameTooltip:AddLine(L("Enlarge the window to expand the roster."),.7,.75,.8,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   self.guildLabel=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   self.countLabel=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
+  if self.CreateGuildCaption then self:CreateGuildCaption()end
   self.search=CreateFrame("EditBox",nil,panel);self.search:SetAutoFocus(false);self.search:SetMaxLetters(64)
   self.search:SetFontObject("SunderChatDockFont");self.search:SetTextInsets(6,20,0,0)
   local searchPlate=self.search:CreateTexture(nil,"BACKGROUND");searchPlate:SetAllPoints();searchPlate:SetColorTexture(1,1,1,.04)
@@ -531,19 +556,24 @@ function G:CreatePanel(window)
   panel:EnableMouse(true)
   panel:SetScript("OnEnter",function()
     GameTooltip:SetOwner(panel,"ANCHOR_LEFT");GameTooltip:AddLine(options.caption(G),1,1,1)
-    GameTooltip:AddLine(L("%d online · %d members in roster",self.onlineCount or 0,self.totalCount or 0),.7,.75,.8)
+    GameTooltip:AddLine(self.GuildCountText and self:GuildCountText() or L("%d online · %d members in roster",self.onlineCount or 0,self.totalCount or 0),.7,.75,.8)
     local motd=options.subtitle(G)
     if motd~="" then GameTooltip:AddLine(motd:gsub("|","||"),.65,.68,.73,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
   panel:SetScript("OnLeave",function()GameTooltip:Hide()end)
   panel:SetScript("OnShow",function()self:ScheduleRoster(true)end)
-  panel:SetScript("OnHide",function()self.rosterGeneration=(self.rosterGeneration or 0)+1 end)
+  panel:SetScript("OnHide",function()
+    -- The full-width directory still consumes the active roster scan.
+    if self.GuildInfoFullWidth and self:GuildInfoFullWidth() then return end
+    self.rosterGeneration=(self.rosterGeneration or 0)+1
+  end)
   local cached={};for _,key in ipairs(ROOM_FIELDS)do cached[key]=self[key]end
   self.rooms[options.id]=cached;self.roomFrame=window.chatFrame
 end
 function G:ClearRoomLayout(window)
   local smf=window.slidingMessageFrame
+  if self.LayoutGuildCaption and smf.SetGuildReadingCovered then smf:SetGuildReadingCovered(false,nil)end
   smf.sharedFullSurface=nil;smf.keepRoomMessages=nil;smf.roomLabelOwner=nil;smf.roomLabelRaid=nil
   if smf.roomGapUpdate and smf.gapBackground then smf.gapBackground:SetScript("OnUpdate",smf.roomGapUpdate)end
   smf.roomGapUpdate=nil
@@ -559,6 +589,53 @@ function G:RoomLayoutSize()
   if width~=clampedWidth or height~=clampedHeight then h.hub:SetSize(clampedWidth,clampedHeight)end
   return clampedWidth,clampedHeight
 end
+local function layoutRosterPanel(self,h,width,height,header,pad,size)
+  -- Preserve search, filter geometry and scroll while the directory owns the body.
+  if self.GuildInfoFullWidth and self:GuildInfoFullWidth() then
+    self.panel:Hide()
+    return 0
+  end
+  local hasRoster=not options.hasRoster or options.hasRoster(G)
+  local wm=Core.Components.WindowManager
+  local function rosterFont(label)
+    if self.LayoutGuildCount then wm:ApplyMemberFont(label,size) else theme():WorkspaceFont(label,size) end
+  end
+  if self.LayoutGuildCount then size=wm:MemberListSize() end
+  local panelWidth=hasRoster and (self.compact and 26 or Core.Components.WindowManager:PeopleSidebarWidth(width,h)) or 0
+  self.panel:ClearAllPoints();self.panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-header);self.panel:SetPoint("BOTTOMLEFT",h.hubContent,"BOTTOMLEFT");self.panel:SetWidth(math.max(1,panelWidth));self.panel:SetShown(hasRoster)
+  self.toggle:ClearAllPoints();self.toggle:SetPoint("TOPLEFT",2,-pad);self.toggle:SetSize(20,20);self.toggle:SetShown(self.compact)
+  self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad);self.guildLabel:SetHeight(size+4)
+  self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPRIGHT",-pad,-pad);self.countLabel:SetHeight(size+4)
+  for _,label in ipairs({self.guildLabel,self.countLabel})do label:SetWordWrap(false);label:SetJustifyH("LEFT");rosterFont(label)end
+  self.countLabel:SetJustifyH("RIGHT");self.guildLabel:SetTextColor(.58,.62,.68);self.countLabel:SetTextColor(theme():InterfaceAccent())
+  local searchTop=pad+size+8
+  local showSearch=not options.showSearch or options.showSearch(G)
+  self.search:SetShown(showSearch)
+  if not showSearch then
+    self.search:ClearFocus()
+    if self.query and self.query~=""then self.query="";self.search:SetText("")end
+  end
+  local listTop=searchTop
+  if showSearch then
+    self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(size+10)
+    local hint,hintSize,hintWidth=self.searchPlaceholder,math.max(10,size-1),math.max(1,panelWidth-pad*2-26)
+    if self.LayoutGuildCount then
+      hintSize=size
+      rosterFont(hint);rosterFont(self.search)
+    else theme():WorkspaceFont(hint,hintSize) end
+    hint:SetWidth(hintWidth);hint:SetWordWrap(false);hint:SetJustifyH("LEFT")
+    hint:SetText(L("Find a member…"))
+    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),hintSize)>hintWidth then hint:SetText(L("Find")) end
+    listTop=searchTop+size+10+6
+  end
+  if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end
+  local bottom=Core.Components.WindowManager:PeopleListBottomInset()
+  self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,bottom)
+  rosterFont(self.empty)
+  self.empty:SetSize(math.max(1,panelWidth-pad-Core.Components.WindowManager:ScrollRightInset(pad)),math.max(1,height-header-listTop-bottom))
+  return panelWidth
+end
+
 function G:LayoutWindow(window)
   if not self:IsRoom(window.chatFrame)then
     if self.frame==window.chatFrame then self:ClearRoomLayout(window)end
@@ -576,86 +653,60 @@ function G:LayoutWindow(window)
   local header=h:HeaderHeight()
   self.autoCompact=height<Core.Components.WindowManager:RosterExpandedHeight(h)
   self.compact=self.autoCompact or not profile().rosterShown
-  local hasRoster=not options.hasRoster or options.hasRoster(G)
+  local panelWidth=layoutRosterPanel(self,h,width,height,header,pad,size)
   local showCaption=not options.showCaption or options.showCaption(G)
-  local panelWidth=hasRoster and (self.compact and 26 or Core.Components.WindowManager:PeopleSidebarWidth(width,h)) or 0
-  self.panel:ClearAllPoints();self.panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-header);self.panel:SetPoint("BOTTOMLEFT",h.hubContent,"BOTTOMLEFT");self.panel:SetWidth(math.max(1,panelWidth));self.panel:SetShown(hasRoster)
+  local drawerWidth,replaceChat=0,false
+  if self.LayoutGuildInfo then drawerWidth,replaceChat=self:LayoutGuildInfo(panelWidth,header,height)end
+  local revealing=self.LayoutGuildInfo and (not self.column:IsShown() or h.restoringGuildChat)
+  self.column:SetShown(not replaceChat)
   local input=Core:GetModule("UIManager"):GetLayoutEditBox(window)
   if self.CanSend and not self:CanSend()then input=nil end
   local anchor=Core.db.profile.editBoxAnchor
   local extent=input and math.max(0,input:GetHeight()+(anchor.position=="ABOVE" and anchor.yOfs or -anchor.yOfs))or 0
-  local motd=options.subtitle(G)
-  local titleSize=size+2
-  local subtitle=self.motdLabel
-  theme():WorkspaceFont(subtitle,size)
-  subtitle:SetJustifyH("LEFT")
-  local lines=1
-  local guidance=options.id=="party" and not self.grouped
-  if guidance then
-    subtitle.roomCaption=nil
-    lines=layoutGuidance(subtitle,motd,width-panelWidth-pad*2,size)
-  end
-  local subtitleHeight=(size+3)*lines
-  subtitle:SetHeight(subtitleHeight)
-  -- The transcript viewport supplies the gap below the last caption line.
-  local titleHeight,subtitleGap=titleSize+3,3
-  local subtitleTop=header+pad+titleHeight+subtitleGap
-  local captionHeight=showCaption and (pad+titleHeight+(motd~="" and subtitleGap+subtitleHeight or 0)) or 0
-  self.conversationLabel:ClearAllPoints();self.conversationLabel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth+pad,-header-pad)
-  self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad);self.conversationLabel:SetHeight(titleHeight)
-  theme():WorkspaceFont(self.conversationLabel,titleSize)
-  self.conversationLabel:SetJustifyH("LEFT")
-  local font,_,flags=self.conversationLabel:GetFont();if font then self.conversationLabel:SetFont(font,titleSize,flags or "")end
-  self.conversationLabel:SetTextColor(.78,.82,.88)
-  self.motdLabel:ClearAllPoints();self.motdLabel:SetPoint("TOPLEFT",self.conversationLabel,"BOTTOMLEFT",0,-subtitleGap);self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-subtitleTop)
-  self.captionHelp:ClearAllPoints();self.captionHelp:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-header);self.captionHelp:SetSize(math.max(1,width-panelWidth),captionHeight)
-  local top=math.max(0,h:HeaderHeight()-Constants.DOCK_HEIGHT)+captionHeight+(anchor.position=="ABOVE" and extent or 0)
-  self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
-  self.column:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT",0,anchor.position=="BELOW" and extent or 0);self.column:Show()
-  self.toggle:ClearAllPoints();self.toggle:SetPoint("TOPLEFT",2,-pad);self.toggle:SetSize(20,20);self.toggle:SetShown(self.compact)
-  self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad);self.guildLabel:SetHeight(size+4)
-  self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPRIGHT",-pad,-pad);self.countLabel:SetHeight(size+4)
-  for _,label in ipairs({self.guildLabel,self.countLabel})do label:SetWordWrap(false);label:SetJustifyH("LEFT");theme():WorkspaceFont(label,size)end
-  self.countLabel:SetJustifyH("RIGHT");self.guildLabel:SetTextColor(.58,.62,.68);self.countLabel:SetTextColor(theme():InterfaceAccent())
-  local searchTop=pad+size+8
-  local showSearch=not options.showSearch or options.showSearch(G)
-  self.search:SetShown(showSearch)
-  if not showSearch then
-    self.search:ClearFocus()
-    if self.query and self.query~=""then self.query="";self.search:SetText("")end
-  end
-  local listTop=searchTop
-  if showSearch then
-    self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(size+10)
-    local hint,hintSize,hintWidth=self.searchPlaceholder,math.max(10,size-1),math.max(1,panelWidth-pad*2-26)
-    theme():WorkspaceFont(hint,hintSize)
-    hint:SetWidth(hintWidth);hint:SetWordWrap(false);hint:SetJustifyH("LEFT")
-    hint:SetText(L("Find a member…"))
-    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),hintSize)>hintWidth then hint:SetText(L("Find")) end
-    listTop=searchTop+size+10+6
-  end
-  if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end
-  local bottom=Core.Components.WindowManager:PeopleListBottomInset()
-  self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,bottom)
-  theme():WorkspaceFont(self.empty,size)
-  self.empty:SetSize(math.max(1,panelWidth-pad-Core.Components.WindowManager:ScrollRightInset(pad)),math.max(1,height-header-listTop-bottom))
-  window.tab:SetParent(h.parking)
-  if input then input:SetSunderParent(self.column,true)end
-  local smf=window.slidingMessageFrame
-  if smf then smf.sharedFullSurface=true;smf.keepRoomMessages=true end
-  local drawerWidth,replaceChat=0,false
-  if self.LayoutGuildInfo then drawerWidth,replaceChat=self:LayoutGuildInfo(panelWidth,header,height)end
-  self.column:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT",-drawerWidth,anchor.position=="BELOW" and extent or 0)
-  self.conversationLabel:SetShown(showCaption and not replaceChat);self.motdLabel:SetShown(showCaption and not replaceChat and motd~="");self.captionHelp:SetShown(showCaption and not replaceChat)
-  if not replaceChat then
-    self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-drawerWidth-pad,-header-pad)
-    self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-drawerWidth-pad,-subtitleTop)
-    self.captionHelp:SetWidth(math.max(1,width-panelWidth-drawerWidth))
-    local available=width-panelWidth-drawerWidth-pad*2
+  local captionHeight
+  if self.LayoutGuildCaption then
+    local caption=options.caption(G)
+    captionHeight=self:LayoutGuildCaption(window.slidingMessageFrame,replaceChat,panelWidth,header,
+      width-panelWidth-drawerWidth,pad,caption~="" and caption or options.title(G),fitCaption)
+  else
+    local motd=options.subtitle(G)
+    local titleSize=size+2
+    local subtitle=self.motdLabel
+    theme():WorkspaceFont(subtitle,size)
+    subtitle:SetJustifyH("LEFT")
+    local lines=1
+    local guidance=options.id=="party" and not self.grouped
+    if guidance then
+      subtitle.roomCaption=nil
+      lines=layoutGuidance(subtitle,motd,width-panelWidth-pad*2,size)
+    end
+    local subtitleHeight=(size+3)*lines
+    subtitle:SetHeight(subtitleHeight)
+    -- The transcript viewport supplies the gap below the last caption line.
+    local titleHeight,subtitleGap=titleSize+3,3
+    local subtitleTop=header+pad+titleHeight+subtitleGap
+    captionHeight=showCaption and (pad+titleHeight+(motd~="" and subtitleGap+subtitleHeight or 0)) or 0
+    self.conversationLabel:ClearAllPoints();self.conversationLabel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth+pad,-header-pad)
+    self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad);self.conversationLabel:SetHeight(titleHeight)
+    theme():WorkspaceFont(self.conversationLabel,titleSize)
+    self.conversationLabel:SetJustifyH("LEFT")
+    local font,_,flags=self.conversationLabel:GetFont();if font then self.conversationLabel:SetFont(font,titleSize,flags or "")end
+    self.conversationLabel:SetTextColor(.78,.82,.88)
+    self.motdLabel:ClearAllPoints();self.motdLabel:SetPoint("TOPLEFT",self.conversationLabel,"BOTTOMLEFT",0,-subtitleGap);self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-subtitleTop)
+    self.captionHelp:ClearAllPoints();self.captionHelp:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-header);self.captionHelp:SetSize(math.max(1,width-panelWidth),captionHeight)
+    self.conversationLabel:SetShown(showCaption);subtitle:SetShown(showCaption and motd~="");self.captionHelp:SetShown(showCaption)
+    local available=width-panelWidth-pad*2
     local caption=options.caption(G)
     fitCaption(self.conversationLabel,caption~="" and caption or options.title(G),available,titleSize)
     if not guidance then fitCaption(subtitle,motd,available,size) end
   end
+  local top=math.max(0,h:HeaderHeight()-Constants.DOCK_HEIGHT)+captionHeight+(anchor.position=="ABOVE" and extent or 0)
+  self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
+  self.column:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT",-drawerWidth,anchor.position=="BELOW" and extent or 0)
+  window.tab:SetParent(h.parking)
+  if input then input:SetSunderParent(self.column,true)end
+  local smf=window.slidingMessageFrame
+  if smf then smf.sharedFullSurface=true;smf.keepRoomMessages=true end
   if window.readOnlyTranscript then
     local transcript=window.readOnlyTranscript
     transcript:SetParent(self.column)
@@ -677,7 +728,13 @@ function G:LayoutWindow(window)
       smf.gapBackground:SetScript("OnUpdate",nil)
     end
   end
-  self.column:SetShown(not replaceChat)
+  -- An undock restores geometry while still hidden, then lays out again on show.
+  if h.hub:IsVisible() then h.restoringGuildChat=nil end
+  -- A resize can reveal the transcript beside a member card. The end of
+  -- an animated restore also reaches this point after the body is visible.
+  if revealing and (self.unread or 0)>0 and self:IsRoomConversationVisible() then
+    self:AcknowledgeMessages()
+  end
   if window.detachedLayout then window.detachedLayout.container:Hide()end
   h:ApplyHubAppearance()
   if not Core.Components.WindowManager:UsesMainGeometry(h) then h.hubBackground:Show()end
@@ -698,12 +755,13 @@ function G:SaveHistory(allowPartial)
   local previous=Core.db.char[options.historyKey]
   if count==0 and previous and previous.key==self.currentGuild and #(previous.lines or {})>0 then return end
   for i=count,math.max(1,count-199),-1 do
-    local value,r,g,b,typeID,accessID,lineID=frame:GetMessageInfo(i)
+    local value,r,g,b,typeID,_,lineID,event,payload=frame:GetMessageInfo(i)
     value=text(value)
     if value~="" and not notice(value) and accessible(typeID) and type(typeID)=="number" and acceptType(typeID) then
       if bytes+#value>512*1024 then break end
       bytes=bytes+#value
       local tp=Core:GetModule("TextProcessing",true)
+      lineID=Utils.chatLineID(lineID,event,payload)
       local line={value,number(r,1),number(g,1),number(b,1),typeID=typeID,own=tp and tp.IsOwnChatLine and tp:IsOwnChatLine(value,typeID,lineID) or false}
       line.receivedAt=Utils.frameReceipt(frame,i,count,value)
       if tp and tp.SenderDetails then line.sender,line.classFile=tp:SenderDetails(value) end

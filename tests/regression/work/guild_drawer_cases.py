@@ -35,12 +35,14 @@ local member={name="Synthetic",guildKey=G.currentGuild,key="synthetic",rank="Mem
   zone=string.rep("Stormwind ",12),online=true}
 local saved=G.memberByName[member.key]
 G.memberByName[member.key]=member
+local previous=useGuildRosterFixture({member})
 for _,width in ipairs({560,850})do
   G.room.hub:SetWidth(width)
   G:SetGuildDashboardTab("members")
   for _,button in ipairs(p.tabs)do check(button)end
   for _,button in ipairs(p.sortButtons)do check(button)end
-  check(p.scope)
+  for _,button in ipairs(p.scopes)do check(button)end
+  check(p.myZone)
   check(p.clearFilter)
   G:ShowMemberCard(member)
   check(p.whisper)
@@ -55,6 +57,7 @@ for _,width in ipairs({560,850})do
   G:ShowGuildInfo()
 end
 G.memberByName[member.key]=saved
+roster=previous
 theme.WorkspaceFont=font
 p.title.SetJustifyH=nil
 p.body.SetJustifyH=nil

@@ -12,7 +12,7 @@ HEADERS = (
 SMALL_ICONS = (
     'detach', 'guild', 'party', 'raid', 'whispers', 'combat-log', 'unread',
     'left', 'right', 'reply', 'settings', 'inbox', 'pin', 'pin-filled',
-    'favorite', 'favorite-filled',
+    'favorite', 'favorite-filled', 'guild-book',
 )
 
 
@@ -141,6 +141,13 @@ def small_icon(name):
                 (11.3, 11.4), (.7, 11.4), (.7, 10.25), (1.76, 9.6),
                 (1.76, 5.25), (.6, 4.05))
         box(4.56, 6.5, 7.44, 13, 1.44, 0)
+    elif name == 'guild-book':
+        # Bow the page edges toward the spine and leave the fold uninked.
+        page = ((.45, 1.55), (1.9, 1.25), (3.25, 1.42), (4.35, 1.9),
+                (5.13, 2.6), (5.13, 10.8), (4.05, 10.12), (2.65, 9.65),
+                (.65, 9.65), (.3, 9.3), (.3, 1.85))
+        polygon(*page)
+        polygon(*((12 - x, y) for x, y in page))
     elif name == 'party':
         box(1.9, 1.15, 6.2, 5.45, 2.15)
         box(7.4, 2.17, 10.96, 5.73, 1.78)
