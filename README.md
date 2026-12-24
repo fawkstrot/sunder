@@ -12,7 +12,9 @@ Unread counts now glow gold. While you read older messages, **Jump to latest** c
 
 In the [unreleased build](addon/Sunder/CHANGELOG.md#unreleased), tab and room names pulse gold with their counts while unread in **Normal** motion. Choose **First new** to resume reading at the first new message still in chat, or **Jump to latest** to catch up immediately. In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
 
-In [Guild Chat](docs/GUILD_CHAT.md#guild-information-and-member-cards), click the open book to read the announcement, see online favorites and catch up on roster changes. Open an offline member’s card to choose **Notify when online** for this session. **Back to chat** counts messages you missed. If you were following the latest messages, **First new** beside the book takes you to the first missed line still in chat.
+In [Guild Chat](docs/GUILD_CHAT.md), open **Overview** to see who's online. Pick a location to see the class mix there, then a class to meet those members. **Members** filters by level, zone and favorites. **Activity** shows online favorites, offers from guildmates and changes since your last visit. **Chat** counts waiting messages. On an offline member’s card, **Notify when online** sets a one-time alert for this session.
+
+Open [Trade](docs/TRADE.md) with `/sunder trade`. New offers appear at the top, repeats stay in place and chatter sits below offers. **Other** shows conversations and unrecognized posts. Click an offer to see the player’s recent posts or right-click for actions. Star a linked item to watch it on this character. The board keeps 15 minutes of activity. Choose **Last 5 minutes** from its menu for a shorter list.
 
 ## Get started
 
@@ -29,7 +31,7 @@ Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **
 | Read a conversation | `/sunder messages` opens [Whispers](addon/Sunder/WHISPERS.md). `/sunder favorites` selects Favorites in the people list. `/sunder whispers` opens settings. |
 | Join a chat room | `/sunder guild` opens [Guild Chat](docs/GUILD_CHAT.md). `/sunder party` and `/sunder raid` open the same [group room](docs/PARTY_CHAT.md). |
 | Compare recent offers | `/sunder trade` opens the [Trade board](docs/TRADE.md). Paste an item link or search by name. To keep accepted posts in General while the board is open, turn off **Move Trade messages to the board** under **Chat → Trade**. |
-| Switch rooms | Click a [room name beside General](docs/WINDOW_MANAGEMENT.md#minimize-to-general) to view it in the main window. Choose **Pop out room** to float it. Click the bubbles for the next unread room or right-click for the full list. |
+| Switch rooms | Click a [room name beside General](docs/WINDOW_MANAGEMENT.md#minimize-to-general) to view it in the main window. Use the minus to put Guild or Whispers back beside General and **Pop out room** to float it. Party remembers its placement for the next group even after Close. Click the bubbles for the next unread room or right-click for the full list. |
 | Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. In Trade it searches recent offers. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |

@@ -120,6 +120,7 @@ Core.db.char.guildRoomHistory=saved
 local line={"[Zara Ember]: original",sender=person.name,typeID=40,own=false}
 saved.lines[1]=line
 T.tradeBoard:Observe(person.name,"a","WTS fresh",1910)
+assert(T.tradeBoard:Observe(person.name,"a","Thanks for the reply",1990))
 local expiry
 function C_Timer.NewTimer(delay,callback)
  expiry={delay=delay,callback=callback,Cancel=function(self)self.cancelled=true end}
@@ -151,7 +152,8 @@ G:MemberActivityChanged("Zara Ember-Forever");drain()
 assert(text():find("next arrival"))
 function GetTime() return 2810 end
 expiry.callback()
-assert(not text():find("WTS fresh"))
+assert(not text():find("WTS fresh") and not text():find("Thanks for the reply"))
+assert(T.tradeBoard:Seller(person.key,GetTime()),"reply expired with the offer")
 assert(not trade:IsShown() and not age:IsShown() and not post:IsShown(),"stale activity labels")
 line[1]="[Zara Ember]: no longer allowed"
 C_FriendList={IsIgnored=function() return true end}
@@ -229,9 +231,10 @@ assert(text:find("retained 4.*retained 3.*retained 2") and not text:find("retain
 local p=G.infoDrawer
 local board=T.tradeBoard
 board:Remove("zara ember")
-for i=1,3 do
+for i=0,3 do
  assert(board:Observe("Zara Ember","b","WTS offer "..i.." "..string.rep("silver ",12),2802+i))
 end
+assert(board:Observe("Zara Ember","b","Thanks for the reply",2806))
 G.room.hub:SetSize(348,245)
 Core.db.profile.messageFontSize=18
 G.room:LayoutHub()
@@ -375,4 +378,16 @@ G:MemberActivityChanged("Ada Stone")
 G:SaveHistory();drain()
 assert(not visibleGuildCardText():find("literal"),"native recall evicted the line but the card retained it")
 frame.GetMessageInfo=read
+-- Only the currently visible Activity pane needs the updated link.
+local runs=0
+G.infoMode,G.infoTab="guild","activity"
+function G:RefreshGuildDashboard()runs=runs+1 end
+for i=1,100 do G:MemberActivityChanged("Zara Ember") end
+drain()
+assert(runs==1,"trade offers did not coalesce into a visible Activity update")
+G:GuildOffersChanged();drain()
+assert(runs==2,"expiry missed Activity")
+G:GuildOffersChanged()
+G.infoTab="overview";drain()
+assert(runs==2,"deferred update leaked into Overview")
 """)

@@ -2,37 +2,54 @@
 
 Open the board with `/sunder trade`, right-click the minimap emblem and choose **Open Trade**, or use **Chat → Trade**. You can also right-click the bubbles beside General to find Trade even when the board is empty.
 
+If you also named a custom group Trade, the bubbles menu calls it **Whisper group: Trade**. A second one gets **(2)**. Look for **Whispers: Trade** if you renamed the main Whispers room, or **Detached: Trade** in Windows if you have a separate native tab by that name. These labels help you choose the right window without renaming anything you saved.
+
 ## Find an offer
 
-Each person has one row showing their newest matching post. A repeat updates the age and count without moving the row. A changed price, quantity, item variant or web address can create a separate post. Select a row to read the match and that person’s other recent posts.
+**All** shows one row per person. Recognized offers come first. Conversation and unclear posts appear below them, labeled **Other** when there’s room. If a seller replies “thanks” after listing a bag, the bag stays in place. Open their row to read both messages, or choose **Other** to see the latest matching replies.
+
+A new matching offer moves that person to the top automatically, even while you hover. Look for **New** and a gold edge for up to three seconds. Motion follows your chat settings. If you scroll down, the board keeps your place while new offers arrive above you.
+
+The offer comes first, followed by the player’s name in their class color when known. A crest marks a confirmed guildmate. The post count beside a name includes all their distinct retained posts. A repeat updates the age and the repeat count in the tooltip without moving the row. A changed price, quantity, item variant or web address can create a separate post. Select a row to read the match and that person’s other recent posts.
 
 Ordinary spacing and capitalization changes count as repeats. Web addresses and Discord invites keep their exact capitalization. Select a recognized address in the post to copy it with **Ctrl+C**.
 
 - **Search** looks for every word you type, in any order, in the person’s name and visible post text. Try `ore 20`. An older offer can match even if the person has since advertised something else.
-- **Selling**, **Buying** and **Services** use clues such as WTS, WTB and “your mats”. A post can fit several categories. **Other** holds unrecognized posts. In a narrow or short window, select the current category to open the list of filters. Try **All** if the wording is unusual.
-- **Compare** under a linked item shows offers across categories. You can also paste an item link into search to keep your current category. Both match the exact item ID. Different bonuses or gems can share that ID, so check each link, quantity and price yourself. **Back** restores your search, category and place in the earlier results, even when Compare changes the height of the toolbar.
+- **Selling**, **Buying** and **Services** use clues such as WTS, WTB and “your mats”. A post can fit several categories. WTT, LF and item prices such as `[Ore] 15g` also count as offers in **All**, even when the direction is uncertain. A bare `[Ore] 15g?` or `Price check` question goes below offers. An explicit `WTB [Ore] 15g?` still counts as a request to buy. In a narrow or short window, select the current category to open the list of filters. These clues can miss unusual wording or mistake ordinary conversation for an offer. You can search **All** for either.
+- **Compare** shows offers across categories. The number counts different players with recognized offers for that item in the selected time range, excluding hidden players. A question quoting the item stays in search without adding a competing offer. Open a post to compare individual items when several are linked. You can also paste an item link into search to keep your current category. Both match the exact item ID. Different bonuses or gems can share that ID, so check each link, quantity and price yourself. **Back** restores your search, category and place in the earlier results, even when Compare changes the height of the toolbar.
 
-While you hover over the list, scroll down or read a post, new matches wait so you can keep your place. Choose the **new** count to refresh the list. It counts people with new matches. Three different offers from one seller update one row. Expired offers can still disappear.
+## Watch an item
 
-Hover over an offer for its text and current repeat count. The count updates while your pointer stays on the row.
+Click the star on a single-item row or open a post and click the star beside the item you want. A filled star means you’re watching that item. Sunder saves the item ID on this character. Click the star again to stop, or use **Stop watching** in the Trade window menu even after the posts expire.
 
-If you also named a custom group Trade, the bubbles menu calls it **Whisper group: Trade**. A second one gets **(2)**. Look for **Whispers: Trade** if you renamed the main Whispers room, or **Detached: Trade** in Windows if you have a separate native tab by that name. These labels help you choose the right window without renaming anything you saved.
+A star on Trade signals a fresh linked offer. Repeats and messages classified as **Other** leave it quiet. After you star an item, select **Watched** in the filters to see matching offers. As you scroll, visible results clear their part of the signal. Check your search and time range if the star remains.
+
+## Find guildmates
+
+In [Guild → Activity](GUILD_CHAT.md#activity), **View offers** opens Trade outside combat with just your guildmates’ offers. The count includes each confirmed advertiser with an active offer once and excludes hidden players and chatter. This shortcut clears your search and restores the full 15 minutes. Choose **All** to see other players again.
 
 ## Contact or hide someone
 
-Choose **Whisper** outside combat to open a conversation. Point at the action to check a long name in full. Check the recipient, write your own message and send it when ready. Selecting an offer sends nothing.
+Right-click an offer for player actions. Selecting an offer or opening this menu sends nothing.
+
+- **Whisper** opens a conversation outside combat without inserting the offer or replacing your draft. Check the recipient and text before you send.
+- **Invite** appears when you can invite that player. Choosing it sends a group invitation.
+- **Copy player name** opens the name for **Ctrl+C**.
+- **Hide from Trade** and **Restore** also appear in the offer details as **Hide** and **Restore**.
 
 **Hide** removes that person from ordinary results and from recent Trade offers on Guild member cards. Choose **Hidden**, open a current post and select **Restore** to undo it. A hide can outlast the person’s posts for this session. It leaves WoW’s ignore list unchanged.
 
 ## What happens to General
 
-Trade starts enabled and collects eligible Trade lines that reach General, even while the board is closed. Sunder leaves your channel subscriptions alone. If the board is empty, check that you can receive Trade in General. Recent posts can remain after you leave the channel.
+Trade starts enabled and collects eligible Trade lines that reach General, even while the board is closed. Sunder identifies official Trade by WoW's zone channel ID 2. The localized channel tag can vary, and another channel in your local slot 2 stays separate. Sunder leaves your channel subscriptions alone. If the board is empty, check that you can receive Trade in General. Recent posts can remain after you leave the channel.
 
 By default, **Move Trade messages to the board** hides accepted lines in General while Trade is open, including when collapsed or on another tab. This includes posts hidden by your board filters. Turn the option off under **Chat → Trade** to see future lines in both places, or close the room to resume normal display in General. Other tabs keep their usual routing.
 
 The board accepts plain text and supported formatting, including balanced colors and complete item, spell and enchant links. It skips malformed or unsupported markup and lines it cannot verify. In those cases Trade leaves General’s normal handling in place. The board checks WoW ignore and line censorship status and Sunder’s message blacklist. Other chat filters may handle a line differently.
 
 ## How long posts stay
+
+Choose **Last 5 minutes** in the window menu to narrow the list and Compare results. Click **5m** or choose **Last 15 minutes** to restore the full range. The shorter view keeps older posts available in player details.
 
 The board keeps up to **250 people** and **eight distinct posts per person**. Each post expires **15 minutes after its last appearance** and may leave sooner at capacity. Reloading, logging out, disabling Trade or changing profiles clears the board and its hidden list. Your window can reopen with an empty board.
 

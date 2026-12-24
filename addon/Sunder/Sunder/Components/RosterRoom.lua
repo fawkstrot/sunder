@@ -336,6 +336,29 @@ function Core.Components.InstallRosterRoom(G,options)
   local function accessible(v)return not _G.canaccessvalue or _G.canaccessvalue(v)end
   local function text(v)return accessible(v) and type(v)=="string" and not v:find("|K",1,true) and v or ""end
   local function number(v,fallback)return accessible(v) and type(v)=="number" and v or fallback end
+  -- A profile switch skips the individual option setters. Apply the same
+  -- transition once, before the remaining layout notifications arrive.
+  function G:SyncRoomEnabled()
+    local enabled=profile().enabled
+    if enabled==self.roomEnabled then return end
+    self.roomEnabled=enabled
+    self.pendingRoomHide=nil
+    if not enabled then
+      self:CancelRoomOpen()
+      if self.room then self:CloseRoom() end
+      if self.frame then
+        if InCombatLockdown() and self.frame:IsProtected() then self.pendingRoomHide=self.frame
+        else self.frame:Hide() end
+      end
+    end
+    if self.OnRoomEnabledChanged then self:OnRoomEnabledChanged(enabled) end
+    Core.Components.WindowManager:WindowAvailabilityChanged()
+  end
+  function G:FinishRoomHide()
+    local frame=self.pendingRoomHide
+    self.pendingRoomHide=nil
+    if frame and frame==self.frame and not profile().enabled then frame:Hide() end
+  end
   local function notice(v)return G.IsStartupNotice and G:IsStartupNotice(v) or false end
   local function acceptType(id)
     for _,kind in ipairs(options.historyTypes)do if ChatTypeInfo and ChatTypeInfo[kind] and ChatTypeInfo[kind].id==id then return true end end
@@ -683,7 +706,7 @@ function G:ClearRoomLayout(window)
   if window.detachedLayout then window.detachedLayout.dock.keepRoomVisible=nil end
 end
 -- A room in General inherits its viewport. Only a floating shell owns size.
-local function layoutRosterPanel(self,h,width,height,header,pad,size)
+local function layoutRosterPanel(self,h,width,height,header,pad)
   -- Preserve search, filter geometry and scroll while the directory owns the body.
   if self.GuildInfoFullWidth and self:GuildInfoFullWidth() then
     self.panel:Hide()
@@ -691,21 +714,17 @@ local function layoutRosterPanel(self,h,width,height,header,pad,size)
   end
   local hasRoster=not options.hasRoster or options.hasRoster(G)
   local wm=Core.Components.WindowManager
-  local headingSize=wm:MemberListSize()
-  if self.CreateGuildCaption then size=headingSize end
-  local function rosterFont(label)
-    if self.CreateGuildCaption then wm:ApplyMemberFont(label,size) else theme():WorkspaceFont(label,size) end
-  end
+  local size=wm:MemberListSize()
   local panelWidth=hasRoster and (self.compact and 26 or Core.Components.WindowManager:PeopleSidebarWidth(width,h)) or 0
   self.panel:ClearAllPoints();self.panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-header);self.panel:SetPoint("BOTTOMLEFT",h.hubContent,"BOTTOMLEFT");self.panel:SetWidth(math.max(1,panelWidth));self.panel:SetShown(hasRoster)
   self.toggle:ClearAllPoints();self.toggle:SetPoint("TOPLEFT",2,-pad);self.toggle:SetSize(20,20);self.toggle:SetShown(self.compact)
   self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad)
   self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPRIGHT",-pad,-pad)
   for _,label in ipairs({self.guildLabel,self.countLabel})do
-    label:SetHeight(headingSize+4);label:SetWordWrap(false);label:SetJustifyH("LEFT");wm:ApplyMemberFont(label,headingSize)
+    label:SetHeight(size+4);label:SetWordWrap(false);label:SetJustifyH("LEFT");wm:ApplyMemberFont(label,size)
   end
   self.countLabel:SetJustifyH("RIGHT");self.guildLabel:SetTextColor(.58,.62,.68);self.countLabel:SetTextColor(theme():InterfaceAccent())
-  local searchTop=pad+headingSize+8
+  local searchTop=pad+size+8
   local showSearch=not options.showSearch or options.showSearch(G)
   self.search:SetShown(showSearch)
   if not showSearch then
@@ -715,20 +734,17 @@ local function layoutRosterPanel(self,h,width,height,header,pad,size)
   local listTop=searchTop
   if showSearch then
     self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(size+10)
-    local hint,hintSize,hintWidth=self.searchPlaceholder,math.max(10,size-1),math.max(1,panelWidth-pad*2-26)
-    if self.CreateGuildCaption then
-      hintSize=size
-      rosterFont(hint);rosterFont(self.search)
-    else theme():WorkspaceFont(hint,hintSize) end
+    local hint,hintWidth=self.searchPlaceholder,math.max(1,panelWidth-pad*2-26)
+    wm:ApplyMemberFont(hint,size);wm:ApplyMemberFont(self.search,size)
     hint:SetWidth(hintWidth);hint:SetWordWrap(false);hint:SetJustifyH("LEFT")
     hint:SetText(L("Find a member…"))
-    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),hintSize)>hintWidth then hint:SetText(L("Find")) end
+    if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),size)>hintWidth then hint:SetText(L("Find")) end
     listTop=searchTop+size+10+6
   end
   if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end
   local bottom=Core.Components.WindowManager:PeopleListBottomInset()
   self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,bottom)
-  rosterFont(self.empty)
+  wm:ApplyMemberFont(self.empty,size)
   self.empty:SetSize(math.max(1,panelWidth-pad-Core.Components.WindowManager:ScrollRightInset(pad)),math.max(1,height-header-listTop-bottom))
   return panelWidth
 end
@@ -746,11 +762,12 @@ function G:LayoutWindow(window)
   self.layingOut=true
   if not self.panel or self.roomFrame~=window.chatFrame then self:CreatePanel(window)end
   local width,height=self:RoomLayoutSize()
-  local pad,size=theme():BodyPadding(),theme():InterfaceTextSize()
+  local pad=theme():BodyPadding()
   local header=h:HeaderHeight()
+  if self.LayoutGuildNavigation then header=header+self:LayoutGuildNavigation(width,header) end
   self.autoCompact=height<Core.Components.WindowManager:RosterExpandedHeight(h)
   self.compact=self.autoCompact or not profile().rosterShown
-  local panelWidth=layoutRosterPanel(self,h,width,height,header,pad,size)
+  local panelWidth=layoutRosterPanel(self,h,width,height,header,pad)
   local showCaption=not options.showCaption or options.showCaption(G)
   local drawerWidth,replaceChat=0,false
   if self.LayoutGuildInfo then drawerWidth,replaceChat=self:LayoutGuildInfo(panelWidth,header,height)end
@@ -767,9 +784,10 @@ function G:LayoutWindow(window)
       width-panelWidth-drawerWidth,pad,caption~="" and caption or options.title(G),fitCaption)
   else
     local motd=options.subtitle(G)
-    local titleSize=size+2
+    local wm=Core.Components.WindowManager
+    local titleSize=wm:WindowTitleSize()
     local subtitle=self.motdLabel
-    theme():WorkspaceFont(subtitle,size)
+    local size=wm:ApplyMessageFont(subtitle)
     subtitle:SetJustifyH("LEFT")
     local lines=1
     local guidance=options.id=="party" and not self.grouped
@@ -785,9 +803,8 @@ function G:LayoutWindow(window)
     captionHeight=showCaption and (pad+titleHeight+(motd~="" and subtitleGap+subtitleHeight or 0)) or 0
     self.conversationLabel:ClearAllPoints();self.conversationLabel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth+pad,-header-pad)
     self.conversationLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-header-pad);self.conversationLabel:SetHeight(titleHeight)
-    theme():WorkspaceFont(self.conversationLabel,titleSize)
+    wm:ApplyWindowTitle(self.conversationLabel)
     self.conversationLabel:SetJustifyH("LEFT")
-    local font,_,flags=self.conversationLabel:GetFont();if font then self.conversationLabel:SetFont(font,titleSize,flags or "")end
     self.conversationLabel:SetTextColor(.78,.82,.88)
     self.motdLabel:ClearAllPoints();self.motdLabel:SetPoint("TOPLEFT",self.conversationLabel,"BOTTOMLEFT",0,-subtitleGap);self.motdLabel:SetPoint("TOPRIGHT",h.hubContent,"TOPRIGHT",-pad,-subtitleTop)
     self.captionHelp:ClearAllPoints();self.captionHelp:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-header);self.captionHelp:SetSize(math.max(1,width-panelWidth),captionHeight)
@@ -797,7 +814,7 @@ function G:LayoutWindow(window)
     fitCaption(self.conversationLabel,caption~="" and caption or options.title(G),available,titleSize)
     if not guidance then fitCaption(subtitle,motd,available,size) end
   end
-  local top=math.max(0,h:HeaderHeight()-Constants.DOCK_HEIGHT)+captionHeight+(anchor.position=="ABOVE" and extent or 0)
+  local top=math.max(0,header-Constants.DOCK_HEIGHT)+captionHeight+(anchor.position=="ABOVE" and extent or 0)
   self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
   self.column:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT",-drawerWidth,anchor.position=="BELOW" and extent or 0)
   window.tab:SetParent(h.parking)
@@ -842,7 +859,7 @@ end
 function G:SaveHistory(allowPartial)
   if not Core.db or not Core.db.profile or not Core.db.char then return end
   local settings=profile()
-  if not settings then return end
+  if not settings or not self.currentGuild then return end
   if self.restoringHistory and not allowPartial or not settings.remember or not self.frame or self.currentGuild~=options.scope(G) then return end
   local frame=self.frame;local lines={};local bytes=0
   if not frame.GetNumMessages or not frame.GetMessageInfo then return end
@@ -902,18 +919,36 @@ function G:OnNativeMessage(frame)
   self.historyScheduled=true
   C_Timer.After(.2,function()self.historyScheduled=nil;self:SaveHistory()end)
 end
+-- A disabled profile or a temporary identity gap can interrupt a chunk.
+-- Keep the exact cursor and partial-save guard until that same room returns.
+function G:ResumeRoomHistory()
+  local replay=self.restoringHistory
+  if not replay or not replay.resume then return end
+  local resume=replay.resume
+  replay.resume=nil
+  resume()
+end
 function G:RestoreHistory()
-  if self.restoredFrame==self.frame or not profile().remember then return end
+  if not profile().remember then return end
+  if self.restoredFrame==self.frame then return self:ResumeRoomHistory() end
   self.restoredFrame=self.frame
   local saved=Core.db.char[options.historyKey]
   if not saved or saved.key~=self.currentGuild or not saved.lines or not self.frame.BackFillMessage then return end
   local retained={};for _,line in ipairs(saved.lines)do if not notice(text(line[1]))then retained[#retained+1]=line end end
   saved.lines=retained
-  local frame=self.frame;local index=#saved.lines;self.restoringHistory=true
+  local frame,index,replay=self.frame,#saved.lines,{}
+  self.restoringHistory=replay
   local generation=self.historyGeneration or 0
   local function chunk()
-    if generation~=(self.historyGeneration or 0) then return end
-    if self.frame~=frame or self.currentGuild~=options.scope(G) or not profile().enabled or not profile().remember then self.restoringHistory=nil;return end
+    if self.restoringHistory~=replay then return end
+    if generation~=(self.historyGeneration or 0) or self.frame~=frame or self.currentGuild~=saved.key then
+      self.restoringHistory=nil
+      return
+    end
+    if not profile().enabled or not profile().remember or self.currentGuild~=options.scope(G) then
+      replay.resume=chunk
+      return
+    end
     local last=math.max(1,index-11)
     for i=index,last,-1 do
       local person=Utils.restoreChatLine(frame,saved.lines[i])

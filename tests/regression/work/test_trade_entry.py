@@ -33,7 +33,11 @@ assert(page.args.enabled and page.args.moveToTrade)
 assert(page.args.intro and page.args.intro.name:find("/sunder trade",1,true))
 assert(page.args.routingHelp and page.args.routingHelp.name:find("General",1,true))
 assert(not page.args.moveToTrade.disabled())
-assert(options.args.chat.args.guild.args.intro.name:find("book",1,true))
+local guildIntro=options.args.chat.args.guild.args.intro.name
+assert(guildIntro:find("Overview",1,true) and guildIntro:find("Members",1,true)
+  and guildIntro:find("Activity",1,true) and not guildIntro:find("book",1,true))
+assert(page.args.intro.name:find("15 minutes",1,true) and page.args.intro.name:find("right-click",1,true))
+assert(page.args.intro.name:find("Other",1,true),"Trade should explain where to find conversation")
 assert(table.concat(core:GetSettingsPath("tradeChat"),"/")=="chat/trade")
 local home = options.args.home.args
 local button = assert(home.trade)

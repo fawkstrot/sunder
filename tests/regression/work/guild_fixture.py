@@ -93,6 +93,7 @@ RAID_CLASS_COLORS={MAGE={r=.3,g=.7,b=.9},PRIEST={r=1,g=1,b=1},WARRIOR={r=.8,g=.6
 """)
 lua.execute(root.joinpath('Components/RosterRoom.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildChat.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute(root.joinpath('Modules/GuildNavigation.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildCaption.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildInfo.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute(root.joinpath('Modules/GuildDashboard.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)

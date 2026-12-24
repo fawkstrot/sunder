@@ -122,7 +122,8 @@ REGRESSIONS = (
     'work/test_sunder_platform.py',
     'work/test_trade_board.py', 'work/test_trade_channel.py', 'work/test_trade_room.py',
     'work/test_trade_view.py', 'work/test_guild_overview.py', 'work/test_guild_return.py',
-    'work/test_trade_entry.py',
+    'work/test_trade_entry.py', 'work/test_trade_tools.py',
+    'work/test_trade_arrival.py', 'work/test_trade_guild.py', 'work/test_trade_actions.py',
     'work/test_guild_visits.py', 'work/test_guild_activity.py',
 )
 TOOLING = ('test_migration.py', 'test_workflow.py', 'test_release.py', 'test_simulator.py', 'test_runner.py',

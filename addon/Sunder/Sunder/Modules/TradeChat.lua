@@ -70,9 +70,34 @@ end
 
 function T:ResetTradeRoom()
   self:CloseRoom()
+  self.shortTradeAge=nil
   self:ResetTradeChannel()
   self:ResetTradeView()
   wm:WindowAvailabilityChanged()
+end
+
+-- The same content choices belong to a floating Trade room and its main tab.
+function T:AddContentMenu(menu,current)
+  local function available()
+    return current() and self:IsTradeOpen()
+  end
+  local short=self:TradeAgeLimit()==300
+  menu:CreateButton(short and L("Last 15 minutes") or L("Last 5 minutes"),function()
+    if available() and short==(self:TradeAgeLimit()==300) then self:ToggleTradeAge() end
+  end)
+  local watched=self:WatchedTradeItems()
+  if #watched>0 then
+    local items=menu:CreateButton(L("Stop watching"))
+    if items and items.CreateButton then
+      for _,item in ipairs(watched) do
+        local id=item.id
+        items:CreateButton(item.label,function()
+          if available() and self:IsWatchedItem(id) then self:ToggleWatchedItem(id) end
+        end)
+      end
+    end
+  end
+  if menu.CreateDivider then menu:CreateDivider()end
 end
 
 function T:OnDisable()
@@ -130,7 +155,7 @@ Core:RegisterFeature("tradeChat",{name="Trade",order=14,buildOptions=function()
       end},
     open=T:RoomOpenOption(2),
     intro={type="description",order=2.2,hidden=disabled,
-      name="Use /sunder trade to browse recent posts by player. Repeats update the count. Select a player to see their other offers."},
+      name="Use /sunder trade to browse the last 15 minutes. Offers appear first. Find conversations under Other. Click a row for that player’s posts or right-click for actions. Star items to watch them on this character."},
     moveToTrade={type="toggle",name="Move Trade messages to the board",order=3,disabled=disabled,
       desc="Turn this off to keep a copy in General.",
       get=function()return profile().moveToTrade end,set=function(_,value)profile().moveToTrade=value end},

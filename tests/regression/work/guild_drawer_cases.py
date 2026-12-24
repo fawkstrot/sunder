@@ -13,7 +13,9 @@ local function check(button)
   local width=button:GetWidth()+bottom.x-top.x
   local height=button:GetHeight()+top.y-bottom.y
   assert(width>0 and width<=button:GetWidth() and height>0 and height<=button:GetHeight())
-  assert(top.x==-bottom.x and top.y==-bottom.y and label.justifyV=="MIDDLE")
+  local tail=button.counter or button.dot
+  local gap=tail and tail:IsShown() and tail:GetWidth()+4 or 0
+  assert(math.abs(top.x+bottom.x+gap)<.01 and top.y==-bottom.y and label.justifyV=="MIDDLE",button:GetText())
 end
 G.room.minimized=false
 G.room.hub:Show()
@@ -39,7 +41,7 @@ local previous=useGuildRosterFixture({member})
 for _,width in ipairs({560,850})do
   G.room.hub:SetWidth(width)
   G:SetGuildDashboardTab("members")
-  for _,button in ipairs(p.tabs)do check(button)end
+  for _,button in pairs(G.guildTabs)do check(button)end
   for _,button in ipairs(p.sortButtons)do check(button)end
   for _,button in ipairs(p.scopes)do check(button)end
   check(p.myZone)

@@ -592,6 +592,7 @@ function Manager:ShowRoomMenu(owner)
         or isOpen(host) and L("Floating") or L("Closed")
       local count=live and select(2,roomState(room)) or 0
       local suffix=count>0 and ("  ·  "..self:UnreadMessageText(count)) or ""
+      if controller and controller.watchSignal then suffix="  ·  "..L("Watched item") end
       menu:CreateButton(room.label.."  ·  "..state..suffix,function()
         if current() then openRoom(id,host,controller,saved) end
       end)
@@ -642,6 +643,9 @@ local function tooltip(button)
       end
     end
   end
+  if button.controller and button.controller.watchSignal then
+    GameTooltip:AddLine(L("New offer for a watched item"),1,.8,.4)
+  end
   Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
   GameTooltip:Show()
 end
@@ -651,14 +655,29 @@ local function styleTab(button)
   local hover=button.hovered
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
   local active=button.host and button.host.inMain and not button.launcher
-  if button.roomMark and button.roomMark:IsShown() then Manager:StyleTitleIcon(button.roomMark,hover) end
+  -- For membership rooms the color answers "am I in this group?".
+  -- The icon independently marks a live receiver, including solo history.
+  local quiet=button.launcher
+  if button.roomID=="party" and button.controller then
+    quiet=not button.controller.grouped and not active and button.unreadCount==0
+  elseif button.roomID=="guild" and button.controller then
+    quiet=false -- The room list already requires membership.
+  end
+  if button.roomMark and button.roomMark:IsShown() then
+    local icon=button.roomMark
+    Manager:StyleTitleIcon(icon,hover)
+    if quiet and not hover then
+      icon:SetVertexColor(.72,.77,.83)
+      icon:SetAlpha(icon:GetAlpha()*.56)
+    end
+  end
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
   Manager:StyleTitleLine(button,active,padding,padding,
     accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
   button.hoverWash:SetShown(Core.db.profile.chatHoverWash and hover or false)
   if Manager:StyleUnreadTab(button.badge,label) then return end
-  if button.launcher then
-    if hover then label:SetTextColor(.81,.84,.88) else label:SetTextColor(.60,.63,.68) end
+  if quiet then
+    if hover then label:SetTextColor(.81,.84,.88) else label:SetTextColor(.45,.48,.52) end
   elseif hover then
     label:SetTextColor(1,.95,.82)
   elseif accent then
@@ -666,7 +685,7 @@ local function styleTab(button)
   else
     label:SetTextColor(1,.88,.67)
   end
-  label:SetAlpha(button.pressed and .72 or button.launcher and not hover and .9 or 1)
+  label:SetAlpha(button.pressed and .72 or quiet and not hover and .9 or 1)
 end
 
 local function newTab(parent,launcher)
@@ -723,12 +742,16 @@ local function prepareTab(manager,room,parent,size)
   end
   button.roomID,button.host,button.controller,button.openLabel=room.id,host,room.controller,openLabel
   button.savedGroup=saved
-  if button.hovered and (renamed or countChanged or
+  local signal=room.controller and room.controller.watchSignal
+  local signalChanged=button.watchSignal~=signal
+  button.watchSignal=signal
+  if button.hovered and (renamed or countChanged or signalChanged or
       not launcher and room.id=="guild" and button.hoverPresence~=room.controller:GuildCountText()) then
     manager:RefreshOwnedTooltip(button,tooltip)
   end
   local pad=manager.MINIMIZED_TAB_PADDING
   button.reserve=unread>0 and button.badge:GetWidth()+pad or 0
+  if signal then button.reserve=16 end
   button.naturalWidth=math.max(manager.MINIMIZED_TAB_MIN_WIDTH,button.textWidth+pad*2+button.reserve)
   return button
 end
@@ -760,6 +783,8 @@ local function placeTab(manager,button,x,parent,markWidth)
     font:SetWidth(math.max(1,width-pad*2-reserve-markWidth))
     font:SetJustifyH(reserve+markWidth>0 and "LEFT" or "CENTER")
   end
+  local star=manager:RoomWatchStar(button,button.watchSignal and width>=button.textWidth+pad*2+reserve)
+  if star then star:SetPoint("RIGHT",button,"RIGHT",-pad,0) end
   styleTab(button)
   if not button:IsShown() then button:Show() end
   return x+width

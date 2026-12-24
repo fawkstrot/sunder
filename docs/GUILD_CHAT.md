@@ -6,11 +6,11 @@ Pressing Enter with Guild Chat selected starts in Guild every time, including af
 
 ## The room
 
-The room owns one native chat slot named Guild Chat and receives GUILD messages there. If a saved room loses its Guild subscription, Sunder repairs it on open and after native chat settings refresh. While the room is open, including when minimized, General hides duplicate Guild messages only while the room's receiver is ready. General keeps its saved subscriptions and resumes displaying Guild messages when the room closes or cannot receive them. Other windows keep their own filters and delivery. Native rendering, hyperlinks, commands and sending remain in charge. Creating a new slot or attaching protected geometry waits for combat to finish. An existing unprotected room can open during combat.
+The room owns one native chat slot named Guild Chat and receives GUILD messages there. If a saved room loses its Guild subscription, Sunder repairs it on open and after native chat settings refresh. While the room is open, including when minimized, General hides duplicate Guild messages only while the room's receiver is ready. General keeps its saved subscriptions and resumes displaying Guild messages when the room is disabled or cannot receive them. Other windows keep their own filters and delivery. Native rendering, hyperlinks, commands and sending remain in charge. Creating a new slot or attaching protected geometry waits for combat to finish. An existing unprotected room can open during combat.
 
-Floating Guild Chat uses the same header controls as Whispers. When you select Guild beside General, the main window supplies the header and its menu includes Guild actions. In a floating window, drag the title or an empty part of the title bar. The header offers the roster, window menu, collapse and Close. Open the book beside the guild name for Guild info. Use the window menu for settings. **Arrange window** contains minimize, directional collapse and maximize or restore size. Collapse uses WindowManager's shared cancelable geometric clip and preserves the expanded geometry. The shared corner resize handle is available outside global edit mode. A window lock prevents both movement and resizing, including maximize. The room is hard-clamped to screen. Ellesmere Edit UI registers this actual room root once, with size/position save/discard, minimized-state restoration and a Guild Chat settings link. The hidden native slot is excluded from duplicate movers. Shared fonts, accent, horizontal background fades and the 8 px body inset apply. Header metrics remain separate. One continuous body surface spans the message and roster columns.
+Floating Guild Chat uses the same header controls as Whispers. When you select Guild beside General, the main window supplies the header and its menu includes Guild actions. In a floating window, drag the title or an empty part of the title bar. The header offers the roster, window menu, collapse and Minimize to General. Use **Chat**, **Overview**, **Members** and **Activity** in both floating and docked Guild Chat. Use the window menu for settings. **Arrange window** contains minimize, directional collapse and maximize or restore size. Collapse uses WindowManager's shared cancelable geometric clip and preserves the expanded geometry. The shared corner resize handle is available outside global edit mode. A window lock prevents both movement and resizing, including maximize. The room is hard-clamped to screen. Ellesmere Edit UI registers this actual room root once, with size/position save/discard, minimized-state restoration and a Guild Chat settings link. The hidden native slot is excluded from duplicate movers. Shared fonts, accent, horizontal background fades and the 8 px body inset apply. Header metrics remain separate. One continuous body surface spans the message and roster columns.
 
-The header close button hides the room while retaining its native recipient and history. Click the dim **Guild** shortcut beside General to reopen it in the main window. The minus button puts Guild on a live tab. **Collapse upward** and **Collapse downward** keep the header interactive. After maximizing, choose **Restore window size** to return to the previous dimensions. Room position, expanded size, minimized/maximized status and restore geometry are stored per character. The native tab is parked out of the visible dock. If the managed source is externally docked, layout returns it to the room. Keep the managed slot and its name reserved for Guild Chat. Startup verifies both the slot ID and the name before attaching.
+Use the minus button to put Guild on a live tab beside General. Click **Guild** to return or **Pop out room** to restore the floating window. Guild has no X or **Close room** command during membership. A previously closed Guild window with a valid saved chat slot returns as a minimized tab once membership is available. Leaving the guild removes it. A short delay reading the guild name keeps the current chat and your place. A profile with Guild disabled hides the room, just like turning the setting off. **Collapse upward** and **Collapse downward** keep the header interactive. After maximizing, choose **Restore window size** to return to the previous dimensions. Room position, expanded size, minimized/maximized status and restore geometry are stored per character. The native tab is parked out of the visible dock. If the managed source is externally docked, layout returns it to the room. Keep the managed slot and its name reserved for Guild Chat. Startup verifies both the slot ID and the name before attaching.
 
 ## A living roster
 
@@ -22,23 +22,29 @@ The header close button hides the room while retaining its native recipient and 
 - Outside combat, unlock Guild and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Guild remembers separate roster widths in the main window and its floating window.
 - Short windows compact the roster. Choose **Show members** to make room for it. Clicking the member count on a collapsed header restores the room and reveals the roster.
 
-Officer notes are discarded at the API boundary and never stored. The live roster and public notes stay in memory for the session. Overview saves a limited [roster snapshot](#since-your-last-visit). No automatic roster editing, invitations, inspect requests or messages occur.
+Officer notes are discarded at the API boundary and never stored. The live roster and public notes stay in memory for the session. Activity saves a limited [roster snapshot](#since-your-last-visit). No automatic roster editing, invitations, inspect requests or messages occur.
 
 ## Guild information and member cards
 
-Click the **open book** beside the guild name or choose **Show guild information** in the window menu. **More** opens a long message of the day. Chat keeps receiving messages while you read.
+Use the tabs to switch views. Guild Chat keeps receiving messages and holds your draft while you read.
 
 ### Overview
 
-The message of the day and **Guild information** come from separate fields in WoW. Guild information shows the guild’s public description when available. Click a recognized web address or Discord invite in either field to select it for **Ctrl+C**. Sunder checks the address and leaves your browser closed. The guild tabard appears when the client supplies it and there’s room. Your rank appears beside the guild name or below the tabs in a narrow view.
+Click **Online**, **Offline** or **Members** to open the corresponding directory. Class bars show the proportion online in each class. Select a class to see where its members are online. Select a location to compare the number of players in each class there. Choose both in either order to open **Members** with the matching players. Click a selected row again to open just that group, or choose **Clear** to start over. A class with nobody online opens its full list immediately.
 
-Choose a name under **Online favorites** to open a card. **All favorites** opens Members with your starred guildmates, including those offline. Guild and Whispers share your stars on this character.
+Overview includes your rank when available. Choose **More** to read the full message of the day. Scroll down for the public description under **Guild information**. Click a recognized web address or Discord invite in the expanded message or description to select it for **Ctrl+C**. Sunder leaves your browser closed.
+
+### Activity
+
+Select an online favorite to open their card. **All favorites** opens Members with your starred guildmates, including those offline. Guild and Whispers share your stars on this character.
+
+When guildmates have current [Trade offers](TRADE.md#find-guildmates), **View offers** opens their listings outside combat. The count includes each visible advertiser once, even if they posted several offers. Conversation on the Trade channel does not qualify as an offer. A guildmate’s crest can still appear beside their reply.
 
 ### Since your last visit
 
-The first time you view Overview with a complete roster, Sunder saves a starting point quietly. On a later visit, look for newly listed members, promotions and the highest ten-level milestone each member crossed. **Show all** expands the first three results. Select a name for details. **Back to Overview** returns to the list.
+Your first visit to **Activity** with a complete roster saves a starting point quietly. A steady dot on Activity signals changes since then. Opening Overview leaves the dot alone. Activity needs a complete roster to update the comparison.
 
-Sunder compares once per visit. Switching tabs inside Guild info or opening a card keeps the results. Hiding Guild info ends the visit. Background updates and incomplete rosters leave the saved comparison point alone.
+Look for new members, promotions and the highest ten-level milestone each member crossed. **Show all** expands the first three results. Select a name for details. **Back to Activity** keeps this visit’s results and your place. If the dot lights up while you read, tap **Activity** itself to start a new comparison, even from a member card. Leaving Activity for another tab and returning also starts a new visit.
 
 Each character keeps one snapshot for the current guild and realm, up to 10,000 members. It contains full character names, levels, rank names and rank positions. Notes, online status, character IDs and earlier snapshots stay out of it. A confirmed guild change or departure clears it.
 
@@ -46,7 +52,7 @@ These are differences between two rosters. A rename can look like a new member. 
 
 ### Members
 
-- Click an online, offline or total count, a class or a location to see matching **Members**. Search the directory, switch between **Everyone**, **Online** and **Offline**, or use the star to narrow results to favorites. **My zone** shows online members in your current zone. Toggle it off to restore your previous location and presence filters. **Clear filters** resets the search and filters. Sort by name, level, rank or location. Click the same heading again to reverse the order.
+- Search the directory, switch between **Everyone**, **Online** and **Offline**, or use the star to narrow results to favorites. **My zone** shows online members in your current zone. Toggle it off to restore your previous location and presence filters. Combine these with **Near my level** to find members within three levels of you. At a confirmed level cap, **Max level** shows only members at the cap. **Clear filters** resets the search and filters. Sort by name, level, rank or location. Click the same heading again to reverse the order.
 - Select a member to open a full-size card. **Back to Members** keeps your search, filters and sort order and returns to the same row position when the member still matches. Otherwise it restores the previous scroll position as far as the list allows.
 
 ### Member cards and alerts
@@ -70,7 +76,7 @@ Guildmates can use ordinary WoW chat without installing Sunder. Cards add no his
 
 ### Catch up after reading Guild info
 
-**Back to chat** counts incoming guild messages you missed while chat was covered. Returning to visible chat clears the room count. If you were following the latest messages, you return to the bottom. Choose **First new** beside the book to read from the first missed message still available.
+The gold count on **Chat** tracks incoming guild messages while the conversation is covered. Returning to visible chat clears the room count. If you were following the latest messages, you return to the bottom. Choose **First new** above the conversation to read from the first missed message still available.
 
 If you were reading older messages, you keep your place. The count beside **Jump to latest** tracks arrivals since you scrolled up, independently of the room count. Use **First new** there to resume at the divider or **Jump to latest** to go straight to the bottom.
 
@@ -187,4 +193,6 @@ Choose **Pop out room** to float Guild Chat. To put it back on the row, click th
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 
-A single bronze divider separates the announcement from the sections below it. Headings and spacing separate those sections. Overview places Class presence and Where members are side by side when typography and width permit, stacking them in narrow windows. Presence bars show the online fraction of each class. Offline-only classes are quieter. Location rows show up to three class-colored member names and a remaining count, with click-through to the full filtered directory. Members adds a contextual result count and subtle alternating rows. All scrolling remains clipped and pooled.
+Overview shows online and total counts by class. Select a location to switch to local class counts. Members shows the number of results for your filters.
+
+Live checks on WoW Forever are pending for tab navigation, roster updates, unread catch-up and the Trade shortcut.

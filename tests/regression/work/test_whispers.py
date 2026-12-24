@@ -60,7 +60,8 @@ do
  assert(not actions["Open Whispers"] and not actions["Move to Whispers"],"Whispers offered itself as a destination")
  assert(actions["New whisper group"] and not parents["Whisper groups"],"Only choice needs an extra submenu")
  local reply,detach=assert(actions["Reply to this person"]),assert(actions["Detach selected conversation"])
- assert(actions["Close window"] and not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Reply:IsShown())
+ assert(not actions["Close window"] and actions["Minimize to General"],"primary Whispers can only minimize")
+ assert(not W.hubActionButtons.Detach:IsShown() and not W.hubActionButtons.Reply:IsShown())
  W.selected=nil
  reply();detach()
  assert(not W.selected and W.records[bob].placement=="hub","stale conversation menu acted on prior selection")

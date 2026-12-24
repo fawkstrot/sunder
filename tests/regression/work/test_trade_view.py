@@ -7,6 +7,7 @@ local modules={TradeChat=T,TextProcessing={},ChatCopy={}}
 local previous=Core.GetModule
 function Core:GetModule(name,...) return modules[name] or previous(self,name,...) end
 function T:GetBoard() return self.board end
+function T:IsTradeOpen()return true end
 function T:TradeChannelStatus() return self.status or "joined" end
 function RegionalUniqueNamesEnabled()return true end
 local m=getmetatable(UIParent).__index
@@ -18,7 +19,7 @@ end
 function click(b) b:GetScript("OnClick")(b,"LeftButton") end
 function press(b) b:GetScript("OnMouseDown")(b,"LeftButton") end
 """)
-for path in ("Whitelist", "Modules/TextProcessing", "Modules/TradeView"):
+for path in ("Whitelist", "Modules/TextProcessing", "Modules/TradeTools", "Modules/TradeArrival", "Modules/TradeActions", "Modules/TradeView"):
     lua.execute((root / (path + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
 lua.execute("""
 assert(T.LayoutTradeBoard,"Missing Trade board surface")
@@ -75,9 +76,9 @@ local b=Core.Components.NewTradeBoard()
 T.board=b
 v.list={}
 function send(name,text)
- local s,p,k=b:Observe(name,nil,text,clock)
+ local s,p,k,previous=b:Observe(name,nil,text,clock)
  assert(s)
- T:TradeBoardChanged(s,p,k)
+ T:TradeBoardChanged(s,p,k,previous)
  return s,p
 end
 function query(text)
@@ -117,23 +118,34 @@ function GameTooltip:Hide() owner=nil;shown=false end
 function GameTooltip:AddLine(text) tips[#tips+1]=text end
 for i=1,100 do send("New Seller","WTS ore 99g") end
 drain()
-assert(v.rows[1].post==anchor and v.new:IsVisible() and v.new:GetText():find("1"))
-v.new:GetScript("OnEnter")(v.new)
-assert(tips[1]=="1 new")
+assert(v.rows[1].post==anchor and v.list[1].seller.name=="New Seller" and #v.list==24,
+ "new arrivals must insert above a preserved reading anchor")
+assert(not v.new and not v.buffered,"manual refresh button still owns the board")
+row:GetScript("OnEnter")(row)
+assert(tips[1]==row.seller.name)
 send("Another Seller","WTS ore 3g");drain()
-assert(v.new:GetText()=="2 new" and shown and owner==v.new and tips[1]=="2 new","stale pending offer tooltip")
+assert(v.list[1].seller.name=="Another Seller" and shown and owner==row and tips[1]==row.seller.name,
+ "inserting above a hovered row changed the tooltip")
 click(row)
-assert(not shown,"pending offer tooltip survived entering a seller")
+assert(not shown,"hovered offer tooltip survived entering a seller")
 assert(v.detail and v.back:IsVisible())
 send("Next Seller","WTS ore 7g")
 drain();click(v.back)
-assert(v.scroll:GetVerticalScroll()==y and v.rows[1].post==anchor)
-click(v.new)
+assert(v.scroll:GetVerticalScroll()==y+3*v.rowHeight and v.rows[1].post==anchor)
+v.scroll:GetScript("OnMouseWheel")(v.scroll,100)
 assert(v.scroll:GetVerticalScroll()==0 and v.rows[1].seller.name=="Next Seller")
 v.scroll.hovered=true
 send("A Buyer","WTB ore")
 drain()
-assert(v.rows[1].seller.name=="Next Seller" and v.new:IsVisible())
+assert(v.rows[1].seller.name=="A Buyer" and v.scroll:GetVerticalScroll()==0,"hover froze live results")
+assert(select(5,row.pitch:GetPoint())>select(5,row.name:GetPoint()),"original offer must lead each row")
+assert(row.arrivalID==row.post.id and row.meta:GetText()=="New","live arrival not identified")
+row:GetScript("OnUpdate")(row,.2)
+assert(row.arrivalEdge:IsShown() and not row.slideDuration)
+row:GetScript("OnUpdate")(row,3)
+assert(not row.arrivalID and not row.arrivalEdge:IsShown() and row.meta:GetText()=="Now")
+send("A Buyer","WTB ore");drain()
+assert(not row.arrivalID,"repeat restarted the arrival cue")
 v.scroll.hovered=false
 query("amber 3g")
 assert(#v.list==1 and row.post==p)
@@ -149,8 +161,30 @@ do
   assert(v.scroll:GetHeight()>=v.rowHeight,"large padding obscures even the first offer")
   assert(row.meta:GetStringWidth()<=row.meta:GetWidth() and row.name:GetStringWidth()<=row.name:GetWidth())
   assert(v.search:GetWidth()>=70)
+  local prev=p.count
+  p.count=123456789
   click(row)
+  local meta=v.posts[1].meta
+  assert(meta:GetStringWidth()<=meta:GetWidth() and meta:GetText():find("Now",1,true),
+    "the repeat count clipped the detail timestamp")
+  p.count=prev
   assert(v.scroll:GetHeight()>=v.metaSize+11+v.size+4,"detail must show first message line")
+  if member==24 then
+   local item=p.items[1]
+   local label=item.label
+   item.label="[Extraordinary Flask of Supreme Power]"
+   T:LayoutTradeBoard()
+   local compare=v.posts[1].items[1]
+   local text=compare:GetFontString()
+   assert(text:GetStringWidth()<=compare:GetWidth()-6 and text:GetText():find("^Compare ") and text:GetText():sub(-3)=="…",
+     "a long item clipped the Compare action")
+   compare:GetScript("OnEnter")(compare)
+   assert(owner==compare and tips[1]=="Compare "..item.label,"missing full item on hover")
+   item.label=label
+   T:LayoutTradeBoard()
+   assert(not shown and text:GetText()=="Compare [Amber]","stale truncated label after rebind")
+   compare:GetScript("OnLeave")(compare)
+  end
   assert(v.who:GetWidth()>=v.who:GetStringWidth() and v.hide:IsVisible() and v.whisper:IsVisible())
   assert(v.whisper:IsEventRegistered("PLAYER_REGEN_DISABLED") and v.whisper:IsEventRegistered("PLAYER_REGEN_ENABLED"))
   combat=true
@@ -164,7 +198,7 @@ do
   v.scroll.hovered=true
   send("Market "..string.char(65+member%26),"WTS "..link.." iron")
   drain()
-  assert(v.new:IsVisible() and v.search:GetWidth()>=70 and v.more:IsVisible())
+  assert(v.rows[1].seller.name:find("Market") and v.search:GetWidth()>=70 and v.more:IsVisible())
   assert(v.scroll:GetHeight()>=v.rowHeight,"new offers cue crowded out the first result")
   v.scroll.hovered=false
   click(v.back)
@@ -193,6 +227,23 @@ do
 end
 click(v.filters.sell);assert(row.compare:IsShown())
 assert(row.pitch:GetText():find("|cff",1,true),"linked item lacks contrast")
+assert(row.watch:IsVisible() and row.watch.itemID==19 and not row.watch.actionSelected)
+click(row.watch)
+assert(T:IsWatchedItem(19) and row.watch.actionSelected and v.filters.watched:IsShown())
+click(v.filters.watched)
+assert(v.scope=="watched" and #v.list==1 and row.post==p,"exact watched filter failed")
+click(v.filters.sell)
+local priorMenu=T.TradePlayerMenu
+local rightClick
+function T:TradePlayerMenu(owner,seller,post)rightClick=post end
+press(row);row:GetScript("OnClick")(row,"RightButton")
+assert(rightClick==p and not v.detail,"right-click opened details")
+rightClick=nil
+row.compare:GetScript("OnClick")(row.compare,"RightButton")
+assert(rightClick==p and not v.itemID,"right-click followed Compare")
+T.TradePlayerMenu=priorMenu
+click(row.watch)
+assert(not T:IsWatchedItem(19) and not row.watch.actionSelected and not v.filters.watched:IsShown())
 -- The same item in a different scope is a distinct comparison, too.
 query(link)
 assert(v.itemID==19 and #v.list==1 and v.scope=="sell")
@@ -203,10 +254,14 @@ assert(v.itemID==19 and #v.list==1 and v.scope=="sell" and v.search:GetText()=="
 query("amber 3g")
 row:GetScript("OnEnter")(row)
 assert(tips[1]==s.name and tips[2]:find("discord.gg/Example",1,true))
+assert(tips[2]=="WTS [Amber] 3g each discord.gg/Example",
+  "the noninteractive tooltip should not measure the hidden link payload")
 row:GetScript("OnLeave")(row)
 click(row)
 assert(v.detail==s and v.posts[1].pitch:GetText():find("3g each") and v.posts[2]:IsShown())
+assert(v.posts[1].items[1].watch:IsVisible(),"missing individual watch action")
 assert(not v.posts[1].meta:GetText():find("posts"))
+assert(not v.posts[1].meta:GetText():find("WTS"),"the ad already says WTS")
 v.hide:GetScript("OnEnter")(v.hide)
 assert(tips[1]=="Hide · "..name)
 b:SetHidden(s.key,true);T:LayoutTradeBoard()
@@ -265,7 +320,7 @@ assert(row.pitch:GetText():sub(-3)=="…" and row.pitch:GetStringWidth()<=row.pi
  "a cut-off ad should clearly indicate more text")
 assert(p.display:find("discord.gg/Example",1,true),"preview lost full text")
 resize(680,430)
-assert(row.pitch:GetText():find("discord.gg/Example",1,true) and row.pitch:GetText():find("|cff",1,true),
+assert(row.pitch:GetText():find("discord.gg/ExAmple",1,true) and row.pitch:GetText():find("|cff",1,true),
  "wider row did not restore item color and text")
 resize(280,220)
 local fonts=Core:GetModule("Fonts")
@@ -292,6 +347,8 @@ resize(560,245)
 click(v.clear)
 send("Fresh Smith","WTS |Hitem:29|h[Only]|h")
 drain();assert(not row.compare:IsShown())
+send("Fresh Smith","WTS |Hitem:29|h[Only]|h 4g")
+drain();assert(not row.compare:IsShown(),"two prices from one person advertised a competing player")
 for i=1,6 do send("Amber "..string.char(64+i),"WTS amber ore 1g") end
 drain();query("amber");click(v.filters.sell)
 v.scroll:GetScript("OnMouseWheel")(v.scroll,-3)
@@ -323,7 +380,7 @@ assert(#v.list==1 and row.seller==s)
 click(row);click(v.hide)
 assert(changes==2 and not s.hidden)
 click(v.clear);query("Elle")
-send(name,string.rep("long ad ",120))
+send(name,"WTS "..string.rep("long ad ",120))
 drain();click(row)
 assert(v.posts[1].pitch:GetHeight()>v.scroll:GetHeight())
 -- A blacklist edit can remove just the selected post from a live seller.
@@ -369,7 +426,10 @@ for i=1,100 do
  send(advertiser.name,offer.raw);drain()
 end
 assert(first.seller==advertiser and first.post==offer and offer.count==101)
-assert(first.meta:GetText():find("101",1,true) and layouts==before,"identical offers rebuilt the entire board")
+first:GetScript("OnEnter")(first)
+assert(tips[3]:find("101",1,true) and not first.meta:GetText():find("101",1,true) and layouts==before,
+ "repeats belong in the tooltip, without rebuilding")
+first:GetScript("OnLeave")(first)
 click(first)
 before=layouts
 send(advertiser.name,offer.raw);drain()
@@ -467,18 +527,23 @@ assert(v.ticker and #v.list==1)
 clock=1101;send("Second Smith","WTS gear");drain()
 clock=1901;send("Second Smith","WTS gear");drain()
 assert(#v.list==1 and v.list[1].seller.name=="Second Smith" and v.list[1].post.count==2)
--- Keep the pointer over gear while the board buffers a different offer.
+-- Keep the pointer over gear while a new offer replaces it.
 v.scroll.hovered=true
 first:GetScript("OnEnter")(first)
 press(first)
 before=layouts
 send("Second Smith","WTS gear");drain()
-assert(layouts==before and tips[3]:find("×3",1,true),"stationary tip missed repeat")
+assert(layouts==before and tips[3]:find("Posted 3 times",1,true),"stationary tip missed repeat")
 clock=1962;send("Second Smith","WTS ore");drain()
-assert(first.held==first.post.id and tips[2]=="WTS gear" and tips[3]:find("1m ago") and tips[3]:find("2 posts"),
- "buffered offer left stale age or post count")
+assert(first.held~=first.post.id and first.post.raw=="WTS ore" and not shown,
+ "a held offer froze the board or kept a stale tooltip")
+click(first);assert(not v.detail,"the later post captured a pending click")
+first:GetScript("OnEnter")(first)
+assert(tips[2]=="WTS ore" and tips[3]:find("2 posts"))
 clock=2000;send("Second Smith","WTS gear");drain()
 clock=2863;T:LayoutTradeBoard()
+assert(first.post.raw=="WTS gear" and not shown,"expired row kept a stale tooltip")
+first:GetScript("OnEnter")(first)
 assert(shown and owner==first and tips[3]:find("14m ago") and not tips[3]:find("posts"),"expired sibling still counted")
 GameTooltip:SetOwner(v.search)
 send("Second Smith","WTS gear");drain()
@@ -489,10 +554,174 @@ send("Second Smith","WTS gear");drain()
 T:LayoutTradeBoard()
 assert(not shown and #tips==0,"board reopened a dismissed tooltip")
 first:GetScript("OnEnter")(first)
+press(first)
 clock=3764;send("Third Smith","WTS cloth");drain()
 assert(not shown and first.seller.name=="Third Smith","recycled row kept a stale tooltip")
 click(first)
 assert(not v.detail,"held press transferred to another seller")
+-- A short view is a reversible filter. Keep older detail and use an older
+-- matching post when the latest post by the same person is unrelated.
+query("")
+clock=4066
+T:ToggleTradeAge()
+assert(#v.list==0 and b:HasOffers(clock),"age filter destroyed retained ads")
+local newest=send("Third Smith","WTS "..link.." 9g")
+drain()
+assert(#v.list==1 and row.seller==newest)
+assert(v.short:IsVisible())
+v.short:GetScript("OnEnter")(v.short)
+assert(tips[1]:find("5 minutes",1,true) and tips[1]:find("15 minutes",1,true),"time control needs the action on hover")
+v.short:GetScript("OnLeave")(v.short)
+local busy=layouts
+for i=1,100 do send("Third Smith",newest.posts[1].raw);drain() end
+assert(layouts==busy and newest.posts[1].count==101,"busy view re-sorted every identical post")
+click(row)
+assert(#v.order==2 and v.posts[2].pitch:GetText()=="WTS cloth","short view lost seller history")
+click(v.back)
+query("cloth")
+assert(#v.list==0)
+send("Third Smith","WTS cloth");drain()
+assert(#v.list==1 and row.post.count==2 and not row.arrivalID,"a repeated older offer didn't reenter the five-minute filter quietly")
+query("")
+click(v.short)
+assert(not v.short:IsVisible() and T:TradeAgeLimit()==900)
+function T:IsGuildSeller(seller)return seller.name=="Third Smith" end
+send("Other Seller","WTS ore 11g");drain()
+local activeOffer=row.post
+row:GetScript("OnUpdate")(row,1.4)
+send("Third Smith","WTS "..link.." 8g");drain()
+assert(v.rows[2].post==activeOffer and v.rows[2].arrivalTime==1.4 and v.rows[2].meta:GetText()=="New","a second batch canceled or replayed a live cue")
+v.rows[2]:GetScript("OnUpdate")(v.rows[2],1.7)
+assert(not v.rows[2].arrivalID and row.arrivalID,"consecutive arrivals must finish independently")
+T:ShowGuildTradeFilter()
+assert(#v.list==1 and row.crest:IsShown() and row.seller.name=="Third Smith")
+click(v.filters.all)
+assert(#v.list==2 and row.crest:IsShown() and not v.rows[2].crest:IsShown(),"recycled the wrong guild crest")
+function GetPlayerInfoByGUID(guid)if guid=="Player-1-42" then return "Mage","MAGE" end end
+-- Stale presses stay tied to each mouse button even when a second
+-- button is pressed after the live board replaced the row.
+T.tradeBoard=b
+local function receive(who,text)
+  local s,p,kind=b:Observe(who,nil,text,clock)
+  T:ObserveTradeWatch(s,p,kind)
+  T:TradeBoardChanged(s,p,kind)
+  drain()
+  return s,p
+end
+receive("One Merchant","WTS "..link.." 6g")
+press(row.watch)
+local rock="|Hitem:21|h[Rock]|h"
+receive("Two Merchant","WTS "..rock.." 3g")
+row.watch:GetScript("OnMouseDown")(row.watch,"RightButton")
+click(row.watch)
+assert(not T:IsWatchedItem(21),"right press redirected a held left press")
+click(row.watch)
+assert(T:IsWatchedItem(21))
+local _,unseen=receive("Two Merchant","WTS "..rock.." 4g")
+receive("Two Merchant","WTS "..rock.." 5g newest")
+assert(T:HasTradeMatches())
+query("newest");click(v.filters.watched)
+assert(#v.list==1 and unseen.pendingWatches and T.watchSignal,"query hid one match but canceled its alert")
+query("")
+assert(not T:HasTradeMatches() and not T.watchSignal)
+click(v.clear)
+T:ToggleWatchedItem(21)
+local ss=receive("Three Merchant","WTS "..rock)
+receive("Three Merchant","WTS "..link)
+receive("Three Merchant","Looking for work")
+click(row)
+local second=v.posts[2]
+assert(second.post.items[1].id==19)
+press(second)
+table.remove(ss.posts,2)
+T:LayoutTradeBoard()
+assert(second.post.items[1].id==21)
+opened=nil
+activate(second,"item:21","[Rock]","LeftButton")
+assert(not opened,"held hyperlink activated terms the user did not press")
+press(second)
+activate(second,"item:21","[Rock]","LeftButton")
+assert(opened=="item:21")
+click(v.back)
+local seller=b:Observe("Color Test","Player-1-42","WTB gear",clock)
+T:LayoutTradeBoard()
+assert(row.seller==seller and row.name.textColor[1]==RAID_CLASS_COLORS.MAGE.r)
+click(row)
+assert(v.who.textColor[1]==RAID_CLASS_COLORS.MAGE.r)
+click(v.back)
+send("Blank Color","WTB gear");drain()
+assert(row.name.textColor[1]~=RAID_CLASS_COLORS.MAGE.r,"unknown player borrowed the last class")
+-- Trade keeps chatter accessible after all eligible offers. An unrelated
+-- response cannot bump the earlier offer or inflate watched / guild counts.
+do
+  clock=5100
+  click(v.clear)
+  resize(680,430)
+  T:ToggleWatchedItem(21)
+  local third,ad=receive("Third Smith","WTS "..rock.." 5g")
+  local fourth,wtb=receive("Fourth Smith","WTB "..rock.." 2g")
+  click(v.filters.watched)
+  assert(not T.watchSignal)
+  click(v.filters.all)
+  local _,thanks=receive("Third Smith","thanks!")
+  local fifth,question=receive("Fifth Smith","Where can I find "..rock.."?")
+  assert(not T.watchSignal,"chatter lit a watch")
+  assert(#v.list==3 and row.post==wtb and v.rows[2].post==ad and v.rows[3].post==question)
+  assert(not v.rows[3].arrivalID and v.rows[3].meta:GetText():find("Other",1,true))
+  assert(v.counts[21]==2 and row.compare:IsShown(),"chatter counted as a competing seller")
+  click(row.compare)
+  assert(#v.list==2 and v.itemID==21 and v.origin)
+  click(v.back)
+  click(v.rows[2])
+  assert(v.posts[1].post==ad and v.posts[2].post==thanks,"seller lost their other messages")
+  click(v.back)
+  click(v.filters.other)
+  assert(#v.list==2 and row.post==question and v.rows[2].post==thanks)
+  click(v.filters.all)
+  local _,valuation=receive("Fifth Smith","Price check: is "..rock.." worth 15g?")
+  assert(not T.watchSignal and v.counts[21]==2 and #v.list==3)
+  assert(v.rows[3].post==valuation and not v.rows[3].arrivalID,"price question rose as a new offer")
+  click(v.filters.watched)
+  assert(#v.list==2 and row.post==wtb and v.rows[2].post==ad)
+  T:ShowGuildTradeFilter()
+  assert(#v.list==1 and row.post==ad)
+  clock=5350
+  receive("Third Smith","still here?")
+  clock=5400
+  T:ToggleTradeAge()
+  assert(#v.list==0,"a reply kept a guild sale in the short view")
+  click(v.filters.all)
+  assert(#v.list==1 and row.post.raw=="still here?")
+  T:ToggleTradeAge()
+  assert(#v.list==3 and row.post==wtb and v.rows[2].post==ad)
+  receive("Third Smith","WTS "..rock.." type ||Texample||t")
+  row:GetScript("OnEnter")(row)
+  assert(tips[2]=="WTS [Rock] type ||Texample||t","typed pipes became game markup on hover")
+  row:GetScript("OnLeave")(row)
+  click(row)
+  assert(v.posts[1].pitch:GetText():find(rock,1,true),"clickable item link lost its payload in detail")
+end
+-- A wheel event can rebind old rows before a new price reaches the list.
+do
+  click(v.back)
+  clock=6500
+  resize(560,245)
+  for i=1,12 do send("Trader "..string.char(64+i),"WTS "..rock.." 1g") end
+  drain()
+  click(v.filters.watched)
+  local old=v.rows[2].post
+  local seller,price,kind=b:Observe("Trader K",nil,"WTS "..rock.." 2g",clock)
+  T:ObserveTradeWatch(seller,price,kind)
+  T:TradeBoardChanged(seller,price,kind)
+  local wheel=v.scroll:GetScript("OnMouseWheel")
+  wheel(v.scroll,-1)
+  assert(row.post==old and old==seller.posts[2])
+  drain()
+  assert(v.list[1].post==price and v.scroll:GetVerticalScroll()>=v.rowHeight)
+  assert(price.pendingWatches and T.watchSignal,"scrolling the old price acknowledged an unseen replacement")
+  wheel(v.scroll,100)
+  assert(row.post==price and not T.watchSignal,"viewing the replacement did not clear its signal")
+end
 v:Hide()
 assert(not v.ticker and not v:GetScript("OnUpdate"))
 """)

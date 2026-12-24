@@ -219,6 +219,22 @@ assert(Party.room.hub:IsShown() and partyOpens==1 and SELECTED_CHAT_FRAME==selec
 assert(window.editBox.inputType=="PARTY" and Party.conversationLabel:GetText():find("The Deadmines",1,true))
 do
  local title,detail=Party.conversationLabel,Party.motdLabel
+ -- A previous tab font size must not shrink the room when a group returns.
+ local profile=Core.db.profile
+ local dock,body,heading,people=profile.tabFontSize,profile.messageFontSize,profile.windowTitleFontSize,profile.memberListFontSize
+ profile.tabFontSize,profile.messageFontSize,profile.windowTitleFontSize,profile.memberListFontSize=9,15,17,14
+ Party:LayoutWindow(window)
+ assert(select(2,title:GetFont())==17 and title.role=="windowTitleFont","Party caption still uses old tab size")
+ for _,label in ipairs({detail,Party.conversationEmpty})do
+   assert(select(2,label:GetFont())==15 and label.role=="messageFont","Party text did not inherit messages")
+ end
+ assert(Party.empty.role=="memberListFont" and select(2,Party.empty:GetFont())==14,"roster uses old tab face")
+ partyRaid=true;Party:RefreshRoster();Party:LayoutWindow(window)
+ assert(Party.search.role=="memberListFont" and Party.searchPlaceholder.role=="memberListFont" and
+   select(2,Party.search:GetFont())==14 and select(2,Party.searchPlaceholder:GetFont())==14,"raid search missed member size")
+ partyRaid=false;Party:RefreshRoster()
+ profile.tabFontSize,profile.messageFontSize,profile.windowTitleFontSize,profile.memberListFontSize=dock,body,heading,people
+ Party:LayoutWindow(window)
  local bottom=-title.points.TOPLEFT.y+title:GetHeight()-detail.points.TOPLEFT.y+detail:GetHeight()
  assert(-Party.captionHelp.points.TOPLEFT.y+Party.captionHelp:GetHeight()==bottom,"Party caption hover target must end at the subtitle")
  assert(-Party.column.points.TOPLEFT.y+Constants.DOCK_HEIGHT==bottom,"Party transcript should supply the only inner padding")
@@ -523,6 +539,16 @@ local bytes=0;for _,line in ipairs(saved.lines)do bytes=bytes+#line[1]end
 assert(#saved.lines<=200 and bytes<=512*1024,"party history exceeds shared budgets")
 frame:Clear();Party.restoredFrame=nil;Party:RestoreHistory();drain()
 assert(frame:GetNumMessages()==#saved.lines and not Party.restoringHistory,"bounded party replay incomplete")
+do
+ local cfg=Core.db.profile.partyChat
+ frame:Clear();Party.restoredFrame=nil;Party:RestoreHistory()
+ cfg.enabled=false;drain()
+ assert(frame:GetNumMessages()==12 and Party.restoringHistory,"disabled Party did not pause its history")
+ cfg.enabled=true
+ Party:RestoreHistory();Party:RestoreHistory();drain()
+ assert(frame:GetNumMessages()==#saved.lines and not Party.restoringHistory,"Party replay did not resume once")
+ for i,line in ipairs(frame.history) do assert(line.text==saved.lines[i][1],"Party replay skipped or duplicated a line") end
+end
 -- A dedicated orphan native slot is recovered without allocating a new one.
 local info=GetChatWindowMessages
 GetChatWindowMessages=function(id)if id==4 then return "PARTY","RAID","RAID_WARNING","INSTANCE_CHAT"end;return info and info(id)end
@@ -1532,11 +1558,13 @@ Party:CloseRoom();assert(not party.tabMinimized and not party.minimizedTab:IsSho
 assert(not wm.roomShortcut:GetScript("OnUpdate") and not wm.roomLaunchers.party:GetScript("OnUpdate"))
 checkTitle(wm.roomLaunchers.party)
 do
+ local grouped=Party.grouped
+ Party.grouped=false;layout(520)
  local b=wm.roomLaunchers.party
  local label=b:GetFontString()
  local r,g,blue=unpack(label.textColor)
  local idle=r*label:GetAlpha()
- assert(math.max(r,g,blue)-math.min(r,g,blue)<.1 and idle<.64,"closed shortcut needs a subdued neutral label")
+ assert(math.max(r,g,blue)-math.min(r,g,blue)<.1 and idle<.42,"solo shortcut needs a subdued neutral label")
  b:GetScript("OnEnter")(b)
  assert(label.textColor[1]*label:GetAlpha()>idle,"closed shortcut gave no hover feedback")
  b:GetScript("OnMouseDown")(b,"LeftButton")
@@ -1545,6 +1573,11 @@ do
  layout(520)
  assert(b:IsVisible() and label.textColor[1]*label:GetAlpha()==idle,"reused shortcut retained hover styling")
  checkRoomWidth(b)
+ Party.grouped=true;layout(520)
+ local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
+ assert(b:IsVisible() and label:GetAlpha()==1 and label.textColor[1]==(accent and accent.r or 1),
+   "closed Party should regain the live theme on join")
+ Party.grouped=grouped;layout(520)
 end
 W.WorkspaceName=function()return "Chat" end
 wm:SetTabMinimized(W,true)
@@ -1584,6 +1617,7 @@ local ui=Core:GetModule("UIManager")
 ui.container=ChatFrame1
 local h,frame=Party.room,Party.frame
 local function event(name,...)Party.events:GetScript("OnEvent")(Party.events,name,...)end
+local onProfileUpdate
 local function startup(active,open,minimized,tabbed,recover)
  Party:CloseRoom();drain()
  Party.groupInitialized=nil;Party.grouped=nil;Party.frame=nil;Party.sessionKey=nil
@@ -1593,7 +1627,13 @@ local function startup(active,open,minimized,tabbed,recover)
  frame:Show()
  GetChatWindowMessages=function(id)if id==4 then return "PARTY" end end
  cfg.autoOpen=true;cfg.autoOpenPolicyVersion=nil;cfg.autoOpenConfigured=nil
+ local subscribe=Core.Subscribe
+ function Core:Subscribe(key,fn,...)
+   if key==Constants.EVENTS.UPDATE_CONFIG then onProfileUpdate=fn end
+   return subscribe(self,key,fn,...)
+ end
  Party:OnEnable()
+ Core.Subscribe=subscribe
  event("GROUP_JOINED");event("PLAYER_ENTERING_WORLD",false,true)
 end
 startup(false,true,true,true,true);drain()
@@ -1609,6 +1649,10 @@ startup(true,true,true,false);drain()
 assert(h.hub:IsShown() and h.minimized and not h.tabMinimized,"grouped reload lost collapse")
 startup(true,true,false,false);drain()
 assert(h.hub:IsShown() and not h.minimized,"grouped reload lost floating room")
+cfg.enabled=false;onProfileUpdate("font");drain()
+assert(not h.hub:IsShown() and not h.tabMinimized,"Party remained visible on a disabled profile")
+cfg.enabled=true;onProfileUpdate("font");drain()
+assert(not h.hub:IsShown() and not h.tabMinimized,"profile change counted as a group join")
 startup(false,true,false,false);Party:Open();drain()
 assert(h.hub:IsShown(),"solo startup hid an explicit early Open")
 startup(false,false,false,false);drain()
@@ -1765,6 +1809,80 @@ local opens=partyOpens
 nativeNames[4]=nil;ChatFrame4=nil
 cfg.autoOpen=false;drain()
 assert(partyOpens==opens+1 and h.hub:IsShown(),"saved grouped room missing its slot was not restored")
+-- Close retires the receiver from General but preserves where the next group belongs.
+local function nextGroup(defer)
+ partyActive=false;event("GROUP_LEFT");drain()
+ combat=defer;partyActive=true;event("GROUP_JOINED");drain()
+ if defer then
+  assert(Party.pendingOpen and not h.tabMinimized and not h.hub:IsShown())
+  combat=false;event("PLAYER_REGEN_ENABLED");drain()
+ end
+end
+cfg.autoOpen=true
+assert(wm:SelectRoomTab(h,true) and h.inMain)
+Party:CloseRoom()
+event("GROUP_ROSTER_UPDATE");event("GROUP_JOINED");drain()
+Party:RestoreWindow()
+assert(not h.inMain and not h.tabMinimized and not wm.minimizedHosts[h] and not h.hub:IsShown())
+assert(not Core.db.char.partyChat.open and not Party:FilterMessage(ChatFrame1,"CHAT_MSG_PARTY"))
+local selected,slots=SELECTED_CHAT_FRAME,partyOpens
+nextGroup(true)
+assert(h.tabMinimized and not h.inMain and not h.hub:IsShown() and wm.minimizedHosts[h],"next group lost the closed General tab")
+assert(Party:FilterMessage(ChatFrame1,"CHAT_MSG_PARTY") and SELECTED_CHAT_FRAME==selected and partyOpens==slots)
+Party:CloseRoom()
+-- A new complete roster can arrive before the GROUP_LEFT delay expires.
+local function coalescedJoin()
+ partyActive=false;event("GROUP_LEFT")
+ partyActive=true;event("GROUP_ROSTER_UPDATE");drain()
+end
+coalescedJoin()
+assert(h.tabMinimized and not h.inMain and not h.hub:IsShown(),"a quick roster-only join missed the previous tab")
+Party:CloseRoom();event("GROUP_JOINED");drain()
+assert(not h.tabMinimized and not h.hub:IsShown(),"a late join undid the new group's Close")
+cfg.autoOpen=false;coalescedJoin()
+assert(not h.tabMinimized and not h.hub:IsShown(),"a quick rejoin ignored manual-only")
+nextGroup(false)
+assert(not h.tabMinimized and not h.hub:IsShown(),"manual-only joined a closed tab")
+cfg.autoOpen=true;nextGroup(false)
+assert(h.tabMinimized and wm:SelectRoomTab(h,true))
+wm:PopOutRoomTab(h)
+h:SetMinimized(true,true);Party:CloseRoom();nextGroup(false)
+assert(h.hub:IsShown() and h.minimized and not h.tabMinimized,"a prior tab overrode the collapsed floating room")
+wm:SetTabMinimized(h,true)
+do
+ local source=Party.frame
+ source.history={}
+ for i=1,24 do source.history[i]={text="previous "..i,typeID=50} end
+ Party:SaveHistory()
+ source:Clear();Party.restoredFrame=nil;Party:RestoreHistory()
+ assert(Party.restoringHistory)
+ cfg.enabled=false;drain()
+ Party:OnWindowClosed(source)
+ assert(not Party.restoringHistory and not Party.restoredFrame,"closed native slot kept a paused group history")
+ cfg.enabled=true
+end
+assert(not Party.frame and not h.tabMinimized and not wm.minimizedHosts[h])
+nextGroup(false)
+assert(Party.frame and h.tabMinimized and not h.hub:IsShown() and partyOpens==slots+1,"replacement slot lost the last tab placement")
+-- Observe the group state at refresh time. A new session resets unread
+-- before assigning the roster, so that initial refresh still sees solo.
+Party:CloseRoom();cfg.autoOpen=false
+local refresh,lastGroup=wm.RefreshMinimizedTabs,nil
+function wm:RefreshMinimizedTabs(...)
+ lastGroup=Party.grouped
+ return refresh(self,...)
+end
+partyActive=false;Party:RefreshRoster()
+assert(lastGroup==false,"solo transition did not refresh the Party shortcut")
+partyActive=true;Party:RefreshRoster()
+assert(lastGroup==true,"manual-only join left the Party shortcut inactive")
+lastGroup=nil;Party:RefreshRoster()
+assert(lastGroup==nil,"unchanged roster refreshed the Party shortcut")
+wm.RefreshMinimizedTabs=refresh
+-- A deferred first restore has not allocated a room to hide yet.
+Party.room=nil;Core.db.char.partyChat.open=true;Party.pendingRestore=true
+Party:CloseRoom();Party.room=h;Party:RestoreWindow()
+assert(not h.tabMinimized and not h.hub:IsShown(),"deferred startup restored a closed room")
 """)
 print("Party startup passed: solo and grouped restore, join and creation ordering, partial rosters, combat and draft preservation.")
 

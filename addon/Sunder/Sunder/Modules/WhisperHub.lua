@@ -725,6 +725,6 @@ function W:OpenMessages()
   self:LayoutHub()
   self.hub:Show(); Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1)
   if self.selected and not self.previewActive then self:SelectConversation(self.selected, false) end
-  self:SaveMessageWindowState()
+  self:SaveMessageWindowState(true)
   return self.hub:IsShown()
 end

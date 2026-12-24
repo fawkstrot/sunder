@@ -23,6 +23,7 @@ local failures={}
 local function check(ok,msg)if not ok then failures[#failures+1]=msg end end
 local info=find("description","text")
 check(info and info.label=="Public notice","native guild info ignored")
+G:SetGuildDashboardTab("activity")
 local star=find("favorites","member")
 check(star and star.person==favorite,"missing online favorite")
 G:SetGuildDashboardTab("members")
@@ -118,7 +119,7 @@ local p=G.infoDrawer
 local visits={}
 for _,person in ipairs(G.members)do visits[#visits+1]={person=person,label="Reached level 60"}end
 function G:ObserveGuildVisit()
- assert(self.infoTab=="overview" and p:IsVisible())
+ assert(self.infoTab=="activity" and p:IsVisible())
  return visits
 end
 local calls=0
@@ -140,6 +141,7 @@ local function visitCount()
  end
  return n
 end
+G:SetGuildDashboardTab("activity")
 assert(visitCount()==3,"missing compact visit section")
 local function reveal(kind)
  for _,spec in ipairs(G.infoDashboardSpecs)do
@@ -169,26 +171,29 @@ local function bySection(section)
  end
  error(section)
 end
-local star=bySection("favorites")
-assert(star.labels[2]:GetText()==star.spec.person.zone)
-assert(p.identity.count:GetText()==tostring(G.onlineCount) and p.identity.light:IsShown(),"count must match caption")
+local online=p.dashboardRows[1].stats[1]
+assert(online.value:GetText()==tostring(G.onlineCount) and online:IsVisible(),"count must match caption")
 do
  local line,addLine=nil,GameTooltip.AddLine
  function GameTooltip:AddLine(text)line=text end
- p.identity:GetScript("OnEnter")(p.identity)
+ online:GetScript("OnEnter")(online)
  assert(GameTooltip:IsShown() and line==G:GuildCountText())
  G.totalCount=G.totalCount+1;G.room:LayoutHub()
  assert(GameTooltip:IsShown() and line==G:GuildCountText(),"dashboard presence missed total change")
  G.totalCount=G.totalCount-1;G.room:LayoutHub()
  GameTooltip.AddLine=addLine
 end
+G:SetGuildDashboardTab("activity")
+assert(not online:IsVisible() and not GameTooltip:IsShown(),"hidden presence retained tooltip")
+local star=bySection("favorites")
+assert(star.labels[2]:GetText()==star.spec.person.zone)
 local color=Core.Components.WindowManager:PersonColor(star.spec.person.name,star.spec.person)
 assert(star.star:IsShown() and (not color or star.labels[1].textColor[1]==color.r),"missing favorite cues")
 star:GetScript("OnClick")()
-assert(G.infoMode=="member" and not p.identity:IsShown())
+assert(G.infoMode=="member" and not online:IsVisible())
 assert(not GameTooltip:IsShown(),"hidden dashboard presence retained tooltip")
 G:ReturnToMembers()
-assert(G.infoMode=="guild" and G.infoTab=="overview")
+assert(G.infoMode=="guild" and G.infoTab=="activity")
 local visit=bySection("visits")
 assert(not visit.star:IsShown(),"favorite star leaked onto visit row")
 visit:GetScript("OnClick")()
@@ -203,6 +208,7 @@ p:Hide()
 G:RefreshGuildDashboard()
 G.ObserveGuildVisit=observe
 p:Show()
+G:SetGuildDashboardTab("overview")
 C_GuildInfo.GetInfoText=function()error("API unavailable")end
 G:RefreshGuildDashboard()
 local legacy=false
@@ -214,6 +220,7 @@ local p=G.infoDrawer
 G.room.hub:SetSize(348,430);G.room:LayoutHub()
 local failures={}
 local function check(ok,msg)if not ok then failures[#failures+1]=msg end end
+G:SetGuildDashboardTab("activity")
 for _,section in ipairs({"favorites","visits"})do
  for _,spec in ipairs(G.infoDashboardSpecs)do
   if spec.kind=="member" and spec.section==section then
@@ -229,6 +236,7 @@ for _,section in ipairs({"favorites","visits"})do
   end
  end
 end
+G:SetGuildDashboardTab("overview")
 local deny="Blocked text"
 issecretvalue=function(v)return v==deny end
 canaccessvalue=function(v)return true end
@@ -240,6 +248,7 @@ issecretvalue=function()return false end
 G:RefreshGuildDashboard()
 for _,spec in ipairs(G.infoDashboardSpecs)do check(spec.section~="description","restricted native read fell through to stale data")end
 G:SetGuildDashboardTab("members")
+local zoneReader=G.CurrentZone
 function G:CurrentZone()return deny end
 p.myZone:GetScript("OnClick")()
 check(not G.infoDashboardStamp:find(deny,1,true) and G.infoDashboardSpecs[1].label:find("unavailable"),
@@ -250,10 +259,11 @@ assert(#failures==0,table.concat(failures,", "))
 assert(p.myZone.selected and p.myZone.tip:find("unavailable"))
 p.myZone:GetScript("OnClick")()
 assert(not p.myZone.selected and not p.myZone.tip:find("unavailable"))
+G.CurrentZone=zoneReader
 local online=G.onlineCount
 G.onlineCount=deny
-G:LayoutGuildIdentity(p,348,8,8,24,p.chatBack)
-assert(not p.identity:IsShown(),"restricted count stayed visible")
+G:SetGuildDashboardTab("overview")
+assert(not p.dashboardRows[1].stats[1]:IsVisible(),"restricted count stayed visible")
 G.onlineCount=online
 canaccessvalue=function()return true end
 issecretvalue=function(v)return v==deny end
@@ -270,11 +280,11 @@ G.room.hub:SetSize(680,430);G.room:LayoutHub()
 assert(p.title:GetText():find("Your rank",1,true) and p.title:GetText():find(rank,1,true),"missing player rank beside guild")
 rank="Recruit";G:RefreshGuildDashboard()
 assert(p.title:GetText():find(rank,1,true) and not p.title:GetText():find("Officer"),"rank-only update stale")
-G.room.hub:SetSize(348,430);G.room:LayoutHub()
+G.room.hub:SetSize(348,430);currentGuildName="Test Guild with a very long guild name";G.room:LayoutHub()
 local function fallback()
  for _,spec in ipairs(G.infoDashboardSpecs)do if spec.section=="rank" then return spec.label end end
 end
-assert(p.title:GetText()==currentGuildName and fallback() and fallback():find(rank,1,true),"narrow rank crowds Back or disappears")
+assert(p.title:GetText()==currentGuildName and fallback() and fallback():find(rank,1,true),"narrow rank crowds guild name or disappears")
 rank="Veteran";G:RefreshGuildDashboard()
 assert(fallback():find(rank,1,true),"narrow rank-only update stale")
 for _,value in ipairs({"  ","Blocked text","|Khidden|k"})do
@@ -283,4 +293,110 @@ for _,value in ipairs({"  ","Blocked text","|Khidden|k"})do
 end
 rank=nil;G:RefreshGuildDashboard()
 assert(not fallback() and p.title:GetText()==currentGuildName)
+""")
+
+lua.execute("""
+G:CloseGuildInfo()
+G.ObserveGuildVisit=nil
+currentGuildName="Test Guild"
+function GetGuildInfo()return currentGuildName end
+G:ToggleMemberFavorite(G.filtered[1])
+Core.db.profile.messageFontSize,Core.db.profile.memberListFontSize=13,13
+""")
+lua.execute("""
+function GetGuildRosterMOTD()return string.rep("Welcome! ",40)end
+function GetGuildInfoText()return "Guild website"end
+G.room.hub:SetSize(640,300)
+G:ShowGuildInfo()
+p=G.infoDrawer
+function hit(b)assert(b and b:IsVisible());b:GetScript("OnClick")(b)end
+function find(kind,key)
+ for _,row in ipairs(p.dashboardRows)do
+  local s=row.spec
+  if row:IsVisible() and s and s.kind==kind and (not key or s.entry.key==key)then return row end
+ end
+end
+assert(find("stats") and find("class") and find("zone"),"summary and both charts must precede full announcement")
+assert(not p.tabs)
+local mage=find("class","MAGE")
+assert(mage.bar:IsShown() and mage.spec.count=="2 / 3")
+hit(mage)
+assert(G.infoTab=="overview" and find("zone","Field") and not find("zone","Forest"))
+assert(find("zone","City").spec.entry.count==1)
+hit(find("zone","City"))
+assert(G.infoTab=="members" and G.infoResultCount==1 and G.infoDashboardSpecs[1].person.name=="Zara Ember")
+G:SetGuildDashboardTab("overview")
+hit(find("zone","City"))
+assert(find("class","WARRIOR") and not find("class","PRIEST") and find("class","MAGE").spec.count=="1")
+hit(find("selection"))
+assert(find("class","PRIEST") and not G.infoZone)
+hit(find("zone","City"));hit(find("class","WARRIOR"))
+assert(G.infoTab=="members" and G.infoResultCount==1 and G.infoDashboardSpecs[1].person.name=="Bob Stone")
+G:SetGuildDashboardTab("overview")
+hit(find("motd"))
+assert(G.infoExpandedMOTD and find("text").spec.raw==GetGuildRosterMOTD())
+""")
+
+lua.execute("""
+local level=57
+function UnitLevel()return level end
+function GetMaxPlayerLevel()return 60 end
+function GetRealZoneText()return "City"end
+roster[1][4]=54;roster[2][4]=53;roster[4][4]=0
+G:RefreshRoster();drain()
+G:SetGuildDashboardTab("members")
+hit(p.levelFilter)
+assert(G.infoResultCount==3 and p.levelFilter:GetText()=="Near my level")
+hit(p.myZone)
+assert(G.infoResultCount==2)
+level=60;G:RefreshGuildDashboard()
+assert(p.levelFilter:GetText()=="Max level" and G.infoResultCount==1)
+hit(p.clearFilter)
+assert(G.infoResultCount==5 and not G.infoLevel)
+""")
+
+lua.execute("""
+local trade,prior={},Core.GetModule
+function Core:GetModule(name,...)
+ if name=="TradeChat" then return trade end
+ return prior(self,name,...)
+end
+function trade:GuildOfferCount()return 2 end
+function trade:OpenGuildOffers()self.opened=true end
+local person=G.memberByName["zara ember"]
+G:ToggleMemberFavorite(person)
+G:SetGuildDashboardTab("activity")
+local offers=find("trade")
+assert(offers and offers.labels[1]:GetText()=="2 guildmates in Trade" and offers.labels[2]:GetText()=="View offers")
+hit(offers)
+assert(trade.opened)
+local favorite=find("member")
+assert(favorite and favorite.spec.person==person)
+hit(favorite)
+assert(G.infoMode=="member")
+hit(p.back)
+assert(G.infoTab=="activity" and find("member").spec.person==person)
+hit(find("favorites"))
+assert(G.infoTab=="members" and G.infoFavorites and G.infoResultCount==1)
+hit(p.levelFilter)
+assert(G.infoResultCount==0,"level ignored when favorites active")
+hit(p.clearFilter)
+p.search:SetText("Zara");p.search:GetScript("OnTextChanged")(p.search)
+hit(p.levelFilter)
+assert(G.infoResultCount==0,"level ignored during search")
+hit(p.clearFilter)
+G:SetGuildDashboardTab("overview")
+assert(not find("trade") and not find("favorites"))
+""")
+
+lua.execute("""
+local mage=find("class","MAGE")
+assert(mage.track.points.TOPLEFT and mage.track.points.TOPLEFT.x>mage.labels[1]:GetWidth(),"bar should sit between name and counts")
+assert(math.abs(mage.bar:GetWidth()/mage.track:GetWidth()-2/3)<.001)
+local trade=Core:GetModule("TradeChat")
+function trade:GuildOfferCount()return 0 end
+trade.opened=false
+G:SetGuildDashboardTab("activity")
+assert(not find("trade"),"cannot offer a dead view action")
+assert(G.infoDashboardSpecs[1].kind=="favorites","empty offers must not precede online favorites")
 """)

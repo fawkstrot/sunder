@@ -1181,10 +1181,10 @@ function W:ChoosePickerConversation(entry)
 end
 
 
-function W:SaveMessageWindowState()
-  -- A tab click can beat the deferred startup restore. Discard just that
+function W:SaveMessageWindowState(explicitOpen)
+  -- Open, tab selection and minimize can beat deferred restore. Discard just that
   -- room's snapshot, even if it is popped out again before restore runs.
-  if self.inMain and W.pendingWindowStates then
+  if W.pendingWindowStates and (self.inMain or self.tabMinimized or (explicitOpen and W.restoringWindowState)) then
     W.pendingWindowStates[self.hostId or "messages"] = {superseded = true}
   end
   if self.dockTransition or not self.hubReady or self.transientSettings or W.restoringWindowState or W.windowStateShutdown
@@ -1225,23 +1225,35 @@ end
 
 function W:RestoreMessageWindows()
   local states = W.pendingWindowStates or Core.db.char.messageWindowStates or {}
-  if W:Settings().enabled then
+  local settings = W:Settings()
+  -- Inline routing leaves a saved main tab dormant until managed routing returns.
+  local dormantTab = settings.mode == "inline" and states.messages and states.messages.tabMinimized
+  if settings.enabled then
+    local closedMain = states.messages and states.messages.open == false and settings.mode ~= "inline"
     -- Older versions had no visibility record. Keep-open gives Messages a
     -- sensible first-upgrade state, while untouched extra groups stay closed.
-    if states.messages == nil then states.messages = {open = not not W:Settings().keepMessagesOpen} end
+    if states.messages == nil then states.messages = {open = not not settings.keepMessagesOpen} end
     for id, state in pairs(states) do
       if not state.superseded and (id == "messages" or Core.db.char.messageWorkspaces[id]) then
         local host = W:GetWorkspace(id)
-        host.windowManuallyClosed = not state.open
-        if state.open then
-          host:ShowRememberedWindow(state.minimized)
-          if state.tabMinimized then Core.Components.WindowManager:SetTabMinimized(host,true)end
-        elseif host.hub then host.hub:Hide() end
+        if not (host == W and dormantTab) and not host.previewActive and not host.transientSettings then
+          -- Restore directly into General without showing or selecting the float.
+          if (host == W and closedMain) or (state.open and state.tabMinimized) then
+            host:EnsureHub()
+            Core.Components.WindowManager:SetTabMinimized(host, true)
+          else
+            host.windowManuallyClosed = not state.open
+            if state.open then host:ShowRememberedWindow(state.minimized)
+            elseif host.hub then host.hub:Hide() end
+          end
+        end
       end
     end
   end
   W.restoringWindowState, W.pendingWindowStates = nil, nil
-  for _, host in pairs(W.workspaces or {}) do host:SaveMessageWindowState() end
+  for _, host in pairs(W.workspaces or {}) do
+    if host ~= W or not dormantTab then host:SaveMessageWindowState() end
+  end
 end
 
 -- One metric source for real chats, previews, minimized shells and drop targets.

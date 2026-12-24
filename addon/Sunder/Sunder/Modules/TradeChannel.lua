@@ -69,8 +69,12 @@ local function expireShortcut()
   else
     refreshShortcut()
   end
-  -- GuildActivity schedules its own timer for the displayed excerpts.
-  if not C_Timer.NewTimer then pcall(activityChanged) end
+  -- Member cards schedule their own excerpt deadlines. The Activity
+  -- shortcut can change at any expiry, even with no card selected.
+  local guild=Core:GetModule("GuildChat",true)
+  if not C_Timer.NewTimer then pcall(activityChanged)
+  elseif guild and guild.GuildOffersChanged then pcall(guild.GuildOffersChanged,guild) end
+  if T.watchSignal then T:RefreshTradeSignal() end
   if T:IsTradeOpen() then T:TradeBoardChanged() end
 end
 
@@ -89,6 +93,7 @@ local deliveries = {}
 function T:ResetTradeChannel()
   self.tradeBoard,self.lastTradeStatus = nil,nil
   deliveries = {}
+  if self.ClearTradeMatches then self:ClearTradeMatches() end
   pcall(activityChanged)
   -- An outstanding timer captures no board or author. It can wake early
   -- for the next session and will retire if no offers remain.
@@ -116,15 +121,16 @@ local function receive(frame,event,text,name,_,_,_,_,zone,_,_,_,line,guid)
     deliveries[slot] = entry
     -- A lazy reader may already have pruned the board before the timer fires.
     local hadOffers = board.size>0 and ((wakeAt and now<wakeAt) or board:HasOffers(now))
-    local seller,post,kind = board:Observe(name,guid,text,now)
+    local seller,post,kind,previous = board:Observe(name,guid,text,now)
     if not seller or not post or not kind then return false end
+    if T.ObserveTradeWatch then T:ObserveTradeWatch(seller,post,kind) end
     pcall(activityChanged,seller.key)
     if not wakeAt and C_Timer and C_Timer.After then
       C_Timer.After(board:Lifetime(),expireShortcut)
       wakeAt = now + board:Lifetime()
     end
     if not hadOffers then refreshShortcut() end
-    if T:IsTradeOpen() then T:TradeBoardChanged(seller,post,kind) end
+    if T:IsTradeOpen() then T:TradeBoardChanged(seller,post,kind,previous) end
     entry.accepted = true
   end
   return entry.accepted and cfg.moveToTrade and T:IsTradeOpen()
@@ -142,6 +148,7 @@ end
 
 local function offersRemoved()
   deliveries = {}
+  if T.watchSignal then T:RefreshTradeSignal() end
   pcall(activityChanged)
   refreshTrade()
 end

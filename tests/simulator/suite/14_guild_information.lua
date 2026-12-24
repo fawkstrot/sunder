@@ -8,8 +8,10 @@ local function withGuild(check)
     local oldSize, oldUnread, oldGuild = size.get(), g.unread, g.currentGuild
     local saved = core.db.char.guildChat
     local previous = saved and CopyTable(saved)
+    local previousGuild, awaiting = g.lastKnownGuild, g.awaitingGuildRoster
     local history, snapshot = core.db.char.guildRoomHistory, core.db.char.guildVisit
-    local visit, reminders = g.guildVisit, g.guildReminders
+    local visit, reminders, signal = g.guildVisit, g.guildReminders, g.guildChangeSignal
+    local level, cap, zone = UnitLevel, GetMaxPlayerLevel, GetRealZoneText
     local guild, motd, count, member = GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo
     local groups, fetch = GetChatWindowMessages, C_GuildInfo and C_GuildInfo.GuildRoster
     local slot = FCF_GetNextOpenChatWindowIndex()
@@ -36,6 +38,9 @@ local function withGuild(check)
         size.set(nil, 16)
         g:Open(true)
         assertNotNil(g.frame, "Guild did not open")
+        -- The simulator can start in another guild. Publish our own roster
+        -- only once the corresponding client event has identified it.
+        g.events:GetScript("OnEvent")(g.events, "GUILD_ROSTER_UPDATE")
         g:RefreshRoster()
         g.room:LayoutHub()
         check(g, copy, function(text)
@@ -56,11 +61,44 @@ local function withGuild(check)
         core.db.char.guildChat = nil
     end
     core.db.char.guildRoomHistory, core.db.char.guildVisit = history, snapshot
-    g.guildVisit, g.guildReminders = visit, reminders
+    g.guildVisit, g.guildReminders, g.guildChangeSignal = visit, reminders, signal
+    UnitLevel, GetMaxPlayerLevel, GetRealZoneText = level, cap, zone
     if slot == 2 then SetChatWindowShown(2, false) end
     g.unread, g.currentGuild = oldUnread, oldGuild
+    g.lastKnownGuild, g.awaitingGuildRoster = previousGuild, awaiting
     size.set(nil, oldSize)
     assert(ok, failure)
+end
+
+local function checkTabs(g, active)
+    local x = g.room.hub:GetLeft()
+    for _, key in ipairs({"chat", "overview", "members", "activity"}) do
+        local tab = g.guildTabs[key]
+        assertTrue(tab:IsVisible(), key .. " should stay accessible")
+        assertEquals(active == key, tab.selected)
+        assertTrue(math.abs(tab:GetLeft() - x) < 1, "Gap between Guild tabs")
+        x = tab:GetRight()
+    end
+    assertTrue(math.abs(x - g.room.hub:GetRight()) < 1, "Tabs should fill the room")
+end
+
+-- Find by content, not pool index. Scroll when the required row was virtualized.
+local function dashboardRow(g, kind, key)
+    local drawer = g.infoDrawer
+    for _, spec in ipairs(g.infoDashboardSpecs) do
+        if spec.kind == kind and (not key or spec.entry and spec.entry.key == key) then
+            local scroll = drawer.scroll
+            local top = scroll:GetVerticalScroll()
+            if spec.top < top or spec.top + spec.height > top + scroll:GetHeight() then
+                scroll:SetVerticalScroll(math.max(0, math.min(spec.top, drawer.child:GetHeight() - scroll:GetHeight())))
+                g:RenderGuildDashboardRows()
+            end
+            for _, row in ipairs(drawer.dashboardRows) do
+                if row:IsVisible() and row.spec == spec then return row end
+            end
+        end
+    end
+    error("Missing rendered Guild row " .. kind .. " " .. (key or ""))
 end
 
 test("Guild caps the announcement at Chat size and More opens the full copyable link", function()
@@ -82,7 +120,10 @@ test("Guild caps the announcement at Chat size and More opens the full copyable 
         local _, members = g.countLabel:GetFont()
         assertEquals(core.Components.WindowManager:MemberListSize(), members)
         g.guildMore:Click()
-        local row = g.infoDrawer.dashboardRows[2]
+        checkTabs(g, "overview")
+        assertTrue(g.infoExpandedMOTD)
+        local row = dashboardRow(g, "text")
+        assertEquals("motd", row.spec.section)
         assertTrue(row.guildWebLabel:IsVisible())
         local _, overviewSize = row.guildWebLabel:GetFont()
         assertEquals(16, overviewSize)
@@ -97,29 +138,29 @@ test("Guild caps the announcement at Chat size and More opens the full copyable 
     end)
 end)
 
-test("Guild book replaces the chat body and Back acknowledges unseen messages without resizing", function()
+test("Guild tabs replace the chat body and Chat acknowledges unseen messages without resizing", function()
     withGuild(function(g)
         local hub = g.room.hub
         local width, height, sidebar = hub:GetWidth(), hub:GetHeight(), g.panel:GetWidth()
-        assertTrue(g.panel:IsVisible() and g.guildBook:IsVisible() and g.captionRule:IsVisible())
-        g.guildBook:Click()
+        assertTrue(g.panel:IsVisible() and g.captionRule:IsVisible())
+        assertNil(g.guildBook)
+        checkTabs(g, "chat")
+        local tabs = g.guildTabs
+        tabs.overview:Click()
         local drawer = g.infoDrawer
         local function checkBody()
             assertTrue(drawer:IsVisible() and not g.panel:IsVisible() and not g.column:IsVisible())
             assertEquals(width, hub:GetWidth())
             assertEquals(height, hub:GetHeight())
             assertTrue(math.abs(drawer:GetWidth() - width) < 1)
-            local inset = drawer.tabs[1]:GetLeft() - hub:GetLeft()
+            local inset = drawer.viewport:GetLeft() - hub:GetLeft()
             assertTrue(math.abs(inset - core.Components.WindowManager:BodyPadding()) < 1, "Expected one body inset")
         end
         checkBody()
-        assertEquals(2, #drawer.tabs)
-        assertEquals("overview", drawer.tabs[1].key)
-        assertEquals("members", drawer.tabs[2].key)
-        assertTrue(drawer.tabs[1].selected)
-        drawer.tabs[2]:Click()
+        checkTabs(g, "overview")
+        tabs.members:Click()
         checkBody()
-        assertTrue(drawer.tabs[2].selected)
+        checkTabs(g, "members")
         drawer.scopes[3]:Click()
         assertEquals("offline", g.infoScope)
         assertEquals(1, g.infoResultCount)
@@ -127,13 +168,80 @@ test("Guild book replaces the chat body and Back acknowledges unseen messages wi
         assertEquals(2, g.infoResultCount)
         g:OnGuildMessage("Tala Whiteriver", "Player-other")
         assertEquals(1, g.unread)
-        assertTrue(drawer.chatBack:IsVisible() and drawer.chatBack:GetText():find("1", 1, true) ~= nil)
-        drawer.chatBack:Click()
+        tabs.activity:Click()
+        checkBody()
+        checkTabs(g, "activity")
+        assertTrue(tabs.chat.counter:IsVisible() and tabs.chat.counter:GetText():find("1", 1, true) ~= nil)
+        assertEquals(1, g.unread)
+        tabs.chat:Click()
+        checkTabs(g, "chat")
+        assertFalse(tabs.chat.counter:IsVisible())
         assertTrue(g.column:IsVisible() and g.panel:IsVisible() and not drawer:IsVisible())
         assertEquals(sidebar, g.panel:GetWidth())
         assertEquals(width, hub:GetWidth())
         assertEquals(height, hub:GetHeight())
         assertEquals(0, g.unread)
+    end)
+end)
+
+test("Guild class and location charts link to Members with composable zone and level filters", function()
+    withGuild(function(g, _, setNotice, names)
+        setNotice("")
+        names[3], names[4] = "Kira Stonebrook", "Hale Moonwatch"
+        local levels = {60, 56, 53, 53}
+        local playerLevel = 53
+        local unitLevel = UnitLevel
+        UnitLevel = function(unit)
+            if unit == "player" then return playerLevel end
+            return unitLevel(unit)
+        end
+        GetMaxPlayerLevel = function() return 60 end
+        GetRealZoneText = function() return "Ironforge" end
+        GetGuildRosterInfo = function(i)
+            return names[i], "Member", 2, levels[i], i == 3 and "Rogue" or "Mage",
+                i == 4 and "Stormwind" or "Ironforge", "", nil, i ~= 2, 0, i == 3 and "ROGUE" or "MAGE"
+        end
+        g:RefreshRoster()
+        local tabs = g.guildTabs
+        tabs.overview:Click()
+        local drawer = g.infoDrawer
+        local totals = dashboardRow(g, "stats").stats
+        assertEquals("3", totals[1].value:GetText())
+        assertEquals("1", totals[2].value:GetText())
+        assertEquals("4", totals[3].value:GetText())
+        local mage = dashboardRow(g, "class", "MAGE")
+        assertEquals("2 / 3", mage.labels[2]:GetText())
+        assertTrue(math.abs(mage.bar:GetWidth() - mage.track:GetWidth() * 2 / 3) < 1)
+        dashboardRow(g, "zone", "Ironforge"):Click()
+        checkTabs(g, "overview")
+        mage = dashboardRow(g, "class", "MAGE")
+        assertEquals("1", mage.labels[2]:GetText())
+        assertTrue(math.abs(mage.bar:GetWidth() - mage.track:GetWidth()) < 1)
+        mage:Click()
+        checkTabs(g, "members")
+        assertEquals("MAGE", g.infoClass)
+        assertEquals("Ironforge", g.infoZone)
+        assertEquals(1, g.infoResultCount)
+        assertEquals(names[1], dashboardRow(g, "member").spec.person.name)
+        tabs.overview:Click()
+        dashboardRow(g, "class", "MAGE"):Click()
+        local city = dashboardRow(g, "zone", "Ironforge")
+        assertEquals(1, city.spec.entry.count)
+        city:Click()
+        checkTabs(g, "members")
+        assertEquals(1, g.infoResultCount)
+        drawer.clearFilter:Click()
+        assertEquals(4, g.infoResultCount)
+        drawer.levelFilter:Click()
+        assertEquals(3, g.infoResultCount, "Include the member exactly three levels above")
+        drawer.myZone:Click()
+        assertEquals(1, g.infoResultCount)
+        assertEquals(names[3], dashboardRow(g, "member").spec.person.name)
+        playerLevel = 60
+        g.room:LayoutHub()
+        assertEquals("Max level", drawer.levelFilter:GetText())
+        assertEquals(1, g.infoResultCount)
+        assertEquals(names[1], dashboardRow(g, "member").spec.person.name)
     end)
 end)
 
@@ -148,14 +256,14 @@ test("Guild returns to latest and First new finds the first covered message", fu
             error("Covered Guild messages did not render")
         end
         render()
-        g.guildBook:Click()
+        g.guildTabs.overview:Click()
         for i = 1, 30 do
             g.frame:AddMessage("Guild message " .. i, .3, 1, .4, ChatTypeInfo.GUILD.id)
             g:OnGuildMessage("Tala Whiteriver", "Player-other")
         end
         assertEquals(30, g.unread)
         assertFalse(g.firstNewButton:IsVisible())
-        g.infoDrawer.chatBack:Click()
+        g.guildTabs.chat:Click()
         render()
         assertTrue(view.state.scrollAtBottom and g.firstNewButton:IsVisible())
         assertEquals(0, g.unread)
@@ -170,20 +278,28 @@ test("Guild returns to latest and First new finds the first covered message", fu
     end)
 end)
 
-test("Guild Overview keeps a new member through alert cancellation and clears the change next visit", function()
+test("Guild Activity alone consumes roster changes and preserves them through alert cancellation", function()
     withGuild(function(g, _, setNotice, names)
         setNotice("")
         assertNil(core.db.char.guildVisit)
-        g.guildBook:Click()
+        local tabs = g.guildTabs
+        tabs.overview:Click()
+        assertNil(core.db.char.guildVisit)
+        tabs.activity:Click()
         local drawer = g.infoDrawer
         assertEquals(2, core.db.char.guildVisit.count)
         assertEquals(0, #g.infoVisitRows)
-        drawer.chatBack:Click()
+        tabs.chat:Click()
 
         names[3] = "Kira Stonebrook"
         g:RefreshRoster()
         assertEquals(2, core.db.char.guildVisit.count)
-        g.guildBook:Click()
+        assertTrue(tabs.activity.dot:IsVisible())
+        tabs.overview:Click()
+        assertTrue(tabs.activity.dot:IsVisible())
+        assertEquals(2, core.db.char.guildVisit.count)
+        tabs.activity:Click()
+        assertFalse(tabs.activity.dot:IsVisible())
         assertEquals(3, core.db.char.guildVisit.count)
         assertEquals(1, #g.infoVisitRows)
         local member
@@ -193,7 +309,7 @@ test("Guild Overview keeps a new member through alert cancellation and clears th
                 break
             end
         end
-        assertNotNil(member, "Missing new member in Overview")
+        assertNotNil(member, "Missing new member in Activity")
         assertEquals("New member", member.labels[2]:GetText())
         member:Click()
         local person = g:CardMember()
@@ -208,10 +324,39 @@ test("Guild Overview keeps a new member through alert cancellation and clears th
         assertEquals("Notify when online", drawer.remind:GetText())
 
         drawer.back:Click()
-        assertTrue(drawer.tabs[1].selected and drawer.chatBack:IsVisible())
+        checkTabs(g, "activity")
         assertEquals(1, #g.infoVisitRows)
-        drawer.chatBack:Click()
-        g.guildBook:Click()
+        tabs.chat:Click()
+        tabs.activity:Click()
         assertEquals(0, #g.infoVisitRows)
+    end)
+end)
+
+test("Guild minimizes to a live tab and stays open under General during membership", function()
+    withGuild(function(g)
+        local wm, ui = core.Components.WindowManager, core:GetModule("UIManager")
+        local room, frame = g.room, g.frame
+        local actions = room.hubActionButtons
+        assert(not actions.Close or not actions.Close:IsVisible(), "Guild still offers Close")
+        assert(actions.Minimize:IsVisible() and actions.Minimize:IsEnabled())
+        actions.Minimize:Click()
+        local tab = assert(room.minimizedTab)
+        assert(tab:IsVisible() and tab.roomMark:IsVisible() and not room.hub:IsShown())
+        assertEquals("guild", tab.roomMark.roomGlyph)
+        g:OnGuildMessage("Tala Whiteriver", "Player-other")
+        assertEquals(1, g.unread)
+        tab:Click()
+        assert(wm.activeRoomTab == room and room.hub:IsVisible() and g.frame == frame)
+        assertEquals(0, g.unread)
+        local menu, labels = {}, {}
+        function menu:CreateButton(label) labels[label] = true end
+        wm:AddMountedRoomActions(menu, room)
+        assert(next(labels), "Missing mounted Guild actions")
+        assertNil(labels["Close room"], "General still offers to close Guild")
+        ChatFrame1Tab:Click("LeftButton")
+        assert(tab:IsVisible() and room.tabMinimized and not room.hub:IsShown())
+        tab:Click()
+        ui.mainControls.hubActionButtons.PopOut:Click()
+        assert(room.hub:IsVisible() and not room.tabMinimized and g.frame == frame)
     end)
 end)

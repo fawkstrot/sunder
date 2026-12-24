@@ -85,7 +85,22 @@ end
 function G:ResetMemberActivity()
   if self.activityExpiry then self.activityExpiry:Cancel();self.activityExpiry=nil end
 end
+local function showingActivity(g)
+  return g.infoTab=="activity" and g.infoMode=="guild" and g.infoDrawer and g.infoDrawer:IsVisible()
+    and g.room and not g.room.minimized
+end
+
+function G:GuildOffersChanged()
+  if not showingActivity(self) or self.offerUpdatePending then return end
+  self.offerUpdatePending=true
+  C_Timer.After(.15,function()
+    self.offerUpdatePending=nil
+    if showingActivity(self) then self:RefreshGuildDashboard() end
+  end)
+end
+
 function G:MemberActivityChanged(sender)
+  self:GuildOffersChanged()
   if not visible(self) or self.activityPending then return end
   if not readable(sender) then return end
   local key=identity(self.infoMember)
@@ -139,10 +154,12 @@ function G:AddMemberActivity(person,section)
   local seller=board:Seller(key,now)
   if not seller or seller.hidden or person.guid and seller.guid and person.guid~=seller.guid then return end
   local entries,expires={},math.huge
-  for i=1,math.min(3,#seller.posts) do
-    local post=seller.posts[i]
-    entries[#entries+1]=excerpt(post.text,now,post.last)
-    expires=math.min(expires,post.last+board:Lifetime())
+  for _,post in ipairs(seller.posts) do
+    if post.offer then
+      entries[#entries+1]=excerpt(post.text,now,post.last)
+      expires=math.min(expires,post.last+board:Lifetime())
+      if #entries==3 then break end
+    end
   end
   if #entries==0 then return end
   section(L("Recent Trade offers"),table.concat(entries,"\n"))

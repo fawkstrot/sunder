@@ -157,13 +157,9 @@ function G:EnsureGuildInfo()
   panel.detail=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   panel.close=theme():IconButton(panel,"close",L("Close guild information"),function()self:CloseGuildInfo()end)
   panel.back=theme():IconButton(panel,"left",function()
-    return self.directoryAnchor and self.directoryAnchor.tab=="overview" and L("Back to Overview") or L("Back to Members")
+    local tab=self.directoryAnchor and self.directoryAnchor.tab
+    return tab=="activity" and L("Back to Activity") or tab=="overview" and L("Back to Overview") or L("Back to Members")
   end,function()self:ReturnToMembers()end)
-  local back=wm():CreateTextAction(panel,L("Back to chat"),function()self:CloseGuildInfo()end,true)
-  panel.chatBack=back
-  back.plate:Hide();back.indicator:Hide()
-  wm():BindTitleButtonFont(back)
-  back:GetFontString():SetTextColor(.95,.78,.46)
   local viewport=CreateFrame("Frame",nil,panel);panel.viewport=viewport;viewport:SetClipsChildren(true)
   local scroll=CreateFrame("ScrollFrame",nil,viewport);panel.scroll=scroll;scroll:SetAllPoints(viewport);scroll:SetClipsChildren(true)
   local child=CreateFrame("Frame",nil,scroll);panel.child=child;scroll:SetScrollChild(child)
@@ -233,25 +229,15 @@ end
 function G:CanSend()
   return not self.infoMode or not self:GuildInfoFullWidth() and self.column and self.column:IsShown()
 end
-function G:UpdateGuildBackCount()
-  local p=self.infoDrawer
-  if not p or self.infoMode~="guild" then return end
-  local count=self.unread or 0
-  local back=p.chatBack
-  local value=count>0 and L("Back to chat · %d",count) or L("Back to chat")
-  wm():SetTextActionLabel(back,value)
-  local available=math.max(1,p:GetWidth()-2*(p.pad or 0))
-  local w=wm():TextWidth(back:GetFontString(),value,wm():WindowTitleSize())+12
-  back:SetWidth(math.min(available,w))
-  p.title:SetShown(w+16<available)
-end
-function G:ShowGuildInfo()
+function G:ShowGuildInfo(tab)
   if not self.room then return end
   Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)
   if self.infoMode=="member" and self.ResetMemberActivity then self:ResetMemberActivity()end
-  self.infoTab="overview";self.directoryAnchor=nil
+  self.infoTab=tab or "overview";self.directoryAnchor=nil
   self.infoMode="guild";self.infoMember=nil
   self:EnsureGuildInfo()
+  self:EnsureGuildDashboard()
+  self:ResetGuildFilters()
   self.infoDrawer.scroll:SetVerticalScroll(0)
   self:RoomContentChanged()
 end
@@ -297,13 +283,10 @@ function G:ReturnToMembers()
   p.scroll:SetVerticalScroll(math.max(0,math.min(scroll,p.child:GetHeight()-p.scroll:GetHeight())))
   wm():UpdateListScrollIndicator(p.scroll,p.child,true)
 end
-function G:ToggleGuildInfo()
-  if self.infoMode=="guild"then self:CloseGuildInfo()else self:ShowGuildInfo()end
-end
 function G:DismissGuildInfo(changedGuild,confirmedGuild)
   if self.EndGuildVisit then self:EndGuildVisit(changedGuild,confirmedGuild)end
   if self.ResetMemberActivity then self:ResetMemberActivity()end
-  self.infoGuid=nil
+  self.infoGuid=nil;self.infoExpandedMOTD=nil
   self.infoMode=nil;self.infoMember=nil;self.infoGuild=nil;self.directoryAnchor=nil
   if self.infoDrawer then self.infoDrawer:Hide()end
   if changedGuild then
@@ -480,26 +463,23 @@ function G:LayoutGuildInfo(sidebar,top,height)
   p:SetSize(width,math.max(1,height-top));p:Show()
   local pad=math.min(theme():BodyPadding(),math.max(0,math.floor((width-150)/2)))
   local size=tonumber(Core.db.profile.messageFontSize) or 13
-  p.chatBack:SetShown(self.infoMode=="guild")
   if self.infoMode=="guild" then
-    local line=math.max(24,wm():WindowTitleSize()+4)
     local inset=math.min(pad,math.max(0,p:GetHeight()-160))
-    local back=p.chatBack
     p.pad=pad
-    wm():ApplyWindowTitle(back:GetFontString());wm():LayoutTextActionLabel(back)
-    back:ClearAllPoints();back:SetPoint("TOPRIGHT",-pad,-inset);back:SetHeight(line)
-    self:UpdateGuildBackCount()
     p.close:Hide();p.detail:Hide()
-    local name=GetGuildInfo("player")
-    wm():ApplyWindowTitle(p.title)
-    p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",pad,-inset)
-    p.title:SetPoint("TOPRIGHT",back,"TOPLEFT",-6,0)
-    p.title:SetHeight(line);p.title:SetJustifyH("LEFT")
-    p.guildName=safe(name)
-    if p.guildName=="" then p.guildName=L("Guild info")end
-    p.title:SetText(p.guildName)
-    local nextTop=self.LayoutGuildIdentity and self:LayoutGuildIdentity(p,width,pad,inset,line,back)
-    self:LayoutGuildDashboard(width,pad,size,nextTop or inset+line+(inset>0 and 2 or 0))
+    p.title:SetShown(self.infoTab=="overview")
+    local nextTop=inset
+    if self.infoTab=="overview" then
+      local line=math.max(24,wm():WindowTitleSize()+4)
+      local name=GetGuildInfo("player")
+      wm():ApplyWindowTitle(p.title)
+      p.title:SetHeight(line);p.title:SetJustifyH("LEFT")
+      p.guildName=safe(name)
+      if p.guildName=="" then p.guildName=L("Guild info")end
+      p.title:SetText(p.guildName)
+      nextTop=self:LayoutGuildIdentity(p,width,pad,inset,line)
+    else self:HideGuildIdentity(p) end
+    self:LayoutGuildDashboard(width,pad,size,nextTop)
   else
     if self.HideGuildIdentity then self:HideGuildIdentity(p)end
     layoutMember(self,p,width,math.min(pad,math.max(0,math.floor((p:GetHeight()-130)/2))),size)

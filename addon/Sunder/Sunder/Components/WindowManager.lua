@@ -66,6 +66,12 @@ end
 function Manager:BindTitleButtonFont(button)
   self:BindButtonFont(button,"SunderWindowTitleFont")
 end
+function Manager:ApplyMessageFont(label,button)
+  local size=tonumber(Core.db.profile.messageFontSize) or 13
+  local font=Core:GetModule("Fonts"):ApplyLabel(label,size,"messageFont")
+  if font and button then self:BindButtonFont(button,font) end
+  return size
+end
 function Manager:ApplyMemberFont(label,size,button)
   local font=Core:GetModule("Fonts"):ApplyLabel(label,size or self:MemberListSize(),"memberListFont")
   if font and button then self:BindButtonFont(button,font) end
@@ -1618,9 +1624,17 @@ Manager.windowActions={
   PopOut={icon="detach",tooltip=L("Pop out room")},
   Search={icon="search",tooltip=L("Search messages"),enabled=function(host)return not host.previewActive end},
 }
+-- The permanent rooms keep their live receiver beside General. Only the
+-- presentation is minimized. Native slot teardown and practice stay separate.
+local function permanentRoom(host)
+  if host.previewActive or host.transientSettings or host.isolatedRoom then return false end
+  if host.hostId=="messages" then return host==Core:GetModule("Whispers") and host:Settings().enabled end
+  local controller=host.roomController
+  return host.hostId=="guild" and controller and controller:CanOpenRoom()
+end
 function Manager:CanCloseWindow(host)
   local settings=host:HubSettings()
-  return settings and not settings.movementLocked
+  return settings and not settings.movementLocked and not permanentRoom(host)
 end
 
 function Manager:CanUseAction(button)
@@ -1899,11 +1913,15 @@ function Manager:AddMountedRoomActions(menu,room)
     end)
     if item and item.SetEnabled then item:SetEnabled(allowed()) end
   end
+  local controller=room.roomController
+  if controller and controller.AddContentMenu then
+    controller:AddContentMenu(menu,function()return current() and mountedRoom()==room and not room.dockTransition end)
+  end
   add("Roster")
   add("Info")
   add("Archive")
   add("Settings")
-  add("Close",L("Close room"))
+  if not permanentRoom(room) then add("Close",L("Close room")) end
 end
 
 -- Resolve options, menu items and title glyphs against the same owner.
@@ -1934,6 +1952,9 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
       if allowed() then button.windowCommand(button,"LeftButton") end
     end)
     if item and item.SetEnabled and not allowed() then item:SetEnabled(false) end
+  end
+  if host.roomController and host.roomController.AddContentMenu then
+    host.roomController:AddContentMenu(menu,current)
   end
   if window then
     self:AddApplyWindowSizeAction(menu,window.id,current)
@@ -2087,6 +2108,25 @@ function Manager:LayoutRoomTitle(host,left,right,limit)
   self:CenterHeaderLabel(title)
   self:ApplyWindowTitle(title)
 end
+-- A pinned item matching in Trade gets a quiet star. Keep it independent
+-- of unread badges so room cycling and gold chat pulses stay unchanged.
+function Manager:RoomWatchStar(parent,signal)
+  local star=parent.watchStar
+  if not signal then
+    if star then star:Hide() end
+    return
+  end
+  if not star then
+    star=parent:CreateTexture(nil,"OVERLAY")
+    star:SetTexture(ICONS.."favorite-filled.tga")
+    star:SetSize(12,12)
+    star:SetVertexColor(1,.78,.34)
+    parent.watchStar=star
+  end
+  star:ClearAllPoints()
+  star:Show()
+  return star
+end
 function Manager:UpdateRoomTitle(host,text)
   local chrome,title=host.hubChrome,host.hubTitle
   if host.roomController and host.hubMark then self:ApplyRoomIcon(host.hubMark,host) end
@@ -2106,6 +2146,9 @@ function Manager:UpdateRoomTitle(host,text)
   local lead=chrome.titleLeadWidth
   local width=math.min(available,self:TextWidth(title,text,self:WindowTitleSize()))
   line:SetWidth(lead+width)
+  local signal=host.roomController and host.roomController.watchSignal
+  local star=self:RoomWatchStar(chrome,signal and available>=width+16)
+  if star then star:SetPoint("LEFT",title,"LEFT",width+4,0) end
 end
 function Manager:StyleTitleIcon(icon,hovered)
   if self:FrameStyle()=="bronze" then

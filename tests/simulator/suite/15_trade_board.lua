@@ -10,9 +10,10 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
     local censored, byName, byGuid = C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid
     local settings = core.db.profile.tradeChat
     local previous = settings.moveToTrade
-    local function send(line, zone, slot, text, frame)
+    local function send(line, zone, slot, text, frame, channel)
+        channel = channel or "Handel"
         local filtered = ChatFrameUtil.ProcessMessageEventFilters(frame or ChatFrame1, "CHAT_MSG_CHANNEL",
-            text or offer, sender, "Common", slot .. ". Handel", "", "", zone, slot, "Handel", 1,
+            text or offer, sender, "Common", slot .. ". " .. channel, "", "", zone, slot, channel, 1,
             line, "Player-1-00000001", 0, false)
         return not not filtered
     end
@@ -41,10 +42,23 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
         assertTrue(send(109, 2, 7, "lfw  discord.gg/AbC"))
         assertEquals(4, #rows[1].seller.posts)
         assertEquals(2, rows[1].seller.posts[2].count)
+        local channel = "Trade - English 44"
+        local bag = "|cnIQ3|Hitem:14156::::::::60:1::::1:28:114::::Player-9999-0123ABCD:|h[Bottomless Bag]|h|r"
+        local sale = "WTS " .. string.rep("Fine travel gear. ", 5) .. bag .. " 540g!"
+        assertFalse(send(110, 1, 2, sale, nil, channel), "Slot 2 isn't always Trade")
+        assertTrue(send(111, 2, 2, sale, nil, channel))
+        assertTrue(send(112, 2, 7, sale, nil, channel))
+        local bags = board:Rows("", "all", 14156, GetTime())
+        assertEquals(1, #bags)
+        assertEquals(2, bags[1].post.count)
+        assertEquals(sale, bags[1].post.raw)
         settings.moveToTrade = false
         assertFalse(send(105, 2, 7))
         settings.moveToTrade = true
+        core.Components.WindowManager:SetTabMinimized(trade.room, true)
+        assertTrue(send(113, 2, 7, sale, nil, channel))
         trade:CloseRoom()
+        assertFalse(send(114, 2, 2, sale, nil, channel))
         assertFalse(send(106, 2, 7))
     end)
     C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid = censored, byName, byGuid
@@ -80,6 +94,114 @@ test("Trade keeps a corrected invite selectable on the same seller's card", func
         end
     end)
     if copy.webFrame then copy.webFrame:Hide(); copy.webBox:SetText("") end
+    trade:ResetTradeRoom()
+    assert(ok, failure)
+end)
+
+async_test("Trade follows new terms and watches exact linked items without flashing on repeats", function(done)
+    local previous = core.db.char.tradeWatchedItems
+    local ok, failure = pcall(function()
+        trade:ResetTradeRoom()
+        core.db.char.tradeWatchedItems = nil
+        local board = trade:GetBoard()
+        assert(board:Observe(sender, "Player-1-00000001", offer, GetTime()))
+        assertTrue(trade:Open())
+        local view = trade.tradeView
+        view.rows[1].watch:Click()
+        assertTrue(trade:IsWatchedItem(12360))
+        assertFalse(trade:HasTradeMatches())
+        local s, p, kind = board:Observe("Luna Hart", "Player-1-00000002", "WTB " .. bar .. " 10g", GetTime())
+        trade:ObserveTradeWatch(s, p, kind)
+        trade:TradeBoardChanged(s, p, kind)
+        assertTrue(trade:HasTradeMatches())
+    end)
+    C_Timer.After(.15, function()
+        done(function()
+            if ok then
+                ok, failure = pcall(function()
+                    local view = trade.tradeView
+                    local row = view.rows[1]
+                    assertEquals("Luna Hart", row.seller.name)
+                    assertEquals("New", row.meta:GetText())
+                    assertTrue(row.arrivalEdge:IsVisible())
+                    assertTrue(row.watch.actionSelected)
+                    assertTrue(row.compare:IsVisible())
+                    view.filters.watched:Click()
+                    assertFalse(trade:HasTradeMatches())
+                    assertFalse(row.arrivalEdge:IsVisible())
+                    assertEquals(2, #view.list)
+                    local board = trade:GetBoard()
+                    local s, p, kind = board:Observe(row.seller.name, row.seller.guid, row.post.raw, GetTime())
+                    trade:ObserveTradeWatch(s, p, kind)
+                    trade:TradeBoardChanged(s, p, kind)
+                    assertEquals("repeat", kind)
+                    assertFalse(trade:HasTradeMatches())
+                    assertFalse(row.arrivalEdge:IsVisible())
+                    row:Click()
+                    view.posts[1].items[1].watch:Click()
+                    assertFalse(trade:IsWatchedItem(12360))
+                end)
+            end
+            core.db.char.tradeWatchedItems = previous
+            trade:ResetTradeRoom()
+            assert(ok, failure)
+        end)
+    end)
+end)
+
+test("Trade keeps offers above replies and excludes chatter from watches and Compare", function()
+    local previous = core.db.char.tradeWatchedItems
+    local ok, failure = pcall(function()
+        trade:ResetTradeRoom()
+        core.db.char.tradeWatchedItems = nil
+        local board = trade:GetBoard()
+        local function receive(name, guid, text)
+            local seller, post, kind = board:Observe(name, guid, text, GetTime())
+            assert(seller, text)
+            trade:ObserveTradeWatch(seller, post, kind)
+            return post
+        end
+        local guid = "Player-1-00000001"
+        receive(sender, guid, offer)
+        local swap = receive("Luna Hart", "Player-1-00000002", "WTT " .. bar .. " for cloth")
+        local sale = receive(sender, guid, bar .. " 15g")
+        assertEquals(true, swap.offer)
+        assertEquals(true, sale.offer)
+        assertTrue(trade:ToggleWatchedItem(12360))
+        assertFalse(trade:HasTradeMatches())
+        local reply = receive(sender, guid, "Thanks for the tip!")
+        local question = receive("Joren Farstrider", "Player-1-00000003", "where does " .. bar .. " drop?")
+        local valuation = receive("Joren Farstrider", "Player-1-00000003", "Price check: is " .. bar .. " worth 15g?")
+        assertEquals(false, valuation.offer)
+        assertEquals(false, reply.offer)
+        assertEquals(false, question.offer)
+        assertFalse(trade:HasTradeMatches(), "An item question triggered a watch")
+
+        assertTrue(trade:Open())
+        local view = trade.tradeView
+        assertEquals("all", view.scope)
+        assertEquals(3, #view.list)
+        assertEquals(sale, view.rows[1].post)
+        assertEquals(swap, view.rows[2].post)
+        assertEquals(valuation, view.rows[3].post)
+        assertEquals(question, view.rows[3].seller.posts[2])
+        view.rows[1]:Click()
+        assertEquals(sale, view.posts[1].post)
+        assertEquals(reply, view.posts[2].post)
+        view.back:Click()
+        assertEquals(sale, view.rows[1].post)
+        assertEquals(2, view.counts[12360])
+        assertTrue(view.rows[1].compare:IsVisible())
+        view.rows[1].compare:Click()
+        assertEquals(12360, view.itemID)
+        assertEquals(2, #view.list)
+        assertEquals(sale, view.rows[1].post)
+        assertEquals(swap, view.rows[2].post)
+        view.back:Click()
+        assertEquals(3, #view.list)
+        assertEquals(sale, view.rows[1].post)
+    end)
+    core.db.char.tradeWatchedItems = previous
     trade:ResetTradeRoom()
     assert(ok, failure)
 end)

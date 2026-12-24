@@ -3,8 +3,9 @@
 Click **Party** or **Raid** beside General, type `/sunder party` or `/sunder raid`, or use **Chat → Party & Raid → Open Party Chat**. The command and shortcut also work solo for reading past messages.
 
 - **Login and reload** keep the room hidden while solo. When already grouped, the last open, collapsed, tabbed or closed state takes precedence over roster changes and native slot recovery.
-- **Joining or forming a group** opens Party Chat by default and preserves a minimized room. Enable **Only open the room manually** in **Chat → Party & Raid** to suppress automatic opening, including pending requests during combat. Explicit requests to open the room or its history remain available.
-- **Leaving** makes an existing room read-only. Closing it returns normal routing to General. Automatic presentation never takes editor focus.
+- **Joining or forming a group** opens Party Chat by default in its previous place. A tab comes back beside General with its bright title and icon. A separate window returns at its saved position and size, including a collapsed header if you left it collapsed. Enable **Only open the room manually** in **Chat → Party & Raid** to suppress automatic opening, including pending requests during combat. Explicit requests to open the room or its history remain available.
+- **Close** returns normal delivery to General for this group. A message, roster change or reload won’t reopen it. The next group still remembers its placement. Automatic opening never takes editor focus. While grouped, the Party or Raid name stays bright even after Close or a manual-only join. A name without an icon is a shortcut to reopen the room.
+- **Leaving** makes an existing room read-only. A Party tab dims while solo and brightens on hover or selection. The shortcut still opens your previous group history.
 
 Choose **Chat → Party & Raid → Browse previous groups** in settings or **Show previous groups** in the room menu. Opening the archive waits for the room to become available and leaves unread live messages and drafts alone. The settings buttons are disabled while the room is turned off. If the client offers a reserved General or Combat Log slot, Sunder leaves it intact and reports why opening failed.
 

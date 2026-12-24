@@ -32,19 +32,82 @@ local tokens = {}
 for scope,list in pairs(words) do
   for word in list:gmatch("[^ ]+") do tokens[word]=scope end
 end
+local function priced(body)
+  if body:find("%d%s*gold%f[^a-z]") or body:find("%d%s*silver%f[^a-z]") or body:find("%d%s*copper%f[^a-z]") then return true end
+  for word in body:gmatch("[a-z0-9_\128-\255]+") do
+    if word:match("^%d+[gsc]$") or word:match("^%d+g%d+[sc]$")
+      or word:match("^%d+s%d+c$") or word:match("^%d+g%d+s%d+c$") then return true end
+  end
+  return false
+end
+
+-- Some sellers wrap just the action in brackets. An actual item link
+-- cannot supply such a tag because its label was removed during parsing.
+local markers={wts=true,wtb=true,wtt=true,lf=true,lfw=true,fs=true,pc=true}
+local function bracketMarker(label)
+  if label:match("^%[%s*price%s*check%s*%]$") then return " pc " end
+  local marker=label:match("^%[%s*([a-z]+)%s*%]$")
+  return markers[marker] and (" "..marker.." ") or " "
+end
+local function intentText(body)
+  -- Ignore web destinations and plain labels.
+  local urls=TP:WebAddresses(body)
+  if urls and #urls>0 then
+    local pieces,start={},1
+    for _,url in ipairs(urls) do
+      local first,last=body:find(url,start,true)
+      pieces[#pieces+1]=body:sub(start,first-1)
+      start=last+1
+    end
+    pieces[#pieces+1]=body:sub(start)
+    body=table.concat(pieces," ")
+  end
+  return lower(body):gsub("%b[]",bracketMarker)
+end
+
 local function classify(body)
-  local text=" "..lower(body):gsub("："," "):gsub("[^a-z\128-\255]+"," ").." "
+  body=intentText(body)
+  local text=" "..body:gsub("："," "):gsub("[^a-z\128-\255]+"," ").." "
   local tags={sell=false,buy=false,service=false}
+  local function has(phrase) return text:find(phrase,1,true)~=nil end
+  local first=text:match("[^ ]+")
+  -- A valuation can quote a price and a profession without offering either.
+  if first=="pc" or has(" price check ") or has(" pricecheck ") or text:find("^ +how much ")
+    or ((first=="is" or first=="are" or first=="what") and (has(" worth ") or has(" fair price ")))
+    or text:find("^ +thanks for ") or text:find("^ +thank you for ") then return tags,false end
   for word in text:gmatch("[^ ]+") do
     local scope=tokens[word]
     if scope then tags[scope]=true end
   end
-  local function has(phrase) return text:find(phrase,1,true)~=nil end
   if has(" taking offers ") or has(" for sale ") or has(" w t s ") or has("出售") or has("판매") then tags.sell=true end
   if has(" paying for ") or has(" w t b ") or has("收购") or has("求购") or has("삽니다") then tags.buy=true end
-  if has(" l f w ") or has(" looking for work ") or has(" can make ")
-    or has(" your mats ") or has(" tips welcome ") or has("代工") then tags.service=true end
-  return tags
+  local offer=tags.sell or tags.buy or has(" wtt ") or has(" w t t ") or has(" trading ")
+    or has(" want to trade ") or has(" lf ") or has(" l f ") or has(" looking for ")
+    or (not body:find("?",1,true) and priced(body))
+  -- A profession or portal mentioned in conversation is weak evidence alone.
+  if has(" lfw ") or has(" l f w ") or has(" looking for work ") or has(" can make ")
+    or has(" your mats ") or has(" tips welcome ") or has("代工") then
+    tags.service=true
+  elseif tags.service then
+    tags.service=offer or tokens[first]=="service" or has(" offering ")
+      or has(" can ") or has(" opening ") or has(" busco ") or has(" free ")
+      or has(" need ") or has(" available ")
+  end
+  return tags,offer or tags.service
+end
+
+-- ItemString places the crafter after bonuses, modifier pairs and three
+-- relic bonus lists. Never accept a player token in a different field.
+local function validCrafter(parts,index)
+  if #parts~=index+1 then return false end
+  local cursor=13
+  for group=1,5 do
+    local field=parts[cursor]
+    if not field or (field~="" and not field:match("^%d+$")) then return false end
+    local count=tonumber(field) or 0
+    cursor=cursor+1+count*(group==2 and 2 or 1)
+  end
+  return cursor==index
 end
 
 -- Keep the full original link for display. Ignore only the per-copy unique ID,
@@ -52,11 +115,15 @@ end
 local function linkKey(payload)
   local kind,fields=payload:match("^(%a+):(.+)$")
   if kind~="item" and kind~="spell" and kind~="enchant" then return end
-  local parts={}
+  local parts,crafter={}
   for value in (fields..":"):gmatch("([^:]*):") do
-    if #value>11 or (value~="" and not value:match("^%-?%d+$")) then return end
+    if #value>11 or (value~="" and not value:match("^%-?%d+$")) then
+      if kind~="item" or crafter or not value:match("^Player%-%d%d?%d?%d?%d?%-%x%x%x%x%x%x%x%x$") then return end
+      crafter=#parts+1
+    end
     parts[#parts+1]=value
   end
+  if crafter and not validCrafter(parts,crafter) then return end
   local id=tonumber(parts[1])
   if not id or id<=0 or id>2147483647 then return end
   if kind~="item" then
@@ -95,6 +162,9 @@ local function parse(raw)
       elseif code=="c" and not colored and raw:match("^nIQ%d:",cursor) then
         colored=true
         cursor=cursor+5
+      elseif code=="c" and not colored and raw:match("^nIQ%d|Hitem:",cursor) then
+        colored="item"
+        cursor=cursor+4
       elseif code=="r" and colored then colored=false
       elseif code~="H" then return end
     end
@@ -104,6 +174,7 @@ local function parse(raw)
     if raw:sub(pipe,pipe+1)=="|H" then
       local payload,label,after=raw:match("^([^|]+)|h(%[[^|%[%]]+%])|h()",cursor)
       if not payload or not label:find("[^ %[%]]") then return end
+      if colored=="item" and raw:sub(after,after+1)~="|r" then return end
       local key,id=linkKey(payload)
       if not key then return end
       if id then items[#items+1]={id=id,link=raw:sub(pipe,after-1),label=label} end
@@ -124,7 +195,8 @@ local function parse(raw)
     local original=destinations(raw)
     if original and original~=links then key=key.."\4"..original end
   end
-  return {raw=raw,display=shown,text=text,signature=key,items=items,tags=classify(table.concat(body))}
+  local tags,offer=classify(table.concat(body))
+  return {raw=raw,display=shown,text=text,signature=key,items=items,tags=tags,offer=offer}
 end
 
 function Board:Remove(key)
@@ -217,8 +289,9 @@ function Board:Observe(name,guid,raw,now)
   seller.guid=guid or seller.guid
   for _,prior in ipairs(seller.posts) do
     if prior.signature==post.signature then
+      local previous=prior.last
       prior.last,prior.count=now,prior.count+1
-      return seller,prior,"repeat"
+      return seller,prior,"repeat",previous
     end
   end
   self.serial=self.serial+1
@@ -232,7 +305,7 @@ end
 local function matches(post,terms,scope,itemID)
   local tags=post.tags
   if scope=="other" then
-    if tags.sell or tags.buy or tags.service then return false end
+    if post.offer then return false end
   elseif scope and scope~="all" and not tags[scope] then return false end
   for _,term in ipairs(terms) do if not post.search:find(term,1,true) then return false end end
   if itemID then
@@ -242,23 +315,41 @@ local function matches(post,terms,scope,itemID)
   return true
 end
 
-function Board:Rows(query,scope,itemID,now,showHidden)
-  local rows,terms={},{}
-  if not readable(query) or not readable(scope) or not readable(itemID)
-    or not readable(showHidden) or not validTime(now) then return rows end
-  if query~=nil and (type(query)~="string" or #query>2048) then return rows end
+local function termsFor(query)
+  local terms={}
   for term in lower(query or ""):gmatch("[^ ]+") do terms[#terms+1]=term end
+  return terms
+end
+
+-- A single display row may represent several watched offers. Filtered-out
+-- items must keep their signal until a search that includes them is viewed.
+function Board:MatchesSearch(post,query,itemID)
+  return matches(post,termsFor(query),"all",itemID)
+end
+
+function Board:Rows(query,scope,itemID,now,showHidden,accepts)
+  local rows={}
+  if not readable(query) or not readable(scope) or not readable(itemID)
+    or not readable(showHidden) or not validTime(now) or not readable(accepts)
+    or (accepts~=nil and type(accepts)~="function") then return rows end
+  if query~=nil and (type(query)~="string" or #query>2048) then return rows end
+  local terms=termsFor(query)
   self:Prune(now)
   for _,seller in pairs(self.sellers) do
     if showHidden==true or not seller.hidden then
+      local choice
       for _,post in ipairs(seller.posts) do
-        if matches(post,terms,scope,itemID) then
-          rows[#rows+1]={seller=seller,post=post}
-          break
+        if matches(post,terms,scope,itemID) and (not accepts or accepts(seller,post)) then
+          if post.offer then choice=post; break end
+          choice=choice or post
         end
       end
+      if choice then rows[#rows+1]={seller=seller,post=choice} end
     end
   end
-  table.sort(rows,function(a,b) return a.post.id>b.post.id end)
+  table.sort(rows,function(a,b)
+    if a.post.offer~=b.post.offer then return a.post.offer end
+    return a.post.id>b.post.id
+  end)
   return rows
 end

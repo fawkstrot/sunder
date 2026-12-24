@@ -48,6 +48,19 @@ local function checkTitle(button)
     end
 end
 
+-- Collect the actual commands offered by General for the selected room.
+local function mountedCommands(room)
+    local menu, commands = {}, {}
+    function menu:CreateButton(label, run)
+        commands[label] = run or true
+        return self
+    end
+    function menu:CreateDivider() end
+    wm:AddMountedRoomActions(menu, room)
+    assert(next(commands), "Missing mounted room commands")
+    return commands
+end
+
 local function checkMain()
     assert(wm.activeRoomTab == host and host.inMain and host.tabMinimized and not host.minimized,
         "Whispers is not the selected main tab")
@@ -271,6 +284,8 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
             host:SelectConversation(sender, false)
             local action = assert(host.hubActionButtons.Minimize, "Missing Minimize action")
             assertTrue(action:IsVisible(), "Minimize is hidden in the Whispers header")
+            local close = host.hubActionButtons.Close
+            assert(not close or not close:IsVisible(), "Primary Whispers still offers Close")
             action:Click()
             assertTrue(host.tabMinimized and not host.hub:IsShown() and host.minimizedTab:IsVisible())
             checkInline(host.minimizedTab)
@@ -316,6 +331,7 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
                             "Active room clipped in overflow")
                         assertFalse(bubbles.badge:IsVisible(), "Read count lingered after restore")
                         checkMain()
+                        assertNil(mountedCommands(host)["Close room"], "General still offers to close Whispers")
                         assert(ui:GetSlidingMessageFrame(sender):IsVisible(), "Missing selected whisper transcript")
                         assertEquals(0, host.records[sender].unread)
                         assert(ui:IsMessageInputAvailable(sender) and ui.inputFrame == sender, "Room lost Enter")
@@ -347,4 +363,80 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
             end)
         end)
     end)
+end)
+
+test("Party dims while solo and recovers the active mark when grouped", function()
+    local party = core:GetModule("PartyChat")
+    local width, grouped = ui.container:GetWidth(), party.grouped
+    local h = party.room
+    local shown, minimized, tabbed = h and h.hub:IsShown(), h and h.minimized, h and h.tabMinimized
+    local ok, failure = pcall(function()
+        resize(900)
+        -- The dungeon fixture can leave a floating group. Keep its roster,
+        -- transcript and native channels intact while testing the two states.
+        party:Open(false, true)
+        local room = assert(party.room)
+        room.hubActionButtons.Minimize:Click()
+        local tab = assert(room.minimizedTab)
+        local function paint(active)
+            party.grouped = active
+            wm:RefreshMinimizedTabs()
+            assert(tab:IsVisible() and tab.roomMark:IsVisible())
+            local title = tab:GetFontString()
+            return title:GetTextColor() * title:GetAlpha(), tab.roomMark:GetAlpha()
+        end
+        local solo, dim = paint(false)
+        local live, active = paint(true)
+        assert(live > solo and active > dim, "Active Party inherited the solo style")
+        assert(solo < .42, "Solo Party needs a quieter title")
+        party.grouped = false
+        tab:Click()
+        assertEquals(live, tab:GetFontString():GetTextColor() * tab:GetFontString():GetAlpha())
+        assert(mountedCommands(room)["Close room"])()
+        local shortcut = assert(wm.roomLaunchers.party)
+        assert(shortcut:IsVisible() and not tab:IsVisible())
+        assertEquals(solo, shortcut:GetFontString():GetTextColor() * shortcut:GetFontString():GetAlpha())
+        party.grouped = true
+        wm:RefreshMinimizedTabs()
+        assert(shortcut:IsVisible() and not tab:IsVisible(), "Changing membership undid Close")
+        assertEquals(live, shortcut:GetFontString():GetTextColor() * shortcut:GetFontString():GetAlpha())
+    end)
+    party.grouped = grouped
+    if party.room then
+        if shown or tabbed then
+            party:Open(false, true)
+            if tabbed then wm:SetTabMinimized(party.room, true)
+            elseif minimized then party.room:SetMinimized(true, true) end
+        else party:CloseRoom() end
+    end
+    resize(width)
+    assert(ok, failure)
+end)
+
+test("Trade still closes from its floating header and General's room menu", function()
+    local trade = core:GetModule("TradeChat")
+    local width, saved = ui.container:GetWidth(), core.db.char.tradeChat
+    core.db.char.tradeChat = {}
+    local ok, failure = pcall(function()
+        resize(900)
+        assertTrue(trade:Open())
+        local room = trade.room
+        local close = assert(room.hubActionButtons.Close)
+        assert(close:IsVisible() and close:IsEnabled(), "Trade lost its Close action")
+        close:Click()
+        assertFalse(trade:IsTradeOpen())
+        assertTrue(trade:Open())
+        room.hubActionButtons.Minimize:Click()
+        local tab = assert(room.minimizedTab)
+        assert(tab:IsVisible() and trade:IsTradeOpen())
+        tab:Click()
+        assert(wm.activeRoomTab == room and room.hub:IsVisible())
+        local command = assert(mountedCommands(room)["Close room"], "Trade lost Close under General")
+        command()
+        assert(not trade:IsTradeOpen() and not tab:IsVisible() and not wm.activeRoomTab)
+    end)
+    trade:CloseRoom()
+    core.db.char.tradeChat = saved
+    resize(width)
+    assert(ok, failure)
 end)

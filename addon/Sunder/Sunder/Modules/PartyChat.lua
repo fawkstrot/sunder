@@ -46,7 +46,7 @@ function P:CanSend()return self.grouped and not self.historyMode and not self.pe
 function P:Report(message)Core:GetModule("Config"):Print(message)end
 function P:CollapseToward(edge)Core.Components.WindowManager:CollapseToward(self:EnsureRoom(),edge)end
 function P:UpdateUnread(skipTitleLayout)
-  Core.Components.WindowManager:RefreshMinimizedTabs()
+  if not skipTitleLayout then Core.Components.WindowManager:RefreshMinimizedTabs() end
   local h=self.room;if not h or not h.unreadBadge then return end
   local widthChanged=Core.Components.WindowManager:StyleUnreadIndicator(h.unreadBadge,self.unread or 0)
   if widthChanged and not skipTitleLayout then self:LayoutRoomChrome() end
@@ -161,7 +161,9 @@ function P:RefreshRoster()
   -- A stable solo-to-group transition can arrive as a roster update alone.
   -- A matching first roster, even after a replayed join, is a restore.
   local returning=initial and saved.fingerprint==fingerprint and not self.leftSinceRefresh
-  local fromSolo=self.enteredWorld and not self.starting and self.canJoin and not initial and not self.grouped
+  -- Leaving and the next complete roster can share one delayed refresh.
+  local fromSolo=self.enteredWorld and not self.starting and self.canJoin and not initial
+    and (not self.grouped or self.leftSinceRefresh)
   local joined=active and not returning and (self.joinRequested or fromSolo)
   -- A join may arrive after the first complete roster has already selected
   -- the session. Consume the visibility request without clearing it twice.
@@ -201,9 +203,10 @@ function P:RefreshRoster()
     self:AcknowledgeMessages()
   elseif initial then self.sessionKey=saved.lastSessionKey or "party:0";self.currentGuild=self.sessionKey end
   local changedLabel=self.raid~=raid
+  local changedGroup=self.grouped~=active
   self.groupInitialized=true;self.leftSinceRefresh=nil;self.grouped=active;self.raid=raid;self.channel=channel()
   if changedLabel and Core.RefreshFeatureOptions then Core:RefreshFeatureOptions("home",true) end
-  if changedLabel and (not self.room or Core.Components.WindowManager:UsesMainGeometry(self.room)) then
+  if (changedLabel or changedGroup) and (not self.room or not self.room.hub:IsShown() or Core.Components.WindowManager:UsesMainGeometry(self.room)) then
     Core.Components.WindowManager:RefreshMinimizedTabs()
   end
   self.members=list;self.totalCount=#list;self.onlineCount=online;self.leader=leader;self.roles=roles;self.readyCount=ready
@@ -265,7 +268,7 @@ function P:LayoutWindow(window)
     if not self.conversationEmpty then self.conversationEmpty,self.conversationEmptyIcon=Core.Components.WindowManager:CreateEmptyConversation(self.column,"",{icon=false})end
     local empty=window.chatFrame:GetNumMessages()==0
     self.conversationEmpty:SetText(self.grouped and L("No messages yet.\n\nGroup messages will appear here.") or L("Your next group starts here.\n\nJoin a party or raid to chat."))
-    theme():WorkspaceFont(self.conversationEmpty,theme():InterfaceTextSize())
+    Core.Components.WindowManager:ApplyMessageFont(self.conversationEmpty)
     self.conversationEmpty:SetWidth(math.max(1,self.column:GetWidth()-theme():BodyPadding()*2));self.conversationEmpty:SetWordWrap(true)
     self.conversationEmpty:SetShown(empty and self.grouped);self.conversationEmptyIcon:Hide()
     local input=Core:GetModule("UIManager"):GetLayoutEditBox(window)
@@ -296,9 +299,19 @@ local function cancelJoinOpen(self)
   if self.grouped or grouped() then self.canJoin,self.joinRequested=nil,nil end
   if self.pendingAutomatic then self.pendingOpen,self.pendingAutomatic=nil,nil end
 end
+-- A closed room has no live tab. Keep the last saved placement for the next
+-- join while open=false continues to suppress ordinary login restoration.
+local saveRoomState=P.SaveRoomState
+function P:SaveRoomState()
+  local saved=state()
+  local tabbed=saved.tabMinimized
+  saveRoomState(self)
+  if not saved.open then saved.tabMinimized=tabbed end
+end
 local closeRoom=P.CloseRoom
 function P:CloseRoom()
   cancelJoinOpen(self)
+  if not self.room then state().open=false end
   closeRoom(self)
 end
 function P:Open(automatic,passive,history)
@@ -369,6 +382,7 @@ function P:OnWindowClosed(frame)
   cancelJoinOpen(self)
   Core:GetModule("UIManager"):ReleaseMessageInput(frame)
   self:SaveHistory(true);self.historyGeneration=(self.historyGeneration or 0)+1
+  self.restoringHistory,self.restoredFrame,self.pendingRoomHide=nil,nil,nil
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   state().frameID=nil;state().open=false
   if self.room then Core.Components.WindowManager:RemoveMinimizedTab(self.room);self.room.hub:Hide()end
@@ -410,6 +424,7 @@ function P:InitializeOpenPolicy()
   end
 end
 function P:OnEnable()
+  self.roomEnabled=cfg().enabled
   self:InitializeOpenPolicy()
   self.starting,self.awaitingGroup=true,true
   self.enteredWorld=false;self.canJoin=nil;self.restoreUntil=nil
@@ -428,6 +443,7 @@ function P:OnEnable()
       self.joinRequested=true;self.canJoin=nil
     end
     if event=="PLAYER_REGEN_ENABLED"then
+      self:FinishRoomHide()
       local pending=self.pendingClearDraft;self.pendingClearDraft=nil
       if pending and pending.frame==self.frame then
         local w=Core:GetModule("UIManager"):GetChatWindow(self.frame)
@@ -448,6 +464,8 @@ function P:OnEnable()
     for _,event in ipairs({"CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_RAID_WARNING","CHAT_MSG_INSTANCE_CHAT","CHAT_MSG_INSTANCE_CHAT_LEADER"})do ChatFrame_AddMessageEventFilter(event,self.messageFilter)end
   end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+    self:SyncRoomEnabled()
+    if not self.roomEnabled then return end
     -- RoomAccess resizes the active room. Floating rooms have their own bounds.
     if key=="frameWidth" or key=="frameHeight" then return end
     if self.room then self:LayoutRoomChrome();self.room:LayoutHub()end
@@ -474,13 +492,7 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
     savingOff={type="description",order=6.4,hidden=function()return disabled() or cfg().remember end,name="Group history is off. You can still browse saved groups."},
     history=P:RoomOpenOption(6.5,"Browse previous groups",function()return P:Open(false,true,true)end),
     enabled={type="toggle",name="Enable Party Chat",order=1,get=function()return cfg().enabled end,set=function(_,v)
-      cfg().enabled=v
-      if not v then P:CancelRoomOpen() end
-      if not v and P.room then
-        P:CloseRoom()
-        if P.frame then P.frame:Hide() end
-      end
-      Core.Components.WindowManager:WindowAvailabilityChanged()
+      cfg().enabled=v;P:SyncRoomEnabled()
     end},
     clearHistory={type="execute",name="Clear group history",order=9,arg="destructive",
       confirm=true,confirmText="Clear all saved group rooms and their current transcript for this character? The separate conversation log is managed through /sunder history.",

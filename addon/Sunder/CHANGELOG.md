@@ -1,11 +1,17 @@
 # Unreleased
 
 - Open Trade with `/sunder trade`. Search recent offers, compare linked items and open a whisper from a post. Each person gets one row. Repeats update the count without jumping ahead.
-- While Trade is open, accepted offers move out of General by default. Turn off **Move Trade messages to the board** in **Chat → Trade** to keep them in both places.
-- Hover over an offer to see the message and current repeat count. The new count shows how many rows will update.
+- **All** puts offers first and conversation below. A reply leaves a player’s active offer in place. Find conversation and unrecognized posts under **Other**.
+- While Trade is open, accepted posts move out of General by default. Turn off **Move Trade messages to the board** in **Chat → Trade** to keep them in both places.
+- Trade lists new offers and changed terms at the top automatically. A gold edge and **New** mark fresh arrivals briefly. Scroll down to keep your place. Hover for repeat counts and click for a player’s other posts.
+- See class colors when available and a crest beside guildmates. Right-click an offer to whisper, invite when available, copy a name or hide the player from Trade.
+- Star an item link to watch it on this character. Choose **Watched** for matching offers. The room menu can narrow the list to five minutes while keeping 15 minutes on the seller’s page.
+- Trade recognizes more crafted item links in regional channels. Inactive shortcuts are dimmer and still open with one click.
+- Use **Minimize to General** to put away Guild and main Whispers. Both keep receiving messages beside General. Individual conversations and custom groups can still close.
+- Closing Party or Raid lasts for that group. The next automatic join restores its tab or floating window. A Party tab dims while solo and brightens when the group returns. Guild and Party respect the enabled setting when you switch profiles.
 - A corrected Discord invite or web link stays separate on Trade even when only one letter’s capitalization changes.
 - Menus and settings distinguish rooms, detached tabs and custom groups with matching names. Duplicate groups get a number without changing their saved names. Detaching a tab keeps existing group names in place.
-- Guild **Overview** shows online favorites and changes since your last visit. Member cards can show recent guild messages and Trade offers. Choose **Notify when online** for a one-time alert this session.
+- Open **Activity** in Guild to see online favorites, Trade offers from guildmates and roster changes since your last visit. A steady dot marks new changes. Member cards include recent Guild messages and offers. Choose **Notify when online** for a one-time alert this session.
 - Fixed blank detached Whispers and Combat Log messages appearing outside the window after docking. The tab menu keeps its labels readable over chat.
 - Long names now end with an ellipsis before the row controls or unread badge. Hover to see the full name. The Whispers tooltip updates as messages arrive. In Party and Raid, hover over the online count to see both online and offline totals.
 - Party, Raid and Guild check the character again before opening a whisper or inspecting someone when a roster changes under the pointer.
@@ -24,9 +30,9 @@
 - A Battle.net notification shows your character favorite when Sunder can verify who sent it. Account favorites, histories and reply destinations stay separate.
 - Whispers filters, counts and conversation tabs follow title settings when matching chat. Names follow the member settings. Hovering or clicking keeps each font steady. Read tabs give the count space back to the name.
 - In **Normal** motion, unread names and counts pulse gold together on tabs and floating room headers until you catch up. **Reduced** and **Off** keep the glow steady.
-- In Guild Chat, hover over the green presence dot for online and offline totals. **More** opens a long announcement in **Overview**. The open book leads to the same view, with guild information and links you can select for copying.
-- **Overview** and **Members** fill the Guild room. Filter members by favorites or **My zone** and return from a member card to your place in the list.
-- **Back to chat** counts messages you missed in Guild info. If you were at the bottom, you return to the latest messages with **First new** beside the book. If you scrolled up, you keep your place.
+- Guild now keeps **Chat**, **Overview**, **Members** and **Activity** in one row. **Chat** shows unread messages. Return to the latest with **First new** available or keep your place if you were scrolled up.
+- **Overview** leads with the guild totals, announcement, class bars and locations. Select a class or location to narrow the other chart. Select both for a list of matching members.
+- In **Members**, combine **My zone** with **Near my level**, which becomes **Max level** at the cap. Select a member for details and return to your place in the list.
 
 - While reading older messages, choose **First new** to start at the divider beside the first new message still available, or **Jump to latest** to go straight to the bottom.
 - Choose **Show context** beside a search result to read up to two messages on either side in the same conversation. **Back to results** keeps your place. Clicking the result still selects its text for copying.

@@ -18,6 +18,16 @@ local function guildKey()
     return name.."@"..realm
   end
 end
+G.GuildKey=guildKey
+local function membership()
+  if not IsInGuild then return end
+  local joined=IsInGuild()
+  if accessible(joined) then return joined end
+end
+local function refreshGuildSellers(event)
+  local trade=Core:GetModule("TradeChat",true)
+  if trade and trade.RefreshGuildSellers then trade:RefreshGuildSellers(event) end
+end
 local function native(frame,method,global,...)
   if frame[method] then frame[method](frame,...);return true end
   if _G[global] then _G[global](frame,...);return true end
@@ -35,7 +45,7 @@ local function savedSubscription(frame)
   return found
 end
 Core.defaults.profile.guildChat={enabled=true,rosterShown=true,publicNotes=true,offline=false,sort="rank",remember=true}
-Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",editKey="Sunder_GuildChat",settings="guild",nativeTitle="Guild Chat",nativeGroups={GUILD=true},info=true,infoAction=function(g)g:ToggleGuildInfo()end,infoSelected=function(g)return g.infoMode=="guild"end,
+Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",editKey="Sunder_GuildChat",settings="guild",nativeTitle="Guild Chat",nativeGroups={GUILD=true},
   title=function()return L("Guild Chat")end,caption=function()return guildName()end,inputChannel=function()return "GUILD"end,
   canReuseSavedFrame=function(frame)return savedSubscription(frame)~=nil end,
   subtitle=function(g)return g:GuildAnnouncement()end,
@@ -44,7 +54,7 @@ Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",edit
 
 -- Unread is session-only and driven by incoming guild events, never history replay.
 function G:UpdateUnread(skipTitleLayout)
-  if self.UpdateGuildBackCount then self:UpdateGuildBackCount() end
+  if self.guildTabs then self:RefreshGuildNavigation() end
   Core.Components.WindowManager:RefreshMinimizedTabs()
   local h=self.room;if not h then return end
   if h.unreadBadge then
@@ -273,10 +283,23 @@ local function syncGuild(self)
   local key=guildKey()
   -- A restricted or missing guild name invalidates live targets, but only a
   -- confirmed departure should discard a saved visit during login/reload.
-  local confirmed=key
-  if not key and IsInGuild then
-    local joined=IsInGuild()
-    if accessible(joined) and joined==false then confirmed=false end
+  local confirmed,joined=key
+  if not key then
+    joined=membership()
+    if joined==false then
+      confirmed=false
+      -- Refreshing the unread badge can remove the selected tab before
+      -- the event handler sees it. Remember the receiver while still live.
+      if self:IsReceiveRoomOpen() then self.waitingForGuild=true end
+    end
+  end
+  -- A guild name can change before the native roster cache does. Keep
+  -- the last readable identity through temporary lookup failures.
+  if confirmed~=nil then
+    if self.lastKnownGuild~=nil and self.lastKnownGuild~=confirmed then
+      self.awaitingGuildRoster=true
+    end
+    self.lastKnownGuild=confirmed
   end
   -- Pause scans while the guild name is unavailable. A confirmed leave can
   -- arrive on a later event with both the old and new live keys still nil.
@@ -286,7 +309,21 @@ local function syncGuild(self)
       self.guildReminders=nil;self.returnScan=nil
     end
   end
+  if not key and IsInGuild and joined~=false and self.currentGuild then
+    -- A missing name during a roster refresh is not a guild change. Keep
+    -- the transcript and its owner. No roster actions or saves until the
+    -- readable key returns. A different key still clears this receiver.
+    local covered=self.infoMode
+    self:DismissGuildInfo(true)
+    self.rosterGeneration=(self.rosterGeneration or 0)+1
+    self.selectedMember,self.selectedGuild=nil,nil
+    clearRoster(self)
+    self:RenderRoster()
+    if covered and self.room then self:RoomContentChanged() end
+    return
+  end
   if self.currentGuild==key then
+    if key then self:ResumeRoomHistory() end
     if confirmed==false and self.EndGuildVisit then self:EndGuildVisit(true,false)end
     return key
   end
@@ -311,6 +348,10 @@ function G:RefreshRoster()
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   local generation=self.rosterGeneration
   self.completeRoster=nil;self.rosterDirty=nil
+  if key and self.awaitingGuildRoster then
+    self.rosterStatus=L("Waiting for the guild roster…")
+    self:RenderRoster();self:RefreshGuildInfo();return
+  end
   if not key or not GetGuildRosterInfo or not GetNumGuildMembers then
     clearRoster(self)
     self.rosterStatus=not key and L("Join a guild to enter its chat room.") or L("Guild roster is unavailable on this client.")
@@ -351,6 +392,8 @@ function G:RefreshRoster()
       Core.Components.WindowManager:RefreshMinimizedTabs()
       self.rosterStatus=#members==0 and L("Waiting for the guild roster…") or nil
       self:FilterRoster(false)
+      self:RefreshGuildNavigation()
+      if self.completeRoster then refreshGuildSellers() end
     end
   end
   chunk()
@@ -529,13 +572,17 @@ function G:ConfigureFrame(frame,created)
   return true
 end
 function G:CanOpenRoom()
-  return profile().enabled and guildKey()~=nil
+  return profile().enabled and (guildKey()~=nil or self:IsReceiveRoomOpen() and IsInGuild and membership()~=false)
+end
+local function cancelRestore(self)
+  self.startingRestore,self.pendingRestore,self.waitingForGuild=nil,nil,nil
 end
 function G:Open(passive)
   local inMain=self.openInMain or not passive and self.room and self.room.tabMinimized
   self.openInMain=nil
   if not profile().enabled then self:Report(L("Enable Guild Chat in Sunder's Chat settings first."));return end
   if not syncGuild(self) then if not passive then self:Report(L("Join a guild to open its Guild Chat room."))end;return end
+  cancelRestore(self)
   local frame=self.frame or self:SavedFrame();local created=false
   if InCombatLockdown() and (inMain or not frame or frame:IsProtected()) then
     self.pendingOpen,self.pendingOpenInMain,self.pendingPassive=true,inMain,passive
@@ -563,8 +610,10 @@ function G:Open(passive)
 end
 function G:OnWindowClosed(frame)
   if self.frame~=frame then return end
+  cancelRestore(self)
   self:CancelRoomOpen()
   self:DismissGuildInfo()
+  self.pendingRoomHide=nil
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   self.historyGeneration=(self.historyGeneration or 0)+1
   self:SaveHistory(true);self.rosterGeneration=(self.rosterGeneration or 0)+1
@@ -590,13 +639,59 @@ local function startupNotice(value)
   return value:match("^"..escape(before)..".*"..escape(after).."$")~=nil
 end
 function G:IsStartupNotice(value)return startupNotice(text(value))end
+local restoreRoom=G.RestoreWindow
+function G:RestoreWindow()
+  cancelRestore(self)
+  if not profile().enabled or self.room and self.room.inMain and self.room.tabMinimized then return end
+  if not guildKey() then self.waitingForGuild=true;return end
+  if InCombatLockdown() then self.pendingRestore=true;return end
+  -- A combat disable can leave a retired body attached until the dock's
+  -- regen callback. If we run first, finish that same teardown here.
+  local manager=Core.Components.WindowManager
+  if self.room and self.room.inMain and manager.activeRoomTab==self.room then manager:LeaveRoomTab() end
+  -- An old Close hid the shell while retaining its dedicated native slot.
+  -- Only migrate that explicit mapping. Leave ordinary recovery to RosterRoom.
+  if state().open==false and state().frameID then
+    local frame,recovered=self:SavedFrame()
+    if not frame or recovered or not self:ConfigureFrame(frame,false) then return end
+    frame:Show()
+    Core.Components.WindowManager:SetTabMinimized(self:EnsureRoom(),true)
+    return
+  end
+  restoreRoom(self)
+end
 function G:OnDisable()
+  self.events=nil
+  cancelRestore(self)
+  self:CancelRoomOpen()
   self.guildReminders=nil;self.returnScan=nil
 end
+function G:OnRoomEnabledChanged(enabled)
+  if enabled then
+    self:RestoreWindow()
+  else
+    self.guildReminders=nil;self.returnScan=nil
+    cancelRestore(self)
+    if self.panel then self.panel:Hide();self.column:Hide();self.surface:Hide() end
+  end
+  if self.pendingRoomHide then self.pendingLayout=true
+  elseif self.frame then Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame) end
+end
 function G:OnEnable()
+  self.roomEnabled=profile().enabled
   local events=CreateFrame("Frame");self.events=events
   for _,event in ipairs({"CHAT_MSG_GUILD","IGNORELIST_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","UPDATE_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
+  if events.RegisterUnitEvent then events:RegisterUnitEvent("UNIT_LEVEL","player")
+  else events:RegisterEvent("UNIT_LEVEL") end
   events:SetScript("OnEvent",function(_,event,unit,...)
+    if self.events~=events then return end
+    if event=="UNIT_LEVEL" then
+      if accessible(unit) and unit=="player" and self.infoMode=="guild" and self.infoTab=="members"
+        and self.infoDrawer and self.infoDrawer:IsVisible() and not self.room.minimized then
+        self:RefreshGuildDashboard()
+      end
+      return
+    end
     if event=="CHAT_MSG_GUILD" then
       if not self.frame then syncGuild(self) end
       local sender,_,_,_,_,_,_,_,_,lineID,guid=...
@@ -611,9 +706,10 @@ function G:OnEnable()
     end
     if event=="UPDATE_CHAT_WINDOWS" then self:ScheduleReceiverRepair();return end
     if event=="PLAYER_ENTERING_WORLD" then self:ScheduleReceiverRepair()end
-    if event=="PLAYER_LOGOUT" then self.guildReminders=nil;self.returnScan=nil;self:SaveHistory();return end
+    if event=="PLAYER_LOGOUT" then cancelRestore(self);self.guildReminders=nil;self.returnScan=nil;self:SaveHistory();return end
     if event=="PLAYER_REGEN_DISABLED"then if self.RefreshGuildInfo then self:RefreshGuildInfo()end;return end
     if event=="PLAYER_REGEN_ENABLED" then
+      self:FinishRoomHide()
       if self.pendingRestore then self.pendingRestore=nil;self:RestoreWindow()end
       if self.pendingOpen then
         local passive=self.pendingPassive
@@ -628,15 +724,28 @@ function G:OnEnable()
     end
     if event=="PLAYER_GUILD_UPDATE" and (not accessible(unit) or unit and unit~="player") then return end
     syncGuild(self)
-    if event=="GUILD_ROSTER_UPDATE" then scheduleReturns(self)end
+    local membershipEvent=event=="PLAYER_GUILD_UPDATE" or event=="PLAYER_ENTERING_WORLD" or event=="GUILD_ROSTER_UPDATE"
+    if membershipEvent then
+      if self.currentGuild and self.waitingForGuild then self:RestoreWindow()
+      elseif self.lastKnownGuild==false and self:IsReceiveRoomOpen() then
+        self:CloseRoom()
+        self.waitingForGuild=true
+      end
+    end
+    if event=="GUILD_ROSTER_UPDATE" and self.currentGuild then
+      self.awaitingGuildRoster=nil
+      scheduleReturns(self)
+    end
     if event=="GUILD_MOTD" and self.room then self.room:LayoutHub()end
     self:ScheduleRoster(false)
+    if membershipEvent then refreshGuildSellers(event) end
   end)
   local util=_G.ChatFrameUtil
   local addFilter=util and util.AddMessageEventFilter or _G.ChatFrame_AddMessageEventFilter
   if addFilter then addFilter("CHAT_MSG_GUILD",function(frame,event)return self:FilterMessage(frame,event)end)end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
-    if not profile().enabled then self.guildReminders=nil;self.returnScan=nil end
+    self:SyncRoomEnabled()
+    if not self.roomEnabled then return end
     -- RoomAccess resizes the active room. Floating rooms have their own bounds.
     if key=="frameWidth" or key=="frameHeight" then return end
     if self.frame then self:LayoutRoomChrome();Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
@@ -646,23 +755,18 @@ function G:OnEnable()
     if self.room then self.room:StopHubMove();self.room.hubResize:FinishResize();self.room.hubOverlay:Hide()end
   end)
   Core.db.RegisterCallback(self,"OnDatabaseShutdown",function()self:SaveHistory()end)
-  C_Timer.After(1,function()self:RestoreWindow()end)
+  self.startingRestore=events
+  C_Timer.After(1,function()if self.startingRestore==events then self:RestoreWindow()end end)
 end
 Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=function()
   local function disabled()return not profile().enabled end
   local function listHidden()return disabled() or not profile().rosterShown end
   local function refresh()if G.frame then Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame);G:FilterRoster()end end
   return {type="group",args={
-    intro={type="description",order=2.2,hidden=disabled,name="Use /sunder guild or Ctrl-click the minimap button. Select the book by your guild name for announcements, favorites and members."},
+    intro={type="description",order=2.2,hidden=disabled,name="Use /sunder guild or Ctrl-click the minimap button. Overview shows who’s online and where. Find people in Members and check favorites and roster changes in Activity."},
     open=G:RoomOpenOption(2),
     enabled={type="toggle",name="Enable Guild Chat",order=1,get=function()return profile().enabled end,set=function(_,v)
-      profile().enabled=v
-      if not v then G.guildReminders=nil;G.returnScan=nil;G:CancelRoomOpen() end
-      if G.frame then
-        if not v then G:CloseRoom();G.frame:Hide();if G.panel then G.panel:Hide();G.column:Hide();G.surface:Hide()end end
-        Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame)
-      end
-      Core.Components.WindowManager:WindowAvailabilityChanged()
+      profile().enabled=v;G:SyncRoomEnabled()
     end},
     collapse=G:CollapseOption(2.5),
     roster={type="toggle",name="Show the member list",order=3,hidden=disabled,desc="Select a member for details. Double-click an online member to whisper.",get=function()return profile().rosterShown end,set=function(_,v)G:SetRosterShown(v)end},

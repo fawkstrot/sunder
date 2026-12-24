@@ -12,18 +12,10 @@ function G:GuildAnnouncement()
 end
 
 function G:StyleGuildText(label,button)
-  local size=tonumber(Core.db.profile.messageFontSize) or 13
-  local font=Core:GetModule("Fonts"):ApplyLabel(label,size,"messageFont")
-  if button then wm:BindButtonFont(button,font)end
-  return size
+  return wm:ApplyMessageFont(label,button)
 end
 
 function G:GuildCountText()return self:PresenceCountText()end
-
-local function paintBook(button)
-  if button.hovered then button.icon:SetVertexColor(1,.87,.52)
-  else button.icon:SetVertexColor(.89,.68,.34)end
-end
 
 local function captionLink(parent,label,action)
   local button=wm:CreateTextAction(parent,L(label),action,true)
@@ -34,14 +26,10 @@ end
 
 function G:CreateGuildCaption()
   local caption=self.captionHelp
-  local function overview()self:ShowGuildInfo()end
-  local book=wm:CreateAction(caption,"guild-book","Guild info",overview)
-  self.guildBook=book
-  book:SetSize(24,24);book.icon:SetSize(12,12)
-  book.plate:Hide();book:GetHighlightTexture():SetVertexColor(1,1,1,0)
-  for _,event in ipairs({"OnEnter","OnLeave","OnHide"})do book:HookScript(event,paintBook)end
-  paintBook(book)
-  self.guildMore=captionLink(caption,"More",overview)
+  self.guildMore=captionLink(caption,"More",function()
+    self.infoExpandedMOTD=true
+    self:ShowGuildInfo("overview")
+  end)
   local first=captionLink(caption,"First new",function(button)
     local receipt=button.pressedReceipt
     button.pressedReceipt=nil
@@ -65,7 +53,7 @@ end
 function G:FitGuildTitle()
   local first,title=self.firstNewButton,self.conversationLabel
   if not self.captionName then return end
-  local available=self.captionWidth-28-(first:IsShown() and first:GetWidth()+4 or 0)
+  local available=self.captionWidth-(first:IsShown() and first:GetWidth()+4 or 0)
   title:SetShown(available>0)
   title:SetWidth(math.max(1,available))
   self.fitGuildCaption(title,self.captionName,available,wm:WindowTitleSize())
@@ -79,7 +67,7 @@ local function sizeLink(button,size)
 end
 
 function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
-  local first,book,more=self.firstNewButton,self.guildBook,self.guildMore
+  local first,more=self.firstNewButton,self.guildMore
   local title,detail,help=self.conversationLabel,self.motdLabel,self.captionHelp
   first.renderer=renderer
   if renderer and renderer.SetGuildReadingCovered then renderer:SetGuildReadingCovered(covered,self.currentGuild,first)
@@ -90,7 +78,6 @@ function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
   local available=math.max(1,width-2*pad)
   local titleHeight=math.max(24,wm:WindowTitleSize()+4)
   help:ClearAllPoints();help:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left,-header)
-  book:ClearAllPoints();book:SetPoint("LEFT",title,"RIGHT",4,0)
   first:ClearAllPoints();first:SetPoint("RIGHT",help,"TOPRIGHT",-pad,-pad-titleHeight/2)
   wm:ApplyWindowTitle(title)
   title:ClearAllPoints();title:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left+pad,-header-pad)

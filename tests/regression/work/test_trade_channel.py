@@ -244,8 +244,42 @@ local remaining=T:GetBoard():Rows("","all",nil,now)
 check(#remaining==1 and #remaining[1].seller.posts==1 and remaining[1].post.raw=="WTS wood"
  and not activity and refreshes==previous+1,"closed board retained blocked posts")
 assert(#misses==0,table.concat(misses,", "))
+local censor=C_ChatInfo.IsChatLineCensored
 C_ChatInfo.IsChatLineCensored=nil
 assert(not send(21,nil,nil,nil,nil,nil,"Player-2") and remaining[1].seller.posts[2]==nil)
+C_ChatInfo.IsChatLineCensored=censor
+do
+ T:ResetTradeChannel()
+ T.room={tabMinimized=true}
+ local link="|Hitem:4567::::::::60:1::::1:28:114::::Player-9999-0123ABCD:|h[Travel Bag]|h"
+ local sale="WTS "..string.rep("fine ",30).."|cnIQ3"..link.."|r 90g"
+ local function regional(id,zone,slot,text)
+  return filter(ChatFrame1,"CHAT_MSG_CHANNEL",text or sale,"Sam Vale","Common",
+   slot..". Trade - English 44","","",zone,slot,"Trade - English 44",1,id,"Player-8",0,false)
+ end
+ local seen={}
+ function T:ObserveTradeWatch(s,p,k) seen[#seen+1]={s,p,k} end
+ function T:ClearTradeMatches() seen={} end
+ assert(not regional(101,nil,2) and not regional(102,1,2) and not regional(103,secret,2))
+ assert(not regional(12,2,2) and not regional(104,2,2,sale:gsub("Player","Unknown")))
+ ignored="Player-8";assert(not regional(105,2,2));ignored=nil
+ Core.db.profile.messageBlacklist="fine [travel bag]"
+ assert(not regional(106,2,2) and TP:IsMessageBlacklisted(sale),"colonless item blacklist")
+ assert(TP:PlainMessageText("||cnIQ3"..link.."|r")=="|cnIQ3[Travel Bag]")
+ assert(TP:PlainMessageText("|cnIQ3|Hitem:bad")=="|cnIQ3|Hitem:bad")
+ assert(TP:PlainMessageText("|cnIQ3word|r")=="|cnIQ3word")
+ Core.db.profile.messageBlacklist=""
+ assert(#seen==0 and not T:GetBoard():HasOffers(now))
+ assert(regional(107,2,2) and regional(107,2,2) and regional(108,2,7,sale:gsub("nIQ3","ff0070dd")))
+ local row=T:GetBoard():Rows("bag","sell",4567,now)[1]
+ assert(row and row.post.raw==sale and row.post.count==2)
+ assert(#seen==2 and seen[1][1]==row.seller and seen[1][2]==row.post and seen[1][3]=="new" and seen[2][3]=="repeat")
+ C_ChatInfo.IsChatLineCensored=nil
+ assert(not regional(109,2,2) and row.post.count==2)
+ T:ResetTradeChannel()
+ assert(#seen==0)
+ T.room=nil
+end
 GetChannelList=function()return 2,"General",false end
 dispatch(nil,"CHANNEL_UI_UPDATE")
 assert(T:TradeChannelStatus()=="away")

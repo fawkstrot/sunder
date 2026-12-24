@@ -18,6 +18,35 @@ for module in ("Whitelist", "Modules/TextProcessing", "Modules/TradeBoard"):
 
 lua.execute(r"""
 local new=assert(Core.Components.NewTradeBoard,"missing session board")
+do
+  local b=new()
+  local creator="Player-9999-0123ABCD"
+  local prefix="|Hitem:4567:::::::-2147483648:60:1:::"
+  local tail="2:12:13:1:28:114:1:45::2:47:48:"
+  local link=prefix..tail..creator..":42|h[Travel Bag]|h"
+  local raw="WTS |cnIQ3"..link.."|r 90g"
+  local seller,p,kind=b:Observe("Rin","a",raw,1)
+  assert(p and kind=="new" and p.raw==raw and p.tags.sell,"crafted bag not retained")
+  assert(p.items[1].id==4567 and p.items[1].link==link and p.display=="WTS "..link.." 90g")
+  local _,same,again=b:Observe("Rin","a",raw:gsub("IQ3","IQ3:"):gsub("-2147483648:60:1","123:40:2"),2)
+  assert(same==p and again=="repeat" and p.count==2)
+  for _,changed in ipairs({raw:gsub("90g","91g"),raw:gsub(":13:",":14:"),(raw:gsub("ABCD","ABCE"))}) do
+    local _,post,mode=b:Observe("Rin","a",changed,3)
+    assert(mode=="distinct" and post~=p)
+  end
+  local picked=b:Rows("bag","sell",4567,4,false,function(s,post)
+    return s==seller and post.count>1
+  end)
+  assert(#picked==1 and picked[1].post==p,"predicate must see older offers")
+  assert(#b:Rows("bag","sell",4567,4,false,function()return false end)==0)
+  assert(b:Rows("bag","sell",4567,4)[1].post==seller.posts[1])
+  for _,bad in ipairs({raw:gsub("ABCD","ABC"),raw:gsub("ABCD","ABCG"),raw:gsub("Player","Pet"),
+      raw:gsub(":28:114:",":28:"),raw:gsub(":47:48:",":47:"),raw:gsub(":42|",":42:1|"),
+      raw:gsub("IQ3","IQ3x"),raw:gsub("|r",""),raw:gsub("|r","oops|r"),"|cnIQ3|Hspell:1|h[Spell]|h|r",
+      "|Hitem:123:"..creator.."|h[Bad]|h","|cnIQ3word|r"}) do
+    assert(not b:Observe("Rin","a",bad,4),bad)
+  end
+end
 -- A changed invite or web path must survive even if ordinary text folds to
 -- the same words. Use the same escape boundaries as the detail view.
 for _,offer in ipairs({
@@ -106,20 +135,66 @@ collision:SetHidden(replacement.key,true)
 assert(#collision:Rows("","all",nil,1,"restricted")==0)
 assert(collision:Lifetime()==900)
 local corpus={
- sell={"WTS[Ore]","WTS2 stacks","WTS：石","Wanting to sell","Taking offers on 5 stacks","FS: [Ore]","W.T.S. wool","selling 5 stacks","want to sell","cloth for sale","I'll sell you bolts",
+ sell={"WTS [Ore] 15g anyone?","[WTS] [Ore]","WTS[Ore]","WTS2 stacks","WTS：石","Wanting to sell","Taking offers on 5 stacks","FS: [Ore]","W.T.S. wool","selling 5 stacks","want to sell","cloth for sale","I'll sell you bolts",
        "vendo botas","verkaufe Stoff","vends potions","продам камень","出售矿石","판매합니다"},
- buy={"WTB: herbs","WTB10 bolts","WTB/ WTS wool","Looking to purchase","paying for ore","w t b ore","buying all ore","want to buy","looking to buy ore","will buy 20",
+ buy={"WTB [Ore] 15g?","[wtb] |Hitem:11|h[Ore]|h","WTB: herbs","WTB10 bolts","WTB/ WTS wool","Looking to purchase","paying for ore","w t b ore","buying all ore","want to buy","looking to buy ore","will buy 20",
       "compro","kaufe Erz","achète","куплю меч","收购草药","삽니다"},
- service={"LF enchanter","Offering free enchants","I can make bags","L.F.W.","opening lockboxes","LF tailor","LFW","can craft","crafting your mats","portal service","selling summons",
-          "WTS boost","|Hspell:123|h[Enchanting]|h tips welcome","LF crafter","busco encantador"},
- other={"trade?","that's newsworthy","outbuy","wtsomething","portions","battlecraft","unknown 你好","|Hitem:5|h[Service Medal]|h"},
+ service={"LFW enchanting, 5g per craft. Interested?","[LFW] pst","LF enchanter","Offering free enchants","I can make bags","L.F.W.","opening lockboxes","LF tailor","LFW","can craft","crafting your mats","portal service","selling summons",
+          "WTS boost","|Hspell:123|h[Enchanting]|h tips welcome","LF crafter","busco encantador",
+          "free portals","need enchanter","can open lockboxes","max level enchanter available"},
+ other={"Price check: is |Hitem:42|h[Ore]|h worth 15g?","is [Ore] worth 20 gold","Price check: [Ore] 2g50s",
+        "PC [Ore] 15g?","[PC] [Ore] 15g","[Price Check] 3g","Pricecheck [Ore] 3g","[Ore] 15g price check","[Ore] worth 1g?", "How much is [Ore] selling for? 15g?", "Is 5g a fair price for a portal?",
+        "15g for that?", "LF price check [Ore] 15g","What is [Ore] worth? 2g?","[Ore] 15g?", "trade?","that's newsworthy","outbuy","wtsomething","portions","battlecraft","unknown 你好","|Hitem:5|h[Service Medal]|h",
+        "thanks for the portal","thanks for the 15g","what is enchanting?","where does [Ore] drop?","[Ore]","[WTS 15g]",
+        "|Hitem:42|h[WTT 15g]|h","https://example.org/wts/15g","discordapp.com/invite/WTS",
+        "15games","abc15g","shelf","wttoday","lfworld"},
 }
 for scope,examples in pairs(corpus) do
   for _,example in ipairs(examples) do
     local test=new()
-    assert(test:Observe("Mina",nil,example,1),example)
+    local _,post=test:Observe("Mina",nil,example,1)
+    assert(post and post.offer==(scope~="other"),example)
     assert(#test:Rows("",scope,nil,1)==1,example)
+    if scope=="other" then assert(#test:Rows("","service",nil,1)==0,example) end
   end
+end
+do
+  local ore="|Hitem:42|h[Ore]|h"
+  for _,example in ipairs({"WTT ore","[WTT] ore","[LF] help","W.T.T. ore","LF ore","L F ore","trading ore for cloth",
+      "[Ore] 15g",ore.." 2g50s",ore.." 15g",ore.." 15 gold"}) do
+    local test=new()
+    local _,p=test:Observe("Mina",nil,example,1)
+    assert(p.offer and not p.tags.buy and not p.tags.sell and not p.tags.service,example)
+    assert(#test:Rows("","other",nil,1)==0,example)
+  end
+  local pc=new()
+  local _,sale=pc:Observe("Rin",nil,"WTS "..ore.." 16g",1)
+  local _,question=pc:Observe("Sam",nil,"Price check: is "..ore.." worth 15g?",2)
+  local _,followUp=pc:Observe("Rin",nil,"Is "..ore.." worth 15g?",3)
+  local all=pc:Rows("","all",nil,3)
+  assert(#all==2 and all[1].post==sale and all[2].post==question and not question.offer)
+  assert(pc:Rows("","other",nil,3)[1].post==followUp and not followUp.offer)
+  local test=new()
+  local seller,older=test:Observe("Mina",nil,"WTB cloth",0)
+  local _,ad=test:Observe("Mina",nil,ore.." 15g",1)
+  local _,second=test:Observe("Rin",nil,"WTT ore",2)
+  local _,chat=test:Observe("Yan",nil,"hello",3)
+  local _,reply=test:Observe("Mina",nil,"where does "..ore.." drop?",4)
+  local _,last=test:Observe("Tim",nil,"thanks",5)
+  test:Observe("Mina",nil,ad.raw,6)
+  local rows=test:Rows("","all",nil,6)
+  assert(#rows==4 and rows[1].post==second and rows[2].post==ad and rows[3].post==last and rows[4].post==chat)
+  assert(seller.posts[1]==reply and seller.posts[2]==ad and seller.posts[3]==older)
+  assert(test:Rows("","other",nil,6)[2].post==reply)
+  assert(test:Rows("where","all",42,6)[1].post==reply)
+  assert(test:Rows("","buy",nil,6)[1].post==older)
+  assert(test:Rows("","all",42,6,false,function(_,p)return p.first>2 end)[1].post==reply)
+  assert(test:Rows("","all",42,904)[1].post==ad)
+  assert(#test:Rows("","all",42,906)==0)
+  test=new()
+  test:Observe("Mina",nil,"WTS cloth",0)
+  local _,recent=test:Observe("Mina",nil,"thanks",1)
+  assert(test:Rows("","all",nil,900)[1].post==recent)
 end
 local _,mixed=board:Observe("Mina",nil,"WTS cloth / WTB ore + crafting services",1006)
 assert(mixed.tags.sell and mixed.tags.buy and mixed.tags.service)

@@ -32,6 +32,26 @@ local shortcut=assert(wm.roomShortcut)
 local buttons=assert(wm.roomLaunchers,"closed windows have no return path")
 assert(not buttons.whispers or not buttons.whispers:IsShown(),"empty Whispers left a shortcut")
 assert(buttons.party:IsVisible(),"Party must remain available without a conversation")
+local function titleRed(tab)
+  local label=tab:GetFontString()
+  return label.textColor[1]*label:GetAlpha()
+end
+local function checkShortcutColors()
+  local grouped=Party.grouped
+  Party.grouped=false
+  wm:RefreshMinimizedTabs()
+  local dim=titleRed(buttons.party)
+  assert(dim<.42 and dim>.37,"the inactive room needs a quieter, legible label")
+  Party.grouped=true
+  wm:RefreshMinimizedTabs()
+  local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
+  assert(titleRed(buttons.party)==(accent and accent.r or 1),"a grouped Party shortcut looked solo after Close or a manual-only join")
+  assert(titleRed(buttons.guild)==titleRed(buttons.party),"a Guild shortcut during membership looked inactive")
+  Party.grouped=grouped
+  wm:RefreshMinimizedTabs()
+  return dim
+end
+local soloColor=checkShortcutColors()
 local anchor=conversation("ChatFrameHeader","Header-Realm")
 W:Place(anchor,"hub",false)
 W:CloseMessages()
@@ -49,6 +69,17 @@ local function active(host)
   assert(host.hub:IsVisible() and host.hub:GetParent()==general and host.hubContent:IsVisible(),
     "selected room did not present its actual body under General")
   assert(not host.hubChrome:IsVisible(),"second title appeared in the shared window")
+  local labels={}
+  local menu={}
+  function menu:CreateButton(text,run) labels[text]=run or true;return self end
+  function menu:CreateDivider()end
+  function menu:SetEnabled()end
+  wm:AddMountedRoomActions(menu,host)
+  if host==W or host==guild then
+    assert(not labels["Close room"],"permanent room has a Close command under General")
+  elseif host==party then
+    assert(labels["Close room"],"Party lost Close under General")
+  end
   assert(host.hub:GetWidth()==general:GetWidth() and host.hub:GetHeight()==general:GetHeight(),
     "active room bounds diverged from the main window")
   assert(not host.roomResize:IsVisible(),"a second resize handle appeared inside the shared window")
@@ -68,8 +99,9 @@ end
 local function openAll()
   for _,id in ipairs({"whispers","guild","party"}) do
     local button=assert(buttons[id],id)
-    click(button)
-    active(hosts[id])
+    local host=hosts[id]
+    click(host.tabMinimized and host.minimizedTab or button)
+    active(host)
     assert(not button:IsShown(),"duplicate "..id)
   end
 end
@@ -220,19 +252,56 @@ do
   Party.waitingForRoster=true
   click(buttons.party)
   assert(Party.pendingOpen and not wm.activeRoomTab)
-  click(buttons.guild);active(guild)
+  -- OnEnable can restore the previously closed, mapped Guild slot as a live tab.
+  click(guild.tabMinimized and guild.minimizedTab or buttons.guild);active(guild)
   Party.waitingForRoster=nil;Party:ScheduleRoster();drain()
   assert(wm.activeRoomTab==guild and buttons.party:IsVisible(),"late Party roster stole the selected Guild tab")
 
-  local name=currentGuildName
+  local name,joined,oldHistory=currentGuildName,IsInGuild,Core.db.char.guildRoomHistory
+  local gp=Core.db.profile.guildChat
+  local remember=gp.remember
+  gp.remember=true
+  G.frame.history={{text="Waiting by the stone",typeID=40}}
+  G:SaveHistory()
+  local saved=assert(Core.db.char.guildRoomHistory)
+  assert(saved.key==G.currentGuild and #saved.lines==1)
+  G:OnNativeMessage(G.frame)
+  IsInGuild=function()return true end
+  currentGuildName=nil
+  G.events:GetScript("OnEvent")(G.events,"GUILD_ROSTER_UPDATE");drain()
+  assert(Core.db.char.guildRoomHistory==saved,"unresolved guild overwrote a valid history")
+  assert(G.frame:GetNumMessages()==1 and wm.activeRoomTab==guild and guild.tabMinimized,
+    "temporary guild lookup erased chat or dismounted the active tab")
+  assert(not wm:CanCloseWindow(guild) and not G.completeRoster,"unknown guild re-enabled Close or stale members")
+  local secret,unreadable=issecretvalue,{}
+  issecretvalue=function(value)return value==unreadable or secret and secret(value) end
+  IsInGuild=function()return unreadable end
+  G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player");drain()
+  issecretvalue=secret
+  assert(G.frame:GetNumMessages()==1 and wm.activeRoomTab==guild and guild.tabMinimized,
+    "inaccessible membership discarded the active guild chat")
+  IsInGuild=function()return true end
+  currentGuildName=name
+  G.events:GetScript("OnEvent")(G.events,"GUILD_ROSTER_UPDATE");drain()
+  assert(G.frame:GetNumMessages()==1 and wm.activeRoomTab==guild and G:IsReceiveRoomOpen(),
+    "the same guild lost its transcript after a temporary lookup failure")
+  -- A real departure invalidates the receiver and must remember that this was a tab.
+  IsInGuild=function()return false end
   currentGuildName=nil
   G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player")
   drain();wm:RefreshMinimizedTabs()
   assert(not wm.activeRoomTab and not guild.hub:IsVisible() and nativeWindow.slidingMessageFrame:IsVisible(),
     "leaving the guild stranded its transcript under General")
+  G:SaveHistory()
+  assert(Core.db.char.guildRoomHistory==saved,"a history without guild scope displaced the saved transcript")
   currentGuildName=name
+  IsInGuild=joined
   G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player")
-  drain();G:CloseRoom()
+  drain()
+  assert(guild.tabMinimized and not guild.inMain and not guild.hub:IsShown(),"rejoin after mounted departure lost Guild")
+  gp.remember=remember
+  Core.db.char.guildRoomHistory=oldHistory
+  G:CloseRoom()
 
   local partyEnabled=Core.features.partyChat.buildOptions().args.enabled
   local guildEnabled=Core.features.guildChat.buildOptions().args.enabled
@@ -247,6 +316,57 @@ do
   assert(not wm.activeRoomTab and not party.inMain and not guild.inMain and nativeWindow.slidingMessageFrame:IsVisible(),
     "cancelling Guild selection discarded the required Party teardown")
   partyEnabled.set(nil,true);guildEnabled.set(nil,true)
+  assert(guild.tabMinimized and not guild.hub:IsShown(),"re-enabling the saved Guild room must park its tab")
+  do
+    local source=G.frame
+    local hide,protected=source.Hide,source.IsProtected
+    local blocked,hides,unsafe=0,0,0
+    local layout=ui.RefreshChatFrameLayout
+    function ui:RefreshChatFrameLayout(frame,...)
+      if combat and frame==source and not G:IsRoom(frame) then unsafe=unsafe+1 end
+      return layout(self,frame,...)
+    end
+    function source:IsProtected()return true end
+    function source:Hide()
+      if combat then blocked=blocked+1;return end
+      hides=hides+1
+      hide(self)
+    end
+    local function recovered()
+      G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED")
+    end
+    for _,first in ipairs({true,false})do
+      click(guild.minimizedTab);active(guild)
+      combat=true
+      guildEnabled.set(nil,false);guildEnabled.set(nil,true)
+      assert(blocked==0,"attempted to hide a protected receiver in combat")
+      assert(unsafe==0,"disabled protected Guild receiver entered detached layout in combat")
+      combat=false
+      if first then recovered();regen() else regen();recovered() end
+      drain()
+      assert(guild.tabMinimized and not guild.inMain and not guild.hub:IsShown() and G:IsReceiveRoomOpen(),
+        "a Guild disable and enable in combat lost the live tab")
+    end
+    for _,first in ipairs({true,false})do
+      click(guild.minimizedTab);active(guild)
+      combat=true
+      IsInGuild=function()return false end;currentGuildName=nil
+      G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player")
+      IsInGuild=joined;currentGuildName=name
+      G.events:GetScript("OnEvent")(G.events,"PLAYER_GUILD_UPDATE","player")
+      combat=false
+      if first then recovered();regen() else regen();recovered() end
+      drain()
+      assert(guild.tabMinimized and not guild.inMain and G:IsReceiveRoomOpen(),"lost the Guild tab on a combat rejoin")
+    end
+    combat=true;guildEnabled.set(nil,false)
+    local before=hides
+    regen();recovered();drain()
+    assert(blocked==0 and hides>before and not source:IsShown(),"receiver hide did not wait for the end of combat")
+    source.Hide,source.IsProtected=hide,protected
+    ui.RefreshChatFrameLayout=layout
+    guildEnabled.set(nil,true);drain()
+  end
 end
 local whisperLabel=buttons.whispers:GetFontString()
 local width=whisperLabel.GetUnboundedStringWidth
@@ -450,6 +570,24 @@ do
   do
     local wasGrouped=partyActive
     partyActive=true;partyRaid=false;Party:RefreshRoster();drain()
+    wm:LayoutRoomTabs(ui.dock,140,900)
+    menu().Whispers.click()
+    local b=party.minimizedTab
+    local lit,mark=titleRed(b),b.roomMark:GetAlpha()
+    assert(lit==titleRed(guild.minimizedTab) and b:GetFontString():GetAlpha()==1 and b.roomMark:IsVisible(),
+      "a background live Party tab should match the active theme")
+    partyActive=false;Party:RefreshRoster();drain()
+    assert(b:IsVisible() and titleRed(b)==soloColor and b.roomMark:GetAlpha()<mark,
+      "solo status did not dim both the tab and its mark")
+    b:GetScript("OnEnter")(b)
+    assert(titleRed(b)>.7 and b.roomMark:GetAlpha()>=mark,"solo hover stayed dim")
+    b:GetScript("OnLeave")(b)
+    click(b)
+    assert(titleRed(b)==lit and b.roomMark:GetAlpha()==mark,"the selected solo history stayed dim")
+    menu().Whispers.click()
+    partyActive=true;Party:RefreshRoster();drain()
+    assert(titleRed(b)==lit and b.roomMark:GetAlpha()==mark,"the new group inherited solo styling")
+    menu().Party.click()
     partyRaid=true;Party:RefreshRoster()
     wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
     assert(party.minimizedTab:GetText()=="Raid" and party.minimizedTab.roomMark.roomGlyph=="raid",

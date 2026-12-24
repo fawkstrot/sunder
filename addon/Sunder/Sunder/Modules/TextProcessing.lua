@@ -318,6 +318,9 @@ local function decodeChatMarkup(text, protected, image)
     text = text:gsub("\1", "\1\1"):gsub("||", "\1\2")
   end
   text = text:gsub("|K.-|k", protected)
+  -- Some item links omit the colon after the quality. Match only at
+  -- the native item boundary, before the generic hyperlink pass.
+  text = text:gsub("|cnIQ%d(|Hitem:%d[^|]*|h%[[^|]+%]|h|r)", "%1")
   text = text:gsub("|H.-|h(.-)|h", "%1")
   text = text:gsub("|A.-|a", image)
   text = text:gsub("|T.-|t", image)

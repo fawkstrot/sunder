@@ -17,7 +17,9 @@ function switchProfile()callbacks.OnProfileChanged()end
 local m=getmetatable(UIParent).__index
 function m:SetFocus()self.focus=true end
 """)
-for name in ("Whitelist", "Modules/TradeBoard", "Modules/TradeChannel", "Modules/TradeChat", "Modules/TextProcessing", "Modules/TradeView", "Modules/ConfigChatPages"):
+for name in ("Whitelist", "Modules/TradeBoard", "Modules/TradeChannel", "Modules/TradeChat", "Modules/TextProcessing",
+             "Modules/TradeTools", "Modules/TradeGuild", "Modules/TradeArrival", "Modules/TradeActions",
+             "Modules/TradeView", "Modules/ConfigChatPages"):
     lua.execute(root.joinpath(name+'.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 exec(open('work/edit_settings_fixture.py',encoding='utf-8').read())
 lua.execute("""
@@ -196,6 +198,11 @@ local seller=T:GetBoard():Observe("Ella Lake","a","WTS ore 10g",GetTime())
 layout()
 local shortcut=wm.roomLaunchers.trade
 assert(shortcut and shortcut:IsShown())
+local function closedInk()return shortcut:GetFontString().textColor[1]*shortcut:GetFontString():GetAlpha() end
+assert(closedInk()>=.40 and closedInk()<.49,"closed Trade tab should be clearly dimmer than a background tab")
+shortcut:GetScript("OnEnter")(shortcut)
+assert(closedInk()>.75,"closed Trade tab hover should still be clearly actionable")
+shortcut:GetScript("OnLeave")(shortcut)
 assert(custom.minimizedTab.roomLabel=="Whisper group: Trade")
 assert(tip==tab.roomLabel,"hover stayed on the old group name when Trade appeared")
 tab:GetScript("OnLeave")(tab)
@@ -208,6 +215,43 @@ shortcut:GetScript("OnClick")(shortcut,"LeftButton")
 local h=T.room
 assert(h.inMain and wm.activeRoomTab==h and T:IsTradeOpen() and T.tradeView and T.tradeView.rows[1].seller==seller)
 assert(not T.frame and not T.panel and not h.hubActionButtons.Roster and not h.unreadBadge)
+menu={}
+wm:AddMountedRoomActions({CreateButton=function(_,name,run)menu[name]=run end},h)
+assert(menu["Last 5 minutes"] and T:TradeAgeLimit()==900)
+menu["Last 5 minutes"]()
+assert(T:TradeAgeLimit()==300,"missing mounted Trade filter")
+T:ToggleTradeAge()
+do
+ local v=T.tradeView
+ assert(T:ToggleWatchedItem(19))
+ local function watch(price)
+   local s,p,k=T:GetBoard():Observe("Mira Oak","Player-1-42","WTS |Hitem:19|h[Amber]|h "..price.."g",GetTime())
+   T:ObserveTradeWatch(s,p,k)
+   T:TradeBoardChanged(s,p,k)
+ end
+ watch(2)
+ watch(3)
+ layout()
+ assert(T:HasTradeMatches() and h.minimizedTab.watchStar:IsVisible() and h.minimizedTab.unreadCount==0)
+ assert(h.minimizedTab.reserve>=12,"no room beside Trade label")
+ local scans,check=0,T.HasTradeMatches
+ function T:HasTradeMatches() scans=scans+1;return check(self) end
+ v.filters.watched:GetScript("OnClick")(v.filters.watched)
+ T.HasTradeMatches=check
+ assert(scans==1,"visible watch matches should clear in one scan, got "..scans)
+ assert(#v.list==1 and not T:HasTradeMatches() and not h.minimizedTab.watchStar:IsShown(),"unseen older offer stuck on same seller")
+ watch(3)
+ assert(not T:HasTradeMatches(),"repeat lit Trade")
+ v.filters.all:GetScript("OnClick")(v.filters.all)
+ watch(4)
+ assert(h.minimizedTab.watchStar:IsShown())
+ wm:PopOutRoomTab(h)
+ assert(h.hubChrome.watchStar:IsVisible() and h.hubMark.roomGlyph=="trade")
+ T:ToggleWatchedItem(19)
+ assert(not h.hubChrome.watchStar:IsShown())
+ T:GetBoard():Remove("mira oak")
+ wm:SelectRoomTab(h)
+end
 local search,header= nil,wm.CreateNativeHeader
 function wm:CreateNativeHeader(dock,opts)
  search=opts.searchAction
@@ -393,7 +437,7 @@ T:CloseRoom()
 # Fresh controller sessions restore only a previously opened shell.
 for mode in ("tab", "collapsed", "floating"):
     lua.execute("T={};Core.db.profile.tradeChat.enabled=true")
-    for name in ("TradeChannel", "TradeChat", "TradeView"):
+    for name in ("TradeChannel", "TradeChat", "TradeTools", "TradeGuild", "TradeArrival", "TradeActions", "TradeView"):
         lua.execute(root.joinpath('Modules', name+'.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
     lua.execute("""
     local mode=...

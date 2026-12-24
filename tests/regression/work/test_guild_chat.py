@@ -313,6 +313,28 @@ end
 combat=true;G:Open();assert(G.pendingOpen and not G.frame)
 combat=false;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");drain();assert(G.frame)
 do
+ local level,oldLevel,oldCap=59,UnitLevel,GetMaxPlayerLevel
+ function UnitLevel(unit)if unit=="player" then return level end end
+ function GetMaxPlayerLevel()return 60 end
+ local events=G.events
+ assert(events:IsEventRegistered("UNIT_LEVEL"),"Members cannot detect a level change")
+ G:SelectGuildTab("members")
+ local button=G.infoDrawer.levelFilter
+ button:GetScript("OnClick")(button,"LeftButton")
+ assert(G.infoLevel and button:GetText()~="Max level")
+ local reads=rosterReads
+ level=60
+ events:GetScript("OnEvent")(events,"UNIT_LEVEL","target")
+ assert(button:GetText()~="Max level")
+ events:GetScript("OnEvent")(events,"UNIT_LEVEL","player")
+ assert(button:GetText()=="Max level" and G.infoLevel and rosterReads==reads)
+ G:SelectGuildTab("chat")
+ level=59
+ events:GetScript("OnEvent")(events,"UNIT_LEVEL","player")
+ assert(button:GetText()=="Max level" and not G.infoMode and rosterReads==reads)
+ UnitLevel,GetMaxPlayerLevel=oldLevel,oldCap
+end
+do
  local wm,h=Core.Components.WindowManager,G.room
  local selectTab=wm.SelectRoomTab
  local calls=0
@@ -833,6 +855,12 @@ local plain=wm:CreateUnreadIndicator(parent)
 wm:StyleUnreadIndicator(plain,5);wm:PulseUnreadIndicator(plain)
 assert(plain:GetText()=="5" and plain:GetFontString().textColor[2]==.82 and not plain:GetFontString().unreadGlow)
 C_Texture=atlas
+-- Reuse the animation stand-in for the Guild filter's three shared tracks.
+function newGuildTrack()
+ local track=setmetatable({animations={},plays=0,playing=false},{__index=group})
+ function track:SetLooping(mode)self.loop=mode end
+ return track
+end
 """)
 print("Title counts passed: compact lead, hidden zero, gold cap, and one bounded arrival pulse with hide/read cancellation.")
 
@@ -1017,7 +1045,11 @@ for _,host in ipairs({W,G.room})do
  local lock=host.movementLockButton
  assert(not actions.Settings:IsShown() and not actions.Maximize:IsShown() and not lock:IsShown())
  assert(actions.CollapseTop:IsShown() and not actions.CollapseBottom:IsShown() and actions.Minimize:IsShown())
- assert(actions.Close:IsShown() and actions.Windows:IsShown() and actions.Search:IsShown())
+ assert(not actions.Close:IsShown() and not wm:CanUseAction(actions.Close) and actions.Windows:IsShown() and actions.Search:IsShown(),
+   "a permanent room can be closed")
+ actions.Close.windowCommand()
+ assert(host.hub:IsShown() and not host.tabMinimized and not host.windowManuallyClosed,
+   "a stale Close action dismissed a permanent room")
  local primary=0
  for _,button in pairs(actions)do
    if button:IsShown()then
@@ -1031,15 +1063,15 @@ for _,host in ipairs({W,G.room})do
      end
    end
  end
- assert(primary==(host==W and 5 or 6),"excess primary room actions "..primary)
- local closeX=actions.Close.points.RIGHT.x
- assert(closeX>actions.CollapseTop.points.RIGHT.x and actions.CollapseTop.points.RIGHT.x>actions.Windows.points.RIGHT.x)
+ assert(primary==(host==W and 4 or 5),"excess primary room actions "..primary)
+ local edgeX=actions.CollapseTop.points.RIGHT.x
+ assert(edgeX>actions.Minimize.points.RIGHT.x and actions.Minimize.points.RIGHT.x>actions.Windows.points.RIGHT.x)
  assert(wm:SetWindowLocked(host,true))
- assert(not actions.Close:IsShown() and lock:IsShown() and lock.actionSelected and lock.points.RIGHT.x==closeX)
+ assert(not actions.Close:IsShown() and lock:IsShown() and lock.actionSelected and lock.points.RIGHT.x==edgeX and actions.Minimize:IsShown())
  host:LayoutHeaderStrip()
  assert(not actions.Close:IsShown() and lock:IsShown())
  lock:GetScript("OnClick")(lock)
- assert(actions.Close:IsShown() and actions.Close.points.RIGHT.x==closeX and not lock:IsShown())
+ assert(not actions.Close:IsShown() and actions.CollapseTop.points.RIGHT.x==edgeX and not lock:IsShown())
  assert(actions.Maximize.windowTooltip=="Maximize window")
  local width,height=host.hub:GetWidth(),host.hub:GetHeight()
  wm:ToggleMaximized(host)
@@ -1368,7 +1400,7 @@ assert(G.motdLabel.font[2]==Core.db.profile.messageFontSize)
 for _,label in ipairs({G.guildLabel,G.countLabel,G.search,G.searchPlaceholder,G.empty})do
  assert(label.role=="memberListFont" and select(2,label:GetFont())==wm:MemberListSize(),"Guild roster control ignored member typography")
 end
-assert(G.guildBook:IsShown() and not G.guildMore:IsShown())
+assert(not G.guildBook and G.guildTabs.chat.selected and not G.guildMore:IsShown())
 assert(G.captionRule:IsShown() and G.captionRule:GetHeight()==1 and G.captionRule.points.BOTTOMLEFT and G.captionRule.points.BOTTOMRIGHT)
 assert(G.motdLabel.points.TOPLEFT and G.motdLabel:GetWidth()>0 and G.captionHelp:GetHeight()>=G.motdLabel:GetHeight()+G.conversationLabel:GetHeight())
 local savedPadding=Core.db.profile.bodyPadding
@@ -1378,11 +1410,12 @@ for _,message in ipairs({"Welcome home.",""})do
   Core.db.profile.bodyPadding=pad
   G.room:LayoutHub()
   local title,detail=G.conversationLabel,G.motdLabel
-  assert(-title.points.TOPLEFT.y==G.room:HeaderHeight()+pad)
+  local bodyTop=G.room:HeaderHeight()+G.guildNavigation:GetHeight()
+  assert(-title.points.TOPLEFT.y==bodyTop+pad and -G.panel.points.TOPLEFT.y==bodyTop)
   local bottom=pad+title:GetHeight()
   if message~="" then bottom=bottom-detail.points.TOPLEFT.y+detail:GetHeight()+5 end
   assert(G.captionHelp:GetHeight()==bottom,"Guild caption must clear the bronze rule without a second body inset")
-  assert(-G.column.points.TOPLEFT.y+Constants.DOCK_HEIGHT==G.room:HeaderHeight()+bottom,"Guild transcript should supply the only inner padding")
+  assert(-G.column.points.TOPLEFT.y+Constants.DOCK_HEIGHT==bodyTop+bottom,"Guild transcript should supply the only inner padding")
  end
 end
 assert(not G.motdLabel:IsShown() and not G.guildMore:IsShown())
@@ -1390,23 +1423,53 @@ Core.db.profile.bodyPadding=savedPadding
 GetGuildRosterMOTD=function()return string.rep("Long guild announcement. ",30)end
 G.room:LayoutHub()
 assert(G.guildMore:IsShown() and G.motdLabel:GetHeight()<=2*(Core.db.profile.messageFontSize+4))
-for _,button in ipairs({G.guildMore,G.guildBook})do
+for _,button in ipairs({G.guildMore,G.guildTabs.overview})do
  button:GetScript("OnClick")(button)
  assert(G.infoMode=="guild" and G.infoTab=="overview" and not G.column:IsShown())
- local back=G.infoDrawer.chatBack
- assert(back:IsShown() and back:GetText()=="Back to chat")
- local line,addLine=nil,GameTooltip.AddLine
- function GameTooltip:AddLine(text)line=text end
+ assert(button~=G.guildMore or G.infoExpandedMOTD)
+ local back=G.guildTabs.chat
+ assert(back:IsVisible() and back:GetText()=="Chat" and not back.counter:IsShown())
  back:GetScript("OnEnter")(back)
- assert(GameTooltip:IsShown() and line==back:GetText())
  G:OnGuildMessage("Test Guild Member")
- assert(GameTooltip:IsShown() and line==back:GetText(),"hovered Back tooltip missed waiting count")
+ assert(G.unread==1 and back.counter:IsShown() and back.counter:GetText()=="1")
+ assert(back.counter.unreadTitle==back:GetFontString() and back.counter.unreadTitleGlow:IsShown())
+ local badge=back.counter
+ local title=back:GetFontString()
+ badge.unreadGlow.CreateAnimationGroup=newGuildTrack
+ badge.unreadTitleGlow.CreateAnimationGroup=newGuildTrack
+ title.CreateAnimationGroup=newGuildTrack
+ G:RefreshGuildNavigation()
+ local pulse=badge.tabPulse
+ assert(pulse and pulse:IsPlaying() and pulse.loop=="REPEAT")
+ local plays=pulse.plays
  back:GetScript("OnLeave")(back)
- GameTooltip.AddLine=addLine
- assert(G.unread==1 and back:GetText()=="Back to chat · 1","hidden message missing from Back")
+ G:RefreshGuildNavigation()
+ for _,track in ipairs({pulse,pulse.titlePulse,pulse.lightPulse})do
+   assert(track:IsPlaying() and track.plays==plays and track.loop=="REPEAT","hover restarted an unread track")
+ end
  back:GetScript("OnClick")(back)
- assert(G.column:IsShown() and G.unread==0)
+ assert(not pulse:IsPlaying() and not pulse.titlePulse:IsPlaying() and not pulse.lightPulse:IsPlaying())
+ badge.unreadGlow.CreateAnimationGroup=nil
+ badge.unreadTitleGlow.CreateAnimationGroup=nil
+ title.CreateAnimationGroup=nil
+ assert(G.column:IsShown() and G.unread==0 and not back.counter:IsShown() and not back.counter.unreadTitle)
 end
+newGuildTrack=nil
+-- Pending changes can arrive under a stationary pointer. At minimum width
+-- and large type the other tabs must retain their measured font and bounds.
+local pending=G.HasGuildChanges
+profile.windowTitleFontSize=24
+G.HasGuildChanges=function()return false end
+G:LayoutGuildNavigation(280,G.room:HeaderHeight())
+local activity=G.guildTabs.activity
+local _,before=activity:GetFontString():GetFont()
+activity:GetScript("OnEnter")(activity)
+G.HasGuildChanges=function()return true end
+G:RefreshGuildNavigation()
+assert(activity.dot:IsShown() and before>=11 and select(2,activity:GetFontString():GetFont())==before,"Activity dot resized the strip")
+assert(activity:GetWidth()==70 and activity.hovered)
+activity:GetScript("OnLeave")(activity)
+G.HasGuildChanges=pending
 GetGuildRosterMOTD=motd
 profile.windowTitleFontSize,profile.messageFontSize=oldTitle,oldMessage
 G.room:LayoutHub()
@@ -1596,11 +1659,14 @@ local oldDraft=G.frame.editBox:GetText()
 G.frame.editBox:SetText("Unsent guild draft")
 G:ShowGuildInfo();assert(G.infoDrawer:IsShown() and G.infoTab=="overview")
 assert(not G.panel:IsVisible() and G.infoDrawer:GetWidth()==roomWidth,"Guild overview should fill the body")
-assert(#G.infoDrawer.tabs==2 and G.infoDrawer.tabs[1]:GetText()=="Overview" and G.infoDrawer.tabs[2]:GetText()=="Members")
+assert(not G.infoDrawer.tabs and not G.infoDrawer.chatBack and not G.room.hubActionButtons.Info)
+for _,key in ipairs({"chat","overview","members","activity"}) do
+ assert(G.guildTabs[key]:IsVisible() and G.guildTabs[key]:GetText():lower()==key)
+end
 assert(G.room.hub:GetWidth()==roomWidth and G.room.hub:GetHeight()==roomHeight)
 assert(not G.room.peopleDivider:IsShown(),"Guild info retained the live transcript divider")
 assert(not G.column:IsShown() and not G.captionHelp:IsShown())
-assert(G.room.hubActionButtons.Info.actionSelected)
+assert(G.guildTabs.overview.selected)
 local function exerciseFilter(button)
  local label=button:GetFontString()
  local base=button.indicator.rgba[4]
@@ -1626,13 +1692,13 @@ local function exerciseFilter(button)
  assert(not button.pressed and not button.hovered and label:GetAlpha()==1 and hidden==1,"stale press or foreign tooltip closed")
  GameTooltip=tooltip
 end
-exerciseFilter(filters.buttons[3]);exerciseFilter(G.infoDrawer.tabs[1])
-for _,button in ipairs(G.infoDrawer.tabs) do
+exerciseFilter(filters.buttons[3]);exerciseFilter(G.guildTabs.overview)
+for _,button in pairs(G.guildTabs) do
  assert(button.normalFont and button.normalFont==button.highlightFont and button.normalFont==button.disabledFont,
    "guild tab can change font on hover")
 end
 local whisper=W.OpenSavedFavorite;local sent=0;W.OpenSavedFavorite=function()sent=sent+1 end
--- Open a standalone roster card. Cards launched from the book retain its full-width drawer.
+-- Open a standalone roster card. Cards launched from the dashboard retain its full-width drawer.
 G:CloseGuildInfo()
 G:ShowMemberCard(a);assert(sent==0 and G.infoDrawer.title:GetText()==Core.Components.WindowManager:FormatPersonName("Alpha",a))
 combat=true;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_DISABLED");assert(G.infoDrawer.whisper.disabled and G.infoDrawer.invite.disabled)
@@ -1655,7 +1721,7 @@ assert(G.column:IsShown() and G.frame.editBox:GetText()=="Unsent guild draft")
 G.frame.editBox:SetText(oldDraft)
 assert(G.room:HubSettings().peoplePaneWidth==savedWidth and G.room.hub:GetWidth()==500)
 G:ShowGuildInfo()
-G:CloseGuildInfo();assert(G.column:IsShown() and not G.infoDrawer:IsShown() and not G.room.hubActionButtons.Info.actionSelected)
+G:CloseGuildInfo();assert(G.column:IsShown() and not G.infoDrawer:IsShown() and not G.guildTabs.overview.selected)
 G.members=members;G.filtered=filtered;GetRealZoneText=zone;G.rosterFilter="all";G:FilterRoster()
 roster=previous
 """)
@@ -1845,299 +1911,8 @@ assert(W.hubTabs[frame]:IsShown() and not W.hubEmpty:IsShown(),"first real messa
 """)
 
 
-lua.execute("""
-local wm=Core.Components.WindowManager
-local linked=cfg.hubMatchChat
-local width,height=G.room.hub:GetWidth(),G.room.hub:GetHeight()
-G.room.hub:SetSize(380,height);G:LayoutRoomChrome()
-assert(G.room.hub:GetWidth()==380 and G.room.minimumWorkspaceWidth<=380,"Guild title actions imposed an unnecessary 400px minimum")
-G.room.hub:SetSize(width,height)
-cfg.hubMatchChat=false
-local root=CreateFrame("Frame",nil,UIParent);root:SetSize(600,320)
-local header=CreateFrame("Frame",nil,root);header:SetHeight(wm:HeaderHeight())
-local surface=wm:ApplyNativeSurface(root,header)
-assert(surface.bodyTop==28 and surface.bodyFrame.points.TOPLEFT.y==-28)
-assert(W:HeaderHeight()==28 and G.room:HeaderHeight()==28,"room used a different header height")
-G.room:ApplyHubAppearance();assert(G.room.roomStructure.bodyTop==28)
-local ui=Core:GetModule("UIManager")
-G:LayoutWindow(ui:GetChatWindow(G.frame))
-assert(G.panel.points.TOPLEFT.y==-28,"Guild roster did not meet the shared header")
-assert(G.room.unreadBadge:GetHeight()==22 and G.room.unreadBadge.points.LEFT.y==0)
-assert(G.room.hubTitle.points.LEFT.y==0 and G.room.hubTitle.justifyV=="MIDDLE")
-assert(G.room.hubActionButtons.Roster.countLabel:GetHeight()==22 and G.room.hubActionButtons.Roster.countLabel.justifyV=="MIDDLE")
-cfg.hubMatchChat=linked
-local members,filtered,index=G.members,G.filtered,G.memberByName
-local query=G.query
-G.members={};G.memberByName={};G.infoQuery="";G.query="unchanged roster query"
-for i=1,1000 do
- local name=string.format("Person %04d",i)
- local person={name=name,key=name:lower(),class=i%2==0 and "Mage" or "Warrior",classFile=i%2==0 and "MAGE" or "WARRIOR",level=i%60+1,
- rank="Rank "..i%5,rankIndex=i%5,zone=i%3==0 and "City" or "Forest",online=i%4~=0,note=i==8 and "Archivist" or "Public note",guildKey=G.currentGuild}
- G.members[i]=person;G.memberByName[person.key]=person
-end
-local previousRoster=useGuildRosterFixture(G.members)
-local profile=Core.db.profile
-local oldTitle,oldMessage,oldMember=profile.windowTitleFontSize,profile.messageFontSize,profile.memberListFontSize
-profile.windowTitleFontSize,profile.messageFontSize,profile.memberListFontSize=16,13,19
-G.infoTab="overview";G.room.hub:SetSize(800,500);G:ShowGuildInfo()
-local p=G.infoDrawer;local model=G:GuildDashboardModel()
--- Mirror native scroll dispatch for user input and programmatic Back alike.
-local setScroll=p.scroll.SetVerticalScroll
-function p.scroll:SetVerticalScroll(value)
- local previous=self:GetVerticalScroll()
- setScroll(self,value)
- if self:GetVerticalScroll()~=previous then
-  self:GetScript("OnVerticalScroll")(self,self:GetVerticalScroll())
- end
-end
-assert(model.total==1000 and model.online==750 and #model.classes==2 and #model.zones==2)
-assert(p.insetFill.rgba[4]==0 and not p.insetRule:IsShown(),"dashboard painted over the root fade")
-assert(not G.column:IsShown() and p.tabs[1].selected)
-assert(select(2,p.title:GetFont())==16)
-local function stableFont(button,size)
- local label=button:GetFontString()
- local path,initial,flags=label:GetFont()
- assert(initial==size and button.normalFont and button.normalFont==button.highlightFont and button.normalFont==button.disabledFont)
- for _,event in ipairs({"OnEnter","OnMouseDown","OnMouseUp","OnLeave"})do
-  button:GetScript(event)(button,"LeftButton")
-  local face,points,style=label:GetFont()
-  assert(face==path and points==initial and style==flags,"font changed during "..event)
- end
-end
-for _,tab in ipairs(p.tabs)do stableFont(tab,16)end
--- Resolve the bottom-up anchor geometry rather than merely echoing an offset.
-local padding=Core.db.profile.bodyPadding
-for _,pad in ipairs({0,8,19})do
- Core.db.profile.bodyPadding=pad
- for _,tab in ipairs({"overview","members"})do
-  G:SetGuildDashboardTab(tab)
-  local bottom=p.viewport.points.BOTTOMRIGHT.y
-  local top=-p.viewport.points.TOPLEFT.y
-  local viewportBottom=p:GetHeight()-top-p.viewport:GetHeight()
-  assert(bottom>=0 and math.abs(viewportBottom-bottom)<.01,"scroll viewport extends below the drawer")
-  assert(p.viewport:GetHeight()<=p:GetHeight()-top,"viewport exceeds available drawer height")
- end
- G:SetGuildDashboardTab("overview")
-end
-Core.db.profile.bodyPadding=padding;G.room:LayoutHub()
-
-assert(p.viewport.clipsChildren and p.scroll:GetParent()==p.viewport and p.viewport:GetParent()==p,"dashboard rows must be inside a dedicated clipped viewport")
-assert(p.viewport.points.BOTTOMRIGHT.y==W:BodyPadding(),"dashboard clip must stop above the window bottom")
-local function reveal(kind,section)
- for _,spec in ipairs(G.infoDashboardSpecs)do
-  if spec.kind==kind and (not section or spec.section==section)then
-   p.scroll:SetVerticalScroll(spec.top)
-   for _,row in ipairs(p.dashboardRows)do if row.spec==spec then return row end end
-  end
- end
- error("missing dashboard row "..kind)
-end
-local summary=reveal("stats")
-local _,valueSize=summary.stats[1].value:GetFont()
-assert(valueSize==wm:WindowTitleSize(),"summary ignored title font")
-for _,b in ipairs(summary.stats)do assert(b.value:GetHeight()>=wm:WindowTitleSize() and b.caption:GetText()~="" and b.value.points.TOPLEFT and b.caption.points.BOTTOMLEFT,"summary needs separate prominent value and caption")end
-local heading=reveal("heading","classes")
-local classRow
-for _,row in ipairs(p.dashboardRows)do if row.spec and row.spec.kind=="class" then classRow=row;break end end
-assert(heading and not heading.rule:IsShown() and heading.sub:IsShown() and heading.spec.height>classRow.spec.height,"section needs a title/caption hierarchy without another rule")
-assert(heading.sub.points.TOPLEFT.y<heading.labels[1].points.TOPLEFT.y,"heading caption overlaps its title")
-assert(classRow.track:IsShown() and not classRow.rule:IsShown(),"class presence retained spreadsheet rules")
-local _,headingSize=heading.labels[1]:GetFont();assert(headingSize==wm:WindowTitleSize(),"heading ignored title font")
-assert(classRow and classRow.bar:IsShown());classRow:GetScript("OnClick")()
-assert(G.infoTab=="members" and G.infoClass)
-for _,row in ipairs(G.infoDashboardSpecs)do assert(row.kind=="member" and row.person.classFile==G.infoClass and row.person.online)end
-p.clearFilter:GetScript("OnClick")();assert(#G.infoDashboardSpecs==1000)
-p.sortButtons[2]:GetScript("OnClick")();assert(G.infoDashboardSpecs[1].person.level==1)
-p.sortButtons[2]:GetScript("OnClick")();assert(G.infoDashboardSpecs[1].person.level==60)
-p.search:SetText("Person 0007");p.search:GetScript("OnTextChanged")(p.search);assert(#G.infoDashboardSpecs==1 and G.infoDashboardSpecs[1].person.name=="Person 0007")
-assert(p.dashboardRows[1].labels[1]:GetText():find("|cff",1,true))
-assert(p.directorySummary:IsShown() and p.directorySummary:GetText():find("1 result",1,true),"filtered directory lost its result count")
-local row=p.dashboardRows[1];local person=G.infoDashboardSpecs[1].person
-assert(select(2,row.labels[1]:GetFont())==19 and select(2,p.search:GetFont())==13)
-for _,button in ipairs(p.scopes)do stableFont(button,select(2,button:GetFontString():GetFont()))end
-G.memberByName[person.key]=nil;row:GetScript("OnClick")();assert(G.infoMode=="guild","stale table row selected a replacement")
-G.memberByName[person.key]=person
-local whisper=W.OpenSavedFavorite;W.OpenSavedFavorite=function()error("table selection sent a whisper")end
-row:GetScript("OnClick")();assert(G.infoMode=="member" and p.body:IsShown() and not p.search:IsShown())
-assert(select(2,p.title:GetFont())==19 and select(2,p.body:GetFont())==13)
-assert(p.detail.role=="memberListFont" and select(2,p.detail:GetFont())==wm:MemberDetailSize(),"card detail used the old dock font")
-local footer=p.viewport.points.BOTTOMRIGHT.y
-assert(footer>=p.invite:GetHeight()+W:BodyPadding() and p.viewport:GetHeight()<=p:GetHeight()+p.viewport.points.TOPLEFT.y-footer,"member scroll overlaps its footer")
-p.back:GetScript("OnClick")();assert(G.infoMode=="guild" and G.infoTab=="members")
-W.OpenSavedFavorite=whisper
-p.clearFilter:GetScript("OnClick")()
-p.scroll:SetVerticalScroll(12000)
-local readback=p.scroll:GetVerticalScroll()
-local target
-for _,visible in ipairs(p.dashboardRows)do
- if visible.spec and visible.spec.top>=readback and visible.spec.top<readback+p.viewport:GetHeight() then target=visible;break end
-end
-assert(target and readback>0)
-local key,offset=target.spec.person.key,target.spec.top-readback
-target:GetScript("OnClick")(target)
-assert(G.infoMode=="member" and p.back:IsShown())
-assert(p:GetWidth()==G.room.hub:GetWidth() and not G.column:IsShown() and not G.panel:IsVisible())
-G:OnGuildMessage("Test Guild Member")
-assert(G.unread==1 and G.room.unreadBadge:IsShown(),"member card hid an incoming message without feedback")
-p.back:GetScript("OnClick")(p.back)
-assert(G.infoMode=="guild" and G.infoTab=="members" and p.scroll:GetVerticalScroll()==readback,
- "Back lost the directory scroll position")
-local function anchoredMember()
- for _,visible in ipairs(p.dashboardRows)do
-  if visible:IsShown() and visible.spec and visible.spec.person.key==key then
-   assert(visible.spec.top-p.scroll:GetVerticalScroll()==offset,"Back changed the member's viewport position")
-   return visible
-  end
- end
- error("Back lost the clicked member")
-end
-local returned=anchoredMember()
-assert(G.unread==1 and p.chatBack:IsShown() and p.chatBack:GetText():find("1",1,true),"Back to Members prematurely acknowledged Guild chat")
--- A roster refresh can shift the selected member while its card is open.
-local source=G.members
-local removed=G.infoDashboardSpecs[1].person
-returned:GetScript("OnClick")(returned)
-assert(G.infoMode=="member")
-G.members={}
-for _,person in ipairs(source)do
- if person~=removed then G.members[#G.members+1]=person end
-end
-G:FilterRoster(false)
-p.back:GetScript("OnClick")(p.back)
-assert(p.scroll:GetVerticalScroll()<readback,"Back restored a stale offset after roster removal")
-anchoredMember()
-G.members=source;G:FilterRoster(false);G:RefreshGuildDashboard()
-local specs=G.infoDashboardSpecs
-p.scroll:SetVerticalScroll(14000)
-assert(G.infoDashboardSpecs==specs and #p.dashboardRows<40,"scroll rebuilt data or created a full roster of controls")
-assert(not p:GetScript("OnUpdate") and not p.scroll:GetScript("OnUpdate"))
-G:SetGuildDashboardTab("overview")
-local stats=reveal("stats");stats.stats[3]:GetScript("OnClick")()
-assert(G.infoScope==nil and #G.infoDashboardSpecs==1000,"total card incorrectly applied online-only filtering")
-G:SetGuildDashboardTab("overview")
-local headings={}
-for _,spec in ipairs(G.infoDashboardSpecs)do if spec.kind=="heading" then headings[spec.section]=spec end end
-assert(headings.classes and headings.locations and headings.locations.x>0 and headings.locations.top==headings.classes.top,"wide overview did not form two sections")
-assert(headings.classes.width<headings.locations.x,"overview columns overlap")
-local wideWidth=p.child:GetWidth();p.child:SetWidth(360);G:RefreshGuildDashboard()
-local classBottom=0
-for _,spec in ipairs(G.infoDashboardSpecs)do
- if spec.section=="classes" then classBottom=math.max(classBottom,spec.top+spec.height)end
- if spec.section=="locations" then assert(spec.x==0 and spec.top>=classBottom,"narrow sections overlap")end
-end
-p.child:SetWidth(wideWidth);G:RefreshGuildDashboard()
-local zoneSpec;for _,spec in ipairs(G.infoDashboardSpecs)do if spec.kind=="zone" then zoneSpec=spec;break end end
-p.scroll:SetVerticalScroll(zoneSpec.top)
-local zoneRow;for _,r in ipairs(p.dashboardRows)do if r.spec==zoneSpec then zoneRow=r;break end end
-assert(zoneRow and zoneRow.sub:IsShown() and zoneRow.sub:GetText():find("|cff",1,true) and not zoneRow.bar:IsShown(),"location card lacks class-colored people preview");zoneRow:GetScript("OnClick")();assert(G.infoZone==zoneSpec.entry.key)
-for _,spec in ipairs(G.infoDashboardSpecs)do assert(spec.person.zone==G.infoZone and spec.person.online)end
-p.scopes[3]:GetScript("OnClick")(p.scopes[3]);assert(G.infoScope=="offline")
-for _,spec in ipairs(G.infoDashboardSpecs)do if spec.kind=="member"then assert(not spec.person.online)end end
-local function click(button)
- assert(button:IsShown())
- button:GetScript("OnClick")(button)
-end
-local function queryDirectory(query,count)
- p.search:SetText(query);p.search:GetScript("OnTextChanged")(p.search)
- assert(#G.infoDashboardSpecs==count,"unexpected number of matches for "..query)
-end
-click(p.clearFilter)
-click(p.scopes[3]);assert(G.infoScope=="offline" and #G.infoDashboardSpecs==250)
-click(p.scopes[1]);assert(not G.infoScope and #G.infoDashboardSpecs==1000)
-click(p.scopes[2]);assert(G.infoScope=="online" and #G.infoDashboardSpecs==750)
-local oldZone=GetRealZoneText
-GetRealZoneText=function()return "City"end
-click(p.scopes[3]);click(p.myZone)
-assert(G.infoMyZone and G.infoScope=="online" and #G.infoDashboardSpecs==250)
-for _,spec in ipairs(G.infoDashboardSpecs)do assert(spec.person.online and spec.person.zone=="City")end
-click(p.myZone);assert(not G.infoMyZone and G.infoScope=="offline" and #G.infoDashboardSpecs==250)
-click(p.myZone);click(p.scopes[1]);assert(not G.infoMyZone and #G.infoDashboardSpecs==1000)
-GetRealZoneText=oldZone
-queryDirectory("arCHiViSt",1)
-assert(G.infoDashboardSpecs[1].person==G.members[8])
-profile.guildChat.publicNotes=false
-G:RefreshGuildDashboard()
-assert(G.infoResultCount==0 and G.infoDashboardSpecs[1].kind=="text","hidden notes still matched")
-profile.guildChat.publicNotes=true
-G:RefreshGuildDashboard()
-assert(G.infoResultCount==1 and G.infoDashboardSpecs[1].person==G.members[8])
-queryDirectory("cItY",333)
-queryDirectory("mAGe",500)
-queryDirectory("",1000)
-local favorite=G.members[8]
-G:ToggleMemberFavorite(favorite);click(p.favorites)
-assert(G.infoFavorites and #G.infoDashboardSpecs==1 and G.infoDashboardSpecs[1].person==favorite)
-click(p.clearFilter);G:ToggleMemberFavorite(favorite)
-assert(not G.infoFavorites and #G.infoDashboardSpecs==1000)
-local motd,info=GetGuildRosterMOTD,GetGuildInfoText
-GetGuildRosterMOTD=function()return "Guild announcement"end;GetGuildInfoText=function()return "Public guild information"end
-G:SetGuildDashboardTab("overview")
-assert(not p.detail:IsShown(),"duplicated MOTD in heading")
-local function overviewText()
- local all=""
- for _,spec in ipairs(G.infoDashboardSpecs)do all=all..(spec.label or "") end
- return all
-end
-assert(G.infoDashboardSpecs[1].section=="motd" and G.infoDashboardSpecs[2].label=="Guild announcement")
-assert(overviewText():find("Public guild information",1,true))
-local announcement=string.rep("Announcement text. ",60).."End."
-GetGuildRosterMOTD=function()return announcement end
-G:RefreshGuildDashboard()
-assert(G.infoDashboardSpecs[2].label==announcement and not overviewText():find("Guild announcement",1,true))
-assert(select(2,p.dashboardRows[2].labels[1]:GetFont())==13)
-assert(p.dashboardRows[2].labels[1].wrap and G.infoDashboardSpecs[2].height>2*Core.db.profile.messageFontSize)
-GetGuildRosterMOTD=function()return ""end
-G:RefreshGuildDashboard()
-assert(not overviewText():find("Announcement text.",1,true),"missing MOTD retained stale text")
-GetGuildRosterMOTD,GetGuildInfoText=motd,info
-profile.windowTitleFontSize,profile.messageFontSize,profile.memberListFontSize=oldTitle,oldMessage,oldMember
-assert(G.query=="unchanged roster query","dashboard modified the live roster search")
-G:CloseGuildInfo();assert(G.column:IsShown() and not p:IsShown())
-local geometry=G.room:HubSettings()
-local originalWidth,originalHeight=G.room.hub:GetWidth(),G.room.hub:GetHeight()
-local originalSidebar=geometry.peoplePaneWidth
-geometry.peoplePaneWidth=167
-G.room.hub:SetSize(380,220);G.room:LayoutHub()
-local function compactBounds()
- assert(G.room.hub:GetWidth()==380 and G.room.hub:GetHeight()==220,"info resized the room")
- assert(p:GetWidth()==380 and p.viewport:GetHeight()>0 and not G.panel:IsVisible())
- assert(geometry.peoplePaneWidth==167 and not G.room.peopleDivider:IsShown())
-end
-G:ShowGuildInfo();compactBounds()
-assert(G.infoTab=="overview" and p.scroll:GetVerticalScroll()==0)
-click(p.tabs[2]);compactBounds()
-do
- local line,addLine=nil,GameTooltip.AddLine
- function GameTooltip:AddLine(text)line=text end
- click(p.scopes[2])
- local clear=p.clearFilter
- clear:GetScript("OnEnter")(clear)
- assert(GameTooltip:IsShown() and line=="Clear")
- G.room.hub:SetSize(900,360);G.room:LayoutHub()
- assert(clear:GetText()=="Clear filters")
- assert(GameTooltip:IsShown() and line==clear:GetText(),"hovered Clear tooltip missed wider label")
- clear:GetScript("OnLeave")(clear)
- GameTooltip.AddLine=addLine
- click(clear)
- G.room.hub:SetSize(380,220);G.room:LayoutHub();compactBounds()
-end
-for _,control in ipairs({p.search,p.clearFilter,p.scopes[1],p.scopes[2],p.scopes[3],p.myZone,p.favorites})do
- local pos=control.points.TOPLEFT
- assert(control:IsVisible() and pos and pos.x>=0 and pos.x+control:GetWidth()<=p:GetWidth()+.01)
- assert(-pos.y+control:GetHeight()<=-p.viewport.points.TOPLEFT.y+.01,"filter overlaps results")
-end
-click(p.dashboardRows[1]);compactBounds()
-assert(G.infoMode=="member")
-click(p.back);compactBounds()
-click(p.chatBack)
-assert(geometry.peoplePaneWidth==167 and G.room.hub:GetHeight()==220 and G.room.hub:GetWidth()==380)
-geometry.peoplePaneWidth=originalSidebar
-p.scroll.SetVerticalScroll=setScroll
-G.room.hub:SetSize(originalWidth,originalHeight)
-G.members,G.filtered,G.memberByName,G.query=members,filtered,index,query;G:FilterRoster()
-roster=previousRoster
-""")
-print("Shared design passed: flush native and room headers, transparent Guild dashboard, interactive class/location/stat filters, sorting/search, safe member cards, announcement and guild details, 1000-member virtualization and no idle drivers.")
+from work import guild_dashboard_cases
+guild_dashboard_cases.run(lua)
 
 
 bar_source=root.joinpath('Components/CombatLogBar.lua').read_text(encoding='utf-8')

@@ -29,7 +29,7 @@ entry[4]=level
 local rank=entry[2];entry[2]="";G:RefreshRoster();drain();assert(not G.completeRoster)
 entry[2]=rank;G:RefreshRoster();drain();assert(G.completeRoster==G.members)
 local function member()return assert(G.memberByName[entry[1]:lower()])end
-assert(G.guildBook.points.LEFT.relative==G.conversationLabel)
+assert(not G.guildBook and G.guildTabs.chat:IsVisible() and G.guildTabs.chat.selected)
 assert(G.conversationLabel:GetWidth()<=G.conversationLabel:GetStringWidth()+1)
 local num=GetNumGuildMembers
 GetNumGuildMembers=function()return #roster,0 end
@@ -37,13 +37,18 @@ G:RefreshRoster();drain()
 assert(not G.completeRoster,"conflicting native online count marked complete")
 GetNumGuildMembers=num
 G:RefreshRoster();drain()
-G:ShowGuildInfo()
+G:SelectGuildTab("overview")
+G:ShowMemberCard(member())
+assert(G.directoryAnchor.tab=="overview" and G.guildTabs.overview.selected)
+G:ReturnToMembers()
+assert(G.infoMode=="guild" and G.infoTab=="overview")
+G:SelectGuildTab("activity")
 G:ShowMemberCard(member(),{key=member().key,top=92,section="visits"})
 assert(G.directoryAnchor.section=="visits" and G.directoryAnchor.offset==92)
 local p=G.infoDrawer
-assert(p.back:IsShown() and G:GuildInfoFullWidth(),"Overview card lost its origin")
-G:ReturnToMembers()
-assert(G.infoMode=="guild" and G.infoTab=="overview")
+assert(p.back:IsShown() and G:GuildInfoFullWidth(),"Activity card lost its origin")
+G:SelectGuildTab("activity")
+assert(G.infoMode=="guild" and G.infoTab=="activity" and G.guildTabs.activity.selected)
 G:OpenGuildDirectory(nil,nil,"all")
 G:ShowMemberCard(member())
 assert(p.remind and p.remind:IsVisible(),"confirmed offline member needs a reminder")

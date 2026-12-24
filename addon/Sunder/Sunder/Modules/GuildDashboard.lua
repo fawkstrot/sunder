@@ -42,31 +42,34 @@ local function changed(self)
   self.infoDrawer.scroll:SetVerticalScroll(0)
   self:RefreshGuildDashboard()
 end
-local function resetFilters(self)
+function G:ResetGuildFilters()
+  self.infoLevel=nil
   self.infoQuery,self.infoClass,self.infoZone,self.infoScope="",nil,nil,nil
   self.infoFavorites,self.infoMyZone,self.infoPriorScope,self.infoPriorZone=nil,nil,nil,nil
+  if not self.infoDrawer or not self.infoDrawer.search then return end
   self.infoDrawer.search:SetText("")
   self.infoDrawer.search.placeholder:Show()
 end
-function G:SetGuildDashboardTab(tab)
-  self.infoTab=tab=="members" and tab or "overview"
+function G:SetGuildDashboardTab(tab,keepFilters)
+  if self.infoTab=="activity" and tab~="activity" and self.EndGuildVisit then self:EndGuildVisit(false)end
+  if not keepFilters then self:ResetGuildFilters()end
+  self.infoTab=(tab=="members" or tab=="activity") and tab or "overview"
+  self.infoExpandedMOTD=nil
   self.infoDashboardStamp=nil
   self.infoDrawer.scroll:SetVerticalScroll(0)
   self.room:LayoutHub()
+  if self.RefreshGuildNavigation then self:RefreshGuildNavigation()end
 end
 function G:OpenGuildDirectory(class,zone,scope)
   if not accessible(class) or not accessible(zone) then return end
-  resetFilters(self)
+  self:ResetGuildFilters()
   self.infoClass,self.infoZone,self.infoScope=class,zone,scope or "online"
   if scope=="all" then self.infoScope=nil end
-  self:SetGuildDashboardTab("members")
+  self:SetGuildDashboardTab("members",true)
 end
 function G:EnsureGuildDashboard()
-  local p=self.infoDrawer;if p.tabs then return end
-  p.tabs={};p.sortButtons={};p.dashboardRows={};p.scopes={}
-  for i,entry in ipairs({{"overview","Overview"},{"members","Members"}})do
-    local key=entry[1];p.tabs[i]=filterButton(p,entry[2],function()self:SetGuildDashboardTab(key)end);p.tabs[i].key=key
-  end
+  local p=self.infoDrawer;if p.dashboardRows then return end
+  p.sortButtons={};p.dashboardRows={};p.scopes={}
   p.search=CreateFrame("EditBox",nil,p);p.search:SetAutoFocus(false);p.search:SetFontObject("SunderChatDockFont")
   p.search:SetTextInsets(4,4,0,0)
   p.search.fill=p.search:CreateTexture(nil,"BACKGROUND");p.search.fill:SetAllPoints();p.search.fill:SetColorTexture(.36,.4,.44,.12)
@@ -110,10 +113,14 @@ function G:EnsureGuildDashboard()
     changed(self)
   end)
   p.myZone.tip="Online members in your current zone"
+  p.levelFilter=filterButton(p,"Near my level",function()
+    self.infoLevel=not self.infoLevel
+    changed(self)
+  end)
   p.sortLabel=p:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   p.sortLabel:SetWordWrap(false);p.sortLabel:SetJustifyH("LEFT")
   p.directorySummary=p:CreateFontString(nil,"OVERLAY","SunderChatDockFont");p.directorySummary:SetWordWrap(false);p.directorySummary:SetJustifyH("RIGHT")
-  p.clearFilter=wm():CreateTextAction(p,"Clear filters",function()resetFilters(self);changed(self)end,true)
+  p.clearFilter=wm():CreateTextAction(p,"Clear filters",function()self:ResetGuildFilters();changed(self)end,true)
   p.clearFilter.plate:Hide();p.clearFilter.indicator:Hide()
   for i,column in ipairs(columns)do
     local key=column[1]
@@ -130,14 +137,14 @@ function G:EnsureGuildDashboard()
   p:HookScript("OnHide",function()p.search:ClearFocus()end)
 end
 local function showDirectory(p,visible)
-  for _,list in ipairs({p.sortButtons,p.scopes,{p.favorites,p.myZone,p.search,p.clearFilter,p.directorySummary,p.sortLabel}})do
+  for _,list in ipairs({p.sortButtons,p.scopes,{p.favorites,p.myZone,p.levelFilter,p.search,p.clearFilter,p.directorySummary,p.sortLabel}})do
     for _,control in ipairs(list)do control:SetShown(visible)end
   end
   if not visible then p.search:ClearFocus()end
 end
 function G:HideGuildDashboard()
-  local p=self.infoDrawer;if not p or not p.tabs then return end
-  for _,list in ipairs({p.tabs,p.dashboardRows})do for _,row in ipairs(list)do row:Hide()end end
+  local p=self.infoDrawer;if not p or not p.dashboardRows then return end
+  for _,row in ipairs(p.dashboardRows)do row:Hide()end
   showDirectory(p,false)
 end
 local function place(control,x,y,width,height)
@@ -168,18 +175,11 @@ local function applyTabard(p)
 end
 function G:HideGuildIdentity(p)
   if p.tabard then p.tabard:Hide()end
-  if p.identity then p.identity:Hide()end
 end
-local function showCountTip(help)
-  if not accessible(G.onlineCount) or not accessible(G.totalCount) then wm():HideOwnedTooltip(help);return end
-  GameTooltip:SetOwner(help,"ANCHOR_TOP");GameTooltip:AddLine(G:GuildCountText(),1,1,1)
-  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-end
-local function hideCountTip(help)wm():HideOwnedTooltip(help)end
-function G:LayoutGuildIdentity(p,width,pad,inset,line,back)
+function G:LayoutGuildIdentity(p,width,pad,inset,line)
   if p.tabard then p.tabard:Hide()end
   local left=pad
-  local available=width-pad*2-back:GetWidth()-8
+  local available=width-pad*2
   if available>=200 and C_GuildInfo and C_GuildInfo.GetGuildTabardInfo and _G.SetSmallGuildTabardTextures then
     local ok,valid=pcall(applyTabard,p)
     if ok and valid then
@@ -189,38 +189,25 @@ function G:LayoutGuildIdentity(p,width,pad,inset,line,back)
   end
   p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",left,-inset)
   local top=inset+line+(inset>0 and 2 or 0)
-  if not p.identity then
-    local help=CreateFrame("Button",nil,p)
-    p.identity=help
-    help.light=help:CreateTexture(nil,"ARTWORK")
-    help.light:SetTexture("Interface\\FriendsFrame\\StatusIcon-Online")
-    help.light:SetSize(12,12);help.light:SetPoint("LEFT")
-    help.count=help:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-    help.count:SetPoint("LEFT",14,0);help.count:SetWordWrap(false)
-    help:SetScript("OnEnter",showCountTip)
-    help:SetScript("OnLeave",hideCountTip)
-    help:SetScript("OnHide",hideCountTip)
-  end
-  p.title:SetPoint("TOPRIGHT",back,"TOPLEFT",-6,0)
-  p.guildTitleSpace=available+back:GetWidth()
-  if not accessible(self.onlineCount) or not accessible(self.totalCount) then p.identity:Hide();return top end
-  local count=p.identity.count
-  local title=wm():WindowTitleSize()
-  wm():ApplyWindowTitle(count);count:SetText(tostring(self.onlineCount or 0))
-  count:SetTextColor(.83,.87,.91)
-  local nameWidth=wm():TextWidth(p.title,p.title:GetText(),title)
-  local summaryWidth=wm():TextWidth(count,count:GetText(),title)+16
-  if self.totalCount and self.totalCount>0 and nameWidth+summaryWidth+10<=available then
-    p.identity:ClearAllPoints();p.identity:SetPoint("TOPRIGHT",back,"TOPLEFT",-8,0)
-    p.identity:SetSize(summaryWidth,line);p.identity:Show()
-    p.title:SetPoint("TOPRIGHT",p.identity,"TOPLEFT",-6,0)
-    p.guildTitleSpace=p.guildTitleSpace-summaryWidth-6
-    if p.identity.online~=self.onlineCount or p.identity.total~=self.totalCount then
-      p.identity.online,p.identity.total=self.onlineCount,self.totalCount
-      wm():RefreshOwnedTooltip(p.identity,showCountTip)
-    end
-  else p.identity:Hide()end
+  p.title:SetPoint("TOPRIGHT",-pad,-inset)
+  p.guildTitleSpace=available
   return top
+end
+local function levelRange()
+  local level=UnitLevel and UnitLevel("player")
+  if not accessible(level) or type(level)~="number" or level<=0 then return end
+  if GetMaxPlayerLevel then
+    local ok,cap=pcall(GetMaxPlayerLevel)
+    if ok and accessible(cap) and level==cap then return level,level end
+  end
+  return math.max(1,level-3),level+3
+end
+local function levelLabel(button)
+  local low,high=levelRange()
+  local capped=low and low==high
+  button:SetText(capped and "Max level" or button.short and "Near level" or "Near my level")
+  setFilterTip(button,not low and "Your level is unavailable." or capped and "Members at level "..high or "Members within three levels of you")
+  return low,high
 end
 local function controlFont(button,size)
   local label=button:GetFontString()
@@ -234,16 +221,26 @@ end
 
 local function layoutDirectory(self,p,left,width,top,size,height)
   local font=math.min(width<350 and 13 or 15,height-5,math.max(11,size))
-  local bar={p.scopes[1],p.scopes[2],p.scopes[3],p.favorites,p.myZone}
+  local bar={p.scopes[1],p.scopes[2],p.scopes[3],p.favorites,p.myZone,p.levelFilter}
+  p.levelFilter.short=width<420
+  levelLabel(p.levelFilter)
   local total=0
   for _,button in ipairs(bar)do
     local measured=controlFont(button,font)
-    button.minWidth=button==p.favorites and 24 or measured
+    button.minWidth=button==p.favorites and 24 or button==p.levelFilter and math.max(measured,font*(button.short and 5 or 7)) or measured
     total=total+button.minWidth
   end
   if total>width then
     local b=p.scopes[1]
     total=total-b.minWidth;b:SetText("All");b.minWidth=controlFont(b,font);total=total+b.minWidth
+  end
+  if total>width then
+    font=math.max(10,math.floor(font*width/total))
+    total=0
+    for _,button in ipairs(bar)do
+      button.minWidth=button==p.favorites and 21 or controlFont(button,font)
+      total=total+button.minWidth
+    end
   end
   local single=width>=total+230
   local searchLine=single and width-total-10 or width
@@ -298,14 +295,6 @@ function G:LayoutGuildDashboard(width,pad,size,top)
   local tab=self.infoTab or "overview"
   local available=math.max(1,width-pad*2)
   p.child:SetWidth(available);p.messageSize=size
-  local title=wm():WindowTitleSize()
-  local nav=p:GetHeight()<170 and math.max(18,title+2) or math.max(22,title+5)
-  for i,b in ipairs(p.tabs)do
-    place(b,pad+(i-1)*available/2,top,available/2,nav);b:Show()
-    wm():BindTitleButtonFont(b);wm():ApplyWindowTitle(b:GetFontString());wm():LayoutTextActionLabel(b)
-    b.selected=b.key==tab;b:Refresh()
-  end
-  top=top+nav
   showDirectory(p,tab=="members")
   if tab=="members" then
     p.scopes[1]:SetText("Everyone")
@@ -318,12 +307,16 @@ function G:LayoutGuildDashboard(width,pad,size,top)
   p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-top);p.viewport:SetPoint("BOTTOMRIGHT",-pad,bottom)
 end
 function G:GuildDashboardModel()
-  if self.infoRosterSource==self.members and self.infoRosterModel then return self.infoRosterModel end
-  local model={online=0,total=0,classes={},zones={}};local classes,zones={},{}
+  local class=self.infoTab=="overview" and self.infoClass or nil
+  local location=self.infoTab=="overview" and self.infoZone or nil
+  if self.infoRosterSource==self.members and self.infoRosterModel and self.infoRosterModel.class==class
+    and self.infoRosterModel.location==location then return self.infoRosterModel end
+  local model={class=class,location=location,online=0,total=0,classes={},zones={}};local classes,zones={},{}
   for _,person in ipairs(self.members or {})do
     model.total=model.total+1
     local key=(person.classFile or "")~="" and person.classFile or person.class
-    if key and key~="" then
+    local zone=(person.zone or "")~="" and person.zone or "Location unavailable"
+    if key and key~="" and (not location or person.online and location==zone) then
       local entry=classes[key]
       if not entry then
         local label=text(person.class)
@@ -332,9 +325,8 @@ function G:GuildDashboardModel()
       end
       entry.total=entry.total+1;if person.online then entry.count=entry.count+1 end
     end
-    if person.online then
-      model.online=model.online+1
-      local zone=(person.zone or "")~="" and person.zone or "Location unavailable"
+    if person.online then model.online=model.online+1 end
+    if person.online and (not class or key==class) then
       local entry=zones[zone]
       if not entry then entry={key=zone,label=text(zone),count=0,people={}};zones[zone]=entry end
       entry.count=entry.count+1
@@ -387,18 +379,14 @@ local function guildDescription()
   end
   return ""
 end
-function G:GuildDashboardSpecs(motd,description,visits,zone,rank)
+function G:GuildDashboardSpecs(motd,description,visits,zone,rank,offers,low,high)
   local rows={}
   local function add(kind,label,extra)local row=extra or {};row.kind=kind;row.label=label;rows[#rows+1]=row end
-  if self.infoTab~="members" then
-    local model=self:GuildDashboardModel()
-    if rank and rank~="" then add("text",rank,{section="rank"})end
-    local function section(id,title,raw)
-      if raw=="" then return end
-      add("heading",title,{section=id})
-      add("text",self:GuildLinkText(raw),{raw=raw,section=id})
+  if self.infoTab=="activity" then
+    if offers and offers>0 then
+      local label=offers==1 and "1 guildmate in Trade" or offers.." guildmates in Trade"
+      add("trade",label,{action="View offers",preview=true})
     end
-    section("motd","Message of the day",motd)
     local order=self.rosterOrder
     local hasFavorites=false
     for _,person in ipairs(self.members or {})do
@@ -415,6 +403,8 @@ function G:GuildDashboardSpecs(motd,description,visits,zone,rank)
         end
       end
     end
+    if not hasFavorites then add("text","No favorite members yet.")
+    elseif rows[#rows].kind=="favorites" then add("text","No favorites online.")end
     if visits and #visits>0 then
       local expand=#visits>3
       add("visits",expand and (self.infoAllVisits and "Show less" or "Show all ("..#visits..")") or "",{section="visits",expand=expand})
@@ -424,15 +414,38 @@ function G:GuildDashboardSpecs(motd,description,visits,zone,rank)
         add("member",person.name,{person=person,key=person.key,guild=person.guildKey,section="visits",change=text(change.label)})
       end
     end
-    section("description","Guild information",description)
-    if model.total>0 then add("stats","",{model=model})end
+    if not visits or #visits==0 then add("text","No recent roster changes to show.")end
+  elseif self.infoTab~="members" then
+    local model=self:GuildDashboardModel()
+    if model.total>0 and accessible(self.onlineCount) and accessible(self.totalCount) then add("stats","",{model=model})end
+    if motd~="" then
+      if self.infoExpandedMOTD then
+        add("motd","Message of the day",{action="Less",section="motd"})
+        add("text",self:GuildLinkText(motd),{raw=motd,section="motd"})
+      else
+        add("motd",motd:sub(1,4096):gsub("%s+"," "),{action="More",section="motd",preview=true})
+      end
+    end
+    local selected=model.location and text(model.location)
+    for _,entry in ipairs(model.classes)do if entry.key==model.class then selected=entry.label end end
+    if model.class or model.location then
+      add("selection",selected or text(model.class),{action="Clear"})
+    end
     if #model.classes>0 then
-      add("heading","Class presence",{section="classes",caption="Online / total members"})
-      for _,entry in ipairs(model.classes)do add("class",entry.label,{entry=entry,maximum=math.max(1,entry.total),section="classes"})end
+      add("heading",model.location and "Classes here" or "Online / total by class",{section="classes"})
+      for _,entry in ipairs(model.classes)do
+        local maximum=model.location and model.classes[1].count or entry.total
+        add("class",entry.label,{entry=entry,maximum=math.max(1,maximum),localCount=model.location,section="classes",selected=model.class==entry.key})
+      end
     end
     if #model.zones>0 then
-      add("heading","Where members are",{section="locations",caption="Online members by location"})
-      for _,entry in ipairs(model.zones)do add("zone",entry.label,{entry=entry,section="locations"})end
+      add("heading","Where members are",{section="locations"})
+      for _,entry in ipairs(model.zones)do add("zone",entry.label,{entry=entry,section="locations",selected=model.location==entry.key})end
+    end
+    if rank and rank~="" then add("text",rank,{section="rank"})end
+    if description~="" then
+      add("heading","Guild information",{section="description"})
+      add("text",self:GuildLinkText(description),{raw=description,section="description"})
     end
   else
     local query=(self.infoQuery or ""):lower()
@@ -441,6 +454,7 @@ function G:GuildDashboardSpecs(motd,description,visits,zone,rank)
       if (not self.infoClass or self.infoClass==((person.classFile or "")~="" and person.classFile or person.class))
         and (not self.infoZone or self.infoZone==person.zone or self.infoZone=="Location unavailable" and (person.zone or "")=="")
         and (not self.infoScope or self.infoScope=="online" and person.online or self.infoScope=="offline" and not person.online)
+        and (not self.infoLevel or low and person.level and person.level>=low and person.level<=high)
         and (not self.infoMyZone or zone~="" and zone==person.zone)
         and (not self.infoFavorites or (order and order.members==self.members and order.favorites[person])
           or (not order or order.members~=self.members) and self:IsMemberFavorite(person))
@@ -468,18 +482,36 @@ local function layoutSpecs(self,p,width,size)
   local height=p.scroll:GetHeight()
   local page=math.floor(height/rowHeight)
   if page>=2 then rowHeight=height/page end
-  local twoColumns=self.infoTab~="members" and width>=math.max(OVERVIEW_COLUMN_MIN,size*22)*2+COLUMN_GAP
+  local twoColumns=self.infoTab~="members" and width>=math.max(OVERVIEW_COLUMN_MIN,size*13,title*12)*2+COLUMN_GAP
   local columnWidth=twoColumns and (width-COLUMN_GAP)/2 or width
   local sectionBottom={}
   self:StyleGuildText(p.measure)
   p.measure:SetWordWrap(true)
   if p.measure.SetNonSpaceWrap then p.measure:SetNonSpaceWrap(true)end
+  -- Align the bars across the whole column. Long localized labels or counts
+  -- can take a separate line without competing with the graph.
+  local function textWidth(value)
+    p.measure:SetText(value)
+    return wm():TextWidth(p.measure,value,size)
+  end
+  local nameWidth,countWidth=0,0
+  for _,row in ipairs(self.infoDashboardSpecs)do
+    if row.kind=="class" then
+      local entry=row.entry
+      row.count=row.localCount and tostring(entry.count) or entry.count.." / "..entry.total
+      nameWidth=math.max(nameWidth,textWidth(row.label)+4)
+      countWidth=math.max(countWidth,textWidth(row.count)+4)
+    end
+  end
+  local graphWidth=columnWidth-nameWidth-countWidth-24
   for index,row in ipairs(self.infoDashboardSpecs)do
     local split=twoColumns and (row.section=="classes" or row.section=="locations")
+    if twoColumns and not split then top=math.max(top,sectionBottom.classes or 0,sectionBottom.locations or 0)end
     row.order=index;row.x=split and row.section=="locations" and columnWidth+COLUMN_GAP or 0
     row.width=split and columnWidth or width
     row.top=split and sectionBottom[row.section] or top
-    if row.kind=="stats" then row.height=math.max(title,size)+14
+    if row.kind=="stats" then row.height=math.max(title,size)+9
+    elseif row.action then row.height=math.max(title,size)+10
     elseif row.kind=="favorites" or row.kind=="visits" then row.height=title+20
     elseif row.section=="favorites" or row.section=="visits" then
       row.detail=row.change or text(row.person.zone)
@@ -494,18 +526,22 @@ local function layoutSpecs(self,p,width,size)
       end
     elseif row.kind=="text" then row.height=measure(p,row.label,row.width,size+3)+8
     elseif row.kind=="heading" then
-      row.gap=index==1 and 6 or SECTION_GAP
+      row.gap=split and 4 or SECTION_GAP
       row.captionHeight=row.caption and measure(p,row.caption,row.width,size+3) or 0
       row.height=row.gap+title+row.captionHeight+9
     elseif row.kind=="member" then row.height=rowHeight
     else
       local entry=row.entry
-      row.count=row.kind=="class" and (entry.count.." / "..entry.total) or (entry.count.." Online")
-      p.measure:SetText(row.count)
-      row.countWidth=math.min(row.width*.55,wm():TextWidth(p.measure,row.count,size)+8)
-      row.line=measure(p,row.label,row.width-row.countWidth-8,size+4)
-      row.previewHeight=row.kind=="zone" and measure(p,entry.preview,row.width,size+3) or 0
-      row.height=row.line+(row.kind=="class" and 18 or row.previewHeight+9)
+      if row.kind=="class" and graphWidth>=48 then
+        row.line=size+4;row.height=row.line+8
+        row.nameWidth,row.countWidth,row.graphWidth=nameWidth,countWidth,graphWidth
+      else
+        row.count=row.count or tostring(entry.count)
+        row.countWidth=math.min(row.width*.55,textWidth(row.count)+8)
+        row.line=measure(p,row.label,row.width-row.countWidth-8,size+4)
+        row.previewHeight=row.kind=="zone" and measure(p,entry.preview,row.width,size+3) or 0
+        row.height=row.line+(row.kind=="class" and 11 or row.previewHeight+9)
+      end
     end
     if split then sectionBottom[row.section]=row.top+row.height else top=row.top+row.height end
   end
@@ -526,7 +562,7 @@ local function playerRank(p)
     local label="|cffabb7c4Your rank · "..rank.."|r"
     local title=p.guildName.."    "..label
     p.title:SetText(title)
-    if wm():TextWidth(p.title,title,wm():WindowTitleSize())<=p.guildTitleSpace-p.chatBack:GetWidth() then return "" end
+    if wm():TextWidth(p.title,title,wm():WindowTitleSize())<=p.guildTitleSpace then return "" end
     p.title:SetText(p.guildName)
     return label
   end
@@ -540,14 +576,17 @@ function G:RefreshGuildDashboard()
   local size=p.messageSize or Core.db.profile.messageFontSize or 13
   local zone,motd,description,visits="","",""
   local rank=""
+  local low,high,offers
   if self.infoTab=="members" then
     for i,b in ipairs(p.scopes)do
       b.selected=i==1 and not self.infoScope or i==2 and self.infoScope=="online" or i==3 and self.infoScope=="offline"
       b:Refresh()
     end
+    low,high=levelLabel(p.levelFilter)
+    p.levelFilter.selected=self.infoLevel;p.levelFilter:Refresh()
+    p.clearFilter:SetEnabled(self.infoLevel==true or self.infoClass~=nil or self.infoZone~=nil or self.infoScope~=nil or self.infoFavorites==true or (self.infoQuery or "")~="")
     p.myZone.selected=self.infoMyZone;p.myZone:Refresh()
     p.favorites.selected=self.infoFavorites;p.favorites:Refresh()
-    p.clearFilter:SetEnabled(self.infoClass~=nil or self.infoZone~=nil or self.infoScope~=nil or self.infoFavorites==true or (self.infoQuery or "")~="")
     p.sortLabel:SetText("Sort by")
     for i,b in ipairs(p.sortButtons)do
       b.selected=(self.infoSort or "name")==columns[i][1]
@@ -566,22 +605,28 @@ function G:RefreshGuildDashboard()
     end
     if self.infoMyZone then zone=readable(self:CurrentZone())end
     setFilterTip(p.myZone,self.infoMyZone and zone=="" and "Your current zone is unavailable." or "Online members in your current zone")
+  elseif self.infoTab=="activity" then
+    if self.ObserveGuildVisit and self.infoMode=="guild" and p:IsVisible() and not self.room.minimized then
+      visits=self:ObserveGuildVisit()
+      if self.RefreshGuildNavigation then self:RefreshGuildNavigation()end
+    end
+    local trade=Core:GetModule("TradeChat",true)
+    if trade and trade.GuildOfferCount then offers=trade:GuildOfferCount()end
+    if self.infoDashboardGuild~=self.currentGuild then self.infoAllVisits=nil end
   else
     rank=playerRank(p)
     motd=readable(self:GuildAnnouncement())
     description=guildDescription()
-    if self.ObserveGuildVisit and self.infoMode=="guild" and self.infoTab=="overview"
-      and p:IsVisible() and not self.room.minimized then visits=self:ObserveGuildVisit()end
-    if self.infoDashboardGuild~=self.currentGuild then self.infoAllVisits=nil end
   end
   local stamp=table.concat({self.infoTab or "overview",self.infoQuery or "",self.infoClass or "",self.infoZone or "",
     self.infoScope or "",self.infoSort or "",tostring(self.infoDescending),tostring(self.infoFavorites),tostring(self.infoMyZone),
     tostring(Core.db.profile.guildChat.publicNotes),zone,width,size,wm():WindowTitleSize(),wm():MemberListSize(),
+    tostring(accessible(self.onlineCount) and accessible(self.totalCount)),tostring(self.infoLevel),low or "",high or "",offers or "",tostring(self.infoExpandedMOTD),
     Core.db.profile.messageFont or "",motd,description,rank,tostring(self.infoAllVisits),
     self.infoTab=="members" and p.scroll:GetHeight() or ""},"\0")
   if visits~=self.infoVisitRows or stamp~=self.infoDashboardStamp or self.infoSnapshot~=self.members or self.infoOrder~=self.rosterOrder or self.infoDashboardGuild~=self.currentGuild then
     self.infoVisitRows=visits
-    self.infoDashboardSpecs=self:GuildDashboardSpecs(motd,description,visits,zone,rank)
+    self.infoDashboardSpecs=self:GuildDashboardSpecs(motd,description,visits,zone,rank,offers,low,high)
     layoutSpecs(self,p,width,size)
     self.infoDashboardStamp,self.infoSnapshot,self.infoOrder=stamp,self.members,self.rosterOrder
     self.infoDashboardGuild=self.currentGuild
@@ -593,8 +638,13 @@ function G:RefreshGuildDashboard()
   p.scroll:SetVerticalScroll(math.max(0,math.min(p.scroll:GetVerticalScroll(),p.child:GetHeight()-p.scroll:GetHeight())))
   if self.infoTab=="members" then
     local context=self.infoZone and text(self.infoZone) or ""
-    if context=="" and self.infoClass then
-      for _,entry in ipairs(self:GuildDashboardModel().classes)do if entry.key==self.infoClass then context=wm():FormatPersonName(entry.label,entry);break end end
+    if self.infoClass then
+      for _,entry in ipairs(self:GuildDashboardModel().classes)do
+        if entry.key==self.infoClass then
+          context=wm():FormatPersonName(entry.label,entry)..(context~="" and " · "..context or "")
+          break
+        end
+      end
     end
     local count=tostring(self.infoResultCount or 0)
     p.directorySummary:SetText(context~="" and count.." · "..context or count..(self.infoResultCount==1 and " result" or " results"))
@@ -651,6 +701,17 @@ local function showMemberTip(row)
   if current.section then GameTooltip:AddLine("View member",.95,.78,.46)end
   Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
 end
+local function shadeRow(row,hover)
+  if row.spec and row.spec.selected then
+    local r,g,b=theme():InterfaceAccent()
+    row.fill:SetColorTexture(r,g,b,hover and .09 or .05)
+  elseif hover and row.spec and (row.spec.section=="favorites" or row.spec.section=="visits") then
+    row.fill:SetColorTexture(.87,.65,.32,.09)
+  else
+    row.fill:SetColorTexture(1,1,1,hover and .04 or 0)
+  end
+end
+
 function G:RenderGuildDashboardRows()
   local p=self.infoDrawer;if not p or self.infoMode~="guild" or not p:IsShown()then return end
   local specs=self.infoDashboardSpecs or {};local offset=p.scroll:GetVerticalScroll();local bottom=offset+p.scroll:GetHeight()
@@ -665,8 +726,8 @@ function G:RenderGuildDashboardRows()
     if not row then
       row=CreateFrame("Button",nil,p.child);p.dashboardRows[slot]=row;row.labels={};row.stats={}
       row.fill=row:CreateTexture(nil,"BACKGROUND");row.fill:SetAllPoints()
-      row.track=row:CreateTexture(nil,"BACKGROUND");row.track:SetHeight(3);row.track:SetPoint("BOTTOMLEFT",0,7);row.track:SetPoint("BOTTOMRIGHT",0,7);row.track:SetColorTexture(1,1,1,.045)
-      row.bar=row:CreateTexture(nil,"BACKGROUND");row.bar:SetPoint("BOTTOMLEFT",0,7);row.bar:SetHeight(3)
+      row.track=row:CreateTexture(nil,"BACKGROUND");row.track:SetColorTexture(1,1,1,.105)
+      row.bar=row:CreateTexture(nil,"BORDER")
       row.rule=row:CreateTexture(nil,"BORDER");row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetHeight(1);row.rule:SetColorTexture(.65,.7,.75,.08)
       for i=1,4 do row.labels[i]=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
       row.star=row:CreateTexture(nil,"ARTWORK");row.star:SetSize(11,11);row.star:SetPoint("LEFT")
@@ -692,9 +753,22 @@ function G:RenderGuildDashboardRows()
           self.infoAllVisits=not self.infoAllVisits
           self:RefreshGuildDashboard()
         elseif current.kind=="favorites" then
-          resetFilters(self);self.infoFavorites=true;self:SetGuildDashboardTab("members")
-        elseif current.kind=="class" then self:OpenGuildDirectory(current.entry.key,nil,current.entry.count>0 and "online" or "all")
-        elseif current.kind=="zone" then self:OpenGuildDirectory(nil,current.entry.key)
+          self:ResetGuildFilters();self.infoFavorites=true;self:SetGuildDashboardTab("members",true)
+        elseif current.kind=="motd" then
+          self.infoExpandedMOTD=not self.infoExpandedMOTD;changed(self)
+        elseif current.kind=="trade" then
+          local trade=Core:GetModule("TradeChat",true)
+          if trade and trade.OpenGuildOffers then trade:OpenGuildOffers()end
+        elseif current.kind=="selection" then self:ResetGuildFilters();changed(self)
+        elseif current.kind=="class" or current.kind=="zone" then
+          local class=current.kind=="class" and current.entry.key or self.infoClass
+          local zone=current.kind=="zone" and current.entry.key or self.infoZone
+          if class and zone or current.selected or current.entry.count==0 then
+            self:OpenGuildDirectory(class,zone,current.entry.count>0 and "online" or "all")
+          else
+            self.infoClass,self.infoZone=class,zone
+            changed(self)
+          end
         elseif current.kind=="member" then
           local person=self.memberByName and self.memberByName[current.key]
           if person and person==current.person and person.guildKey==current.guild and current.guild==self.currentGuild then self:ShowMemberCard(person,current)end
@@ -706,22 +780,22 @@ function G:RenderGuildDashboardRows()
         if current.kind=="member" then
           showMemberTip(row)
         elseif current.kind=="class" or current.kind=="zone" then
-          GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(current.label,.9,.92,.94);GameTooltip:AddLine(current.kind=="class" and (current.entry.count.." Online / "..current.entry.total.." members") or current.entry.preview,.75,.8,.85,true);GameTooltip:AddLine("Click to view members",.65,.7,.75);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+          GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(current.label,.9,.92,.94);GameTooltip:AddLine(current.kind=="class" and (current.entry.count.." Online / "..current.entry.total.." members") or current.entry.preview,.75,.8,.85,true);local drill=current.selected or current.entry.count==0 or self.infoClass and current.kind=="zone" or self.infoZone and current.kind=="class"
+          GameTooltip:AddLine(drill and "Click to view members" or current.kind=="class" and "Show locations for this class" or "Show classes here",.65,.7,.75);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
         end
-        if current.expand or current.kind=="favorites" or current.kind=="member" or current.kind=="class" or current.kind=="zone" then
-          if current.section=="favorites" or current.section=="visits" then row.fill:SetColorTexture(.87,.65,.32,.09)
-          else row.fill:SetColorTexture(1,1,1,.04)end
+        if current.action or current.expand or current.kind=="favorites" or current.kind=="member" or current.kind=="class" or current.kind=="zone" then
+          shadeRow(row,true)
         end
       end)
-      row:SetScript("OnLeave",function()row.fill:SetColorTexture(1,1,1,row.baseAlpha or 0);wm():HideOwnedTooltip(row)end)
+      row:SetScript("OnLeave",function()shadeRow(row,false);wm():HideOwnedTooltip(row)end)
       row:SetScript("OnHide",function()wm():HideOwnedTooltip(row);row.fill:SetColorTexture(0,0,0,0);row.spec=nil;self:BindGuildLinks(row,row.labels[1],nil) end)
     end
     local previous=row.spec
     row.spec=spec;row:ClearAllPoints();row:SetPoint("TOPLEFT",spec.x or 0,-spec.top);row:SetSize(width,spec.height)
-    row.star:Hide();row.baseAlpha=0
-    row.fill:SetColorTexture(1,1,1,row.baseAlpha);row.bar:Hide();row.track:Hide();row.sub:Hide();row.sub:SetAlpha(1);row.sub:SetTextColor(.6,.67,.73)
+    row.star:Hide();shadeRow(row,false)
+    row.bar:Hide();row.track:Hide();row.sub:Hide();row.sub:SetAlpha(1);row.sub:SetTextColor(.6,.67,.73)
     row.rule:SetShown(spec.kind=="member" and not spec.section);row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetColorTexture(.65,.7,.75,.06)
-    for _,b in ipairs(row.stats)do b:Hide()end
+    if spec.kind~="stats" then for _,b in ipairs(row.stats)do b:Hide()end end
     for _,label in ipairs(row.labels)do label:Hide();label:ClearAllPoints();label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("TOP");label:SetTextColor(.72,.76,.81);self:StyleGuildText(label);label:SetAlpha(1)end
     local first=row.labels[1]
     if not spec.raw or spec.raw=="" then self:BindGuildLinks(row,first,nil)end
@@ -729,6 +803,7 @@ function G:RenderGuildDashboardRows()
       local counts={spec.model.online,spec.model.total-spec.model.online,spec.model.total}
       local cell=(width-SUMMARY_GAP*2)/3
       for i,b in ipairs(row.stats)do
+        if i==1 then setFilterTip(b,self:GuildCountText())end
         b:ClearAllPoints();b:SetPoint("TOPLEFT",(i-1)*(cell+SUMMARY_GAP),0);b:SetSize(math.max(1,cell),spec.height);b:GetFontString():Hide()
         wm():ApplyWindowTitle(b.value);b.value:SetHeight(title+5);b.value:SetText(tostring(counts[i]))
         b.value:SetTextColor(i==1 and .48 or .84,i==1 and .88 or .87,i==1 and .58 or .91)
@@ -738,6 +813,15 @@ function G:RenderGuildDashboardRows()
         b.caption:SetWidth(math.max(1,cell-valueWidth));b.caption:SetJustifyV("MIDDLE")
         theme():WorkspaceFont(b.caption,math.min(size,math.max(10,math.floor((cell-valueWidth)/4.8))));b.caption:SetHeight(spec.height);b.caption:SetTextColor(.75,.8,.85);b:Show()
       end
+    elseif spec.action then
+      local action=row.labels[2]
+      wm():ApplyWindowTitle(action);action:SetText(spec.action);action:SetTextColor(theme():InterfaceAccent())
+      local right=wm():TextWidth(action,spec.action,title)+6
+      place(action,width-right,0,right,spec.height);action:SetJustifyV("MIDDLE");action:SetJustifyH("RIGHT");action:Show()
+      place(first,0,0,width-right-6,spec.height);first:SetJustifyV("MIDDLE")
+      if spec.preview then wm():FitPlainLabel(first,spec.label,width-right-8)else first:SetText(spec.label)end
+      first:SetTextColor(.86,.88,.91);first:Show()
+      if spec.kind=="motd" then row.rule:SetColorTexture(.75,.52,.28,.5);row.rule:Show()end
     elseif spec.kind=="favorites" or spec.kind=="visits" then
       place(first,0,5,width,spec.height-5)
       wm():ApplyWindowTitle(first);first:SetJustifyV("MIDDLE");first:SetJustifyH("RIGHT")
@@ -790,7 +874,14 @@ function G:RenderGuildDashboardRows()
         count:SetWidth(spec.countWidth);count:Show();first:SetWidth(math.max(1,width-spec.countWidth-8))
         if spec.kind=="class" then
           first:SetAlpha(spec.entry.count>0 and 1 or .8);count:SetAlpha(spec.entry.count>0 and 1 or .8);row.track:Show()
-          row.bar:SetWidth(math.max(1,width*spec.entry.count/spec.maximum));row.bar:SetColorTexture(color and color.r or .68,color and color.g or .58,color and color.b or .36,.65);row.bar:SetShown(spec.entry.count>0)
+          local barWidth=spec.graphWidth or width
+          local x=spec.nameWidth and spec.nameWidth+12 or 0
+          local y=spec.graphWidth and math.floor((spec.height-4)/2) or spec.height-7
+          if spec.nameWidth then first:SetWidth(spec.nameWidth);first:SetWordWrap(false)end
+          place(row.track,x,y,barWidth,4)
+          place(row.bar,x,y,barWidth*spec.entry.count/spec.maximum,4)
+          row.bar:SetColorTexture(color and color.r or .68,color and color.g or .58,color and color.b or .36,.85)
+          row.bar:SetShown(spec.entry.count>0)
         else
           place(row.sub,0,spec.line+6,width,spec.previewHeight)
           self:StyleGuildText(row.sub);row.sub:SetWordWrap(true);row.sub:SetText(spec.entry.preview);row.sub:SetTextColor(.75,.8,.85);row.sub:Show()
