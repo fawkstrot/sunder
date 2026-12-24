@@ -1,5 +1,18 @@
 # Testing Sunder
 
+## Trade and Guild visits
+
+Run `test --focus trade_board trade_channel trade_room trade_view trade_entry guild_overview guild_return guild_visits guild_activity` through the [project CLI](DEVELOPMENT.md). Include `guild_chat`, `party_chat`, `settings094`, `global_appearance`, `sunder_platform` and the standard suite for shared behavior.
+
+- The board cases test full identities, repeated posts and prices, literal searches, multiple intentions, variants, exact item IDs, filters, expiry and limits. The channel fixture checks slot changes, prior filters, censorship, ignores, reports, inaccessible data and fail-open routing.
+- Room and entry tests exercise saved state, an old workspace ID collision, minimization, late combat actions, stale menus, settings routes and local integration. The view fixture checks coalescing, clipping, reading position, safely recycled rows, deferred search callbacks, Back, links and hidden work. On a 2,000-post board, 100 individual repeat deliveries must refresh the count without a full layout. New terms or expiry must invalidate this shortcut.
+- Guild cases cover source fallbacks, partial and conflicting rosters, rank changes, milestones, favorites, card return and current-member checks. Test a hidden window with 1,100 reminders, aliases and known GUID conflicts. Never treat synthetic notifications as live delivery.
+- Run `test --focus guild_activity message_search archive chat_input trade_channel` with the production text processor. Check typed pipes beside named item colors, protected text, a filter change while reading context, copy when every message is hidden, and a visible card whose last excerpt is evicted by a different sender. Saved recall remains unchanged by filtering.
+- Check measured single-line previews with tiny widths, UTF-8, literal pipes, long prices and a resize back to full text. In Members verify top, a wheel step, the final member and a height-only resize. In Trade test 280 × 160 with 32 padding, member sizes 24 and 32, title size 18 and a buffered comparison. Check contact availability across real event callbacks and scroll overlap with long names and large message text.
+- Run the [named simulator cases](SIMULATOR.md#current-validation). Inspect the rendered images directly in both styles. Test actual receipt, privacy verdicts, member changes and input in Forever separately when authorized.
+- Compare a pasted item from Selling, go back across a wrapped toolbar and suspend a seller card during a capacity turnover. The weak-reference probe must release all 2,000 withdrawn offers. Check literal doubled pipes on receipt and when the blacklist changes. Deliver at 0, 1 and 899 seconds. At 900 the next wake must be 901, including if the newest seller disappears. Verify expiry and rediscovery with no open room.
+- Verify player rank on a rank-only refresh, a missing guild name during an armed alert and inaccessible sender evidence in open, closed and replayed chat.
+
 ## Guild reading and unread tabs
 
 Run `test --focus guild_chat chat_spacing097 favorites095 party_chat fonts global_appearance chat_input chat_window_opacity settings094 sunder_platform` followed by `test`.

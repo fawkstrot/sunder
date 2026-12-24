@@ -548,6 +548,11 @@ chat("favorites", "Show favorite contacts", function() return Core:GetModule("Wh
 chat("guild", "Open Guild Chat", function() return Core:GetModule("GuildChat"):Open() end)
 chat("party", "Open Party Chat", openParty)
 chat("raid", "Open Party Chat for your raid", openParty)
+chat("trade", "Open Trade", function() return Core:GetModule("TradeChat"):Open() end, function()
+  local trade = Core:GetModule("TradeChat", true)
+  if not (trade and trade.Open and trade.IsRoomEnabled) then return "Unavailable" end
+  if not trade:IsRoomEnabled() then return "Enable Trade under Chat > Trade." end
+end)
 chat("search", "Search all history", function() return Core:GetModule("ChatCopy"):ShowAllSearch() end)
 chat("history", "Browse chat log", function() return Core.Components.ConversationLog:Open() end)
 chat("practice", "Toggle chat practice", function() Core.Components.ChatPractice:Toggle() end)

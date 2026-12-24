@@ -2,9 +2,66 @@ local Core, Constants = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
 local L = Core.Translate or string.format
 local ICONS = "Interface\\AddOns\\Sunder\\Media\\Icons\\"
-local BUILTIN_WINDOWS = { main = true, general = true, messages = true, whispers = true, favorites = true, guild = true, party = true }
+local BUILTIN_WINDOWS = { main = true, general = true, messages = true, whispers = true, favorites = true, guild = true, party = true, trade = true }
+
+local function nextGroup(groups)
+  local index = 1
+  while groups["group"..index] do index = index + 1 end
+  return "group"..index, index
+end
+
+-- A legacy group could use the new built-in ID. Move its actual ownership
+-- references before restoring tabs or enumerating window settings. Names,
+-- conversation keys and transcript lines are independent of the window ID.
+local function migrateTradeGroup()
+  local char = Core.db.char
+  local groups = char.messageWorkspaces
+  if not groups or type(groups.trade) ~= "table" then return end
+  local id = nextGroup(groups)
+  local function move(map, prefix)
+    prefix = prefix or ""
+    if map and map[prefix.."trade"] ~= nil then
+      map[prefix..id], map[prefix.."trade"] = map[prefix.."trade"], nil
+    end
+  end
+  move(groups)
+  move(char.messageTabOrders)
+  move(char.messageWindowStates)
+  move(W.pendingWindowStates)
+  move(char.whisperOpacity, "workspace:")
+  for _, links in pairs(char.windowSizeLinks or {}) do
+    move(links)
+    for _, row in pairs(links) do
+      if row.width == "trade" then row.width = id end
+      if row.height == "trade" then row.height = id end
+    end
+  end
+  local function remap(layout)
+    if type(layout) == "table" and layout.workspace == "trade" then layout.workspace = id end
+  end
+  local function checkpoints(entries)
+    for _, entry in pairs(entries or {}) do
+      if type(entry) == "table" then remap(entry.layout) end
+    end
+  end
+  for _, layout in pairs(char.whisperLayouts or {}) do remap(layout) end
+  checkpoints(char.whisperTabs)
+  checkpoints(char.whisperArchive)
+  local history = Core:GetModule("WhisperTabs", true)
+  if history then
+    checkpoints(history.pendingHistory)
+    checkpoints(history.restoreArchive)
+  end
+  for _, record in pairs(W.records or {}) do remap(record); remap(record.saved) end
+  for _, placement in pairs(W.deferredPlacements or {}) do remap(placement) end
+end
+
+function W:OnInitialize()
+  migrateTradeGroup()
+end
 
 function W:EnsureWorkspaces()
+  migrateTradeGroup()
   W:MigratePersonFavorites()
   if self.workspaces then return end
   self.hostId = "messages"
@@ -95,9 +152,7 @@ function W:CreateWorkspace(name)
   local count = 0
   for _ in pairs(Core.db.char.messageWorkspaces) do count = count + 1 end
   if count >= 8 then Core:GetModule("Config"):Print(L("You can have up to eight additional whisper groups.")); return end
-  local index = 1
-  while Core.db.char.messageWorkspaces["group"..index] do index = index + 1 end
-  local id = "group"..index
+  local id, index = nextGroup(Core.db.char.messageWorkspaces)
   name = workspaceInput(name)
   if name == "" then name = "Whispers "..index end
   Core.db.char.messageWorkspaces[id] = {name = name, hubWidth = 540, hubHeight = 340,
@@ -115,6 +170,7 @@ end
 
 -- Reading menu and settings labels must not create or reopen a window.
 function W:WorkspaceGroups()
+  migrateTradeGroup()
   local groups = {}
   for id, saved in pairs(Core.db.char.messageWorkspaces or {}) do
     if W:IsCustomWorkspace(id) then

@@ -60,7 +60,7 @@ for key,value in pairs({barWidth=142,barHeight=11}) do
   assert(cfg[key]==value and control.get({key})==value)
 end
 local paths={
-  home={},chat={"windows","appearance","messages","visibility","whispers","guild","party"},
+  home={},chat={"windows","appearance","messages","visibility","whispers","guild","party","trade"},
   itemProtection={},fishing={},nameplates={"friendly","advanced","world"},auctions={},
   stunMeters={"tracking","display","filters","nameplates"},whitelist={},profile={},
   about={"shortcuts","commands","practice","compatibility","about"},
@@ -72,7 +72,7 @@ for key,pages in pairs(paths) do
     assert(opened[path],"Settings skipped "..path)
   end
 end
-assert(not modules.GuildChat.room and not modules.PartyChat.room,"Browsing options created a room")
+assert(not modules.GuildChat.room and not modules.PartyChat.room and not modules.TradeChat.room,"Browsing options created a room")
 core.db.profile.whispers.hubWidth=911
 for _,id in ipairs({"home","profile","about"}) do
   assert(not options.args[id].args.resetFeature)
@@ -296,7 +296,7 @@ local redirects=0
 local api={OpenPlugin=function() redirects=redirects+1 end}
 for _,installed in ipairs({false,true}) do
   EllesmereUI=installed and api or nil
-  for _,key in ipairs({"appearance","windows","whispers","guild","party","messages","visibility"}) do
+  for _,key in ipairs({"appearance","windows","whispers","guild","party","trade","messages","visibility"}) do
     modules.Config:OpenSettings(key)
     assert(table.concat(dialog.selected,"/")=="chat/"..key)
   end

@@ -15,20 +15,7 @@ local copyFrame
 local copyTextBox
 
 local function stripChatMarkup(text)
-  if _G.canaccessvalue and not _G.canaccessvalue(text) then return "<protected>" end
-  if type(text) ~= "string" then
-    return nil
-  end
-
-  local clean = text
-  clean = clean:gsub("|K.-|k", "<protected>")
-  clean = clean:gsub("|H.-|h(.-)|h", "%1")
-  clean = clean:gsub("|A.-|a", "")
-  clean = clean:gsub("|T.-|t", "")
-  clean = clean:gsub("|c%x%x%x%x%x%x%x%x", "")
-  clean = clean:gsub("|r", "")
-  clean = clean:gsub("||", "|")
-  return clean
+  return TP:PlainMessageText(text)
 end
 ChatCopy.PlainMessageText = stripChatMarkup
 
@@ -41,8 +28,15 @@ end
 ChatCopy.GetFrameLabel = Utils.chatWindowLabel
 ChatCopy.GetSelectedFrame = getSelectedChatFrame
 
-local function datedText(chatFrame,index,count,text)
-  local receipt=Utils.frameReceipt(chatFrame,index,count,text)
+local function copyLine(chatFrame, index, count)
+  local raw = chatFrame:GetMessageInfo(index)
+  if canaccessvalue and not canaccessvalue(raw) or issecretvalue and issecretvalue(raw) then
+    return "<protected>"
+  end
+  if TP:IsMessageBlacklisted(raw) then return end
+  local text = stripChatMarkup(raw)
+  if not text or text == "" then return end
+  local receipt=Utils.frameReceipt(chatFrame,index,count,raw)
   local prefix=receipt and date("[%Y-%m-%d %H:%M] ",receipt) or ""
   return prefix..text
 end
@@ -50,6 +44,7 @@ end
 local function readChatFrame(chatFrame)
   local reverseLines = {}
   local bytesUsed = 0
+  local oversized = false
   local limit = tonumber(Core.db.profile.scrollbackLines) or Core.defaults.profile.scrollbackLines
   limit = math.max(1, math.floor(limit))
   local count = chatFrame and chatFrame:GetNumMessages() or 0
@@ -58,12 +53,11 @@ local function readChatFrame(chatFrame)
   -- Blizzard's hidden chat frame already retains lightweight history.
   -- Read it newest-first so the copy window remains bounded without cutting old lines.
   for index = count, first, -1 do
-    local raw=chatFrame:GetMessageInfo(index)
-    local text = stripChatMarkup(raw)
-    if text and text ~= "" and not TP:IsMessageBlacklisted(text) then
-      if not canaccessvalue or canaccessvalue(raw) then text=stripChatMarkup(datedText(chatFrame,index,count,raw)) end
+    local text = copyLine(chatFrame, index, count)
+    if text then
       local separatorBytes = #reverseLines > 0 and 1 or 0
       if bytesUsed + separatorBytes + #text > MAX_COPY_BYTES then
+        oversized = true
         break
       end
 
@@ -73,7 +67,7 @@ local function readChatFrame(chatFrame)
   end
 
   if #reverseLines == 0 then
-    if count > 0 then
+    if oversized then
       return L("The newest chat message exceeds Sunder's 60,000-character copy limit.")
     end
 

@@ -139,8 +139,14 @@ Sunder\Modules\GuildChat.lua
 Sunder\Modules\GuildCaption.lua
 Sunder\Modules\GuildInfo.lua
 Sunder\Modules\GuildDashboard.lua
+Sunder\Modules\GuildVisits.lua
+Sunder\Modules\GuildActivity.lua
 Sunder\Modules\PartyChat.lua
 Sunder\Modules\PartyHistory.lua
+Sunder\Modules\TradeBoard.lua
+Sunder\Modules\TradeChannel.lua
+Sunder\Modules\TradeChat.lua
+Sunder\Modules\TradeView.lua
 Sunder\Modules\ChatPractice.lua
 
 Sunder\Modules\ItemProtection.lua

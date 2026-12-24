@@ -120,6 +120,10 @@ REGRESSIONS = (
     'work/test_stun_meters_view.py', 'work/test_stun_meters_nameplates.py',
     'work/test_chat_window_opacity.py', 'work/test_group_access.py', 'work/test_entry_points.py',
     'work/test_sunder_platform.py',
+    'work/test_trade_board.py', 'work/test_trade_channel.py', 'work/test_trade_room.py',
+    'work/test_trade_view.py', 'work/test_guild_overview.py', 'work/test_guild_return.py',
+    'work/test_trade_entry.py',
+    'work/test_guild_visits.py', 'work/test_guild_activity.py',
 )
 TOOLING = ('test_migration.py', 'test_workflow.py', 'test_release.py', 'test_simulator.py', 'test_runner.py',
            'test_hillclimb.py')

@@ -20,6 +20,21 @@ For each addon decision, consult the relevant [feature guides](../../../../docs/
 
 For example, [Forever's Settings functions](https://github.com/Gethe/wow-ui-source/blob/3d8abb1da73acd38e412e24fb3f99454a6392346/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L126-L158) separate creating a canvas from registering it. [BigWigs v431.2](https://github.com/BigWigsMods/BigWigs/blob/v431.2/Options/Options.lua#L1960-L1986) opens registered AceConfig options in a container. Sunder's `Config:RegisterBlizzardOptions` hosts the panel. `EllesmereOptions` links to the same Sunder dialog as `/sunder`. Register each option once and verify the saved value with and without Ellesmere.
 
+## Visual review
+
+For UI work, include this in the plan, agent briefs and independent review request. Map each requested surface to a real user task and its important states. A whole-system audit includes settings, actual feature windows and the transitions between them, including unchanged areas.
+
+1. Use private synthetic simulator captures of the actual build. Include a normal-size view, relevant compact or large-type cases and both standalone and Ellesmere where applicable. Include the user's images when provided. Exercise states that can reveal defects, such as hover, selection, overflow, empty data and returning from a detail view.
+2. The coordinator and independent visual reviewer each open the relevant images with an image viewer and inspect them at intended size. Start with the whole window, then use detail views to resolve small defects. Check what the eye lands on, whether the next action is obvious, text hierarchy and contrast, icon legibility, hit targets, alignment, clipping, density, shared styling and state changes. Pair this with behavioral checks.
+3. Record **build, surface and state, image inspected, visible observation, action and result**. Keep paths and private data in local evidence. For example, a narrow list shows the last name crossing its footer. Fix the shared viewport, test the bound and inspect a fresh image at the same dimensions with the same data. Repeat on affected consumers. For read-only work, report the finding and proposed fix instead.
+4. Require explicit visual findings from the independent reviewer alongside code review. Keep the user handoff compact. Distinguish inspected simulator views, automated checks and live observations.
+
+| Stop visual sign-off when | Required response |
+| --- | --- |
+| The evidence is a file list, generated gallery, green geometry tests or someone else's verdict | Open the actual images yourself. Record only what you saw. |
+| A relevant image predates an edit or is too small to judge | Recapture affected states and compare before and after at the same scale. Repeat affected review. |
+| Rendering or access fails | Try an authorized alternative, identify the missing view and leave visual approval pending. |
+
 ## Iteration 0
 
 1. Inspect `git --no-optional-locks status --short --branch`, staged and unstaged diffs, untracked paths, worktrees and HEAD. Use `using-git-worktrees` and a clean task branch at the intended base. Prefer existing isolation or an approved native worktree. For Git fallback, verify a new path under ignored `.local/` with `git check-ignore`. Record the base and protect original staged, unstaged, untracked and ignored work. Never stash, clean, reset or overwrite someone else's changes. Account for edits unique to another checkout before claiming coverage. Keep unknown or unsaved changes separate.

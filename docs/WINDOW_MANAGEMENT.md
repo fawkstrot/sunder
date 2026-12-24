@@ -193,6 +193,7 @@ Forever native retained lines can have no structured player link. Compact-prefix
 | Whispers previews, including detached samples | EnsurePreviewFrame creates a session-only native ScrollingMessageFrame. RenderPreview fills it with samples. | Workspace metrics position the sample body. PositionConversationBody and the list viewport use the same filter height as the surface fade. | Native sample scrolling and its 200-line cap. Samples have no real recipients or production message pool. |
 | Guild | InstallRosterRoom registers the controller. EnsureRoom and CreatePanel build the shell. LayoutWindow assigns the caption, sidebar, optional drawer, editor and transcript column. | The room's size callback lays out chrome and the shared column. Roster refresh recycles visible rows. First ownership binding refreshes retained labels. | Dedicated GUILD receiver, rank/public notes and Guild Info. |
 | Party and Raid | The Party descriptor installs the same RosterRoom implementation. PartyChat supplies the channel, current roster, send capability and caption. | Same shell and renderer path as Guild. Raid search and roster visibility affect the available column width. | One receiver across group channel changes. Solo or ended sessions are read-only. |
+| Trade | TradeChat uses RosterRoom’s InstallRoomShell with a custom layout and search action. TradeChannel reads eligible lines delivered to General. | TradeView lays out the board in the shared room body. The magnifier focuses offer search. | Trade uses no native chat slot or message editor. TradeBoard keeps session offers separately from ConversationLog. |
 | Previous groups | PartyHistory:EnsureHistory creates a panel inside the Party body and a separate ReadOnlyTranscript. LayoutHistory supplies the transcript's full column bounds. | Width changes schedule one archive row pass per frame. Height-only changes clamp the offset and refresh its indicator. Back to live chat restores the receiving column. | Archive wheel scrolling uses pixel offsets. Rows retain hyperlinks and cannot select an editor. |
 
 ### Where to change shared behavior
@@ -251,7 +252,7 @@ Click an HTTP, HTTPS or `www.` address or a Discord invite in Sunder chat. The p
 
 ## Minimize to General
 
-Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid to place it in the same row as General and Combat Log. You can also drag an unlocked title onto General’s header. Release when **Minimize to General** appears. Dragging it over messages still moves the window normally. The command remains under **Window menu → Arrange window** on small windows.
+Click the minus button on Whispers, a custom Whispers group, Guild, Party/Raid or Trade to place it in the same row as General and Combat Log. You can also drag an unlocked title onto General’s header. Release when **Minimize to General** appears. Dragging it over messages still moves the window normally. The command remains under **Window menu → Arrange window** on small windows.
 
 | What you see beside General | What clicking does |
 | --- | --- |
@@ -260,6 +261,8 @@ Click the minus button on Whispers, a custom Whispers group, Guild or Party/Raid
 | No entry for a floating room | Use its floating title. The arrow expands a room collapsed in place. |
 
 Empty Whispers and custom groups stay off the row. Main Whispers includes saved conversations shown in **All**. A favorite alone won’t add a tab. Right-click the bubbles to open an empty room. If you leave it empty and switch away, the tab disappears.
+
+The closed [Trade board](TRADE.md) gets a shortcut when it has recent offers. Right-click the bubbles to open Trade even when empty. A collapsed or tabbed board still counts as open for **Move Trade messages to the board**, even while you read General. Close the room or turn that option off under **Chat → Trade** to keep future offers in General.
 
 Click **General**, **Combat Log** or another room to switch views. If the selection indicator is on, the underline follows the selected tab. The room keeps its drafts and history. Use the window menu for room actions such as **Close room**. Outside combat, choose **Pop out room** to return the selected room to its saved floating position. Moving or resizing the main window leaves that position and size alone.
 

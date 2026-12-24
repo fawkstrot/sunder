@@ -41,9 +41,287 @@ local function layoutGuidance(label,message,width,size)
   return #lines
 end
 
--- One implementation for persistent native chat rooms. Feature controllers supply
--- lifecycle, channel, roster data and caption adapters, never parallel chrome.
+-- The shell owns floating and mounted geometry for both native rooms and
+-- slot-free boards. Only roster adapters install input, recall and receipts.
+function Core.Components.InstallRoomShell(G,options)
+  local function theme()return Core:GetModule("Whispers")end
+  local function state()return options.state(G)end
+  local function profile()return options.profile(G)end
+  G.roomId=options.id;G.roomSettings=options.settings;G.roomLabel=options.title(G);G.editKey=options.editKey
+  if not options.isolated then Core.Components.WindowManager:RegisterChatRoom(options.id,G) end
+local function chatCovered()
+  return G.GuildInfoFullWidth and G:GuildInfoFullWidth() or G.LayoutGuildInfo and G.column and not G.column:IsShown()
+end
+function G:IsRoomConversationVisible()
+  local h=self.room
+  if not h or h.minimized or h.collapseAnimation or h.dockTransition or self.historyMode or chatCovered() or not h.hub:IsVisible() then return false end
+  if not h.inMain then return true end
+  local root=Core:GetModule("UIManager").container
+  return Core.Components.WindowManager.activeRoomTab==h and root and not root.mainBodyClipped
+end
+function G:SaveRoomState()
+  if not self.room or self.room.dockTransition then return end
+  state().open=self.room.hub:IsShown() or not not self.room.tabMinimized
+  state().tabMinimized=not not self.room.tabMinimized
+  state().minimized=not not self.room.minimized
+  state().maximized=not not self.room.maximized
+end
+function G:CancelRoomOpen()
+  self.openInMain,self.pendingOpenInMain=nil,nil
+  self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=nil,nil,nil,nil
+end
+function G:CloseRoom()
+  self:CancelRoomOpen()
+  if not self.room then return end
+  Core.Components.WindowManager:RemoveMinimizedTab(self.room)
+  if self.SaveHistory then self:SaveHistory(true)end
+  self.room.windowManuallyClosed=true;self.room:StopHubMove()
+  if self.room.finishCollapse then self.room.finishCollapse()end
+  self.room.hub:Hide();self:SaveRoomState()
+  if self.frame then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)end
+end
+-- The cold descriptor uses exactly the same people-list minimum as its
+-- eventual room. A settings change must never allocate a native slot.
+function G:HasExpandedPeopleList()
+  return profile().rosterShown and (not options.hasRoster or options.hasRoster(G))
+end
+function G:InterfaceTextSize()return theme():InterfaceTextSize()end
+
+function G:ToggleMaximized()
+  if self.room then Core.Components.WindowManager:ToggleMaximized(self.room,state())end
+end
+function G:IsRoomEnabled() return profile().enabled end
+function G:RoomGeometry()
+  local saved=state()
+  saved.roomGeometry=saved.roomGeometry or {hubPoint="CENTER",hubX=80,hubY=70,hubWidth=760,hubHeight=400,minimizeEdge="TOP"}
+  return saved.roomGeometry,saved
+end
+function G:RoomOpenOption(order,label,open)
+  return {
+    type="execute",name=label or "Open "..options.nativeTitle,order=order,arg="openWindow",
+    disabled=function()return not profile().enabled end,
+    func=open or function()return G:Open()end,
+  }
+end
+
+function G:CollapseOption(order)
+  return {
+    type="select", name="Collapse toward", order=order,
+    values=Core.Components.WindowManager:CollapseEdgeValues(),
+    get=function()
+      local geometry=state().roomGeometry
+      return geometry and geometry.minimizeEdge or "TOP"
+    end,
+    set=function(_,edge)
+      Core.Components.WindowManager:SetWindowCollapseEdge(options.id,edge,G:RoomGeometry())
+    end,
+  }
+end
+
+function G:EnsureRoom()
+  if self.room then return self.room end
+  local W=theme()
+  local c=self:RoomGeometry()
+  local h=setmetatable({roomController=self,hostId=options.id,hubTabs={},hubOrder={},hubBorders={},minimized=false},{__index=function(_,key)local value=W[key];if type(value)=="function"then return value end end})
+  self.room=h;h.isolatedRoom=options.isolated
+  if options.search then
+    function h:SearchRoom()
+      if self.minimized then self:SetMinimized(false,true)end
+      options.search(G)
+    end
+  end
+  function h:WorkspaceName()return options.title(G)end
+  function h:HasExpandedPeopleList()return G:HasExpandedPeopleList()end
+  function h:HubSettings()return (G:RoomGeometry())end
+  function h:SingleRowHeader()return true end
+  function h:IsConversationList()return false end
+  function h:RoomSidebarWidth()return G.panel and G.panel:IsShown() and G.panel:GetWidth() or 0 end
+  function h:RoomSurfaceLayout()
+    if G.RoomSurfaceLayout then return G:RoomSurfaceLayout() end
+    return self:RoomSidebarWidth(),0
+  end
+  function h:SaveMessageWindowState()
+    self:ApplyHubAppearance();G:SaveRoomState()
+  end
+  function h:SetMinimized(value,instant)
+    if self.minimized==not not value and not self.collapseAnimation then return end
+    if G.LayoutGuildInfo then self.restoringGuildChat=not value and not self.dockTransition and not self.inMain and not self.tabMinimized end
+    Core.Components.SetRoomMinimized(self,value,instant)
+    -- Restoring a read-only archive leaves the live conversation unseen.
+    if G.AcknowledgeMessages and not G.LayoutGuildInfo and not value and not self.tabMinimized and not G.historyMode then
+      G:AcknowledgeMessages()
+    end
+  end
+  function h:PresentCollapsedHeader()
+    Core.Components.WindowManager:RefreshRoomActions(self)
+    Core.Components.WindowManager:UpdateRoomTitle(self)
+  end
+  function h:UpdateTransitionBounds()self:RefreshWorkspaceClipRects()end
+  function h:EnsureHubTabVisible()end
+  function h:LayoutHubTabs()end
+  function h:LayoutConversationStrip()end
+  function h:LayoutHub()
+    if self.minimized or self.collapseAnimation then return end
+    if options.layout then
+      if self.hub:IsShown() then options.layout(G) end
+    elseif G.frame then
+      local window=Core:GetModule("UIManager"):GetChatWindow(G.frame)
+      if window then G:LayoutWindow(window)end
+    end
+  end
+  function h:SyncWorkspacePresentation()self:LayoutHub();self:ApplyHubAppearance()end
+  function h:RefreshWorkspaceClipRects()
+    for _,scroll in pairs({G.scroll,G.infoDrawer and G.infoDrawer.scroll})do if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect()end end
+  end
+  function h:WorkspaceMenu(owner)
+    if not (MenuUtil and MenuUtil.CreateContextMenu)then return end
+    Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
+      menu:CreateTitle(options.title(G))
+      local wm=Core.Components.WindowManager
+      local sessionCurrent=wm:RoomMenuGuard(self)
+      local frame,session=G.frame,options.session and options.session()
+      local function current()
+        return sessionCurrent() and G.room==self and G.frame==frame and (not options.session or session and session==options.session())
+      end
+      wm:AddRoomMenuActions(menu,self,nil,current)
+      local id=options.infoActionID or "Info"
+      local button=self.hubActionButtons[id]
+      if button and wm:CanUseAction(button) then
+        local minimized=self.minimized
+        local selected=not minimized and not not options.infoSelected(G)
+        local label=selected and L("Hide guild information") or L("Show guild information")
+        if id=="Archive" then label=selected and L("Hide previous groups") or L("Show previous groups") end
+        menu:CreateButton(label,function()
+          if not current() or not wm:CanUseAction(button) or minimized~=self.minimized
+            or selected~=(not self.minimized and not not options.infoSelected(G)) then return end
+          button.windowCommand(button,"LeftButton")
+        end)
+      end
+      if options.settings then
+        menu:CreateButton(L("%s settings",options.title(G)),function()if current() then Core:GetModule("Config"):OpenSettings(options.settings)end end)
+      end
+      if wm:CanCloseWindow(self) then
+        menu:CreateButton(L("Close window"),function()if current() and wm:CanCloseWindow(self) then G:CloseRoom()end end)
+      end
+    end)
+  end
+  local hub=CreateFrame("Frame",options.frameName,UIParent);h.hub=hub;hub:Hide()
+  hub.sunderWindowHost=h
+  hub:SetSize(Core.Components.WindowManager:ClampWindowSize(c.hubWidth,c.hubHeight,h));hub:SetPoint(c.hubPoint,UIParent,c.hubPoint,c.hubX,c.hubY)
+  hub:SetFrameStrata("MEDIUM");hub:SetToplevel(true);hub:SetClampedToScreen(true);hub:SetMovable(true);hub:EnableMouse(true)
+  Core.Components.CreateRoomChrome(h,hub)
+  local body=CreateFrame("Frame",nil,hub);body:SetAllPoints(hub);h.hubContent=body
+  h.parking=CreateFrame("Frame",nil,UIParent);h.parking:Hide()
+  h.hubActionButtons={}
+  local actions={
+    {"Close","close","Close window",function()self:CloseRoom()end},
+    {"Settings","settings",options.title(G).." settings",function()Core:GetModule("Config"):OpenSettings(options.settings)end},
+    {"Windows","window-menu","Window actions",function(owner)h:WorkspaceMenu(owner)end},
+    {"Maximize","maximize","Maximize / restore window size",function()self:ToggleMaximized()end},
+    {options.infoActionID or "Info","info","Guild information",function()options.infoAction(G)end},
+    {"Roster","roster","Show / hide members",function()self:ToggleRoster()end},
+  }
+  for _,action in ipairs(actions)do
+    local id=action[1]
+    if (id~="Roster" or options.roster) and (id~=(options.infoActionID or "Info") or options.info) and (id~="Settings" or options.settings) then
+      h.hubActionButtons[id]=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,id,h,action[4],function(b)h:StyleWindowIcon(b)end)
+    end
+  end
+  if not options.isolated then
+    local search=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,"Search",h,function()
+      if h.SearchRoom then return h:SearchRoom() end
+      if self.frame then Core:GetModule("ChatCopy"):ShowSearch(self.frame) end
+    end,function(b)h:StyleWindowIcon(b)end)
+    search.windowEnabled=function()return options.search~=nil or self.frame~=nil end
+    h.hubActionButtons.Search=search
+  end
+  Core.Components.WindowManager:CreateCollapseActions(h.hubChrome,h,function(edge)G:CollapseToward(edge)end,function(b)h:StyleWindowIcon(b)end)
+  function h:LayoutHeaderStrip()G:LayoutRoomChrome()end
+  local info=h.hubActionButtons[options.infoActionID or "Info"]
+  if info and options.infoTooltip then info.windowTooltipOverride=options.infoTooltip end
+  if info then info.windowSelected=function()return options.infoSelected(G) and not h.minimized end end
+  h.minimizeButton=h.hubActionButtons.CollapseTop -- compatibility alias; no duplicate hidden control
+  if options.roster then
+    h.hubActionButtons.Roster.windowCount=function()return tostring(self.onlineCount or 0).."/"..tostring(self.totalCount or 0)end
+    h.hubActionButtons.Roster.windowEnabled=function()return not options.hasRoster or options.hasRoster(G)end
+    h.hubActionButtons.Roster.windowSelected=function()return (not options.hasRoster or options.hasRoster(G)) and profile().rosterShown and not h.minimized and not self.autoCompact and not (G.GuildInfoFullWidth and G:GuildInfoFullWidth()) end
+    local badge=Core.Components.WindowManager:CreateUnreadIndicator(h.hubChrome);h.unreadBadge=badge
+    badge:SetScript("OnClick",function()
+      if options.unreadAction then options.unreadAction(G)
+      elseif chatCovered() then
+        G:CloseGuildInfo()
+        if h.minimized then h:SetMinimized(false)end
+      elseif h.minimized then h:SetMinimized(false)
+      else G:AcknowledgeMessages() end
+    end)
+    badge:SetScript("OnEnter",function()
+      local count=G.unread or 0
+      local hint=options.unreadHint and options.unreadHint(G) or L("Click to restore or mark read. No message toasters.")
+      GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(count==1 and L("%d unread message",count) or L("%d unread messages",count),1,.8,.4)
+      GameTooltip:AddLine(G.GuildCountText and G:GuildCountText() or L("%d members online",G.onlineCount or 0),.7,.75,.8)
+      GameTooltip:AddLine(hint,.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    end)
+    badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    self:UpdateUnread()
+  end
+  W.CreateHubOverlay(h)
+  hub:SetScript("OnSizeChanged",function()if self.roomReady and not h.collapseAnimation and not h.dockTransition then self:LayoutRoomChrome();h:LayoutHub()end end)
+  hub:SetScript("OnShow",function()
+    if h.tabMinimized and not h.inMain and not h.dockTransition then hub:Hide();return end
+    self:SaveRoomState()
+    if options.roster then self:ScheduleRoster(true)end
+    if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
+  end)
+  hub:SetScript("OnHide",function()
+    h.menuGeneration=(h.menuGeneration or 0)+1
+    h:StopHubMove();h.hubResize:FinishResize()
+    if h.finishCollapse then h.finishCollapse()end
+    if options.roster then self.rosterGeneration=(self.rosterGeneration or 0)+1 end
+    self:SaveRoomState()
+    if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
+    local window=self.frame and Core:GetModule("UIManager"):GetChatWindow(self.frame)
+    local input=window and Core:GetModule("UIManager"):GetLayoutEditBox(window)
+    if input and input.HasFocus and input:HasFocus()then input:ClearFocus()end
+  end)
+  if not options.isolated then Core.Components.WindowManager:RegisterChatOpacity(hub, options.id) end
+  h.maximized=not not state().maximized
+  self.roomReady=true
+  self:LayoutRoomChrome();h:ApplyHubAppearance()
+  return h
+end
+function G:LayoutRoomChrome()
+  local h=self.room;if not h or Core.Components.WindowManager:UsesMainGeometry(h) then return end
+  local height,pad,icon=h:HeaderHeight(),h:HeaderPadding(),h:ToolbarIconSize()
+  local manager=Core.Components.WindowManager
+  h.hubChrome:SetHeight(height)
+  if h.unreadBadge then
+    manager:ApplyWindowTitle(h.unreadBadge:GetFontString())
+    self:UpdateUnread(true)
+  end
+  h.hubMark:SetSize(icon,icon)
+  h.hubMark:SetShown(Core.db.profile.chatTitleIcons~=false)
+  local titleInset=manager:LayoutTitleLead(h.hubChrome,h.unreadBadge,h.hubMark)
+  local reserved=manager:RoomHeaderMinimumWidth(h,titleInset)
+  local right,minimumRight=manager:LayoutHeaderActions(h,h.hubChrome,pad,reserved)
+  manager:LayoutRoomTitle(h,titleInset,right+pad)
+  h.minimumWorkspaceWidth=minimumRight+reserved
+  h.hubRule:ClearAllPoints();h.hubRule:SetPoint("BOTTOMLEFT",h.hubChrome,"BOTTOMLEFT");h.hubRule:SetPoint("BOTTOMRIGHT",h.hubChrome,"BOTTOMRIGHT")
+  h:PresentCollapsedHeader();h:ApplyHubAppearance();h.hubBackground:Show();h.hubHeaderFill:Show()
+end
+function G:RoomLayoutSize()
+  local h=self.room
+  local width,height=h.hub:GetWidth(),h.hub:GetHeight()
+  local wm=Core.Components.WindowManager
+  if wm:UsesMainGeometry(h) then return width,height end
+  local clampedWidth,clampedHeight=wm:ClampWindowSize(width,height,h)
+  if width~=clampedWidth or height~=clampedHeight then h.hub:SetSize(clampedWidth,clampedHeight)end
+  return clampedWidth,clampedHeight
+end
+end
+
 function Core.Components.InstallRosterRoom(G,options)
+  options.roster=true
+  Core.Components.InstallRoomShell(G,options)
   local function theme()return Core:GetModule("Whispers")end
   local function state()return options.state(G)end
   local function profile()return options.profile(G)end
@@ -56,8 +334,6 @@ function Core.Components.InstallRosterRoom(G,options)
     return false
   end
   local ROOM_FIELDS={"panel","rows","column","surface","toggle","guildLabel","countLabel","search","searchIcon","scroll","child","empty","conversationLabel","motdLabel","captionHelp"}
-  G.roomId=options.id;G.roomSettings=options.settings;G.roomLabel=options.title(G);G.editKey=options.editKey
-  if not options.isolated then Core.Components.WindowManager:RegisterChatRoom(options.id,G) end
   function G:ApplyInputChannel(input)
     local channel=options.inputChannel and options.inputChannel(self)
     if not input or not channel then return end
@@ -199,44 +475,6 @@ end
 function G:SelectInput()
   if self.frame and (not self.CanSend or self:CanSend()) then Core:GetModule("UIManager"):SelectMessageInput(self.frame)end
 end
-local function chatCovered()
-  return G.GuildInfoFullWidth and G:GuildInfoFullWidth() or G.LayoutGuildInfo and G.column and not G.column:IsShown()
-end
-function G:IsRoomConversationVisible()
-  local h=self.room
-  if not h or h.minimized or h.collapseAnimation or h.dockTransition or self.historyMode or chatCovered() or not h.hub:IsVisible() then return false end
-  if not h.inMain then return true end
-  local root=Core:GetModule("UIManager").container
-  return Core.Components.WindowManager.activeRoomTab==h and root and not root.mainBodyClipped
-end
-function G:SaveRoomState()
-  if not self.room or self.room.dockTransition then return end
-  state().open=self.room.hub:IsShown() or not not self.room.tabMinimized
-  state().tabMinimized=not not self.room.tabMinimized
-  state().minimized=not not self.room.minimized
-  state().maximized=not not self.room.maximized
-end
-function G:CancelRoomOpen()
-  self.openInMain,self.pendingOpenInMain=nil,nil
-  self.pendingOpen,self.pendingAutomatic,self.pendingPassive,self.pendingHistoryOpen=nil,nil,nil,nil
-end
-function G:CloseRoom()
-  self:CancelRoomOpen()
-  if not self.room then return end
-  Core.Components.WindowManager:RemoveMinimizedTab(self.room)
-  self:SaveHistory(true)
-  self.room.windowManuallyClosed=true;self.room:StopHubMove()
-  if self.room.finishCollapse then self.room.finishCollapse()end
-  self.room.hub:Hide();self:SaveRoomState()
-  if self.frame then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)end
-end
--- The cold descriptor uses exactly the same people-list minimum as its
--- eventual room. A settings change must never allocate a native slot.
-function G:HasExpandedPeopleList()
-  return profile().rosterShown and (not options.hasRoster or options.hasRoster(G))
-end
-function G:InterfaceTextSize()return theme():InterfaceTextSize()end
-
 -- Resolve content-driven geometry once at the end of the user action.
 -- Layout callbacks can run repeatedly while resizing or animating.
 function G:RoomContentChanged()
@@ -272,37 +510,6 @@ function G:ToggleRoster()
   local restore=self.room.minimized or self.GuildInfoFullWidth and self:GuildInfoFullWidth()
   self:SetRosterShown(restore or self.compact or not profile().rosterShown,restore)
 end
-function G:ToggleMaximized()
-  if self.room then Core.Components.WindowManager:ToggleMaximized(self.room,state())end
-end
-function G:IsRoomEnabled() return profile().enabled end
-function G:RoomGeometry()
-  local saved=state()
-  saved.roomGeometry=saved.roomGeometry or {hubPoint="CENTER",hubX=80,hubY=70,hubWidth=760,hubHeight=400,minimizeEdge="TOP"}
-  return saved.roomGeometry,saved
-end
-function G:RoomOpenOption(order,label,open)
-  return {
-    type="execute",name=label or "Open "..options.nativeTitle,order=order,arg="openWindow",
-    disabled=function()return not profile().enabled end,
-    func=open or function()return G:Open()end,
-  }
-end
-
-function G:CollapseOption(order)
-  return {
-    type="select", name="Collapse toward", order=order,
-    values=Core.Components.WindowManager:CollapseEdgeValues(),
-    get=function()
-      local geometry=state().roomGeometry
-      return geometry and geometry.minimizeEdge or "TOP"
-    end,
-    set=function(_,edge)
-      Core.Components.WindowManager:SetWindowCollapseEdge(options.id,edge,G:RoomGeometry())
-    end,
-  }
-end
-
 function G:OpenNativeRoom()
   if not FCF_OpenNewWindow then self:Report(L("Native chat window creation is unavailable."));return end
   -- Blizzard clears the selected slot and its filters inside FCF_OpenNewWindow.
@@ -323,178 +530,6 @@ function G:OpenNativeRoom()
   return frame
 end
 
-function G:EnsureRoom()
-  if self.room then return self.room end
-  local W=theme()
-  local c=self:RoomGeometry()
-  local h=setmetatable({roomController=self,hostId=options.id,hubTabs={},hubOrder={},hubBorders={},minimized=false},{__index=function(_,key)local value=W[key];if type(value)=="function"then return value end end})
-  self.room=h;h.isolatedRoom=options.isolated
-  function h:WorkspaceName()return options.title(G)end
-  function h:HasExpandedPeopleList()return G:HasExpandedPeopleList()end
-  function h:HubSettings()return (G:RoomGeometry())end
-  function h:SingleRowHeader()return true end
-  function h:IsConversationList()return false end
-  function h:RoomSidebarWidth()return G.panel and G.panel:IsShown() and G.panel:GetWidth() or 0 end
-  function h:RoomSurfaceLayout()
-    if G.RoomSurfaceLayout then return G:RoomSurfaceLayout() end
-    return self:RoomSidebarWidth(),0
-  end
-  function h:SaveMessageWindowState()
-    self:ApplyHubAppearance();G:SaveRoomState()
-  end
-  function h:SetMinimized(value,instant)
-    if self.minimized==not not value and not self.collapseAnimation then return end
-    if G.LayoutGuildInfo then self.restoringGuildChat=not value and not self.dockTransition and not self.inMain and not self.tabMinimized end
-    Core.Components.SetRoomMinimized(self,value,instant)
-    -- Restoring a read-only archive leaves the live conversation unseen.
-    if not G.LayoutGuildInfo and not value and not self.tabMinimized and not G.historyMode then
-      G:AcknowledgeMessages()
-    end
-  end
-  function h:PresentCollapsedHeader()
-    Core.Components.WindowManager:RefreshRoomActions(self)
-    Core.Components.WindowManager:UpdateRoomTitle(self)
-  end
-  function h:UpdateTransitionBounds()self:RefreshWorkspaceClipRects()end
-  function h:EnsureHubTabVisible()end
-  function h:LayoutHubTabs()end
-  function h:LayoutConversationStrip()end
-  function h:LayoutHub()
-    if G.frame and not self.minimized and not self.collapseAnimation then
-      local window=Core:GetModule("UIManager"):GetChatWindow(G.frame)
-      if window then G:LayoutWindow(window)end
-    end
-  end
-  function h:SyncWorkspacePresentation()self:LayoutHub();self:ApplyHubAppearance()end
-  function h:RefreshWorkspaceClipRects()
-    for _,scroll in pairs({G.scroll,G.infoDrawer and G.infoDrawer.scroll})do if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect()end end
-  end
-  function h:WorkspaceMenu(owner)
-    if not (MenuUtil and MenuUtil.CreateContextMenu)then return end
-    Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
-      menu:CreateTitle(options.title(G))
-      local wm=Core.Components.WindowManager
-      local frame,session=G.frame,options.session and options.session()
-      local function current()
-        return G.room==self and G.frame==frame and (not options.session or session and session==options.session())
-      end
-      wm:AddRoomMenuActions(menu,self,nil,current)
-      local id=options.infoActionID or "Info"
-      local button=self.hubActionButtons[id]
-      if button and wm:CanUseAction(button) then
-        local minimized=self.minimized
-        local selected=not minimized and not not options.infoSelected(G)
-        local label=selected and L("Hide guild information") or L("Show guild information")
-        if id=="Archive" then label=selected and L("Hide previous groups") or L("Show previous groups") end
-        menu:CreateButton(label,function()
-          if not current() or not wm:CanUseAction(button) or minimized~=self.minimized
-            or selected~=(not self.minimized and not not options.infoSelected(G)) then return end
-          button.windowCommand(button,"LeftButton")
-        end)
-      end
-      if options.settings then
-        menu:CreateButton(L("%s settings",options.title(G)),function()Core:GetModule("Config"):OpenSettings(options.settings)end)
-      end
-      if wm:CanCloseWindow(self) then
-        menu:CreateButton(L("Close window"),function()if current() and wm:CanCloseWindow(self) then G:CloseRoom()end end)
-      end
-    end)
-  end
-  local hub=CreateFrame("Frame",options.frameName,UIParent);h.hub=hub;hub:Hide()
-  hub.sunderWindowHost=h
-  hub:SetSize(Core.Components.WindowManager:ClampWindowSize(c.hubWidth,c.hubHeight,h));hub:SetPoint(c.hubPoint,UIParent,c.hubPoint,c.hubX,c.hubY)
-  hub:SetFrameStrata("MEDIUM");hub:SetToplevel(true);hub:SetClampedToScreen(true);hub:SetMovable(true);hub:EnableMouse(true)
-  Core.Components.CreateRoomChrome(h,hub)
-  local body=CreateFrame("Frame",nil,hub);body:SetAllPoints(hub);h.hubContent=body
-  h.parking=CreateFrame("Frame",nil,UIParent);h.parking:Hide()
-  h.hubActionButtons={}
-  local actions={
-    {"Close","close","Close window",function()self:CloseRoom()end},
-    {"Settings","settings",options.title(G).." settings",function()Core:GetModule("Config"):OpenSettings(options.settings)end},
-    {"Windows","window-menu","Window actions",function(owner)h:WorkspaceMenu(owner)end},
-    {"Maximize","maximize","Maximize / restore window size",function()self:ToggleMaximized()end},
-    {options.infoActionID or "Info","info","Guild information",function()options.infoAction(G)end},
-    {"Roster","roster","Show / hide members",function()self:ToggleRoster()end},
-  }
-  for _,action in ipairs(actions)do
-    local id=action[1]
-    if (id~=(options.infoActionID or "Info") or options.info) and (id~="Settings" or options.settings) then
-      h.hubActionButtons[id]=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,id,h,action[4],function(b)h:StyleWindowIcon(b)end)
-    end
-  end
-  if not options.isolated then
-    local search=Core.Components.WindowManager:CreateWindowAction(h.hubChrome,"Search",h,function()
-      if self.frame then Core:GetModule("ChatCopy"):ShowSearch(self.frame) end
-    end,function(b)h:StyleWindowIcon(b)end)
-    search.windowEnabled=function()return self.frame~=nil end
-    h.hubActionButtons.Search=search
-  end
-  Core.Components.WindowManager:CreateCollapseActions(h.hubChrome,h,function(edge)G:CollapseToward(edge)end,function(b)h:StyleWindowIcon(b)end)
-  function h:LayoutHeaderStrip()G:LayoutRoomChrome()end
-  local info=h.hubActionButtons[options.infoActionID or "Info"]
-  if info and options.infoTooltip then info.windowTooltipOverride=options.infoTooltip end
-  if info then info.windowSelected=function()return options.infoSelected(G) and not h.minimized end end
-  h.hubActionButtons.Roster.windowCount=function()return tostring(self.onlineCount or 0).."/"..tostring(self.totalCount or 0)end
-  h.hubActionButtons.Roster.windowEnabled=function()return not options.hasRoster or options.hasRoster(G)end
-  h.hubActionButtons.Roster.windowSelected=function()return (not options.hasRoster or options.hasRoster(G)) and profile().rosterShown and not h.minimized and not self.autoCompact and not (G.GuildInfoFullWidth and G:GuildInfoFullWidth()) end
-  h.minimizeButton=h.hubActionButtons.CollapseTop -- compatibility alias; no duplicate hidden control
-  local badge=Core.Components.WindowManager:CreateUnreadIndicator(h.hubChrome);h.unreadBadge=badge
-  badge:SetScript("OnClick",function()
-    if options.unreadAction then options.unreadAction(G)
-    elseif chatCovered() then
-      G:CloseGuildInfo()
-      if h.minimized then h:SetMinimized(false)end
-    elseif h.minimized then h:SetMinimized(false)
-    else G:AcknowledgeMessages() end
-  end)
-  badge:SetScript("OnEnter",function()
-    local count=G.unread or 0
-    local hint=options.unreadHint and options.unreadHint(G) or L("Click to restore or mark read. No message toasters.")
-    GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(count==1 and L("%d unread message",count) or L("%d unread messages",count),1,.8,.4)
-    GameTooltip:AddLine(G.GuildCountText and G:GuildCountText() or L("%d members online",G.onlineCount or 0),.7,.75,.8)
-    GameTooltip:AddLine(hint,.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-  end)
-  badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
-  self:UpdateUnread()
-  W.CreateHubOverlay(h)
-  hub:SetScript("OnSizeChanged",function()if self.roomReady and not h.collapseAnimation and not h.dockTransition then self:LayoutRoomChrome();h:LayoutHub()end end)
-  hub:SetScript("OnShow",function()
-    if h.tabMinimized and not h.inMain and not h.dockTransition then hub:Hide();return end
-    self:SaveRoomState();self:ScheduleRoster(true)
-    if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
-  end)
-  hub:SetScript("OnHide",function()
-    h:StopHubMove();h.hubResize:FinishResize()
-    if h.finishCollapse then h.finishCollapse()end
-    self.rosterGeneration=(self.rosterGeneration or 0)+1;self:SaveRoomState()
-    if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
-    local window=self.frame and Core:GetModule("UIManager"):GetChatWindow(self.frame)
-    local input=window and Core:GetModule("UIManager"):GetLayoutEditBox(window)
-    if input and input.HasFocus and input:HasFocus()then input:ClearFocus()end
-  end)
-  if not options.isolated then Core.Components.WindowManager:RegisterChatOpacity(hub, options.id) end
-  h.maximized=not not state().maximized
-  self.roomReady=true
-  self:LayoutRoomChrome();h:ApplyHubAppearance()
-  return h
-end
-function G:LayoutRoomChrome()
-  local h=self.room;if not h or Core.Components.WindowManager:UsesMainGeometry(h) then return end
-  local height,pad,icon=h:HeaderHeight(),h:HeaderPadding(),h:ToolbarIconSize()
-  local manager=Core.Components.WindowManager
-  h.hubChrome:SetHeight(height)
-  manager:ApplyWindowTitle(h.unreadBadge:GetFontString())
-  self:UpdateUnread(true)
-  h.hubMark:SetSize(icon,icon)
-  h.hubMark:SetShown(Core.db.profile.chatTitleIcons~=false)
-  local titleInset=manager:LayoutTitleLead(h.hubChrome,h.unreadBadge,h.hubMark)
-  local reserved=manager:RoomHeaderMinimumWidth(h,titleInset)
-  local right,minimumRight=manager:LayoutHeaderActions(h,h.hubChrome,pad,reserved)
-  manager:LayoutRoomTitle(h,titleInset,right+pad)
-  h.minimumWorkspaceWidth=minimumRight+reserved
-  h.hubRule:ClearAllPoints();h.hubRule:SetPoint("BOTTOMLEFT",h.hubChrome,"BOTTOMLEFT");h.hubRule:SetPoint("BOTTOMRIGHT",h.hubChrome,"BOTTOMRIGHT")
-  h:PresentCollapsedHeader();h:ApplyHubAppearance();h.hubBackground:Show();h.hubHeaderFill:Show()
-end
 function G:CreatePanel(window)
   self.rooms=self.rooms or {}
   local cached=self.rooms[options.id]
@@ -580,15 +615,6 @@ function G:ClearRoomLayout(window)
   if window.detachedLayout then window.detachedLayout.dock.keepRoomVisible=nil end
 end
 -- A room in General inherits its viewport. Only a floating shell owns size.
-function G:RoomLayoutSize()
-  local h=self.room
-  local width,height=h.hub:GetWidth(),h.hub:GetHeight()
-  local wm=Core.Components.WindowManager
-  if wm:UsesMainGeometry(h) then return width,height end
-  local clampedWidth,clampedHeight=wm:ClampWindowSize(width,height,h)
-  if width~=clampedWidth or height~=clampedHeight then h.hub:SetSize(clampedWidth,clampedHeight)end
-  return clampedWidth,clampedHeight
-end
 local function layoutRosterPanel(self,h,width,height,header,pad,size)
   -- Preserve search, filter geometry and scroll while the directory owns the body.
   if self.GuildInfoFullWidth and self:GuildInfoFullWidth() then
@@ -767,6 +793,7 @@ function G:SaveHistory(allowPartial)
       if tp and tp.SenderDetails then line.sender,line.classFile=tp:SenderDetails(value) end
       local person=Utils.framePerson(frame,i,count,value)
       if person then line.sender=person.sender or line.sender;line.classFile=person.classFile or line.classFile end
+      if self.TrackActivitySender then self:TrackActivitySender(line,person,event,payload) end
       table.insert(lines,1,line)
     end
   end
@@ -795,6 +822,9 @@ function G:SaveHistory(allowPartial)
     end
   end
   Core.db.char[options.historyKey]={key=self.currentGuild,lines=lines}
+  -- A different sender can push a displayed excerpt out of bounded recall.
+  -- Guild coalesces notifications and skips them when no card is visible.
+  if self.MemberActivityChanged then self:MemberActivityChanged() end
 end
 function G:OnNativeMessage(frame)
   if not self:IsRoom(frame) or self.restoringHistory or self.historyScheduled then return end
@@ -815,7 +845,8 @@ function G:RestoreHistory()
     if self.frame~=frame or self.currentGuild~=options.scope(G) or not profile().enabled or not profile().remember then self.restoringHistory=nil;return end
     local last=math.max(1,index-11)
     for i=index,last,-1 do
-      Utils.restoreChatLine(frame,saved.lines[i])
+      local person=Utils.restoreChatLine(frame,saved.lines[i])
+      if self.BindRestoredActivity then self:BindRestoredActivity(saved.lines[i],person) end
     end
     index=last-1
     if index>0 then C_Timer.After(0,chunk)else self.restoringHistory=nil end

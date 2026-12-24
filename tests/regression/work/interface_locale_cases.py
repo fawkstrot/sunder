@@ -60,7 +60,7 @@ def check_locale(lua):
     lua.execute("""
     local chat=options.args.chat.args
     local seen={}
-    for index,key in ipairs({"windows","appearance","messages","visibility","whispers","guild","party"}) do
+    for index,key in ipairs({"windows","appearance","messages","visibility","whispers","guild","party","trade"}) do
       local path=core:GetSettingsPath(key)
       assert(path[1]=="chat" and path[2]==key and chat[key].order==index)
       assert(not seen[chat[key].name],locale.." duplicate page "..key)

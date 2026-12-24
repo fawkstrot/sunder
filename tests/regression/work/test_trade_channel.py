@@ -1,0 +1,253 @@
+"""Exercise the real Trade filter with native argument order and the real session board."""
+import os
+from pathlib import Path
+from lupa.lua51 import LuaRuntime
+
+root = Path(os.environ['SUNDER_ADDON_ROOT']) / 'Sunder'
+
+lua = LuaRuntime(unpack_returned_tuples=True)
+lua.execute("""
+T,ChatFrame1,other={},{},{}
+TP={}
+cfg={enabled=true,moveToTrade=true}
+Core={db={profile={tradeChat=cfg,messageBlacklistEnabled=true,messageBlacklist="blocked"}},Components={WindowManager={}}}
+function Core.Components.WindowManager:RefreshMinimizedTabs() refreshes=(refreshes or 0)+1 end
+function Core:GetModule(name)
+ if name=="TradeChat" then return T end
+ if name=="GuildChat" then return {MemberActivityChanged=function(_,key)activity=key end} end
+ assert(name=="TextProcessing")
+ return TP
+end
+now=32
+function GetTime()return now end
+C_Timer={After=function(delay,fn)
+ assert(not pending)
+ pending,wait=fn,delay
+end}
+function T:IsTradeOpen()return self.open or self.minimized end
+function T:TradeBoardChanged(s,p,k)
+ if broken then error("layout failed") end
+ if s then assert(p and k) end
+ updates=(updates or 0)+1
+end
+function RegionalUniqueNamesEnabled()return true end
+function Core:RegisterFeature()end
+secret={}
+function canaccessvalue(v)return v~=secret end
+C_FriendList={IsIgnored=function(name)return ignored==name end,
+ IsIgnoredByGuid=function(guid)return ignored==guid end}
+C_ChatInfo={IsChatLineCensored=function(id)return id==12 end,
+ GetChannelInfoFromIdentifier=function(id)
+  assert(type(id)=="string")
+  if id=="7" then return nil end
+  return {zoneChannelID=id=="Handel" and 2 or 1,localID=id=="Handel" and 7 or 2}
+ end}
+function GetChannelList()return 2,"General",false,7,"Handel",false end
+C_EventUtils={IsEventValid=function()return true end}
+events={}
+function CreateFrame()
+ return {RegisterEvent=function(_,event)assert(event~="CHAT_MSG_CHANNEL");events[event]=true end,
+ SetScript=function(_,kind,fn)assert(kind=="OnEvent");dispatch=fn end}
+end
+ChatFrameUtil={AddMessageEventFilter=function(event,fn)
+ assert(event=="CHAT_MSG_CHANNEL" and not filter);filter=fn
+end}
+function send(id,text,zone,slot,frame,name,guid)
+ return filter(frame or ChatFrame1,"CHAT_MSG_CHANNEL",text or "WTS",name or "Eve Vale-Else",
+ "Common","7. Handel","","",zone or 2,slot or 7,"Handel",1,id,guid or "Player-1",0,false)
+end
+""")
+for module in ("Whitelist","Modules/TextProcessing","Modules/TradeBoard","Modules/TradeChannel"):
+    lua.execute((root / (module+".lua")).read_text(encoding="utf-8-sig"), "Sunder", lua.eval("{Core}"))
+lua.execute("""
+assert(T.InitTradeChannel,"Trade has no channel filter")
+T:InitTradeChannel()
+T:InitTradeChannel()
+local board=T:GetBoard()
+local observe=board.Observe
+observed=0
+function board:Observe(name,guid,text,time)
+ assert(name=="Eve Vale-Else" and type(guid)=="string" and time==now)
+ observed=observed+1
+ if text=="throws" then error("model failed") end
+ return observe(self,name,guid,text,time)
+end
+assert(filter and events.IGNORELIST_UPDATE and events.PLAYER_REPORT_SUBMITTED and events.CHANNEL_UI_UPDATE)
+assert(T:TradeChannelStatus()=="joined")
+assert(not send(1,nil,1,2) and not send(2,nil,2,7,other) and observed==0)
+assert(not send(3) and observed==1 and not updates and refreshes and activity)
+T.open=true
+assert(send(4) and send(4) and observed==2 and updates==1)
+assert(not send(4,nil,2,7,other))
+T.open=false;T.minimized=true
+assert(send(5) and observed==3)
+cfg.moveToTrade=false;assert(not send(6) and observed==4)
+local rows=board:Rows("","all",nil,32)
+assert(#rows==1 and rows[1].post.count==4)
+cfg.moveToTrade=true;cfg.enabled=false;assert(not send(7) and observed==4)
+cfg.enabled=true
+assert(not send(8,secret) and not send(9,nil,nil,nil,nil,secret))
+assert(not send(10,nil,nil,nil,nil,nil,secret) and not send(11,"blocked") and not send(12))
+ignored="Eve Vale-Else";assert(not send(13))
+dispatch(nil,"IGNORELIST_UPDATE")
+assert(not T:GetBoard():HasOffers(32))
+ignored="Player-1";assert(not send(14) and observed==4)
+ignored=nil
+assert(not send(15,"|Ksecret|k") and not send(16,"throws"))
+broken=true;assert(not send(17));broken=false
+assert(send(18))
+dispatch(nil,"PLAYER_REPORT_SUBMITTED","Player-1")
+assert(not T:GetBoard():HasOffers(32))
+assert(not send(19))
+now=42
+assert(send(20,nil,nil,nil,nil,nil,"Player-2") and observed==9)
+assert(pending and wait==900,"first offer needs one idle expiry check")
+local tick=pending;pending=nil;now=932;tick()
+assert(pending and wait==10)
+local previous=refreshes
+tick=pending;pending=nil;now=942;tick()
+assert(not pending and refreshes>previous and not board:HasOffers(now))
+assert(not send(nil,nil,nil,nil,nil,nil,"Player-2"))
+assert(send(20,nil,nil,nil,nil,nil,"Player-2") and observed==10)
+T:ResetTradeChannel()
+T.disabled=true
+dispatch(nil,"PLAYER_REPORT_SUBMITTED","Player-2")
+assert(not send(20,nil,nil,nil,nil,nil,"Player-2") and not T.tradeBoard and not activity)
+T.disabled=false
+assert(not T:GetBoard():HasOffers(now))
+assert(send(20,nil,nil,nil,nil,nil,"Player-2") and T:GetBoard():HasOffers(now))
+misses={}
+function check(ok,desc) if not ok then misses[#misses+1]=desc end end
+check(not send(31),"report forgotten on reset")
+local beforeBlocked=T:GetBoard():Rows("","all",nil,now)[1].seller
+local beforeCount=#beforeBlocked.posts
+local literals={"WTS ||Tblocked||t","WTS ||Kblocked||k","WTS ||Ablocked||a","WTS ||Hblocked||h[Test]||h"}
+for i,line in ipairs(literals) do
+ local moved=send(40+i,line,nil,nil,nil,nil,"Player-2")
+ check(not moved and TP:IsMessageBlacklisted(line),"escaped markup bypass "..i)
+end
+check(#beforeBlocked.posts==beforeCount,"blocked literals reached the board")
+check(not TP:IsMessageBlacklisted("|Tblocked|t |Kblocked|k |Ablocked|a |Hblocked|h[Test]|h"),
+ "hidden native payload matched")
+check(TP:IsMessageBlacklisted("|||cffff0000blo|rcked") and not TP:IsMessageBlacklisted(secret),
+ "adjacent color or restricted text")
+Core.db.profile.messageBlacklist="a||b"
+check(TP:IsMessageBlacklisted("a||b") and not TP:IsMessageBlacklisted("a"..string.char(1,2).."b ||"),
+ "literal pipe collided with control bytes")
+local offer="WTS |cnIQ2:|Hitem:1|h[Ore]|h|r"
+Core.db.profile.messageBlacklist="wts [ore]"
+check(TP:IsMessageBlacklisted(offer) and not send(32,offer,nil,nil,nil,nil,"Player-2"),"named color bypass")
+Core.db.profile.messageBlacklist=""
+assert(send(33,nil,nil,nil,nil,nil,"Player-2"))
+assert(send(34,nil,nil,nil,nil,"Anne Vale","Player-3"))
+assert(send(35,nil,nil,nil,nil,"Bob Vale","Player-4"))
+local saved=C_FriendList.IsIgnoredByGuid
+ignored="Eve Vale-Else"
+local queried=false
+C_FriendList.IsIgnoredByGuid=function(g)
+ if g=="Player-2" then queried=true end
+ if g~="Player-4" then error("guid error") end
+ return false
+end
+dispatch(nil,"IGNORELIST_UPDATE")
+local remaining=T:GetBoard():Rows("","all",nil,now)
+check(not queried and #remaining==1 and remaining[1].seller.guid=="Player-4","ignore exception")
+ignored=nil;C_FriendList.IsIgnoredByGuid=saved
+T:ResetTradeChannel()
+local statusUpdates=updates
+dispatch(nil,"CHANNEL_UI_UPDATE")
+C_ChatInfo.IsChannelRegional=function(id)return id==7 end
+C_ChatInfo.IsRegionalServiceAvailable=function()return false end
+dispatch(nil,"CHAT_REGIONAL_STATUS_CHANGED")
+check(events.CHAT_REGIONAL_STATUS_CHANGED and updates==statusUpdates+2,"regional status")
+C_ChatInfo.IsChannelRegional=nil
+T.minimized=false
+do -- Drive the actual channel timer. Inspect raw storage before any lazy reader can prune it.
+ local b=T:GetBoard()
+ local function wake(time)
+  local tick=pending
+  pending=nil
+  now=time
+  tick()
+ end
+ local start=now
+ assert(not send(910,"WTS ore",nil,nil,nil,nil,"Player-2"))
+ now=start+1
+ assert(not send(911,"WTS stone",nil,nil,nil,nil,"Player-2"))
+ now=start+899
+ assert(not send(912,"WTB linen",nil,nil,nil,"Second Seller","Player-5"))
+ local previous=updates
+ T.open=true
+ wake(start+900)
+ assert(not activity,"guild expiry fallback without a card timer")
+ assert(wait==1 and pending,"earliest remaining expiry in "..tostring(wait).." seconds, expected 1")
+ assert(updates>previous and #b.sellers["eve vale-else"].posts==1,"visible partial expiry")
+ T.open=false
+ dispatch(nil,"PLAYER_REPORT_SUBMITTED","Player-5")
+ previous=refreshes
+ wake(start+901)
+ assert(not pending and not next(b.sellers) and refreshes>previous,"idle expiry after report")
+ previous=refreshes
+ now=start+1000
+ assert(not send(913,"WTS anvil",nil,nil,nil,nil,"Player-2") and refreshes>previous,"fresh shortcut")
+ now=start+1010
+ assert(not send(914,"WTS anvil",nil,nil,nil,nil,"Player-2"))
+ local sender=activity
+ C_Timer.NewTimer=function()error("GuildActivity owns the card timer")end
+ wake(start+1900)
+ assert(sender and activity==sender,"unrelated guild card invalidation")
+ C_Timer.NewTimer=nil
+ assert(wait==10 and b.size==1,"repeat extends lifetime")
+ now=start+1910
+ assert(not b:HasOffers(now))
+ previous=refreshes
+ assert(not send(915,"WTS cloth",nil,nil,nil,nil,"Player-2") and refreshes>previous,"lazy prune before wake")
+ wake(now)
+ assert(wait==900 and b.size==1)
+ T:ResetTradeChannel()
+ T.disabled=true
+ wake(now+900)
+ assert(not pending and not T.tradeBoard)
+ T.disabled=false
+end
+assert(not send(36,offer,nil,nil,nil,nil,"Player-2"))
+assert(not send(37,"WTS wood",nil,nil,nil,nil,"Player-2"))
+assert(not send(38,offer,nil,nil,nil,"Anne Vale","Player-3"))
+for i,line in ipairs(literals) do
+ assert(not send(50+i,line,nil,nil,nil,nil,"Player-2"))
+end
+local posts=T:GetBoard():Rows("","all",nil,now)
+local count=0
+for _,row in ipairs(posts) do count=count+#row.seller.posts end
+assert(count==7,"literal posts should be stored before blacklist edit")
+Core.defaults={profile={}}
+Core.db.char={}
+Core.db.RegisterCallback=function()end
+Core.Components.InstallRoomShell=function()end
+function Core:Subscribe(event,cb)if event=="update" then update=cb end end
+Constants={EVENTS={UPDATE_CONFIG="update"}}
+""")
+lua.execute((root/"Modules/TradeChat.lua").read_text(encoding="utf-8-sig"),"Sunder",lua.eval("{Core,Constants}"))
+lua.execute("""
+T:OnEnable()
+local previous=refreshes
+Core.db.profile.messageBlacklist="wts [ore]"..string.char(10).."blocked"
+update("messageBlacklist")
+local remaining=T:GetBoard():Rows("","all",nil,now)
+check(#remaining==1 and #remaining[1].seller.posts==1 and remaining[1].post.raw=="WTS wood"
+ and not activity and refreshes==previous+1,"closed board retained blocked posts")
+assert(#misses==0,table.concat(misses,", "))
+C_ChatInfo.IsChatLineCensored=nil
+assert(not send(21,nil,nil,nil,nil,nil,"Player-2") and remaining[1].seller.posts[2]==nil)
+GetChannelList=function()return 2,"General",false end
+dispatch(nil,"CHANNEL_UI_UPDATE")
+assert(T:TradeChannelStatus()=="away")
+GetChannelList=nil;assert(T:TradeChannelStatus()=="unknown")
+local previous=filter
+ChatFrame_AddMessageEventFilter=ChatFrameUtil.AddMessageEventFilter
+ChatFrameUtil,filter,T.tradeEvents=nil,nil,nil
+events={}
+C_EventUtils.IsEventValid=function()return false end
+T:InitTradeChannel()
+assert(filter==previous and not events.CHAT_REGIONAL_STATUS_CHANGED)
+""")

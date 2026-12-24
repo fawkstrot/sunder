@@ -1482,6 +1482,8 @@ for _,button in ipairs(G.infoDrawer.tabs) do
    "guild tab can change font on hover")
 end
 local whisper=W.OpenSavedFavorite;local sent=0;W.OpenSavedFavorite=function()sent=sent+1 end
+-- Open a standalone roster card. Cards launched from the book retain its full-width drawer.
+G:CloseGuildInfo()
 G:ShowMemberCard(a);assert(sent==0 and G.infoDrawer.title:GetText()==Core.Components.WindowManager:FormatPersonName("Alpha",a))
 combat=true;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_DISABLED");assert(G.infoDrawer.whisper.disabled and G.infoDrawer.invite.disabled)
 combat=false;G.events:GetScript("OnEvent")(G.events,"PLAYER_REGEN_ENABLED");assert(not G.infoDrawer.whisper.disabled)

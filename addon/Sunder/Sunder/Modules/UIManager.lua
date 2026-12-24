@@ -731,10 +731,11 @@ function UIManager:InstallMainControls()
     settings=function()return wm:Settings("main")end,
     settingsAction=function()Core:GetModule("Config"):InspectWindow("main")end,
     searchAction=function()
-      local search=Core:GetModule("ChatCopy")
       local dock=_G.GENERAL_CHAT_DOCK
       local selected=dock and dock.selected
       local room=wm.activeRoomTab
+      if room and room.SearchRoom then return room:SearchRoom() end
+      local search=Core:GetModule("ChatCopy")
       if room then selected=room.roomController and room.roomController.frame or room.selected end
       if selected and selected~=_G.ChatFrame1 then search:ShowSearch(selected)
       else search:ShowAllSearch(_G.ChatFrame1)end

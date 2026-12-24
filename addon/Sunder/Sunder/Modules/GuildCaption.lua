@@ -7,7 +7,7 @@ function G:GuildAnnouncement()
   local read=GetGuildRosterMOTD or C_GuildInfo and C_GuildInfo.GetMOTD
   if not read then return "" end
   local value=read()
-  if _G.canaccessvalue and not canaccessvalue(value) then return "" end
+  if _G.canaccessvalue and not canaccessvalue(value) or _G.issecretvalue and issecretvalue(value) then return "" end
   return type(value)=="string" and not value:find("|K",1,true) and value:find("%S") and value or ""
 end
 
@@ -95,6 +95,8 @@ function G:FitGuildTitle()
   title:SetShown(available>0)
   title:SetWidth(math.max(1,available))
   self.fitGuildCaption(title,self.captionName,available,wm:WindowTitleSize())
+  local measured=wm:TextWidth(title,title:GetText(),wm:WindowTitleSize())
+  title:SetWidth(math.max(1,math.min(available,measured)))
 end
 
 local function sizeLink(button,size)
@@ -114,8 +116,8 @@ function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
   local available=math.max(1,width-2*pad)
   local titleHeight=math.max(24,wm:WindowTitleSize()+4)
   help:ClearAllPoints();help:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left,-header)
-  book:ClearAllPoints();book:SetPoint("TOPRIGHT",help,"TOPRIGHT",-pad,-pad)
-  first:ClearAllPoints();first:SetPoint("RIGHT",book,"LEFT",-2,0)
+  book:ClearAllPoints();book:SetPoint("LEFT",title,"RIGHT",4,0)
+  first:ClearAllPoints();first:SetPoint("RIGHT",help,"TOPRIGHT",-pad,-pad-titleHeight/2)
   wm:ApplyWindowTitle(title)
   title:ClearAllPoints();title:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left+pad,-header-pad)
   title:SetHeight(titleHeight);title:SetTextColor(.88,.84,.76)

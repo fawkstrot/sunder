@@ -240,9 +240,13 @@ function E:RefreshEditElements()
       end
     end
   end
+  local function available(room)
+    if room.CanEditRoom then return room:CanEditRoom() end
+    return room.frame and room:IsRoom(room.frame)
+  end
   local hosts={};for id,host in pairs(W.workspaces or {})do hosts[id]=host end
   for id,controller in pairs(Core.Components.WindowManager.chatRooms or {})do
-    if controller.room and controller.frame and controller:IsRoom(controller.frame)then hosts[id.."_room"]=controller.room end
+    if controller.room and available(controller)then hosts[id.."_room"]=controller.room end
   end
   for id,host in pairs(hosts)do
     local room=host.roomController
@@ -268,7 +272,7 @@ function E:RefreshEditElements()
         function()local c=host:HubSettings();place(frame,{point=c.hubPoint,x=c.hubX,y=c.hubY});host:LayoutHub()end,
         function()
           if host.hub~=frame or unavailableRoom(host) then return true end
-          if room then return room.room~=host or not room.frame or not room:IsRoom(room.frame)end
+          if room then return room.room~=host or not available(room)end
           return W.workspaces[id]~=host or not W:Settings().enabled
         end,
         function()host:RefreshWorkspaceClipRects()end,function()return host:HubSettings().movementLocked end)

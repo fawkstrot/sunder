@@ -301,7 +301,7 @@ print("Battle.net routing passed: native editor token, numeric compatibility, re
 # Exercise the actual archive search/copy adapter without native chat windows.
 lua.execute("""
 local oldGet=Core.GetModule
-copyModule={};widgets={}
+copyModule={};copyProcessing={};widgets={}
 local methods={}
 function methods:SetText(text)self.text=text end
 function methods:GetText()return self.text end
@@ -318,7 +318,7 @@ Core.Libs.AceGUI={Create=function(_,kind)
 function Core:Localize(text)return text end
 function Core:GetModule(name,...)
  if name=="ChatCopy" then return copyModule end
- if name=="TextProcessing" then return {IsMessageBlacklisted=function()return false end} end
+ if name=="TextProcessing" then return copyProcessing end
  return oldGet(self,name,...)
 end
 local frameMethods=getmetatable(UIParent).__index
@@ -344,7 +344,7 @@ function frameMethods:GetStringHeight()
 end
 """)
 lua.execute(root.joinpath('Components/ResizeHandle.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-for name in ('ChatCopy.lua', 'MessageSearch.lua', 'MessageSearchView.lua'):
+for name in ('ChatCopy.lua', 'MessageSearch.lua', 'MessageSearchView.lua', 'TextProcessing.lua'):
     lua.execute(root.joinpath('Modules', name).read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 lua.execute("""
 local lines={};for i=1,500 do lines[i]={"history line "..i,1,1,1} end
@@ -433,6 +433,17 @@ assert(view.rows[1].body:GetText():find("|cff",1,true),"search terms were not hi
 local row=view.rows[1]
 row:GetScript("OnMouseDown")(row);row:GetScript("OnClick")(row)
 assert(widgets[2].text:find(lines[1][1],1,true),"copy changed the literal pipe or message text")
+view:ShowContext(view.results[1])
+local profile=Core.db.profile
+local enabled,filter=profile.messageBlacklistEnabled,profile.messageBlacklist
+profile.messageBlacklistEnabled,profile.messageBlacklist=true,"first archived"
+searchUpdate("messageBlacklist")
+assert(not view.returnPage and not view.rows[1]:IsShown(),"filtered context remained visible")
+drain()
+assert(view.count==0 and view.input:GetText()=='"first archived" pipe',"filter changed the search")
+profile.messageBlacklistEnabled,profile.messageBlacklist=enabled,filter
+searchUpdate("messageBlacklist");drain()
+assert(#view.results==1 and view.results[1].text==lines[1][1],"restoring the filter lost the result")
 local oldLog,oldChar=SunderConversationLog,Core.db.char
 SunderConversationLog={lines={{"first archived in General | pipe",receivedAt=123}}}
 Core.db.char={}

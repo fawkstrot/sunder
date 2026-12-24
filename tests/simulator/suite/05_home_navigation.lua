@@ -49,10 +49,13 @@ async_test("Home shortcuts show left-aligned icons and hover feedback after Ace 
     -- Relative-width actions have no usable label width until the Ace layout pass.
     C_Timer.After(0, function()
         done(function()
-            local found = 0
+            local found, actions = 0, {}
             local function inspect(widget)
                 if widget.type == "SunderAction" then
                     local button = widget.frame
+                    local option = assert(widget:GetUserData("option"))
+                    assertFalse(actions[option] == true, "Duplicate Home action")
+                    actions[option] = true
                     assertTrue(button:IsVisible() and button.icon:IsVisible())
                     assertEquals("LEFT", button.label:GetJustifyH())
                     assertTrue(button.label:GetStringHeight() <= button:GetHeight())
@@ -70,8 +73,10 @@ async_test("Home shortcuts show left-aligned icons and hover feedback after Ace 
             end
             local window = dialog.OpenFrames.Sunder
             inspect(window)
+            local home = core:GetModule("Config").options.args.home.args
+            assertTrue(actions[home.trade] and actions[home.tradeSettings], "Missing Trade entry points")
             window:Hide()
-            assertEquals(8, found)
+            assertEquals(10, found)
         end)
     end)
 end)

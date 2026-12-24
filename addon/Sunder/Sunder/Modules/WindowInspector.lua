@@ -101,7 +101,7 @@ end
 
 -- A menu can outlive its rows. Bind recyclable entries to the identity shown
 -- when rendered, even if another host has rebuilt its choices since then.
-local fixed = {main=true, messages=true, guild=true, party=true}
+local fixed = {main=true, messages=true, guild=true, party=true, trade=true}
 local serials, serial = setmetatable({}, {__mode="k"}), 0
 local function choiceKey(window)
   if not window then return end

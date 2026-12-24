@@ -3,7 +3,9 @@ local L=Core.Translate or string.format
 local G=Core:GetModule("GuildChat")
 local TITLE="Guild Chat"
 local MAX_MEMBERS=10000
-local function accessible(v)return not _G.canaccessvalue or _G.canaccessvalue(v)end
+local function accessible(v)
+  return (not _G.canaccessvalue or _G.canaccessvalue(v)) and (not _G.issecretvalue or not _G.issecretvalue(v))
+end
 local function text(v)return accessible(v) and type(v)=="string" and not v:find("|K",1,true) and v or "" end
 local function number(v,fallback)return accessible(v) and type(v)=="number" and v or fallback end
 local function profile()return Core.db.profile.guildChat end
@@ -11,8 +13,10 @@ local function state()Core.db.char.guildChat=Core.db.char.guildChat or {};return
 local function theme()return Core:GetModule("Whispers")end
 local function guildName()return GetGuildInfo and text(GetGuildInfo("player")) or "" end
 local function guildKey()
-  local name=guildName();if name=="" then return end
-  return name.."@"..(GetRealmName and text(GetRealmName()) or "")
+  local name,realm=guildName(),GetRealmName and text(GetRealmName()) or ""
+  if name:find("%S") and realm:find("%S") and not name:find("[%c|]") and not realm:find("[%c|]") then
+    return name.."@"..realm
+  end
 end
 local function native(frame,method,global,...)
   if frame[method] then frame[method](frame,...);return true end
@@ -95,10 +99,10 @@ function G:RecordClosedMessage(body,sender,lineID,guid)
   if not saved or saved.key~=key then saved={key=key,lines={}};Core.db.char.guildRoomHistory=saved end
   local lines=saved.lines
   local player=UnitGUID and UnitGUID("player")
-  guid=accessible(guid) and guid or nil
+  local safeGuid=accessible(guid) and type(guid)=="string" and guid or nil
   local wm=Core.Components.WindowManager
   lines[#lines+1]={value,info.r,info.g,info.b,typeID=info.id,receivedAt=GetServerTime(),
-    own=guid~=nil and guid==player,sender=sender,classFile=wm.RememberSender and wm:RememberSender(sender,guid)}
+    own=safeGuid~=nil and accessible(player) and safeGuid==player,sender=sender,classFile=wm.RememberSender and wm:RememberSender(sender,safeGuid)}
   local bytes=0
   for index=#lines,1,-1 do
     bytes=bytes+#lines[index][1]
@@ -107,14 +111,32 @@ function G:RecordClosedMessage(body,sender,lineID,guid)
       break
     end
   end
+  if self.RememberActivityGuid then self:RememberActivityGuid(lines[#lines],guid)end
   return lines[#lines]
 end
 local function clearRoster(self)
-  self.rosterOrder=nil;self.infoDashboardStamp=nil
+  self.completeRoster=nil;self.rosterOrder=nil;self.infoDashboardStamp=nil
   self.members={};self.filtered={};self.memberByName={};self.onlineCount=0;self.totalCount=0
 end
 local function isOnline(value)
-  if accessible(value) then return value==true or value==1 end
+  if not accessible(value) then return end
+  if value==true or value==1 then return true end
+  if value==false or value==0 then return false end
+end
+local function rosterGuid(value)
+  if not accessible(value) then return false end
+  if value==nil then return nil end
+  return text(value)~="" and value or false
+end
+local function memberIdentity(name)
+  if not accessible(name) or type(name)~="string" then return end
+  if Core.Whitelist then return Core.Whitelist:Identity(name) end
+  return name:lower()
+end
+local function rosterSlot(index)
+  local ok,name,_,_,_,_,_,_,_,online,_,_,_,_,_,_,_,guid=pcall(GetGuildRosterInfo,index)
+  if not ok or not text(name):find("%S") or name:find("[%c|]") then return end
+  return memberIdentity(name),isOnline(online),rosterGuid(guid)
 end
 function G:IsCurrentMember(person)
   if not person or not self.currentGuild or person.guildKey~=self.currentGuild
@@ -122,15 +144,153 @@ function G:IsCurrentMember(person)
     or not person.rosterIndex or not GetGuildRosterInfo then return false end
   -- A row can outlive a departure or a reorder while the next scan is queued
   -- or yielding. Recheck just its native slot, never scan the list on a click.
-  local ok,name,_,_,_,_,_,_,_,online=pcall(GetGuildRosterInfo,person.rosterIndex)
-  return ok and text(name):lower()==person.key and isOnline(online)==person.online
+  local key,online,guid=rosterSlot(person.rosterIndex)
+  return key~=nil and key==memberIdentity(person.name) and online~=nil and online==person.online and guid~=false and guid==person.guid
+end
+-- Session only. The roster index is a hint, never the identity.
+function G:HasGuildReminder(person)
+  return self.guildReminders and self.guildReminders.watches[memberIdentity(person.name)]
+end
+function G:ToggleGuildReminder(person)
+  if not profile().enabled or not self:IsCurrentMember(person) or person.online~=false then return end
+  local group=self.guildReminders or {guild=self.currentGuild,watches={}}
+  local pending=group.watches
+  local key=memberIdentity(person.name)
+  if not key then return end
+  if pending[key] then pending[key]=nil
+  else pending[key]={key=key,index=person.rosterIndex,guid=person.guid,name=person.name} end
+  self.guildReminders=next(pending) and group or nil
+  self:RefreshGuildInfo()
+end
+
+local function onlineCountMatches(value,actual)
+  return accessible(value) and (value==nil or value==actual)
+end
+
+local function checkReturns(self)
+  local group=self.guildReminders
+  if not profile().enabled then self.guildReminders=nil;self.returnScan=nil;return end
+  if not group or group.guild~=self.currentGuild or guildKey()~=group.guild then return end
+  local pending=group.watches
+  if not GetGuildRosterInfo or not GetNumGuildMembers then return end
+  local guild=self.currentGuild
+  local ok,count,expectedOnline=pcall(GetNumGuildMembers,true)
+  count=ok and number(count,0) or 0
+  if count<1 or count>MAX_MEMBERS or count~=math.floor(count) then return end
+  if not accessible(expectedOnline) or expectedOnline~=nil and
+    (type(expectedOnline)~="number" or expectedOnline<0 or expectedOnline>count or expectedOnline~=math.floor(expectedOnline)) then return end
+  local missing={}
+  local function verify(key,watch,index,online,guid)
+    if guid==false or guid==nil and watch.guid then return end
+    if watch.guid and guid~=watch.guid then pending[key]=nil;return end
+    watch.index=index
+    watch.guid=guid
+    if online and expectedOnline~=0 then
+      pending[key]=nil
+      self:Report(L("%s is online.",watch.name))
+    end
+  end
+  -- Snapshot references so cancellation or rearming between batches never
+  -- redirects an old result. A newer roster event retires the entire scan.
+  local watches,displaced={},{}
+  for _,watch in pairs(pending)do watches[#watches+1]=watch end
+  local token={}
+  self.returnScan=token
+  local function active()
+    return self.guildReminders==group and self.returnScan==token and profile().enabled and guildKey()==guild
+  end
+  local function finish()
+    self.returnScan=nil
+    if not next(pending) then self.guildReminders=nil end
+  end
+  local function batch(list,check,done)
+    local index=1
+    local function step()
+      if not active() then return end
+      local last=math.min(#list,index+99)
+      for i=index,last do
+        local watch=list[i]
+        if pending[watch.key]==watch then check(watch)end
+      end
+      index=last+1
+      if index<=#list then C_Timer.After(0,step) else done() end
+    end
+    step()
+  end
+
+  -- Search once for all displaced watches. Never infer departure from a
+  -- partial or duplicate roster. Confirm a moved slot again before notifying.
+  local seen,found,onlineCount={},{},0
+  local function confirm(watch)
+    local key=watch.key
+    if not found[key] then pending[key]=nil;return end
+    local name,online,guid=rosterSlot(found[key])
+    if name==key then verify(key,watch,found[key],online,guid) end
+  end
+  local index=1
+  local function search()
+    if not active() then return end
+    local last=math.min(count,index+99)
+    for i=index,last do
+      local key,online,guid=rosterSlot(i)
+      if not key or seen[key] or online==nil or guid==false then finish();return end
+      if online then onlineCount=onlineCount+1 end
+      seen[key]=true
+      if missing[key] then found[key]=i end
+    end
+    index=last+1
+    if index<=count then C_Timer.After(0,search);return end
+    local success,total,currentOnline=pcall(GetNumGuildMembers,true)
+    if not success or number(total,0)~=count or not onlineCountMatches(expectedOnline,onlineCount)
+      or not onlineCountMatches(currentOnline,onlineCount) then finish();return end
+    C_Timer.After(0,function()batch(displaced,confirm,finish)end)
+  end
+  local function check(watch)
+    local key,online,guid=rosterSlot(watch.index)
+    if key==watch.key and watch.index<=count then verify(key,watch,watch.index,online,guid)
+    elseif key or watch.index>count then
+      missing[watch.key]=true
+      displaced[#displaced+1]=watch
+    end
+  end
+  batch(watches,check,function()
+    if #displaced>0 then C_Timer.After(0,search) else finish() end
+  end)
+end
+
+local function scheduleReturns(self)
+  if not self.currentGuild or not self.guildReminders or self.returnScheduled then return end
+  self.returnScheduled=true
+  self.returnScan=nil
+  C_Timer.After(.1,function()
+    self.returnScheduled=nil
+    checkReturns(self)
+  end)
 end
 -- Opening the room can observe a membership change before PLAYER_GUILD_UPDATE.
 -- Retire the old native transcript before a save can use the new guild key.
 local function syncGuild(self)
   local key=guildKey()
-  if self.currentGuild==key then return key end
-  self:DismissGuildInfo(true)
+  -- A restricted or missing guild name invalidates live targets, but only a
+  -- confirmed departure should discard a saved visit during login/reload.
+  local confirmed=key
+  if not key and IsInGuild then
+    local joined=IsInGuild()
+    if accessible(joined) and joined==false then confirmed=false end
+  end
+  -- Pause scans while the guild name is unavailable. A confirmed leave can
+  -- arrive on a later event with both the old and new live keys still nil.
+  if self.guildReminders then
+    if self.guildReminders.guild~=key then self.returnScan=nil end
+    if not profile().enabled or confirmed~=nil and confirmed~=self.guildReminders.guild then
+      self.guildReminders=nil;self.returnScan=nil
+    end
+  end
+  if self.currentGuild==key then
+    if confirmed==false and self.EndGuildVisit then self:EndGuildVisit(true,false)end
+    return key
+  end
+  self:DismissGuildInfo(true,confirmed)
   self.historyGeneration=(self.historyGeneration or 0)+1;self.restoringHistory=nil
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   self.selectedMember=nil;self.selectedGuild=nil
@@ -150,27 +310,32 @@ function G:RefreshRoster()
   local key=syncGuild(self)
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   local generation=self.rosterGeneration
-  self.rosterDirty=nil
+  self.completeRoster=nil;self.rosterDirty=nil
   if not key or not GetGuildRosterInfo or not GetNumGuildMembers then
     clearRoster(self)
     self.rosterStatus=not key and L("Join a guild to enter its chat room.") or L("Guild roster is unavailable on this client.")
     self:RenderRoster();self:RefreshGuildInfo();return
   end
-  local ok,count=pcall(GetNumGuildMembers,true)
-  count=ok and math.max(0,math.min(MAX_MEMBERS,number(count,0))) or 0
+  local ok,count,expectedOnline=pcall(GetNumGuildMembers,true)
+  count=ok and number(count,0) or 0
+  local complete=count>0 and count<=MAX_MEMBERS and count==math.floor(count)
+  count=math.max(0,math.min(MAX_MEMBERS,count))
   local members,seen={},{};local onlineCount=0;local index=1
   local function chunk()
     if generation~=self.rosterGeneration or key~=guildKey() or not self.panel or not self.room or not (self.room.hub:IsVisible() or self.room.tabMinimized) then return end
     local last=math.min(count,index+99)
     for i=index,last do
       -- The officer-note return is deliberately ignored; it never enters our model.
-      local success,name,rank,rankIndex,level,class,zone,note,_,online,status,classFile=pcall(GetGuildRosterInfo,i)
+      local success,name,rank,rankIndex,level,class,zone,note,_,online,status,classFile,_,_,_,_,_,guid=pcall(GetGuildRosterInfo,i)
       name=text(name)
       if success and name~="" and not seen[name:lower()] then
         seen[name:lower()]=true
-        local present=isOnline(online) or false
+        local present=isOnline(online)
+        if present==nil or number(level,0)<=0 or not text(rank):find("%S") or number(rankIndex,-1)<0
+          or not name:find("%S") or rosterGuid(guid)==false then complete=false end
+        present=present or false
         if present then onlineCount=onlineCount+1 end
-        members[#members+1]={name=name,key=name:lower(),guildKey=key,rosterIndex=i,rank=text(rank),rankIndex=number(rankIndex,999),
+        members[#members+1]={name=name,key=name:lower(),guildKey=key,rosterIndex=i,guid=rosterGuid(guid),rank=text(rank),rankIndex=number(rankIndex,999),
           level=number(level,0),class=text(class),classFile=text(classFile),zone=text(zone),note=text(note):gsub("[\r\n]"," "),online=present,
           status=accessible(status) and status or nil}
       end
@@ -178,6 +343,11 @@ function G:RefreshRoster()
     index=last+1
     if index<=count then C_Timer.After(0,chunk) else
       self.members=members;self.onlineCount=onlineCount;self.totalCount=#members
+      if complete and #members==count and not self.rosterDirty then
+        local success,total,currentOnline=pcall(GetNumGuildMembers,true)
+        if success and number(total,0)==count and onlineCountMatches(expectedOnline,onlineCount)
+          and onlineCountMatches(currentOnline,onlineCount) then self.completeRoster=members end
+      end
       Core.Components.WindowManager:RefreshMinimizedTabs()
       self.rosterStatus=#members==0 and L("Waiting for the guild roster…") or nil
       self:FilterRoster(false)
@@ -186,7 +356,7 @@ function G:RefreshRoster()
   chunk()
 end
 function G:ScheduleRoster(request)
-  self.rosterDirty=true
+  self.completeRoster=nil;self.rosterDirty=true
   if not self.panel or not self.room or not (self.room.hub:IsVisible() or self.room.tabMinimized) then return end
   if request and (not self.lastRosterRequest or GetTime()-self.lastRosterRequest>=10) then
     self.lastRosterRequest=GetTime()
@@ -198,7 +368,12 @@ function G:ScheduleRoster(request)
   C_Timer.After(.2,function()self.rosterScheduled=nil;if self.room and (self.room.hub:IsVisible() or self.room.tabMinimized) then self:RefreshRoster() end end)
 end
 function G:CurrentZone()
-  return GetRealZoneText and GetRealZoneText() or GetZoneText and GetZoneText() or ""
+  if GetRealZoneText then
+    local zone=GetRealZoneText()
+    if not accessible(zone) then return "" end
+    if zone~=nil then return text(zone) end
+  end
+  return GetZoneText and text(GetZoneText()) or ""
 end
 function G:MatchesGuildMember(member,query)
   if not query or query=="" then return true end
@@ -400,7 +575,7 @@ function G:OnWindowClosed(frame)
   if window then
     self:ClearRoomLayout(window)
   end
-  self.rosterOrder=nil;self.infoDashboardStamp=nil;self.memberByName=nil
+  self.completeRoster=nil;self.rosterOrder=nil;self.infoDashboardStamp=nil;self.memberByName=nil
   self.frame=nil;self.panel=nil;self.members=nil;self.restoredFrame=nil;self.configuredFrame=nil;self.roomFrame=nil;self.restoringHistory=nil
 end
 -- Native MOTD uses the GUILD type too, but is a fresh login notice, not history.
@@ -415,20 +590,28 @@ local function startupNotice(value)
   return value:match("^"..escape(before)..".*"..escape(after).."$")~=nil
 end
 function G:IsStartupNotice(value)return startupNotice(text(value))end
+function G:OnDisable()
+  self.guildReminders=nil;self.returnScan=nil
+end
 function G:OnEnable()
   local events=CreateFrame("Frame");self.events=events
-  for _,event in ipairs({"CHAT_MSG_GUILD","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","UPDATE_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
+  for _,event in ipairs({"CHAT_MSG_GUILD","IGNORELIST_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","UPDATE_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
   events:SetScript("OnEvent",function(_,event,unit,...)
     if event=="CHAT_MSG_GUILD" then
       if not self.frame then syncGuild(self) end
       local sender,_,_,_,_,_,_,_,_,lineID,guid=...
       local closedLine=self:RecordClosedMessage(unit,sender,lineID,guid)
       self:OnGuildMessage(sender,guid,closedLine)
+      if self.MemberActivityChanged then self:MemberActivityChanged(text(sender)) end
+      return
+    end
+    if event=="IGNORELIST_UPDATE" then
+      if self.MemberActivityChanged then self:MemberActivityChanged() end
       return
     end
     if event=="UPDATE_CHAT_WINDOWS" then self:ScheduleReceiverRepair();return end
     if event=="PLAYER_ENTERING_WORLD" then self:ScheduleReceiverRepair()end
-    if event=="PLAYER_LOGOUT" then self:SaveHistory();return end
+    if event=="PLAYER_LOGOUT" then self.guildReminders=nil;self.returnScan=nil;self:SaveHistory();return end
     if event=="PLAYER_REGEN_DISABLED"then if self.RefreshGuildInfo then self:RefreshGuildInfo()end;return end
     if event=="PLAYER_REGEN_ENABLED" then
       if self.pendingRestore then self.pendingRestore=nil;self:RestoreWindow()end
@@ -443,8 +626,9 @@ function G:OnEnable()
       if self.RefreshGuildInfo then self:RefreshGuildInfo()end
       return
     end
-    if event=="PLAYER_GUILD_UPDATE" and unit and unit~="player" then return end
+    if event=="PLAYER_GUILD_UPDATE" and (not accessible(unit) or unit and unit~="player") then return end
     syncGuild(self)
+    if event=="GUILD_ROSTER_UPDATE" then scheduleReturns(self)end
     if event=="GUILD_MOTD" and self.room then self.room:LayoutHub()end
     self:ScheduleRoster(false)
   end)
@@ -452,6 +636,7 @@ function G:OnEnable()
   local addFilter=util and util.AddMessageEventFilter or _G.ChatFrame_AddMessageEventFilter
   if addFilter then addFilter("CHAT_MSG_GUILD",function(frame,event)return self:FilterMessage(frame,event)end)end
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
+    if not profile().enabled then self.guildReminders=nil;self.returnScan=nil end
     -- RoomAccess resizes the active room. Floating rooms have their own bounds.
     if key=="frameWidth" or key=="frameHeight" then return end
     if self.frame then self:LayoutRoomChrome();Core:GetModule("UIManager"):RefreshChatFrameLayout(self.frame)end
@@ -468,11 +653,11 @@ Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=functi
   local function listHidden()return disabled() or not profile().rosterShown end
   local function refresh()if G.frame then Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame);G:FilterRoster()end end
   return {type="group",args={
-    intro={type="description",order=2.2,hidden=disabled,name="Open your guild room with /sunder guild or Ctrl-click the minimap button. Officer chat and officer notes stay private."},
+    intro={type="description",order=2.2,hidden=disabled,name="Use /sunder guild or Ctrl-click the minimap button. Select the book by your guild name for announcements, favorites and members."},
     open=G:RoomOpenOption(2),
     enabled={type="toggle",name="Enable Guild Chat",order=1,get=function()return profile().enabled end,set=function(_,v)
       profile().enabled=v
-      if not v then G:CancelRoomOpen() end
+      if not v then G.guildReminders=nil;G.returnScan=nil;G:CancelRoomOpen() end
       if G.frame then
         if not v then G:CloseRoom();G.frame:Hide();if G.panel then G.panel:Hide();G.column:Hide();G.surface:Hide()end end
         Core:GetModule("UIManager"):RefreshChatFrameLayout(G.frame)
@@ -484,7 +669,11 @@ Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=functi
     notes={type="toggle",name="Show public guild notes",order=6,hidden=disabled,desc="Include public notes in member details, tooltips and member list searches.",get=function()return profile().publicNotes end,set=function(_,v)profile().publicNotes=v;refresh()end},
     offline={type="toggle",name="Include offline members",desc="The Favorites list always includes offline members. The current zone filter only shows online members.",order=4,hidden=listHidden,get=function()return profile().offline end,set=function(_,v)profile().offline=v;refresh()end},
     sort={type="select",name="Sort members by",desc="Favorites, pins and online status take priority over this order.",order=5,hidden=listHidden,values={rank="Guild rank, then name",name="Player name"},get=function()return profile().sort end,set=function(_,v)profile().sort=v;refresh()end},
-    remember={type="toggle",name="Remember recent guild messages",order=8,hidden=disabled,get=function()return profile().remember end,set=function(_,v)profile().remember=v;if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil end end},
+    remember={type="toggle",name="Remember recent guild messages",order=8,hidden=disabled,get=function()return profile().remember end,set=function(_,v)
+      profile().remember=v
+      if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil end
+      if G.MemberActivityChanged then G:MemberActivityChanged() end
+    end},
     help={type="description",order=9,hidden=disabled,name="This only affects recent messages in this guild room. Use /sunder history to browse the separate conversation log for this character."},
   }}
 end})

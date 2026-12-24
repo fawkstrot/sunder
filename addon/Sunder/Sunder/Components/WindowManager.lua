@@ -167,6 +167,7 @@ Manager.CHAT_TITLE_TEXTURE=ICONS.."chat-title.tga"
 -- Whispers and its custom groups share one mark. Party can convert to a
 -- raid without replacing its host, so resolve the current mode on refresh.
 function Manager:RoomGlyph(id,owner)
+  if owner and id=="trade" then return "trade" end
   if owner and id=="guild" then return "guild" end
   if owner and id=="party" then return owner.raid and "raid" or "party" end
   return "whispers"
@@ -930,6 +931,31 @@ function Manager:TextWidth(label,text,size)
     return math.ceil(width)
   end
   return math.ceil(size*.72*#text)
+end
+-- Single-line previews only. Feed visible, accessible text, never a link
+-- payload. Measuring the actual label respects per-role fonts and UI scale.
+function Manager:FitPlainLabel(label,text,width)
+  local measure=label.GetUnboundedStringWidth or label.GetStringWidth
+  local function fits(value)
+    label:SetText((value:gsub("|","||")))
+    return measure(label)<=width
+  end
+  if fits(text) then return end
+  if not fits("…") then label:SetText("");return end
+  local lo,hi,best=1,#text-1,""
+  while lo<=hi do
+    local middle=math.floor((lo+hi)/2)
+    local n=middle
+    while n>0 and text:byte(n+1)>=128 and text:byte(n+1)<192 do n=n-1 end
+    local prefix=text:sub(1,n)
+    if fits(prefix.."…") then best,lo=prefix,middle+1 else hi=n-1 end
+  end
+  -- Prefer the last full word. In particular, don't display part of a price.
+  if text:sub(#best+1,#best+1):match("%S") then
+    local words,tail=best:match("^(.*)%s(%S+)$")
+    if words and (#words>=#best*.7 or tail:find("%d")) then best=words end
+  end
+  fits(best:gsub("%s+$","").."…")
 end
 -- The texture surrounds the count, never the button. Keep the glyphs fully
 -- lit, including while the warm light rises and falls behind them.
@@ -1788,6 +1814,8 @@ function Manager:ShowAllChatWindows()
   if guild and guild:IsRoomEnabled() then guild:Open(true)end
   local party=self.chatRooms and self.chatRooms.party
   if party and party:IsRoomEnabled() then party:Open(false,true)end
+  local trade=self.chatRooms and self.chatRooms.trade
+  if trade and trade:IsRoomEnabled() then trade:Open(true)end
 end
 
 
@@ -1811,15 +1839,25 @@ function Manager:NativeWindowMenu(owner,host)
   end)
 end
 
+-- A reused shell and its saved rectangle can survive a close or profile
+-- change. A menu belongs only to the presentation that opened it.
+function Manager:RoomMenuGuard(host)
+  local profile,generation=Core.db.profile,host.menuGeneration
+  return function()
+    return Core.db.profile==profile and generation==host.menuGeneration
+  end
+end
+
 -- Keep the main window's geometry controls separate from the selected
 -- room's content commands. A menu may outlive its room or native slot.
 function Manager:AddMountedRoomActions(menu,room)
+  local current=self:RoomMenuGuard(room)
   local frame=room.roomController and room.roomController.frame
   local function add(id,label)
     local button=room.hubActionButtons[id]
     if not button or not button.windowCommand then return end
     local function allowed()
-      return mountedRoom()==room and not room.dockTransition and not InCombatLockdown()
+      return current() and mountedRoom()==room and not room.dockTransition and not InCombatLockdown()
         and (not room.roomController or room.roomController.frame==frame)
         and room.hubActionButtons[id]==button and self:CanUseAction(button)
     end
@@ -1838,12 +1876,13 @@ end
 -- Resolve options, menu items and title glyphs against the same owner.
 -- A pooled tab or a changed lock can invalidate an already-open menu.
 function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
+  local sessionCurrent=self:RoomMenuGuard(host)
   local actions=host.hubActionButtons or {}
   local sample=host.previewActive or host.isolatedRoom
   if not sample then window=window or self:SizeWindow(host) end
   local settings=host:HubSettings()
   local function current()
-    if host.inMain then return false end
+    if host.inMain or not sessionCurrent() then return false end
     if ownerCurrent and not ownerCurrent() then return false end
     if sample then return settings==host:HubSettings() and (host.previewActive or host.isolatedRoom) end
     if not window then return not host.nativeHeader and not host.previewActive end

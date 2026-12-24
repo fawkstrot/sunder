@@ -1,6 +1,6 @@
 local Core = unpack(select(2, ...))
 local L = Core.Translate or string.format
-local CHAT_SECTIONS = {windows=true, appearance=true, messages=true, visibility=true, whispers=true, guild=true, party=true}
+local CHAT_SECTIONS = {windows=true, appearance=true, messages=true, visibility=true, whispers=true, guild=true, party=true, trade=true}
 
 -- A disclosure is local to its options table. Most track a toggle. A view
 -- with its own mode can supply a predicate for the same chevron instead.
@@ -93,6 +93,8 @@ function Core:BuildOptions()
         favorites = shortcut("favorites", 3, "Show favorites"),
         guild = shortcut("guild", 4),
         party = shortcut("party", 5),
+        trade = shortcut("trade", 5.1),
+        tradeSettings = navigate("Trade settings", 5.2, function() config:OpenSettings("trade") end),
         find = {type="header", dialogControl=Core.OptionHomeHeading, name="Find messages", order=6},
         search = shortcut("search", 7, "Search history"),
         history = shortcut("history", 8),
@@ -125,6 +127,7 @@ function Core:BuildOptions()
   end
   self.optionActionIcons = self.optionActionIcons or setmetatable({}, {__mode="k"})
   for key, icon in pairs({whispers="whispers", favorites="favorite", guild="guild", party=groupIcon,
+    trade="trade", tradeSettings="settings",
     search="search", history="archive", windows="windows", appearance="settings"}) do
     self.optionActionIcons[args.home.args[key]] = icon
   end
@@ -174,8 +177,9 @@ function Core:BuildOptions()
     page("whispers","Whispers",5,whispers)
     page("guild","Guild",6,args.guildChat)
     page("party","Party & Raid",7,args.partyChat)
+    page("trade","Trade",8,args.tradeChat)
     args.chat={type="group",name="Chat",order=10,childGroups="tree",args=pages}
-    args.whispers,args.guildChat,args.partyChat=nil,nil,nil
+    args.whispers,args.guildChat,args.partyChat,args.tradeChat=nil,nil,nil,nil
     help.practice=practice
   end
   local options = {name = self.DisplayName, handler = config, type = "group", childGroups = "tree", args = args}
@@ -217,7 +221,7 @@ function Core:PrepareOptions(options)
 end
 
 -- Stable entry points for slash commands, launcher buttons and older integrations.
-local aliases={overview="windows",opacity="visibility",guildChat="guild",partyChat="party"}
+local aliases={overview="windows",opacity="visibility",guildChat="guild",partyChat="party",tradeChat="trade"}
 local formerWindowPages={messages="messages",fading="visibility"}
 function Core:GetSettingsPath(section, subsection)
   if section=="chat" then section,subsection=subsection or "windows",nil end

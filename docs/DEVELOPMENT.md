@@ -6,6 +6,8 @@ For a release, follow [the tagged release steps](RELEASING.md#cut-a-release). Ke
 
 ## Codex workflow
 
+For visual work follow the [screenshot review procedure](../.agents/skills/sunder-hillclimb/references/iteration.md#visual-review). The coordinator opens the images for the full requested scope. Each visual reviewer independently opens the actual images they assess. Check the current build at intended size, record visible findings and reinspect the affected states after fixes. Keep the captures private.
+
 Start a fresh Codex session in Sunder after changing [project instructions](../AGENTS.md). They route every request, including follow-ups, to [sunder-hillclimb](../.agents/skills/sunder-hillclimb/SKILL.md). The [module invariants](AGENT_INVARIANTS.md) continue the root guide. Keeping the root within [Codex's default 32 KiB budget](https://learn.chatgpt.com/docs/agent-configuration/agents-md) avoids cutting off later rules. No global configuration is needed.
 
 The [project hook](../.codex/hooks.json) adds a fixed reminder on prompt submission. Codex supplies the prompt on standard input. The echo command ignores that input and performs no storage, network access or Git operations. In a trusted checkout, open `/hooks` in the Codex CLI to inspect and trust the Sunder `UserPromptSubmit` entry. Check its source path because [linked worktrees can use the main checkout's hook](https://learn.chatgpt.com/docs/hooks#where-codex-looks-for-hooks). Codex [requires review again when the definition changes](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks). The project instructions still apply while the hook awaits approval or where hooks are unavailable.
@@ -66,7 +68,7 @@ Each feature supplies one options table through `Features.lua`. Use `Core:GetSet
 
 `/sunder` opens Home directly. Commands and menu links can open specific pages in the same AceConfigDialog window. Keep the Blizzard Settings category registered. In Ellesmere, **Sunder → Settings → Quick access** contains one **Open Sunder settings** button. It closes Ellesmere and opens Sunder Home. Keep individual Sunder controls out of Ellesmere search. Edit UI element links use the registered `preSelectFn` to select their Sunder page. Mover sizing, save and discard stay with Edit UI. Skin, accent and font integration remain optional.
 
-Build the seven Chat pages once. `Core:AddDisclosure` wraps existing visibility conditions without touching saved settings. Use the reusable AceGUI row in `OptionDisclosure.lua`. `ChatAppearancePreview.lua` renders two local lines, subscribes once and refreshes only visible samples. `Core:ChatDuration` and `Core.ChatEasing` apply the current motion setting, including a mid-animation change. Route changes through `Core:SetChatMotion`. Use the normal timing fields only when the mode permits those transitions.
+Build the eight Chat pages once. Trade belongs after Party & Raid. `Core:AddDisclosure` wraps existing visibility conditions without touching saved settings. Use the reusable AceGUI row in `OptionDisclosure.lua`. `ChatAppearancePreview.lua` renders two local lines, subscribes once and refreshes only visible samples. `Core:ChatDuration` and `Core.ChatEasing` apply the current motion setting, including a mid-animation change. Route changes through `Core:SetChatMotion`. Use the normal timing fields only when the mode permits those transitions.
 
 Use `Core.Translate(text, ...)` for complete messages with values. The argument order may change in translation using numbered specifiers such as `%2$s`. Add the same English source phrase to every `Core:RegisterInterfaceTranslations` catalog. Preserve escaped percent signs, WoW markup, command syntax and line breaks. `Core:LocalizeOptions` translates static choice labels and complete captions, descriptions, validation and confirmation results. Dynamic choice providers localize their own display strings. Mark a name that already contains user data with `nameLocalized = true` before registration. Keep data keys, media paths and native labels intact. Check translated labels in Sunder settings and the Ellesmere shortcut.
 
@@ -79,6 +81,14 @@ A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an op
 `python tools/sunder.py package` creates deterministic ZIPs and SHA-256 file hashes under ignored `dist/`. CI tests and builds the same artifacts. Publishing is a separate deliberate step.
 
 ## Interface checks
+
+Use [Sunder’s visual review procedure](../.agents/skills/sunder-hillclimb/references/iteration.md#visual-review) for every design review, UI change and UX audit. The coordinator and independent visual reviewer both inspect actual images and record what they observed. Follow the user task from its entry point through the resulting view, including hidden and return states. Cover the entire requested scope. Rerender the affected views after fixes using identical inputs.
+
+## Trade and Guild data
+
+Use [the Trade guide](TRADE.md) for the player-facing contract. `TradeChat` borrows the shared shell without allocating a Blizzard chat slot. `TradeChannel` owns the General filter, current channel status and privacy checks. `TradeBoard` owns parsing, matching, bounded retention and expiry. `TradeView` binds pooled rows and current-recipient actions. Keep suppression dependent on successful acceptance and the live room. Keep the independent conversation log separate.
+
+The Guild book opens the existing room drawer. `GuildDashboard` lays out Overview and Members. `GuildVisits` compares complete local rosters. `GuildActivity` uses existing bounded recall and Trade records. The sender evidence associated with a retained line stays in memory, including when backfilling a native frame. See [Guild Chat](GUILD_CHAT.md).
 
 Use the [interface review](INTERFACE_REVIEW.md) for shared ownership, reference links, navigation and compact layout checks. Keep navigation and command labels in the registry. A setting that opens another window must confirm that it opened before dismissing its own host. Ordinary slash commands and launcher actions remain independent.
 

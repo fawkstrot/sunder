@@ -1,6 +1,6 @@
 # Sunder
 
-Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conversations and per-copy item protection to WoW Forever. Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Open settings with `/sunder` or click the minimap emblem.
+Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conversations and per-copy item protection to WoW Forever. The unreleased build adds a [Trade board](docs/TRADE.md). Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Open settings with `/sunder` or click the minimap emblem.
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
@@ -12,7 +12,7 @@ Unread counts now glow gold. While you read older messages, **Jump to latest** c
 
 In the [unreleased build](addon/Sunder/CHANGELOG.md#unreleased), tab and room names pulse gold with their counts while unread in **Normal** motion. Choose **First new** to resume reading at the first new message still in chat, or **Jump to latest** to catch up immediately. In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
 
-In [Guild Chat](docs/GUILD_CHAT.md#guild-information-and-member-cards), click the open book to read the full announcement or find a member. **Back to chat** counts messages you missed. If you were following the latest messages, **First new** beside the book takes you to the first missed line still in chat.
+In [Guild Chat](docs/GUILD_CHAT.md#guild-information-and-member-cards), click the open book to read the announcement, see online favorites and catch up on roster changes. Open an offline member’s card to choose **Notify when online** for this session. **Back to chat** counts messages you missed. If you were following the latest messages, **First new** beside the book takes you to the first missed line still in chat.
 
 ## Get started
 
@@ -22,14 +22,15 @@ Type `/sunder` or click the minimap emblem to open Home. Right-click the emblem 
 
 In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. This closes Ellesmere and opens the same Sunder window. Edit UI, fonts and optional skins remain available. Search within Ellesmere finds the shortcut. Use Sunder’s own menu to find individual settings.
 
-Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **Guild** and **Party & Raid** under **Chat**. The Home page shows the current profile and links directly to Window settings and Chat appearance. Use **Profiles** to switch, transfer or manage profiles. Open **Help & about → Practice** to try settings with sample conversations.
+Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **Guild**, **Party & Raid** and **Trade** under **Chat**. The Home page shows the current profile and links directly to Window settings and Chat appearance. Use **Profiles** to switch, transfer or manage profiles. Open **Help & about → Practice** to try settings with sample conversations.
 
 | What you want to do | Where to start |
 | --- | --- |
 | Read a conversation | `/sunder messages` opens [Whispers](addon/Sunder/WHISPERS.md). `/sunder favorites` selects Favorites in the people list. `/sunder whispers` opens settings. |
 | Join a chat room | `/sunder guild` opens [Guild Chat](docs/GUILD_CHAT.md). `/sunder party` and `/sunder raid` open the same [group room](docs/PARTY_CHAT.md). |
+| Compare recent offers | `/sunder trade` opens the [Trade board](docs/TRADE.md). Paste an item link or search by name. To keep accepted posts in General while the board is open, turn off **Move Trade messages to the board** under **Chat → Trade**. |
 | Switch rooms | Click a [room name beside General](docs/WINDOW_MANAGEMENT.md#minimize-to-general) to view it in the main window. Choose **Pop out room** to float it. Click the bubbles for the next unread room or right-click for the full list. |
-| Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
+| Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. In Trade it searches recent offers. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |
 | Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` opens motion and dimming controls. Combat Log is exempt from dimming. |

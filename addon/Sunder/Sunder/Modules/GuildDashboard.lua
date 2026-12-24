@@ -5,9 +5,14 @@ local function theme()return Core:GetModule("Whispers")end
 local SECTION_GAP,COLUMN_GAP=12,22
 local OVERVIEW_COLUMN_MIN=240
 local SUMMARY_GAP=8
+local function accessible(value)
+  return (not _G.canaccessvalue or canaccessvalue(value)) and (not _G.issecretvalue or not issecretvalue(value))
+end
+local function readable(value)
+  return accessible(value) and type(value)=="string" and not value:find("|K",1,true) and value or ""
+end
 local function text(value)
-  if _G.canaccessvalue and not canaccessvalue(value)then return ""end
-  return type(value)=="string" and value:sub(1,4096):gsub("|","||") or ""
+  return (readable(value):sub(1,4096):gsub("|","||"))
 end
 local columns={{"name","Name",.42},{"level","Level",.14,"Lvl"},{"rank","Rank",.2},{"zone","Location",.24,"Zone"}}
 local function filterButton(parent,label,callback)
@@ -44,6 +49,7 @@ function G:SetGuildDashboardTab(tab)
   self.room:LayoutHub()
 end
 function G:OpenGuildDirectory(class,zone,scope)
+  if not accessible(class) or not accessible(zone) then return end
   resetFilters(self)
   self.infoClass,self.infoZone,self.infoScope=class,zone,scope or "online"
   if scope=="all" then self.infoScope=nil end
@@ -57,10 +63,13 @@ function G:EnsureGuildDashboard()
   end
   p.search=CreateFrame("EditBox",nil,p);p.search:SetAutoFocus(false);p.search:SetFontObject("SunderChatDockFont")
   p.search:SetTextInsets(4,4,0,0)
-  p.search.fill=p.search:CreateTexture(nil,"BACKGROUND");p.search.fill:SetAllPoints();p.search.fill:SetColorTexture(1,1,1,.055)
+  p.search.fill=p.search:CreateTexture(nil,"BACKGROUND");p.search.fill:SetAllPoints();p.search.fill:SetColorTexture(.36,.4,.44,.12)
+  p.search.rule=p.search:CreateTexture(nil,"BORDER")
+  p.search.rule:SetPoint("BOTTOMLEFT");p.search.rule:SetPoint("BOTTOMRIGHT")
+  p.search.rule:SetHeight(1);p.search.rule:SetColorTexture(.68,.72,.78,.3)
   p.search.placeholder=p.search:CreateFontString(nil,"OVERLAY","SunderChatDockFont");p.search.placeholder:SetPoint("LEFT",4,0);p.search.placeholder:SetTextColor(.71,.75,.8);p.search.placeholder:SetWordWrap(false)
   p.search:SetScript("OnTextChanged",function(box)
-    local query=box:GetText() or ""
+    local query=readable(box:GetText())
     box.placeholder:SetShown(query=="")
     if self.infoQuery==query then return end
     self.infoQuery=query
@@ -95,21 +104,27 @@ function G:EnsureGuildDashboard()
     changed(self)
   end)
   p.myZone.tip="Online members in your current zone"
+  p.sortLabel=p:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
+  p.sortLabel:SetWordWrap(false);p.sortLabel:SetJustifyH("LEFT")
   p.directorySummary=p:CreateFontString(nil,"OVERLAY","SunderChatDockFont");p.directorySummary:SetWordWrap(false);p.directorySummary:SetJustifyH("RIGHT")
-  p.clearFilter=wm():CreateTextAction(p,"Clear filters",function()resetFilters(self);changed(self)end)
+  p.clearFilter=wm():CreateTextAction(p,"Clear filters",function()resetFilters(self);changed(self)end,true)
+  p.clearFilter.plate:Hide();p.clearFilter.indicator:Hide()
   for i,column in ipairs(columns)do
     local key=column[1]
     p.sortButtons[i]=filterButton(p,column[2],function()
       if (self.infoSort or "name")==key then self.infoDescending=not self.infoDescending else self.infoSort=key;self.infoDescending=false end
       changed(self)
     end)
+    local b=p.sortButtons[i]
+    b.plate:Hide();b.indicator:Hide()
+    b.arrow=b:CreateTexture(nil,"ARTWORK");b.arrow:SetSize(10,10)
   end
   p.measure=p.child:CreateFontString(nil,"OVERLAY","SunderChatDockFont");p.measure:SetWordWrap(true);p.measure:Hide()
   p.scroll:HookScript("OnVerticalScroll",function()if self.infoMode=="guild" then self:RenderGuildDashboardRows()end end)
   p:HookScript("OnHide",function()p.search:ClearFocus();GameTooltip:Hide()end)
 end
 local function showDirectory(p,visible)
-  for _,list in ipairs({p.sortButtons,p.scopes,{p.favorites,p.myZone,p.search,p.clearFilter,p.directorySummary}})do
+  for _,list in ipairs({p.sortButtons,p.scopes,{p.favorites,p.myZone,p.search,p.clearFilter,p.directorySummary,p.sortLabel}})do
     for _,control in ipairs(list)do control:SetShown(visible)end
   end
   if not visible then p.search:ClearFocus()end
@@ -124,12 +139,86 @@ local function place(control,x,y,width,height)
   control:SetPoint("TOPLEFT",x,-y)
   control:SetSize(math.max(1,width),height)
 end
+local function applyTabard(p)
+  local data=C_GuildInfo.GetGuildTabardInfo("player")
+  if not accessible(data) or type(data)~="table" or not accessible(data.emblemFileID)
+    or not data.emblemFileID or not accessible(data.emblemStyle) or not data.emblemStyle
+    or not accessible(data.emblemColor) or not accessible(data.backgroundColor) or not accessible(data.borderColor) then return false end
+  if not p.tabard then
+    local banner=CreateFrame("Frame",nil,p)
+    banner:SetSize(22,22)
+    banner.background=banner:CreateTexture(nil,"BACKGROUND")
+    banner.background:SetAllPoints()
+    banner.background:SetAtlas("ui-hud-minimap-guildbanner-background-top")
+    banner.border=banner:CreateTexture(nil,"ARTWORK")
+    banner.border:SetAllPoints()
+    banner.border:SetAtlas("ui-hud-minimap-guildbanner-border-top")
+    banner.emblem=banner:CreateTexture(nil,"OVERLAY")
+    banner.emblem:SetSize(16,16);banner.emblem:SetPoint("CENTER")
+    p.tabard=banner
+  end
+  SetSmallGuildTabardTextures("player",p.tabard.emblem,p.tabard.background,p.tabard.border,data)
+  return true
+end
+function G:HideGuildIdentity(p)
+  if p.tabard then p.tabard:Hide()end
+  if p.identity then p.identity:Hide()end
+end
+function G:LayoutGuildIdentity(p,width,pad,inset,line,back)
+  self:HideGuildIdentity(p)
+  local left=pad
+  local available=width-pad*2-back:GetWidth()-8
+  if available>=200 and C_GuildInfo and C_GuildInfo.GetGuildTabardInfo and _G.SetSmallGuildTabardTextures then
+    local ok,valid=pcall(applyTabard,p)
+    if ok and valid then
+      place(p.tabard,pad,inset+(line-22)/2,22,22)
+      p.tabard:Show();left=left+28;available=available-28
+    elseif p.tabard then p.tabard:Hide()end
+  end
+  p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",left,-inset)
+  local top=inset+line+(inset>0 and 2 or 0)
+  if not p.identity then
+    local help=CreateFrame("Button",nil,p)
+    p.identity=help
+    help.light=help:CreateTexture(nil,"ARTWORK")
+    help.light:SetTexture("Interface\\FriendsFrame\\StatusIcon-Online")
+    help.light:SetSize(12,12);help.light:SetPoint("LEFT")
+    help.count=help:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
+    help.count:SetPoint("LEFT",14,0);help.count:SetWordWrap(false)
+    help:SetScript("OnEnter",function()
+      if not accessible(self.onlineCount) or not accessible(self.totalCount) then return end
+      GameTooltip:SetOwner(help,"ANCHOR_TOP");GameTooltip:AddLine(self:GuildCountText(),1,1,1)
+      Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    end)
+    help:SetScript("OnLeave",function()GameTooltip:Hide()end)
+  end
+  p.title:SetPoint("TOPRIGHT",back,"TOPLEFT",-6,0)
+  p.guildTitleSpace=available+back:GetWidth()
+  if not accessible(self.onlineCount) or not accessible(self.totalCount) then return top end
+  local count=p.identity.count
+  local title=wm():WindowTitleSize()
+  wm():ApplyWindowTitle(count);count:SetText(tostring(self.onlineCount or 0))
+  count:SetTextColor(.83,.87,.91)
+  local nameWidth=wm():TextWidth(p.title,p.title:GetText(),title)
+  local summaryWidth=wm():TextWidth(count,count:GetText(),title)+16
+  if self.totalCount and self.totalCount>0 and nameWidth+summaryWidth+10<=available then
+    p.identity:ClearAllPoints();p.identity:SetPoint("TOPRIGHT",back,"TOPLEFT",-8,0)
+    p.identity:SetSize(summaryWidth,line);p.identity:Show()
+    p.title:SetPoint("TOPRIGHT",p.identity,"TOPLEFT",-6,0)
+    p.guildTitleSpace=p.guildTitleSpace-summaryWidth-6
+  end
+  return top
+end
 local function controlFont(button,size)
   local label=button:GetFontString()
   theme():WorkspaceFont(label,size,button)
   wm():LayoutTextActionLabel(button)
   return wm():TextWidth(label,button:GetText(),size)+10
 end
+local function stacked(width,size)
+  return width<math.max(460,wm():MemberListSize()*30,size*31)
+end
+
 local function layoutDirectory(self,p,left,width,top,size,height)
   local font=math.min(width<350 and 13 or 15,height-5,math.max(11,size))
   local bar={p.scopes[1],p.scopes[2],p.scopes[3],p.favorites,p.myZone}
@@ -143,11 +232,11 @@ local function layoutDirectory(self,p,left,width,top,size,height)
     local b=p.scopes[1]
     total=total-b.minWidth;b:SetText("All");b.minWidth=controlFont(b,font);total=total+b.minWidth
   end
-  local single=width>=total+460
+  local single=width>=total+230
   local searchLine=single and width-total-10 or width
   p.clearFilter:SetText(searchLine>=380 and "Clear filters" or "Clear")
   local clear=controlFont(p.clearFilter,font)
-  local summary=math.min(searchLine*.4,180)
+  local summary=math.min(searchLine*.33,142)
   local search=searchLine-clear-summary-12
   local searchHeight=math.max(height,math.min(size+4,p:GetHeight()-top-height*2-26))
   place(p.search,left,top,search,searchHeight)
@@ -169,11 +258,22 @@ local function layoutDirectory(self,p,left,width,top,size,height)
     x=x+cell
   end
   top=single and top+searchHeight or y+height
-  x=left
+  local dataWidth=math.max(1,p.child:GetWidth()-wm():ScrollRightInset(0))
+  local compact=stacked(dataWidth,size)
+  p.sortLabel:SetShown(compact)
+  local prefix=compact and math.min(57,width*.18) or 0
+  if compact then
+    place(p.sortLabel,left,top,prefix,height)
+    theme():WorkspaceFont(p.sortLabel,font)
+    p.sortLabel:SetTextColor(.73,.76,.8)
+  end
+  x=compact and left+prefix or p.pad
   for i,b in ipairs(p.sortButtons)do
-    local cell=width*columns[i][3]
+    local cell=compact and (width-prefix)/4 or dataWidth*columns[i][3]
     b:SetText(columns[i][2])
-    if controlFont(b,font)>cell then b:SetText(columns[i][4] or columns[i][2])end
+    if controlFont(b,font)+12>cell then b:SetText(columns[i][4] or columns[i][2])end
+    b.columnFont=font
+    b:GetFontString():SetJustifyH("LEFT")
     place(b,x,top,cell,height)
     x=x+cell
   end
@@ -184,6 +284,7 @@ function G:LayoutGuildDashboard(width,pad,size,top)
   if self.infoMode~="guild" then self:HideGuildDashboard();return end
   local tab=self.infoTab or "overview"
   local available=math.max(1,width-pad*2)
+  p.child:SetWidth(available);p.messageSize=size
   local title=wm():WindowTitleSize()
   local nav=p:GetHeight()<170 and math.max(18,title+2) or math.max(22,title+5)
   for i,b in ipairs(p.tabs)do
@@ -195,14 +296,13 @@ function G:LayoutGuildDashboard(width,pad,size,top)
   showDirectory(p,tab=="members")
   if tab=="members" then
     p.scopes[1]:SetText("Everyone")
-    local height=math.max(18,math.min(25,math.floor((p:GetHeight()-top-40)/3)))
+    local height=math.max(18,math.min(p:GetHeight()<245 and 19 or 24,math.floor((p:GetHeight()-top-40)/3)))
     -- Keep all filter targets usable even with large transcript insets.
     local inset=math.min(pad,math.max(0,(width-300)/2))
     top=layoutDirectory(self,p,inset,width-inset*2,top+2,size,height)
   end
   local bottom=math.max(0,math.min(pad,p:GetHeight()-top-32))
   p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-top);p.viewport:SetPoint("BOTTOMRIGHT",-pad,bottom)
-  p.child:SetWidth(available);p.messageSize=size
 end
 function G:GuildDashboardModel()
   if self.infoRosterSource==self.members and self.infoRosterModel then return self.infoRosterModel end
@@ -257,33 +357,70 @@ local function sortedMembers(self)
   self.infoSorted={source=self.members,key=key,descending=descending,list=list}
   return list
 end
+-- An empty native response is authoritative. Only an unavailable reader
+-- can fall back to the old API without resurrecting cleared text.
 local function guildDescription()
-  local get=GetGuildInfoText or C_GuildInfo and C_GuildInfo.GetGuildInfoText
+  local get=C_GuildInfo and C_GuildInfo.GetInfoText
   if get then
     local ok,value=pcall(get)
-    if ok and text(value)~="" and not value:find("|K",1,true) then return value end
+    if ok then
+      if not accessible(value) then return ""end
+      if type(value)=="string" then return value:find("%S") and readable(value) or ""end
+    end
+  end
+  if GetGuildInfoText then
+    local ok,value=pcall(GetGuildInfoText)
+    if ok and readable(value):find("%S") then return value end
   end
   return ""
 end
-function G:GuildDashboardSpecs(motd,description,rank,zone)
+function G:GuildDashboardSpecs(motd,description,visits,zone,rank)
   local rows={}
   local function add(kind,label,extra)local row=extra or {};row.kind=kind;row.label=label;rows[#rows+1]=row end
   if self.infoTab~="members" then
     local model=self:GuildDashboardModel()
-    local function section(id,title,raw,empty)
+    if rank and rank~="" then add("text",rank,{section="rank"})end
+    local function section(id,title,raw)
+      if raw=="" then return end
       add("heading",title,{section=id})
-      add("text",raw~="" and self:GuildLinkText(raw) or empty,{raw=raw,section=id})
+      add("text",self:GuildLinkText(raw),{raw=raw,section=id})
     end
-    section("motd","Message of the day",motd,"No message of the day.")
-    section("description","Guild information",description,"No guild information has been provided.")
-    if rank~="" then add("text","Your rank · "..rank)end
-    add("stats","",{model=model})
-    add("heading","Class presence",{section="classes",caption="Online / total members"})
-    for _,entry in ipairs(model.classes)do add("class",entry.label,{entry=entry,maximum=math.max(1,entry.total),section="classes"})end
-    if #model.classes==0 then add("text","Class information is not available yet.",{section="classes"})end
-    add("heading","Where members are",{section="locations",caption="Online members by location"})
-    for _,entry in ipairs(model.zones)do add("zone",entry.label,{entry=entry,section="locations"})end
-    if #model.zones==0 then add("text","No members are currently online.",{section="locations"})end
+    section("motd","Message of the day",motd)
+    local order=self.rosterOrder
+    local hasFavorites=false
+    for _,person in ipairs(self.members or {})do
+      local marked
+      if order and order.members==self.members then marked=order.favorites[person]
+      else marked=self:IsMemberFavorite(person)end
+      if marked then
+        if not hasFavorites then
+          add("favorites","All favorites",{section="favorites"})
+          hasFavorites=true
+        end
+        if person.online then
+          add("member",person.name,{person=person,key=person.key,guild=person.guildKey,section="favorites"})
+        end
+      end
+    end
+    if visits and #visits>0 then
+      local expand=#visits>3
+      add("visits",expand and (self.infoAllVisits and "Show less" or "Show all ("..#visits..")") or "",{section="visits",expand=expand})
+      for i=1,math.min(#visits,self.infoAllVisits and #visits or 3)do
+        local change=visits[i]
+        local person=change.person
+        add("member",person.name,{person=person,key=person.key,guild=person.guildKey,section="visits",change=text(change.label)})
+      end
+    end
+    section("description","Guild information",description)
+    if model.total>0 then add("stats","",{model=model})end
+    if #model.classes>0 then
+      add("heading","Class presence",{section="classes",caption="Online / total members"})
+      for _,entry in ipairs(model.classes)do add("class",entry.label,{entry=entry,maximum=math.max(1,entry.total),section="classes"})end
+    end
+    if #model.zones>0 then
+      add("heading","Where members are",{section="locations",caption="Online members by location"})
+      for _,entry in ipairs(model.zones)do add("zone",entry.label,{entry=entry,section="locations"})end
+    end
   else
     local query=(self.infoQuery or ""):lower()
     local order=self.rosterOrder
@@ -299,7 +436,11 @@ function G:GuildDashboardSpecs(motd,description,rank,zone)
       end
     end
     self.infoResultCount=#rows
-    if #rows==0 then add("text","No members match these filters. Try clearing filters or changing the presence filter.")end
+    if #rows==0 then
+      local empty="No members match these filters. Try clearing filters or changing the presence filter."
+      if self.infoMyZone and zone=="" then empty="Your current zone is unavailable. Turn off My zone to see other members."end
+      add("text",empty)
+    end
   end
   return rows
 end
@@ -309,6 +450,11 @@ local function measure(p,value,width,minimum)
 end
 local function layoutSpecs(self,p,width,size)
   local top,title,member=0,wm():WindowTitleSize(),wm():MemberListSize()
+  local rowHeight=member+(stacked(width,size) and math.min(size,14) or size)+8
+  -- Let the directory fill a page in complete identities. Overview is free-flowing text.
+  local height=p.scroll:GetHeight()
+  local page=math.floor(height/rowHeight)
+  if page>=2 then rowHeight=height/page end
   local twoColumns=self.infoTab~="members" and width>=math.max(OVERVIEW_COLUMN_MIN,size*22)*2+COLUMN_GAP
   local columnWidth=twoColumns and (width-COLUMN_GAP)/2 or width
   local sectionBottom={}
@@ -320,13 +466,25 @@ local function layoutSpecs(self,p,width,size)
     row.order=index;row.x=split and row.section=="locations" and columnWidth+COLUMN_GAP or 0
     row.width=split and columnWidth or width
     row.top=split and sectionBottom[row.section] or top
-    if row.kind=="stats" then row.height=title+size+34
+    if row.kind=="stats" then row.height=math.max(title,size)+14
+    elseif row.kind=="favorites" or row.kind=="visits" then row.height=title+20
+    elseif row.section=="favorites" or row.section=="visits" then
+      row.detail=row.change or text(row.person.zone)
+      row.left=row.section=="favorites" and 17 or 0
+      if stacked(width,size) then
+        row.nameHeight=member+4
+        row.detailWidth=width-row.left
+        row.height=row.nameHeight+measure(p,row.detail,row.detailWidth,size+3)+6
+      else
+        row.detailWidth=math.floor(width*(row.change and .52 or .45))
+        row.height=measure(p,row.detail,row.detailWidth,math.max(member,size)+3)+6
+      end
     elseif row.kind=="text" then row.height=measure(p,row.label,row.width,size+3)+8
     elseif row.kind=="heading" then
       row.gap=index==1 and 6 or SECTION_GAP
       row.captionHeight=row.caption and measure(p,row.caption,row.width,size+3) or 0
       row.height=row.gap+title+row.captionHeight+9
-    elseif row.kind=="member" then row.height=math.max(member,size)+size+10
+    elseif row.kind=="member" then row.height=rowHeight
     else
       local entry=row.entry
       row.count=row.kind=="class" and (entry.count.." / "..entry.total) or (entry.count.." Online")
@@ -346,12 +504,29 @@ local function layoutSpecs(self,p,width,size)
   for _,row in ipairs(self.infoDashboardSpecs)do visibleEnd=math.max(visibleEnd,row.top+row.height);row.visibleEnd=visibleEnd end
   p.child:SetHeight(math.max(1,top))
 end
+-- Rank can change without a layout pass. Keep the full guild name and
+-- move the rank into the scrolling content when the header is crowded.
+local function playerRank(p)
+  local _,value=GetGuildInfo("player")
+  local rank=text(value)
+  if rank:find("%S") then
+    local label="|cffabb7c4Your rank · "..rank.."|r"
+    local title=p.guildName.."    "..label
+    p.title:SetText(title)
+    if wm():TextWidth(p.title,title,wm():WindowTitleSize())<=p.guildTitleSpace-p.chatBack:GetWidth() then return "" end
+    p.title:SetText(p.guildName)
+    return label
+  end
+  p.title:SetText(p.guildName)
+  return ""
+end
 function G:RefreshGuildDashboard()
   local p=self.infoDrawer;self:EnsureGuildDashboard();p.body:Hide()
   p.back:Hide();p.whisper:Hide();p.invite:Hide();p.favorite:Hide();p.detail:Hide()
   local width=math.max(1,p.child:GetWidth()-wm():ScrollRightInset(0))
   local size=p.messageSize or Core.db.profile.messageFontSize or 13
-  local zone,motd,description,rank="","","",""
+  local zone,motd,description,visits="","",""
+  local rank=""
   if self.infoTab=="members" then
     for i,b in ipairs(p.scopes)do
       b.selected=i==1 and not self.infoScope or i==2 and self.infoScope=="online" or i==3 and self.infoScope=="offline"
@@ -360,21 +535,39 @@ function G:RefreshGuildDashboard()
     p.myZone.selected=self.infoMyZone;p.myZone:Refresh()
     p.favorites.selected=self.infoFavorites;p.favorites:Refresh()
     p.clearFilter:SetEnabled(self.infoClass~=nil or self.infoZone~=nil or self.infoScope~=nil or self.infoFavorites==true or (self.infoQuery or "")~="")
+    p.sortLabel:SetText("Sort by")
     for i,b in ipairs(p.sortButtons)do
-      b.selected=(self.infoSort or "name")==columns[i][1];b.tip="Sort by "..columns[i][2]:lower()..(b.selected and self.infoDescending and " (descending)" or " (ascending)");b:Refresh()
+      b.selected=(self.infoSort or "name")==columns[i][1]
+      b.tip="Sort by "..columns[i][2]:lower()
+      b.arrow:SetShown(b.selected)
+      if b.selected then
+        b.tip=b.tip..(self.infoDescending and " (descending)" or " (ascending)")
+        local x=wm():TextWidth(b:GetFontString(),b:GetText(),b.columnFont or size)+6
+        b.arrow:ClearAllPoints();b.arrow:SetPoint("LEFT",math.min(x,b:GetWidth()-11),0)
+        b.arrow:SetTexture(self.infoDescending and "Interface\\AddOns\\Sunder\\Media\\Icons\\collapse-down.tga"
+          or "Interface\\AddOns\\Sunder\\Media\\Icons\\collapse-up.tga")
+        b.arrow:SetVertexColor(theme():InterfaceAccent())
+      end
+      b:Refresh()
     end
-    if self.infoMyZone then zone=self:CurrentZone()end
+    if self.infoMyZone then zone=readable(self:CurrentZone())end
+    p.myZone.tip=self.infoMyZone and zone=="" and "Your current zone is unavailable." or "Online members in your current zone"
   else
-    motd=self:GuildAnnouncement() or ""
+    rank=playerRank(p)
+    motd=readable(self:GuildAnnouncement())
     description=guildDescription()
-    local _,value=GetGuildInfo("player");rank=text(value)
+    if self.ObserveGuildVisit and self.infoMode=="guild" and self.infoTab=="overview"
+      and p:IsVisible() and not self.room.minimized then visits=self:ObserveGuildVisit()end
+    if self.infoDashboardGuild~=self.currentGuild then self.infoAllVisits=nil end
   end
   local stamp=table.concat({self.infoTab or "overview",self.infoQuery or "",self.infoClass or "",self.infoZone or "",
     self.infoScope or "",self.infoSort or "",tostring(self.infoDescending),tostring(self.infoFavorites),tostring(self.infoMyZone),
     tostring(Core.db.profile.guildChat.publicNotes),zone,width,size,wm():WindowTitleSize(),wm():MemberListSize(),
-    Core.db.profile.messageFont or "",motd,description,rank},"\0")
-  if stamp~=self.infoDashboardStamp or self.infoSnapshot~=self.members or self.infoOrder~=self.rosterOrder or self.infoDashboardGuild~=self.currentGuild then
-    self.infoDashboardSpecs=self:GuildDashboardSpecs(motd,description,rank,zone)
+    Core.db.profile.messageFont or "",motd,description,rank,tostring(self.infoAllVisits),
+    self.infoTab=="members" and p.scroll:GetHeight() or ""},"\0")
+  if visits~=self.infoVisitRows or stamp~=self.infoDashboardStamp or self.infoSnapshot~=self.members or self.infoOrder~=self.rosterOrder or self.infoDashboardGuild~=self.currentGuild then
+    self.infoVisitRows=visits
+    self.infoDashboardSpecs=self:GuildDashboardSpecs(motd,description,visits,zone,rank)
     layoutSpecs(self,p,width,size)
     self.infoDashboardStamp,self.infoSnapshot,self.infoOrder=stamp,self.members,self.rosterOrder
     self.infoDashboardGuild=self.currentGuild
@@ -397,9 +590,10 @@ end
 local function renderMember(row,spec,width,size)
   local person=spec.person
   local member=wm():MemberListSize()
-  local compact=width<math.max(460,member*30,size*31)
+  local compact=stacked(width,size)
   local detail=compact and math.min(size,14) or size
-  local second=math.max(member,size)+6
+  local inset=math.floor(math.max(0,spec.height-member-detail-8)/2)
+  local second=member+4+inset
   local alpha=person.online and 1 or .76
   local name,level,rank,location=unpack(row.labels)
   wm():ApplyMemberFont(name)
@@ -409,23 +603,27 @@ local function renderMember(row,spec,width,size)
   level:SetText(person.level and person.level>0 and tostring(person.level) or "")
   rank:SetText(text(person.rank))
   location:SetText(person.online and text(person.zone) or "Offline")
-  -- In narrow rooms the name gets a full line alongside the level.
-  -- Rank and location move beside the class on the supporting line.
-  local x=0
-  for i,label in ipairs(row.labels)do
-    local y,cell=(spec.height-detail-3)/2,width*columns[i][3]
-    if i==1 then y=3;if compact then cell=width*.84 end end
-    if i~=1 and compact then
-      theme():WorkspaceFont(label,detail)
-      if i==2 then y=4;cell=width*.16
-      else y=second;x=width*(i==3 and .33 or .64);cell=width*(i==3 and .31 or .36)end
+  if compact then
+    place(name,0,2+inset,width,member+3)
+    name:SetAlpha(alpha);name:Show()
+    level:Hide();rank:Hide()
+    local split=math.floor(width*.40)
+    place(location,split,second,width-split,detail+3)
+    theme():WorkspaceFont(location,detail);location:SetJustifyH("RIGHT")
+    location:SetAlpha(alpha);location:Show()
+    place(row.sub,0,second,split-3,detail+3)
+    wm():StylePersonDetail(theme(),row.sub,person,nil,detail)
+  else
+    local x=0
+    for i,label in ipairs(row.labels)do
+      local cell=width*columns[i][3]
+      place(label,x+3,i==1 and 2+inset or (spec.height-detail-3)/2,cell-6,i==1 and member+4 or detail+3)
+      label:SetAlpha(alpha);label:Show()
+      x=x+cell
     end
-    place(label,x,y,cell-4,i==1 and member+4 or detail+3)
-    label:SetAlpha(alpha);label:Show()
-    x=x+cell
+    place(row.sub,3,second,width*columns[1][3]-6,detail+3)
+    wm():StylePersonDetail(theme(),row.sub,{class=person.class,classFile=person.classFile,online=person.online},nil,detail)
   end
-  place(row.sub,0,second,width*(compact and .33 or columns[1][3])-4,detail+3)
-  wm():StylePersonDetail(theme(),row.sub,{class=person.class,classFile=person.classFile,online=person.online},nil,detail)
   row.sub:SetTextColor(.73,.79,.84);row.sub:SetAlpha(alpha)
 end
 function G:RenderGuildDashboardRows()
@@ -446,16 +644,18 @@ function G:RenderGuildDashboardRows()
       row.bar=row:CreateTexture(nil,"BACKGROUND");row.bar:SetPoint("BOTTOMLEFT",0,7);row.bar:SetHeight(3)
       row.rule=row:CreateTexture(nil,"BORDER");row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetHeight(1);row.rule:SetColorTexture(.65,.7,.75,.08)
       for i=1,4 do row.labels[i]=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
+      row.star=row:CreateTexture(nil,"ARTWORK");row.star:SetSize(11,11);row.star:SetPoint("LEFT")
+      row.star:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\favorite-filled.tga")
       row.sub=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
       for i,label in ipairs({"Online","Offline","Members"})do
-        local b=wm():CreateTextAction(row,label,function()
+        local b=filterButton(row,label,function()
           if not row.spec or row.spec.kind~="stats" or self.infoMode~="guild" or not p:IsVisible()
             or self.currentGuild~=self.infoDashboardGuild or self.members~=self.infoSnapshot then return end
           self:OpenGuildDirectory(nil,nil,i==1 and "online" or i==2 and "offline" or "all")
         end)
-        b.value=b:CreateFontString(nil,"OVERLAY","SunderChatDockFont");b.value:SetPoint("TOPLEFT",8,-9);b.value:SetPoint("TOPRIGHT",-8,-9);b.value:SetJustifyH("LEFT");b.value:SetWordWrap(false)
-        b.caption=b:CreateFontString(nil,"OVERLAY","SunderChatDockFont");b.caption:SetPoint("BOTTOMLEFT",8,9);b.caption:SetPoint("BOTTOMRIGHT",-8,9);b.caption:SetJustifyH("LEFT");b.caption:SetWordWrap(false);b.caption:SetText(label)
-        row.stats[i]=b
+        b.value=b:CreateFontString(nil,"OVERLAY","SunderChatDockFont");b.value:SetJustifyH("LEFT");b.value:SetWordWrap(false)
+        b.caption=b:CreateFontString(nil,"OVERLAY","SunderChatDockFont");b.caption:SetJustifyH("LEFT");b.caption:SetWordWrap(false);b.caption:SetText(label)
+        b.tip=label;b:Refresh();row.stats[i]=b
       end
       row:SetScript("OnMouseDown",function()row.pressedSpec=row.spec end)
       row:SetScript("OnClick",function()
@@ -463,11 +663,16 @@ function G:RenderGuildDashboardRows()
         local pressed=row.pressedSpec;row.pressedSpec=nil
         if not current or pressed and pressed~=current or self.infoMode~="guild" or not p:IsVisible()
           or self.currentGuild~=self.infoDashboardGuild or self.members~=self.infoSnapshot then return end
-        if current.kind=="class" then self:OpenGuildDirectory(current.entry.key,nil,current.entry.count>0 and "online" or "all")
+        if current.kind=="visits" and current.expand then
+          self.infoAllVisits=not self.infoAllVisits
+          self:RefreshGuildDashboard()
+        elseif current.kind=="favorites" then
+          resetFilters(self);self.infoFavorites=true;self:SetGuildDashboardTab("members")
+        elseif current.kind=="class" then self:OpenGuildDirectory(current.entry.key,nil,current.entry.count>0 and "online" or "all")
         elseif current.kind=="zone" then self:OpenGuildDirectory(nil,current.entry.key)
         elseif current.kind=="member" then
           local person=self.memberByName and self.memberByName[current.key]
-          if person and person==current.person and person.guildKey==current.guild and current.guild==self.currentGuild then self:ShowMemberCard(person)end
+          if person and person==current.person and person.guildKey==current.guild and current.guild==self.currentGuild then self:ShowMemberCard(person,current)end
         end
       end)
       row:SetScript("OnEnter",function()
@@ -480,20 +685,24 @@ function G:RenderGuildDashboardRows()
           GameTooltip:AddLine((person.level and person.level>0 and person.level.." · " or "")..text(person.class),.7,.75,.8)
           GameTooltip:AddLine(text(person.rank).." · "..(person.online and text(person.zone) or "Offline"),.65,.7,.75)
           if Core.db.profile.guildChat.publicNotes and person.note~="" then GameTooltip:AddLine(text(person.note),.65,.7,.75,true)end
+          if current.section then GameTooltip:AddLine("View member",.95,.78,.46)end
           Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
         elseif current.kind=="class" or current.kind=="zone" then
           GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(current.label,.9,.92,.94);GameTooltip:AddLine(current.kind=="class" and (current.entry.count.." Online / "..current.entry.total.." members") or current.entry.preview,.75,.8,.85,true);GameTooltip:AddLine("Click to view members",.65,.7,.75);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
         end
-        if current.kind=="member" or current.kind=="class" or current.kind=="zone" then row.fill:SetColorTexture(1,1,1,.04)end
+        if current.expand or current.kind=="favorites" or current.kind=="member" or current.kind=="class" or current.kind=="zone" then
+          if current.section=="favorites" or current.section=="visits" then row.fill:SetColorTexture(.87,.65,.32,.09)
+          else row.fill:SetColorTexture(1,1,1,.04)end
+        end
       end)
       row:SetScript("OnLeave",function()row.fill:SetColorTexture(1,1,1,row.baseAlpha or 0);GameTooltip:Hide()end)
       row:SetScript("OnHide",function()row.fill:SetColorTexture(0,0,0,0);row.spec=nil;self:BindGuildLinks(row,row.labels[1],nil) end)
     end
     if row.spec~=spec and GameTooltip.IsOwned and GameTooltip:IsOwned(row)then GameTooltip:Hide()end
     row.spec=spec;row:ClearAllPoints();row:SetPoint("TOPLEFT",spec.x or 0,-spec.top);row:SetSize(width,spec.height)
-    row.baseAlpha=spec.kind=="member" and spec.order%2==0 and .018 or 0
+    row.star:Hide();row.baseAlpha=0
     row.fill:SetColorTexture(1,1,1,row.baseAlpha);row.bar:Hide();row.track:Hide();row.sub:Hide();row.sub:SetAlpha(1);row.sub:SetTextColor(.6,.67,.73)
-    row.rule:SetShown(spec.kind=="member");row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetColorTexture(.65,.7,.75,.06)
+    row.rule:SetShown(spec.kind=="member" and not spec.section);row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetColorTexture(.65,.7,.75,.06)
     for _,b in ipairs(row.stats)do b:Hide()end
     for _,label in ipairs(row.labels)do label:Hide();label:ClearAllPoints();label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("TOP");label:SetTextColor(.72,.76,.81);self:StyleGuildText(label);label:SetAlpha(1)end
     local first=row.labels[1]
@@ -502,21 +711,54 @@ function G:RenderGuildDashboardRows()
       local counts={spec.model.online,spec.model.total-spec.model.online,spec.model.total}
       local cell=(width-SUMMARY_GAP*2)/3
       for i,b in ipairs(row.stats)do
-        b:ClearAllPoints();b:SetPoint("TOPLEFT",(i-1)*(cell+SUMMARY_GAP),0);b:SetSize(math.max(1,cell),spec.height-6);b:GetFontString():Hide()
-        wm():ApplyWindowTitle(b.value);b.value:SetHeight(title+5);b.value:SetText(counts[i])
-        local r,g,blue=theme():InterfaceAccent();b.value:SetTextColor(i==1 and r or .84,i==1 and g or .87,i==1 and blue or .91)
-        theme():WorkspaceFont(b.caption,math.min(size,math.max(10,math.floor((cell-16)/4.8))));b.caption:SetHeight(size+3);b.caption:SetTextColor(.75,.8,.85);b:Show()
+        b:ClearAllPoints();b:SetPoint("TOPLEFT",(i-1)*(cell+SUMMARY_GAP),0);b:SetSize(math.max(1,cell),spec.height);b:GetFontString():Hide()
+        wm():ApplyWindowTitle(b.value);b.value:SetHeight(title+5);b.value:SetText(tostring(counts[i]))
+        b.value:SetTextColor(i==1 and .48 or .84,i==1 and .88 or .87,i==1 and .58 or .91)
+        local valueWidth=wm():TextWidth(b.value,tostring(counts[i]),title)+4
+        place(b.value,0,0,valueWidth,spec.height);b.value:SetJustifyV("MIDDLE")
+        b.caption:ClearAllPoints();b.caption:SetPoint("BOTTOMLEFT",valueWidth,0)
+        b.caption:SetWidth(math.max(1,cell-valueWidth));b.caption:SetJustifyV("MIDDLE")
+        theme():WorkspaceFont(b.caption,math.min(size,math.max(10,math.floor((cell-valueWidth)/4.8))));b.caption:SetHeight(spec.height);b.caption:SetTextColor(.75,.8,.85);b:Show()
       end
+    elseif spec.kind=="favorites" or spec.kind=="visits" then
+      place(first,0,5,width,spec.height-5)
+      wm():ApplyWindowTitle(first);first:SetJustifyV("MIDDLE");first:SetJustifyH("RIGHT")
+      first:SetText(spec.label);first:SetTextColor(theme():InterfaceAccent());first:Show()
+      local nextRow=specs[index+1]
+      if nextRow and nextRow.section==spec.section then
+        place(row.sub,0,5,width*.58,spec.height-5)
+        wm():ApplyWindowTitle(row.sub);row.sub:SetWordWrap(false);row.sub:SetJustifyV("MIDDLE")
+        row.sub:SetText(spec.kind=="favorites" and "Online favorites" or "Since your last visit");row.sub:SetTextColor(.96,.78,.49);row.sub:Show()
+      end
+    elseif spec.section=="favorites" or spec.section=="visits" then
+      local person=spec.person
+      local left=spec.left
+      local nameHeight=spec.nameHeight or spec.height
+      if left>0 then
+        row.star:ClearAllPoints();row.star:SetPoint("TOPLEFT",0,-(nameHeight-11)/2)
+        row.star:SetVertexColor(theme():InterfaceAccent());row.star:Show()
+      end
+      place(first,left,0,width-left-(spec.nameHeight and 0 or spec.detailWidth+6),nameHeight)
+      wm():ApplyMemberFont(first);first:SetJustifyV("MIDDLE")
+      local color=wm():PersonColor(person.name,person)
+      if color then first:SetTextColor(color.r,color.g,color.b)else first:SetTextColor(.88,.9,.94)end
+      first:SetText(wm():FormatPersonName(person.name,person));first:Show()
+      local location=row.labels[2]
+      local top=spec.nameHeight or 0
+      place(location,width-spec.detailWidth,top,spec.detailWidth,spec.height-top-(spec.nameHeight and 6 or 0))
+      location:SetJustifyH(spec.nameHeight and "LEFT" or "RIGHT");location:SetJustifyV("MIDDLE")
+      location:SetWordWrap(true);location:SetText(spec.detail);location:Show()
     elseif spec.kind=="member" then
       renderMember(row,spec,width,size)
     else
       first:SetPoint("TOPLEFT",0,-4);first:SetWidth(width);first:SetText(spec.label);first:SetAlpha(1);first:SetHeight(spec.height-4);first:Show()
       if spec.kind=="text" then
+        if spec.section=="motd" then row.rule:SetColorTexture(.75,.52,.28,.5);row.rule:Show()end
         first:SetWordWrap(true);first:SetTextColor(.86,.88,.91)
         if first.SetNonSpaceWrap then first:SetNonSpaceWrap(true)end
         if spec.raw and spec.raw~="" then self:BindGuildLinks(row,first,spec.raw)end
       elseif spec.kind=="heading" then
-        first:ClearAllPoints();first:SetPoint("TOPLEFT",0,-spec.gap);first:SetHeight(title+5);wm():ApplyWindowTitle(first);first:SetTextColor(.88,.86,.78)
+        first:ClearAllPoints();first:SetPoint("TOPLEFT",0,-spec.gap);first:SetHeight(title+5);wm():ApplyWindowTitle(first);first:SetTextColor(.96,.78,.49)
         if spec.caption then
           place(row.sub,0,spec.gap+title+7,width,spec.captionHeight)
           self:StyleGuildText(row.sub);row.sub:SetWordWrap(true);row.sub:SetText(spec.caption);row.sub:SetTextColor(.72,.78,.84);row.sub:Show()

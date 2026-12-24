@@ -12,7 +12,7 @@ HEADERS = (
 SMALL_ICONS = (
     'detach', 'guild', 'party', 'raid', 'whispers', 'combat-log', 'unread',
     'left', 'right', 'reply', 'settings', 'inbox', 'pin', 'pin-filled',
-    'favorite', 'favorite-filled', 'guild-book',
+    'favorite', 'favorite-filled', 'guild-book', 'trade',
 )
 
 
@@ -141,6 +141,18 @@ def small_icon(name):
                 (11.3, 11.4), (.7, 11.4), (.7, 10.25), (1.76, 9.6),
                 (1.76, 5.25), (.6, 4.05))
         box(4.56, 6.5, 7.44, 13, 1.44, 0)
+    elif name == 'trade':
+        # An open market stall. Keep daylight between the awning and counter.
+        box(1.5, 5, 3.1, 10.5)
+        box(8.9, 5, 10.5, 10.5)
+        box(.9, 9.15, 11.1, 11.3, .35)
+        polygon((1.85, .75), (10.15, .75), (11.75, 4.7), (11.75, 5.25),
+                (11.1, 5.95), (9.5, 5.95), (8.8, 5.26), (8.05, 5.95),
+                (6.75, 5.95), (6, 5.26), (5.25, 5.95), (3.95, 5.95),
+                (3.2, 5.26), (2.5, 5.95), (.9, 5.95), (.25, 5.25), (.25, 4.7))
+        for x in (3, 8):
+            dx = .75 if x == 3 else -.75
+            polygon((x, 4.6), (x + 1, 4.6), (x + 1 + dx, 1.95), (x + dx, 1.95), ink=0)
     elif name == 'guild-book':
         # Bow the page edges toward the spine and leave the fold uninked.
         page = ((.45, 1.55), (1.9, 1.25), (3.25, 1.42), (4.35, 1.9),

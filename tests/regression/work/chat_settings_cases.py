@@ -56,7 +56,7 @@ blocked=false
 assert(not args.b.hidden({}) and args.b.hidden({flag=true}))
 reveal(false);assert(args.a.hidden() and args.b.hidden())
 assert(saved==core.db.profile)
-local expected={"windows","appearance","messages","visibility","whispers","guild","party"}
+local expected={"windows","appearance","messages","visibility","whispers","guild","party","trade"}
 local pages=options.args.chat.args
 local count=0
 for key,p in pairs(pages) do
@@ -66,7 +66,7 @@ for key,p in pairs(pages) do
     assert(child.type~="group" or child.inline,"Nested chat page under "..key)
   end
 end
-assert(count==7)
+assert(count==#expected)
 local function check(section,sub,a,b)
   local path=core:GetSettingsPath(section,sub)
   assert(#path==2 and path[1]==a and path[2]==b,table.concat(path,"/"))
@@ -85,6 +85,7 @@ check("whispers","routing","chat","whispers")
 check("whispers","preview","about","practice")
 check("guildChat",nil,"chat","guild")
 check("partyChat",nil,"chat","party")
+check("tradeChat",nil,"chat","trade")
 assert(pages.windows.args.inspector and not pages.windows.args.general)
 assert(not pages.messages.args.section1.args.iconTextureYOffset,"legacy offset still displayed")
 assert(options.args.about.args.practice.args.practice and options.args.about.args.practice.args.preview)
@@ -147,14 +148,14 @@ p.emojisEnabled=false
 assert(b.emoteStyle.hidden())
 local pages=options.args.chat.args
 local edge=pages.windows.args.inspector.args.edge.values
-for _,item in ipairs({pages.guild.args.collapse,pages.party.args.collapse,pages.whispers.args.visibility.args.collapse}) do
+for _,item in ipairs({pages.guild.args.collapse,pages.party.args.collapse,pages.trade.args.collapse,pages.whispers.args.visibility.args.collapse}) do
   assert(item.values.TOP==edge.TOP and item.values.BOTTOM==edge.BOTTOM, "collapse choices disagree across windows")
 end
 local v=pages.visibility.args
 -- A window keeps its name when switching from sizing to visibility.
 local idle=v.standardWindows.args
 local chooser=pages.windows.args.inspector.args.target.values()
-for id,label in pairs({main="General", messages="Whispers", guild="Guild", party="Party & Raid"}) do
+for id,label in pairs({main="General", messages="Whispers", guild="Guild", party="Party & Raid", trade="Trade"}) do
   assert(idle[id].name==label, id.." changes names in Visibility")
   assert(not chooser[id] or chooser[id]==label)
 end
@@ -162,7 +163,7 @@ assert(v.standardWindows.hidden())
 v.choose.func()
 assert(not v.standardWindows.hidden())
 local controls=visibleControls(options)
-for _,id in ipairs({"main","messages","guild","party"}) do
+for _,id in ipairs({"main","messages","guild","party","trade"}) do
   assert(controls["chat.visibility.standardWindows."..id]==idle[id].name)
 end
 v.choose.func()

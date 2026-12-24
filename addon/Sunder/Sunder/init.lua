@@ -51,6 +51,7 @@ Core:NewModule("Auctions")
 Core:NewModule("StunMeters")
 Core:NewModule("GuildChat")
 Core:NewModule("PartyChat")
+Core:NewModule("TradeChat")
 Core:NewModule("GroupAccess")
 
 -- Default settings

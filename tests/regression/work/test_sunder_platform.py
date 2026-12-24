@@ -62,7 +62,7 @@ for name, mask in masks.items():
 small_icons = (
     'detach', 'guild', 'party', 'raid', 'whispers', 'combat-log', 'unread',
     'left', 'right', 'reply', 'settings', 'inbox', 'pin', 'pin-filled',
-    'favorite', 'favorite-filled', 'guild-book',
+    'favorite', 'favorite-filled', 'guild-book', 'trade',
 )
 assert set(generator['SMALL_ICONS']) == set(small_icons)
 compact_masks = {}
@@ -84,6 +84,11 @@ for name in small_icons:
         assert generator['small_icon'](name).getchannel('A').tobytes() == alpha.tobytes(), name
 assert len({m.tobytes() for m in compact_masks.values()}) == len(small_icons)
 assert compact_masks['left'].transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes() == compact_masks['right'].tobytes()
+# The market stall has a solid awning and counter around an open window at 12px.
+market = compact_masks['trade'].getpixel
+assert min(market((6, y)) for y in (1, 4, 10)) > 165
+assert max(market((x, 7)) for x in range(4, 8)) < 55
+assert min(market((x, 7)) for x in (2, 9)) > 140
 # Both facing pages must stay readable across a clear fold at native size.
 book = compact_masks['guild-book'].getpixel
 for y in range(3, 9):

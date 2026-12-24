@@ -289,15 +289,39 @@ local cachedTimestampHex
 local cachedBlacklistSource
 local cachedBlacklistPhrases = {}
 
-local function normalizeBlacklistText(text)
-  text = text:gsub("|K.-|k", "")
+-- Protect typed pipes before matching WoW markup. Escape the prefix too so
+-- arbitrary input bytes survive the same one-pass decode as the literal pipes.
+local pipeEscapes = { ["\1\1"] = "\1", ["\1\2"] = "|" }
+
+-- Decode the original string once. Filter matching separates icons and
+-- ignores protected spans. Display text omits icons and marks protected spans.
+local function decodeChatMarkup(text, protected, image)
+  local escaped = text:find("||", 1, true)
+  if escaped then
+    text = text:gsub("\1", "\1\1"):gsub("||", "\1\2")
+  end
+  text = text:gsub("|K.-|k", protected)
   text = text:gsub("|H.-|h(.-)|h", "%1")
-  text = text:gsub("|A.-|a", " ")
-  text = text:gsub("|T.-|t", " ")
+  text = text:gsub("|A.-|a", image)
+  text = text:gsub("|T.-|t", image)
   text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+  text = text:gsub("|cn[%w_]+:", "")
   text = text:gsub("|r", "")
-  text = text:gsub("||", "|")
-  return text:lower():gsub("%s+", " "):match("^%s*(.-)%s*$")
+  if escaped then
+    text = text:gsub("\1[\1\2]", pipeEscapes)
+  end
+  return text
+end
+
+function TP:PlainMessageText(text)
+  if _G.canaccessvalue and not _G.canaccessvalue(text) or _G.issecretvalue and _G.issecretvalue(text) then
+    return "<protected>"
+  end
+  if type(text) == "string" then return decodeChatMarkup(text, "<protected>", "") end
+end
+
+local function normalizeBlacklistText(text)
+  return decodeChatMarkup(text, "", " "):lower():gsub("%s+", " "):match("^%s*(.-)%s*$")
 end
 
 local function getBlacklistPhrases()
@@ -389,7 +413,7 @@ function TP:IsMessageBlacklisted(text)
   if not Core.db.profile.messageBlacklistEnabled then
     return false
   end
-  if canaccessvalue and not canaccessvalue(text) then
+  if canaccessvalue and not canaccessvalue(text) or _G.issecretvalue and _G.issecretvalue(text) then
     return false
   end
   if type(text) ~= "string" or text == "" then

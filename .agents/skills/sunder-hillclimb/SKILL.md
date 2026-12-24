@@ -20,6 +20,10 @@ Start each request with the user's outcome and current authorization. Retain ear
 
 **Questions are interactive.** Resolve what the repo and conversation already answer. For a real product choice, missing authority or blocker, use `request_user_input_async` or the host's interactive equivalent with exactly one question. Explain what changes, recommend a choice when useful and allow a custom answer. Wait for the answer before dependent work. Continue independent checks. If no prompt tool exists, ask only that one question in its own conversational turn. Never send a list, repeat a settled decision or request routine iteration approval.
 
+## Inspect the rendered interface
+
+For every UI change, design review or UX audit, the coordinator and each assigned visual reviewer must **personally open and inspect the actual screenshots or images** for the surfaces they assess. The coordinator covers the entire requested scope, even when work is split across agents. Use the [visual review procedure](references/iteration.md#visual-review) for evidence, fixes and fresh comparisons. Apply it to read-only reviews using available images without expanding permission. State which views could not be seen and leave them visually unverified.
+
 ## Ground addon plans and changes
 
 Read [module invariants](../../../docs/AGENT_INVARIANTS.md). Trace the existing owner and all consumers before designing. Check the relevant Forever API and native UI implementation and compare a maintained popular addon addressing the same problem. Use the [research procedure](references/iteration.md#research-and-shared-ownership) in planning and recheck assumptions during execution. Prefer one tested owner, shared design primitives and thin adapters. Keep private data out of searches and logs.

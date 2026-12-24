@@ -8,7 +8,8 @@ local function withGuild(check)
     local oldSize, oldUnread, oldGuild = size.get(), g.unread, g.currentGuild
     local saved = core.db.char.guildChat
     local previous = saved and CopyTable(saved)
-    local history = core.db.char.guildRoomHistory
+    local history, snapshot = core.db.char.guildRoomHistory, core.db.char.guildVisit
+    local visit, reminders = g.guildVisit, g.guildReminders
     local guild, motd, count, member = GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo
     local groups, fetch = GetChatWindowMessages, C_GuildInfo and C_GuildInfo.GuildRoster
     local slot = FCF_GetNextOpenChatWindowIndex()
@@ -30,6 +31,8 @@ local function withGuild(check)
             return names[i], "Member", 2, 60, "Mage", "Ironforge", "", nil, i == 1, 0, "MAGE"
         end
         if C_GuildInfo then C_GuildInfo.GuildRoster = function() end end
+        core.db.char.guildRoomHistory, core.db.char.guildVisit = nil, nil
+        g.guildVisit, g.guildReminders = nil, nil
         size.set(nil, 16)
         g:Open(true)
         assertNotNil(g.frame, "Guild did not open")
@@ -38,7 +41,7 @@ local function withGuild(check)
         check(g, copy, function(text)
             notice = text
             g.room:LayoutHub()
-        end)
+        end, names)
     end)
     GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo = guild, motd, count, member
     GetChatWindowMessages = groups
@@ -52,7 +55,8 @@ local function withGuild(check)
     else
         core.db.char.guildChat = nil
     end
-    core.db.char.guildRoomHistory = history
+    core.db.char.guildRoomHistory, core.db.char.guildVisit = history, snapshot
+    g.guildVisit, g.guildReminders = visit, reminders
     if slot == 2 then SetChatWindowShown(2, false) end
     g.unread, g.currentGuild = oldUnread, oldGuild
     size.set(nil, oldSize)
@@ -163,5 +167,51 @@ test("Guild returns to latest and First new finds the first covered message", fu
         render()
         assertFalse(view.state.scrollAtBottom or g.firstNewButton:IsVisible())
         assertTrue(view.state.markedRow and view.state.markedRow.whisperSourceToken == first)
+    end)
+end)
+
+test("Guild Overview keeps a new member through alert cancellation and clears the change next visit", function()
+    withGuild(function(g, _, setNotice, names)
+        setNotice("")
+        assertNil(core.db.char.guildVisit)
+        g.guildBook:Click()
+        local drawer = g.infoDrawer
+        assertEquals(2, core.db.char.guildVisit.count)
+        assertEquals(0, #g.infoVisitRows)
+        drawer.chatBack:Click()
+
+        names[3] = "Kira Stonebrook"
+        g:RefreshRoster()
+        assertEquals(2, core.db.char.guildVisit.count)
+        g.guildBook:Click()
+        assertEquals(3, core.db.char.guildVisit.count)
+        assertEquals(1, #g.infoVisitRows)
+        local member
+        for _, row in ipairs(drawer.dashboardRows) do
+            if row:IsVisible() and row.spec.section == "visits" and row.spec.kind == "member" then
+                member = row
+                break
+            end
+        end
+        assertNotNil(member, "Missing new member in Overview")
+        assertEquals("New member", member.labels[2]:GetText())
+        member:Click()
+        local person = g:CardMember()
+        assertEquals(names[3], person.name)
+        assertTrue(drawer.remind:IsVisible() and not drawer.whisper:IsVisible())
+        assertEquals("Notify when online", drawer.remind:GetText())
+        drawer.remind:Click()
+        assertNotNil(g:HasGuildReminder(person))
+        assertEquals("Cancel alert", drawer.remind:GetText())
+        drawer.remind:Click()
+        assertNil(g:HasGuildReminder(person))
+        assertEquals("Notify when online", drawer.remind:GetText())
+
+        drawer.back:Click()
+        assertTrue(drawer.tabs[1].selected and drawer.chatBack:IsVisible())
+        assertEquals(1, #g.infoVisitRows)
+        drawer.chatBack:Click()
+        g.guildBook:Click()
+        assertEquals(0, #g.infoVisitRows)
     end)
 end)

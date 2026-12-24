@@ -7,7 +7,7 @@ local SEARCH_DEBOUNCE = 0.15
 local MAX_PAGE_SIZE = 200
 
 local function readable(value)
-  return not canaccessvalue or canaccessvalue(value)
+  return (not canaccessvalue or canaccessvalue(value)) and (not issecretvalue or not issecretvalue(value))
 end
 
 local function readNumber(value)
@@ -208,7 +208,7 @@ local function readHit(source, index, terms)
   end
   local plain = plainText(text)
   if not plain or plain == "" or not matchTerms(plain, terms)
-    or TextProcessing:IsMessageBlacklisted(plain) then return end
+    or TextProcessing:IsMessageBlacklisted(text) then return end
   if source.native then
     if Utils.frameReceipt then receipt = Utils.frameReceipt(source.native, index, count, text) end
     if source.native.GetPersonInfo then person = source.native:GetPersonInfo(index) end

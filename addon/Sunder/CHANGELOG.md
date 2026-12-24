@@ -1,5 +1,8 @@
 # Unreleased
 
+- Open Trade with `/sunder trade`. Search recent offers, compare linked items and open a whisper from a post. Each person gets one row. Repeats update the count without jumping ahead.
+- While Trade is open, accepted offers move out of General by default. Turn off **Move Trade messages to the board** in **Chat → Trade** to keep them in both places.
+- Guild **Overview** shows online favorites and changes since your last visit. Member cards can show recent guild messages and Trade offers. Choose **Notify when online** for a one-time alert this session.
 - Whisper notifications use the chat font and frame. Short replies fit on one line and longer previews wrap once.
 - A Battle.net notification shows your character favorite when Sunder can verify who sent it. Account favorites, histories and reply destinations stay separate.
 - Whispers filters, counts and conversation tabs follow title settings when matching chat. Names follow the member settings. Hovering or clicking keeps each font steady. Read tabs give the count space back to the name.

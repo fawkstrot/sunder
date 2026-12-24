@@ -63,7 +63,7 @@ for key,page in pairs(chatCategory.args) do
  assert(path[1]=="chat" and path[2]==key and not pages[page.order])
  pages[page.order]=page.name
 end
-assert(table.concat(pages,",")=="Windows,Appearance,Messages,Visibility,Whispers,Guild,Party & Raid")
+assert(table.concat(pages,",")=="Windows,Appearance,Messages,Visibility,Whispers,Guild,Party & Raid,Trade")
 assert(not options.args.chat_windows and not options.args.chat_whispers and not options.args.chat_appearance)
 assert(not chatCategory.args.resetFeature and not appearance.args.resetFeature)
 core.db.profile.whispers.headerFontSize=19;core.db.profile.whispers.mode="hub"

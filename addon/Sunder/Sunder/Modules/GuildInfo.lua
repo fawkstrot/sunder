@@ -4,7 +4,7 @@ local G=Core:GetModule("GuildChat")
 local function theme()return Core:GetModule("Whispers")end
 local function wm()return Core.Components.WindowManager end
 local function safe(value,limit)
-  if _G.canaccessvalue and not _G.canaccessvalue(value)then return ""end
+  if _G.canaccessvalue and not _G.canaccessvalue(value) or _G.issecretvalue and _G.issecretvalue(value)then return ""end
   return type(value)=="string" and value:sub(1,limit or 1024):gsub("|","||") or ""
 end
 -- Announcements are plain player text. Only Sunder's validated, visible web
@@ -152,9 +152,13 @@ function G:EnsureGuildInfo()
   panel:SetFrameLevel(self.room.hubContent:GetFrameLevel()+12)
   panel:EnableMouse(true);wm():StyleInsetPanel(panel,self.room)
   panel.title=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.title:SetJustifyH("LEFT");panel.title:SetWordWrap(false);panel.title:SetTextColor(.84,.87,.91)
+  panel.memberRule=panel:CreateTexture(nil,"ARTWORK")
+  panel.memberRule:SetColorTexture(.72,.48,.24,.48);panel.memberRule:SetHeight(1)
   panel.detail=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   panel.close=theme():IconButton(panel,"close",L("Close guild information"),function()self:CloseGuildInfo()end)
-  panel.back=theme():IconButton(panel,"left",L("Back to Members"),function()self:ReturnToMembers()end)
+  panel.back=theme():IconButton(panel,"left",function()
+    return self.directoryAnchor and self.directoryAnchor.tab=="overview" and L("Back to Overview") or L("Back to Members")
+  end,function()self:ReturnToMembers()end)
   local back=wm():CreateTextAction(panel,L("Back to chat"),function()self:CloseGuildInfo()end,true)
   panel.chatBack=back
   back.plate:Hide();back.indicator:Hide()
@@ -166,19 +170,32 @@ function G:EnsureGuildInfo()
   panel.body=child:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.body:SetJustifyH("LEFT");panel.body:SetWordWrap(true);panel.body:SetTextColor(.68,.72,.78)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel",function(_,delta)
-    scroll:SetVerticalScroll(math.max(0,math.min(math.max(0,child:GetHeight()-scroll:GetHeight()),scroll:GetVerticalScroll()-delta*28)))
+    local row=self.infoMode=="guild" and self.infoTab=="members" and self.infoDashboardSpecs and self.infoDashboardSpecs[1]
+    local position=scroll:GetVerticalScroll()
+    if row and row.kind=="member" then
+      position=(math.floor(position/row.height+.5)-delta)*row.height
+    else
+      position=position-delta*28
+    end
+    scroll:SetVerticalScroll(math.max(0,math.min(child:GetHeight()-scroll:GetHeight(),position)))
     wm():UpdateListScrollIndicator(scroll,child,true)
   end)
   panel.whisper=wm():CreateTextAction(panel,L("Whisper"),function()self:OpenWhisper(self:CardMember())end)
   panel.invite=wm():CreateTextAction(panel,L("Invite"),function()self:InviteMember(self:CardMember())end)
+  panel.remind=wm():CreateTextAction(panel,L("Notify when online"),function()self:ToggleGuildReminder(self:CardMember())end)
   panel.favorite=theme():IconButton(panel,"favorite",L("Favorite / unfavorite this person"),function()self:ToggleMemberFavorite(self:CardMember())end)
+  panel:SetScript("OnHide",function()
+    if self.infoMode and self.EndGuildVisit then self:EndGuildVisit(false) end
+    if self.infoMode=="member" and self.ResetMemberActivity then self:ResetMemberActivity()end
+  end)
   panel:Hide()
 end
 -- Resolve the active card by key. Each action checks its live slot exactly once,
 -- including when called directly from a roster row instead of this card.
 function G:CardMember()
   if self.infoMode~="member" or self.infoGuild~=self.currentGuild then return end
-  return self.infoMember and self.memberByName and self.memberByName[self.infoMember]
+  local person=self.infoMember and self.memberByName and self.memberByName[self.infoMember]
+  if person and person.guid==self.infoGuid then return person end
 end
 local function canInvite(member)
   if not member or not member.online or InCombatLockdown()then return false end
@@ -218,25 +235,31 @@ end
 function G:ShowGuildInfo()
   if not self.room then return end
   Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)
+  if self.infoMode=="member" and self.ResetMemberActivity then self:ResetMemberActivity()end
   self.infoTab="overview";self.directoryAnchor=nil
   self.infoMode="guild";self.infoMember=nil
   self:EnsureGuildInfo()
   self.infoDrawer.scroll:SetVerticalScroll(0)
   self:RoomContentChanged()
 end
-function G:ShowMemberCard(member)
+function G:ShowMemberCard(member,source)
   if not self:IsCurrentMember(member) then return end
   self:EnsureGuildInfo()
   local p=self.infoDrawer
-  if self.infoMode=="guild" and self.infoTab=="members" then
+  if self.infoMode=="guild" then
     local scroll=p.scroll:GetVerticalScroll()
-    local anchor={scroll=scroll,key=member.key}
-    for _,row in ipairs(p.dashboardRows)do
-      if row.spec and row.spec.key==member.key then anchor.offset=row.spec.top-scroll;break end
+    local anchor={scroll=scroll,key=member.key,tab=self.infoTab}
+    if not source then
+      for _,row in ipairs(p.dashboardRows or {})do
+        if row.spec and row.spec.key==member.key then source=row.spec;break end
+      end
+    end
+    if source and source.key==member.key then
+      anchor.offset=source.top-scroll;anchor.section=source.section
     end
     self.directoryAnchor=anchor
   end
-  self.infoMode="member";self.infoMember=member.key;self.infoGuild=self.currentGuild
+  self.infoMode="member";self.infoMember=member.key;self.infoGuid=member.guid;self.infoGuild=self.currentGuild
   p.scroll:SetVerticalScroll(0)
   self:RoomContentChanged()
   if not self:CanSend() then Core:GetModule("UIManager"):ReleaseMessageInput(self.frame) end
@@ -244,8 +267,9 @@ end
 function G:ReturnToMembers()
   local anchor=self.directoryAnchor
   if not anchor or self.infoGuild~=self.currentGuild then self:CloseGuildInfo();return end
+  if self.ResetMemberActivity then self:ResetMemberActivity()end
   self.directoryAnchor=nil
-  self.infoMode="guild";self.infoTab="members";self.infoMember=nil
+  self.infoMode="guild";self.infoTab=anchor.tab;self.infoMember=nil;self.infoGuid=nil
   self:RoomContentChanged()
   local p=self.infoDrawer
   -- The guild can change rank or presence while a card is open. Keep the
@@ -253,7 +277,7 @@ function G:ReturnToMembers()
   local scroll=anchor.scroll
   if anchor.offset then
     for _,spec in ipairs(self.infoDashboardSpecs or {})do
-      if spec.key==anchor.key then scroll=spec.top-anchor.offset;break end
+      if spec.key==anchor.key and spec.section==anchor.section then scroll=spec.top-anchor.offset;break end
     end
   end
   p.scroll:SetVerticalScroll(math.max(0,math.min(scroll,p.child:GetHeight()-p.scroll:GetHeight())))
@@ -262,7 +286,10 @@ end
 function G:ToggleGuildInfo()
   if self.infoMode=="guild"then self:CloseGuildInfo()else self:ShowGuildInfo()end
 end
-function G:DismissGuildInfo(changedGuild)
+function G:DismissGuildInfo(changedGuild,confirmedGuild)
+  if self.EndGuildVisit then self:EndGuildVisit(changedGuild,confirmedGuild)end
+  if self.ResetMemberActivity then self:ResetMemberActivity()end
+  self.infoGuid=nil
   self.infoMode=nil;self.infoMember=nil;self.infoGuild=nil;self.directoryAnchor=nil
   if self.infoDrawer then self.infoDrawer:Hide()end
   if changedGuild then
@@ -284,11 +311,66 @@ function G:CloseGuildInfo()
     self:SelectInput()
   end
 end
+-- The activity provider emits at most two headings and three excerpts each.
+-- Separate regions keep timestamps aligned even when a message wraps.
+local function layoutActivity(self,p,person,top,size)
+  if not person and not p.activityCount then return top end
+  local labels=p.activityLabels or {}
+  p.activityLabels=labels
+  local used,width=0,p.body:GetWidth()
+  local function place(value,kind,left)
+    used=used+1
+    local label=labels[used]
+    if not label then
+      label=p.child:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
+      labels[used]=label
+    end
+    local w=math.max(1,width-left)
+    if kind=="heading" then
+      wm():ApplyWindowTitle(label)
+      label:SetTextColor(.95,.78,.46)
+    elseif kind=="time" then
+      local font=math.min(wm():MemberDetailSize(),size-1)
+      wm():ApplyMemberFont(label,font)
+      label:SetTextColor(.63,.68,.74)
+      label:SetText(value)
+      w=math.min(w*.32,math.max(4*font,wm():TextWidth(label,value,font)+2))
+    else
+      self:StyleGuildText(label)
+      label:SetTextColor(.88,.9,.94)
+    end
+    label:ClearAllPoints();label:SetPoint("TOPLEFT",left,-top)
+    label:SetJustifyH("LEFT");label:SetJustifyV("TOP");label:SetWordWrap(true)
+    if label.SetNonSpaceWrap then label:SetNonSpaceWrap(true)end
+    label:SetWidth(w);label:SetHeight(0);label:SetText(value);label:Show()
+    label:SetHeight(math.max(1,label:GetStringHeight()))
+    return label
+  end
+  if person and self.AddMemberActivity then
+    self:AddMemberActivity(person,function(heading,excerpts)
+      top=top+math.max(12,size)
+      top=top+place(safe(heading),"heading",0):GetHeight()
+      for line in safe(excerpts,4096):gmatch("[^\n]+") do
+        top=top+5
+        -- GuildActivity normalizes body whitespace before adding two spaces
+        -- between the localized age and message. Older lines may omit age.
+        local age,body=line:match("^(.-)  (.+)$")
+        local time=age and place(age,"time",0)
+        local post=place(body or line,"message",time and time:GetWidth()+8 or 0)
+        top=top+math.max(post:GetHeight(),time and time:GetHeight() or 0)
+      end
+    end)
+  end
+  for i=used+1,p.activityCount or 0 do labels[i]:Hide();labels[i]:SetText("") end
+  p.activityCount=used>0 and used or nil
+  return top
+end
 function G:RefreshGuildInfo()
   if not self.infoMode or not self.infoDrawer then return end
   local p=self.infoDrawer;local person=self:CardMember();local lines={}
   local function section(label,value)
-    value=safe(value,4096);if value~=""then lines[#lines+1]="|cffc0c7d0"..label.."|r\n"..value end
+    value=safe(value,4096)
+    if value~="" then lines[#lines+1]="|cffbba47c"..safe(label).."|r  ·  "..value end
   end
   if self.infoMode=="member"then
     if not self:IsCurrentMember(person) then person=nil end
@@ -296,22 +378,37 @@ function G:RefreshGuildInfo()
     p.title:SetText(person and wm():FormatPersonName(safe(person.name),person) or L("Member unavailable"))
     wm():StylePersonDetail(theme(),p.detail,person,nil,wm():MemberDetailSize())
     if person then
-      section(L("Status"),person.online and L("Online") or L("Offline"))
-      section(L("Zone"),person.zone);section(L("Guild rank"),person.rank)
+      local status=person.online and "|cff87c999"..L("Online") or "|cffafb6c2"..L("Offline")
+      lines[1]=status.."|r"..(person.online and person.zone~="" and person.zone and "  ·  "..safe(person.zone) or "")
+      section(L("Guild rank"),person.rank)
       if Core.db.profile.guildChat.publicNotes then section(L("Public note"),person.note)end
     else section(L("Roster changed"),L("This member is no longer in the current guild roster."))end
   else
-    self:RefreshGuildDashboard();return
+    if p.activityLabels then layoutActivity(self,p,nil,0)end
+    p.memberRule:Hide();p.remind:Hide();self:RefreshGuildDashboard();return
   end
   p.back:SetShown(self.directoryAnchor~=nil)
-  p.whisper:SetShown(self.infoMode=="member");p.invite:SetShown(self.infoMode=="member");p.favorite:SetShown(self.infoMode=="member")
+  local online=person and person.online or false
+  p.whisper:SetShown(online);p.invite:SetShown(online);p.favorite:SetShown(person~=nil)
+  p.remind:SetShown(person~=nil and not online)
+  if person and not online then
+    local active=self:HasGuildReminder(person)
+    p.remind:SetText(active and L("Cancel alert") or L("Notify when online"))
+    wm():LayoutTextActionLabel(p.remind)
+  end
+  p.favorite:ClearAllPoints()
+  p.favorite:SetPoint("LEFT",online and p.invite or p.remind,"RIGHT",6,0)
   p.whisper:SetEnabled(person and person.online and not InCombatLockdown() or false)
   p.invite:SetEnabled(canInvite(person))
   p.favorite:SetEnabled(person~=nil);wm():SetActionSelected(p.favorite,self:IsMemberFavorite(person),"favorite")
-  p.body:SetText(table.concat(lines,"\n\n"));self:StyleGuildText(p.body)
+  p.body:SetText(table.concat(lines,"\n"))
+  local size=self:StyleGuildText(p.body)
+  p.body:SetTextColor(.84,.87,.91)
+  if p.body.SetSpacing then p.body:SetSpacing(5) end
   p.body:SetJustifyH("LEFT");p.body:SetJustifyV("TOP");p.body:SetWordWrap(true);p.body:SetHeight(0)
   local textHeight=math.max(1,p.body:GetStringHeight())
-  p.body:SetHeight(textHeight);p.child:SetHeight(textHeight+8)
+  p.body:SetHeight(textHeight)
+  p.child:SetHeight(layoutActivity(self,p,person,textHeight,size)+8)
   p.scroll:SetVerticalScroll(math.max(0,math.min(p.scroll:GetVerticalScroll(),p.child:GetHeight()-p.scroll:GetHeight())))
   wm():UpdateListScrollIndicator(p.scroll,p.child,true)
 end
@@ -333,18 +430,25 @@ local function layoutMember(self,p,width,pad,size)
   wm():ApplyMemberFont(p.detail,wm():MemberDetailSize())
   local buttonHeight=math.max(24,size+6)
   local footer=pad+buttonHeight+4
-  local top=pad+nameHeight+detailHeight+4
+  local top=pad+nameHeight+detailHeight+12
+  p.memberRule:ClearAllPoints();p.memberRule:SetPoint("TOPLEFT",pad,-top+6)
+  p.memberRule:SetPoint("TOPRIGHT",-pad,-top+6);p.memberRule:Show()
   p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-top);p.viewport:SetPoint("BOTTOMRIGHT",-pad,footer)
   p.child:SetWidth(math.max(1,width-pad*2))
   p.body:ClearAllPoints();p.body:SetPoint("TOPLEFT");p.body:SetWidth(math.max(1,width-pad*2-wm():ScrollRightInset(0)))
-  local cell=math.max(1,(width-pad*2-32)/2)
+  local available=math.max(1,width-pad-math.max(24,pad)-30)
+  local function measure(button)
+    local label=button:GetFontString()
+    self:StyleGuildText(label,button)
+    wm():LayoutTextActionLabel(button)
+    return wm():TextWidth(label,button:GetText(),size)+28
+  end
+  local cell=math.max(1,math.min((available-4)/2,math.max(measure(p.whisper),measure(p.invite))))
+  p.remind:ClearAllPoints();p.remind:SetPoint("BOTTOMLEFT",pad,pad)
+  p.remind:SetSize(math.min(available,math.max(measure(p.remind),size*11)),buttonHeight)
   p.whisper:ClearAllPoints();p.whisper:SetPoint("BOTTOMLEFT",pad,pad);p.whisper:SetSize(cell,buttonHeight)
   p.invite:ClearAllPoints();p.invite:SetPoint("LEFT",p.whisper,"RIGHT",4,0);p.invite:SetSize(cell,buttonHeight)
-  p.favorite:ClearAllPoints();p.favorite:SetPoint("BOTTOMRIGHT",-pad,pad);p.favorite:SetSize(24,buttonHeight)
-  for _,button in ipairs({p.whisper,p.invite})do
-    self:StyleGuildText(button:GetFontString(),button)
-    wm():LayoutTextActionLabel(button)
-  end
+  p.favorite:SetSize(24,buttonHeight)
 end
 
 function G:LayoutGuildInfo(sidebar,top,height)
@@ -377,9 +481,13 @@ function G:LayoutGuildInfo(sidebar,top,height)
     p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",pad,-inset)
     p.title:SetPoint("TOPRIGHT",back,"TOPLEFT",-6,0)
     p.title:SetHeight(line);p.title:SetJustifyH("LEFT")
-    p.title:SetText(safe(name)~="" and safe(name) or L("Guild info"))
-    self:LayoutGuildDashboard(width,pad,size,inset+line+(inset>0 and 2 or 0))
+    p.guildName=safe(name)
+    if p.guildName=="" then p.guildName=L("Guild info")end
+    p.title:SetText(p.guildName)
+    local nextTop=self.LayoutGuildIdentity and self:LayoutGuildIdentity(p,width,pad,inset,line,back)
+    self:LayoutGuildDashboard(width,pad,size,nextTop or inset+line+(inset>0 and 2 or 0))
   else
+    if self.HideGuildIdentity then self:HideGuildIdentity(p)end
     layoutMember(self,p,width,math.min(pad,math.max(0,math.floor((p:GetHeight()-130)/2))),size)
   end
   self:RefreshGuildInfo()

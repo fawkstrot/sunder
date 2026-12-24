@@ -8,12 +8,11 @@ root = Path(os.environ["SUNDER_ADDON_ROOT"]) / "Sunder" / "Modules"
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute("""
 Search={}; Processing={}
-Core={Libs={},db={char={}}}
+Core={Libs={},db={char={},profile={messageBlacklistEnabled=true,messageBlacklist="blocked needle",scrollbackLines=500}}}
 function Core:GetModule(name)
   if name=="ChatCopy" then return Search end
   if name=="TextProcessing" then return Processing end
 end
-function Processing:IsMessageBlacklisted(text) return text=="blocked needle" end
 Utils={}
 function Utils.frameReceipt(frame,index) return frame.lines[index].receivedAt end
 function Utils.framePerson(frame,index) return frame.lines[index] end
@@ -35,7 +34,7 @@ function native(lines)
   return frame
 end
 """)
-for name in ("ChatCopy.lua", "MessageSearch.lua"):
+for name in ("ChatCopy.lua", "MessageSearch.lua", "TextProcessing.lua"):
     lua.execute((root / name).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
 lua.execute("""
 local view, count, page
@@ -45,6 +44,35 @@ local function search(request)
   Search:SearchMessages(request,result)
   assert(view==nil,"search completed synchronously inside the input event")
 end
+
+local mixed={{"WTS ||cnblocked needle: item"},{"||Tblocked needle||t"},{"||Hblocked needle||h[x]||h"},
+  {"|cnIQ2:|Hitem:7|h[Ore]|h|r"},{"Keep ||Tliteral||t in text"}}
+local sample=native(mixed)
+for _,request in ipairs({{scope="window",frame=sample},{scope="archive",archive={lines=mixed}}}) do
+  search(request);drain()
+  assert(count==2,"a hidden line appeared in search")
+  assert(view[1].text=="Keep |Tliteral|t in text" and view[2].text=="[Ore]","search changed plain text")
+end
+local copied
+function Core:Localize(s) return s end
+function Search.GetFrameLabel() return "Guild" end
+function Search:ShowText(_,text) copied=text end
+Search:Show(sample)
+assert(copied=="[Ore]"..string.char(10).."Keep |Tliteral|t in text",copied)
+Search:Show(native({mixed[1],mixed[2],mixed[3]}))
+assert(copied=="This chat tab has no messages to copy.","all-filtered chat reported a length error")
+Search:Show(native({{string.rep("a",60001)}}))
+assert(copied:find("60,000",1,true),"oversized line lost its warning")
+assert(Search.PlainMessageText("|Kprivate|k")=="<protected>" and Search.PlainMessageText("secret needle")=="<protected>")
+function issecretvalue(value) return value=="classified" end
+assert(Search.PlainMessageText("classified")=="<protected>")
+Search:Show(native({{"classified"}}))
+assert(copied=="<protected>")
+search({scope="window",frame=native({{"classified"}})});drain()
+assert(count==0 and #view==0,"unreadable value was indexed for search")
+issecretvalue=nil
+assert(Search.PlainMessageText("a||||b "..string.char(1,2).."||x")=="a||b "..string.char(1,2).."|x")
+assert(mixed[1][1]=="WTS ||cnblocked needle: item")
 
 local lines={}
 for index=1,451 do lines[index]={"needle "..index,receivedAt=index} end

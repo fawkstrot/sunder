@@ -570,6 +570,13 @@ local function createView()
     backgroundFadeLeftPercent=true, backgroundFadeRightPercent=true, tabHighlightTextColor=true,
     windowMinWidth=true, windowMinHeight=true, whispers=true}
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function(key)
+    if key == "messageBlacklist" and root:IsShown() and view.context then
+      ChatCopy:CancelSearch()
+      view.returnPage = nil
+      search(view, 1)
+      layout(view)
+      return
+    end
     if themeKeys[key] and root:IsShown() then layout(view) end
   end)
   return view

@@ -22,7 +22,61 @@ The header close button hides the room while retaining its native recipient and 
 - Outside combat, unlock Guild and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Guild remembers separate roster widths in the main window and its floating window.
 - Short windows compact the roster. Choose **Show members** to make room for it. Clicking the member count on a collapsed header restores the room and reveals the roster.
 
-Officer notes are discarded at the API boundary and never stored. Roster/note caches are session-only. No automatic roster editing, invitations, inspect requests or messages occur.
+Officer notes are discarded at the API boundary and never stored. The live roster and public notes stay in memory for the session. Overview saves a limited [roster snapshot](#since-your-last-visit). No automatic roster editing, invitations, inspect requests or messages occur.
+
+## Guild information and member cards
+
+Click the **open book** beside the guild name or choose **Show guild information** in the window menu. **More** opens a long message of the day. Chat keeps receiving messages while you read.
+
+### Overview
+
+The message of the day and **Guild information** come from separate fields in WoW. Guild information shows the guild’s public description when available. Click a recognized web address or Discord invite in either field to select it for **Ctrl+C**. Sunder checks the address and leaves your browser closed. The guild tabard appears when the client supplies it and there’s room. Your rank appears beside the guild name or below the tabs in a narrow view.
+
+Choose a name under **Online favorites** to open a card. **All favorites** opens Members with your starred guildmates, including those offline. Guild and Whispers share your stars on this character.
+
+### Since your last visit
+
+The first time you view Overview with a complete roster, Sunder saves a starting point quietly. On a later visit, look for newly listed members, promotions and the highest ten-level milestone each member crossed. **Show all** expands the first three results. Select a name for details. **Back to Overview** returns to the list.
+
+Sunder compares once per visit. Switching tabs inside Guild info or opening a card keeps the results. Hiding Guild info ends the visit. Background updates and incomplete rosters leave the saved comparison point alone.
+
+Each character keeps one snapshot for the current guild and realm, up to 10,000 members. It contains full character names, levels, rank names and rank positions. Notes, online status, character IDs and earlier snapshots stay out of it. A confirmed guild change or departure clears it.
+
+These are differences between two rosters. A rename can look like a new member. Sunder skips promotions when rank changes make the comparison uncertain. It cannot tell when a change happened or who left between visits.
+
+### Members
+
+- Click an online, offline or total count, a class or a location to see matching **Members**. Search the directory, switch between **Everyone**, **Online** and **Offline**, or use the star to narrow results to favorites. **My zone** shows online members in your current zone. Toggle it off to restore your previous location and presence filters. **Clear filters** resets the search and filters. Sort by name, level, rank or location. Click the same heading again to reverse the order.
+- Select a member to open a full-size card. **Back to Members** keeps your search, filters and sort order and returns to the same row position when the member still matches. Otherwise it restores the previous scroll position as far as the list allows.
+
+### Member cards and alerts
+
+Cards show available level, class, status, zone, rank and public note. Opening one sends nothing. Use the star to change a favorite. For online members, choose **Whisper** to open a conversation or **Invite** to invite them after a membership and permission check.
+
+For an offline member, choose **Notify when online**. Sunder checks the current roster entry and waits for a guild update confirming that character is online. You get one local message, even with the room closed. If WoW briefly loses the guild name, Sunder pauses the alert until it can confirm your guild. A brief return can go unnoticed between updates. No message goes to the member.
+
+Choose **Cancel alert** on the offline card to stop waiting. A confirmed departure, guild change, conflicting character ID, disabling Guild Chat, reloading or logging out also ends the alert.
+
+### Recent activity
+
+A card can show up to three short excerpts from each available source, with ages when known.
+
+- **Recent guild messages** uses incoming messages in this character’s [recent Guild recall](#recent-recall-and-bounded-work) when **Remember recent guild messages** is on. The separate long-term chat history never supplies these excerpts.
+- **Recent Trade offers** uses this session’s Trade board when enabled. Hidden sellers are excluded. Offers expire 15 minutes after their last appearance and can drop off sooner as the board fills.
+
+Cards honor **Hide messages by phrase** under **Chat → Messages**. A matching message drops out of the card without being deleted from saved recall. When a new line pushes an older one out of recall, an open card updates even if someone else sent the new message.
+
+Guildmates can use ordinary WoW chat without installing Sunder. Cards add no history of their own. Sunder matches full character names and rejects known character ID conflicts. Saved recall and roster snapshots omit those IDs. After a reload, Sunder can associate older messages or roster changes with a different character using the same full name.
+
+### Catch up after reading Guild info
+
+**Back to chat** counts incoming guild messages you missed while chat was covered. Returning to visible chat clears the room count. If you were following the latest messages, you return to the bottom. Choose **First new** beside the book to read from the first missed message still available.
+
+If you were reading older messages, you keep your place. The count beside **Jump to latest** tracks arrivals since you scrolled up, independently of the room count. Use **First new** there to resume at the divider or **Jump to latest** to go straight to the bottom.
+
+### Chat roster filters
+
+Member rows now use name plus level/class only, with subtle 1 px separators. Rank/public notes remain in cards and hover tooltips. Compact Online (All when offline display is enabled), Zone and Favorites filters combine with search; Favorites includes offline favorites. Favorites share the per-character Whispers contact store; starring or unstarring here updates Whispers and vice versa, including people without an open conversation. Zone uses native local zone information, not location queries. Filters/drawer state are session-only.
 
 ## Recent recall and bounded work
 
@@ -30,7 +84,7 @@ Guild recall is independent from Whispers archives. Up to 200 recent GUILD messa
 
 This is recent local recall, not retrieval of guild messages sent while offline. WoW writes the in-memory database to SavedVariables on normal reload/logout; it is not a crash-proof disk journal.
 
-Roster events are coalesced over 0.2 seconds, native refresh requests are throttled to ten seconds, and scans yield after 100 members. The scan cap is 10,000 members. Sorting/filtering use the completed cache; only the visible row pool is rendered (a hard cap of 256 controls, with only viewport rows shown; maximized/tall layouts can display more than forty rows). One room shell and roster pool are reused across native-slot replacement. Event-driven scans keep the member count current while the header is visible or the room is minimized to a tab. Closing the room stops scans. There is no roster polling ticker or idle roster OnUpdate. The dedicated continuous backdrop also parks the legacy gap-background frame driver; it is restored when the window returns to ordinary chat layout or its renderer is reused. New room rows receive full-surface coverage on creation. Existing Sunder rendering and movement animations retain their own bounded lifecycle.
+Roster events are coalesced over 0.2 seconds, native refresh requests are throttled to ten seconds, and scans yield after 100 members. The scan cap is 10,000 members. Sorting/filtering use the completed cache; only the visible row pool is rendered (a hard cap of 256 controls, with only viewport rows shown; maximized/tall layouts can display more than forty rows). One room shell and roster pool are reused across native-slot replacement. Event-driven scans keep the member count current while the header is visible or the room is minimized to a tab. Closing the room stops routine roster scans. Pending alerts still check watched entries on roster updates and can share a batched search when members move. There is no roster polling ticker or idle roster OnUpdate. The dedicated continuous backdrop also parks the legacy gap-background frame driver; it is restored when the window returns to ordinary chat layout or its renderer is reused. New room rows receive full-surface coverage on creation. Existing Sunder rendering and movement animations retain their own bounded lifecycle.
 
 ## Message-area clicks
 
@@ -108,28 +162,6 @@ Player identity details: rows show name and a smaller muted class-colored level/
 
 The message of the day appears above chat only when available. Guild Chat omits login announcements from the transcript and recent recall. Native history stays intact.
 
-## Guild information and member cards
-
-Click the **open book** beside the guild name or choose **Show guild information** in the window menu. The message of the day above chat takes up to two lines. When it runs longer, **More** opens the full announcement in **Overview**.
-
-**Overview** and **Members** use the full room below the title bar. Guild chat keeps receiving messages in the background.
-
-- **Overview** shows the message of the day, public guild information and your rank when available. Click a recognized web address or Discord invite in either text to select it for **Ctrl+C**. Sunder checks the link against the displayed address and leaves your browser closed.
-- Click an online, offline or total count, a class or a location to see matching **Members**. Search the directory, switch between **Everyone**, **Online** and **Offline**, or use the star to narrow results to favorites. **My zone** shows online members in your current zone. Toggle it off to restore your previous location and presence filters. **Clear filters** resets the search and filters. Sort by name, level, rank or location. Click the same heading again to reverse the order.
-- Select a member to open a full-size card. **Back to Members** keeps your search, filters and sort order and returns to the same row position when the member still matches. Otherwise it restores the previous scroll position as far as the list allows.
-
-A card opened from the chat roster sits beside chat when there’s room and covers it in narrow windows. Cards show available level, class, status, zone, rank and public note. Opening one sends nothing. Choose **Whisper**, **Invite** or **Favorite** to act on that member. Sunder checks current membership and invite permissions before inviting.
-
-### Catch up after reading Guild info
-
-**Back to chat** counts incoming guild messages you missed while chat was covered. Returning to visible chat clears the room count. If you were following the latest messages, you return to the bottom. Choose **First new** beside the book to read from the first missed message still available.
-
-If you were reading older messages, you keep your place. The count beside **Jump to latest** tracks arrivals since you scrolled up, independently of the room count. Use **First new** there to resume at the divider or **Jump to latest** to go straight to the bottom.
-
-### Chat roster filters
-
-Member rows now use name plus level/class only, with subtle 1 px separators. Rank/public notes remain in cards and hover tooltips. Compact Online (All when offline display is enabled), Zone and Favorites filters combine with search; Favorites includes offline favorites. Favorites share the per-character Whispers contact store; starring or unstarring here updates Whispers and vice versa, including people without an open conversation. Zone uses native local zone information, not location queries. Filters/drawer state are session-only.
-
 ## Shared people-list behavior — 2026-11-13
 
 Guild and Whispers now use the same compact row component and balanced vertical spacing. Favorite and pin actions remain visible on the right even when the row is not selected; active states use filled artwork. Guild pins persist per character/current guild, capped at 200; favorites persist in the shared per-character contact store. Ordering is pinned favorites, favorites, other pinned members, then the usual online/rank/name order; filters/search still apply and no extra groups are inserted. Clicking actions does not open a card or send anything. The member count on a collapsed header restores the room, reveals the list and closes a covering Info drawer.
@@ -145,9 +177,9 @@ The shared TextProcessing label adapter removes the redundant native channel lab
 
 Guild recall stores each available original receipt time. Native entries with a client-clock timestamp are converted to wall time using their age. Reopening, reflowing or saving a room again preserves that time. Older records with no recoverable receipt time show their text without an added timestamp.
 
-GuildDashboard.lua owns the session-only dashboard model, controls and virtualized content. It caches roster aggregates, renders only viewport rows and does not add an idle update loop. Directory filters do not alter the live roster search or saved preferences. Recycled rows resolve current member/guild identity before opening a card; selection never whispers or invites automatically. Officer notes are never read or displayed. Shared surfaces remain visible beneath the dashboard, including edge fades and zero-opacity settings.
+GuildVisits.lua owns the saved comparison point. GuildDashboard.lua owns the dashboard controls and virtualized content. It caches roster aggregates, renders only viewport rows and does not add an idle update loop. Directory filters do not alter the live roster search or saved preferences. Recycled rows resolve current member/guild identity before opening a card; selection never whispers or invites automatically. Officer notes are never read or displayed. Shared surfaces remain visible beneath the dashboard, including edge fades and zero-opacity settings.
 
-Guild Info scroll content is nested inside an explicit clipped viewport, shared by the dashboard and member-card body. Partially visible pooled rows must remain clipped at both viewport edges. Overview count cards explicitly support two lines rather than inheriting single-line action text.
+Guild Info scroll content is nested inside an explicit clipped viewport, shared by the dashboard and member-card body. Partially visible pooled rows must remain clipped at both viewport edges. Overview places each count beside its single-line label.
 
 Click **Guild** beside General to show Guild Chat in the main window, even when the name is dim. Guild Chat must be enabled and you must belong to a guild. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows unread messages in gold. Hover for online and offline totals. Right-click the bubbles for the full room list.
 
@@ -155,4 +187,4 @@ Choose **Pop out room** to float Guild Chat. To put it back on the row, click th
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 
-Dashboard sections use a title/caption hierarchy and whitespace rather than full-width rules. Overview places Class presence and Where members are side by side when typography and width permit, stacking them in narrow windows. Presence bars show online members divided by each class total; offline-only classes are quieter. Location rows show up to three class-colored member names and a remaining count, with click-through to the full filtered directory. Summary controls separate larger values from small captions. Members adds a contextual result count and subtle alternating rows. All scrolling remains clipped and pooled.
+A single bronze divider separates the announcement from the sections below it. Headings and spacing separate those sections. Overview places Class presence and Where members are side by side when typography and width permit, stacking them in narrow windows. Presence bars show the online fraction of each class. Offline-only classes are quieter. Location rows show up to three class-colored member names and a remaining count, with click-through to the full filtered directory. Members adds a contextual result count and subtle alternating rows. All scrolling remains clipped and pooled.

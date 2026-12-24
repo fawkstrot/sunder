@@ -75,9 +75,12 @@ function Manager:DeferNativeDraft(editor,finish)
   waitForCombat(self)
 end
 
-local function deferAction(host,run)
-  Manager.pendingRoomAction={profile=Core.db.profile,host=host,run=run}
-  waitForCombat(Manager)
+function Manager:DeferRoomAction(host,run,owner)
+  -- A later action for this host must resolve against its current shape,
+  -- without first replaying an older Minimize or Pop out on the same hub.
+  if host and self.pendingTabStates then self.pendingTabStates[host]=nil end
+  self.pendingRoomAction={profile=Core.db.profile,host=host,run=run,owner=owner}
+  waitForCombat(self)
 end
 
 function Manager:RefreshRoomTabBody()
@@ -110,7 +113,7 @@ function Manager:RefreshRoomTabBody()
     host.dockWasHidden=nil
     local controller=host.roomController
     if controller then
-      if controller:IsRoomConversationVisible() then controller:AcknowledgeMessages() end
+      if controller.AcknowledgeMessages and controller:IsRoomConversationVisible() then controller:AcknowledgeMessages() end
     elseif host.selected then
       local whispers=Core:GetModule("Whispers")
       if whispers:IsReading(host.selected) then whispers:MarkRead(host.selected);whispers:UpdateBadges() end
@@ -157,7 +160,7 @@ function Manager:LeaveRoomTab(afterCombat)
   local host=self.activeRoomTab
   if not host then return end
   if InCombatLockdown() then
-    deferAction(host,function()
+    Manager:DeferRoomAction(host,function()
       if self.activeRoomTab~=host then return end
       self:LeaveRoomTab()
       if afterCombat then afterCombat() end
@@ -185,6 +188,10 @@ end
 function Manager:SetTabMinimized(host,value)
   if not host or not host.hub or value and (host.previewActive or host.isolatedRoom) then return end
   if InCombatLockdown() then
+    local action=self.pendingRoomAction
+    if action and (action.host==host or action.owner and action.owner==host.roomController) then
+      self.pendingRoomAction=nil
+    end
     self.pendingTabStates=self.pendingTabStates or {};self.pendingTabStates[host]=not not value
     waitForCombat(self);return
   end
@@ -223,7 +230,7 @@ function Manager:SelectRoomTab(host,skipInput)
   self:CancelRoomSelection()
   if InCombatLockdown() then
     local settings=host:HubSettings()
-    deferAction(host,function()
+    Manager:DeferRoomAction(host,function()
       if host:HubSettings()==settings then self:SelectRoomTab(host,skipInput) end
     end)
     return false
@@ -256,7 +263,7 @@ function Manager:SelectRoomTab(host,skipInput)
   refreshDock(self)
   local controller=host.roomController
   if controller then
-    if controller:IsRoomConversationVisible() then controller:AcknowledgeMessages() end
+    if controller.AcknowledgeMessages and controller:IsRoomConversationVisible() then controller:AcknowledgeMessages() end
     if not skipInput then controller:SelectInput() end
   elseif host.selected and not skipInput then
     Core:GetModule("Whispers"):SelectConversation(host.selected,false)
@@ -285,11 +292,14 @@ local function rooms(manager,includeOpen)
     if not includeOpen and isOpen(host) then return end
     list[#list+1]={id=id,host=host,controller=controller,group=group}
   end
-  local guild,party=controllers.guild,controllers.party
+  local guild,party,trade=controllers.guild,controllers.party,controllers.trade
   if guild and guild:CanOpenRoom() then add("guild",guild.room,guild) end
   local showWhispers=whispers:Settings().enabled
   if showWhispers then add("whispers",whispers) end
   if party and party:IsRoomEnabled() then add("party",party.room,party) end
+  if trade and trade:IsRoomEnabled() and (includeOpen or trade.room and trade.room.tabMinimized or trade:HasRecentOffers()) then
+    add("trade",trade.room,trade)
+  end
   if showWhispers then
     for _,group in ipairs(whispers:WorkspaceGroups()) do
       local host=whispers.workspaces and whispers.workspaces[group.id]
@@ -347,6 +357,7 @@ end
 
 local function tabLabel(room)
   if room.group then return room.group.name,room.group.name end
+  if room.id=="trade" then return L("Trade"),L("Open Trade") end
   if room.id=="guild" then return L("Guild"),L("Open Guild Chat") end
   if room.id=="party" then
     if room.controller.raid then return L("Raid"),L("Open Party Chat for your raid") end
@@ -360,7 +371,7 @@ end
 local function openRoom(id,host,controller,saved)
   if InCombatLockdown() then
     Manager:CancelRoomSelection()
-    deferAction(host,function()openRoom(id,host,controller,saved)end)
+    Manager:DeferRoomAction(host,function()openRoom(id,host,controller,saved)end,controller)
     return
   end
   for _,room in ipairs(rooms(Manager,true)) do

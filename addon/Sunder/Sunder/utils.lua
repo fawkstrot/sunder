@@ -166,12 +166,17 @@ function Utils.restoreChatLine(frame,line)
     entry.serverTime=receipt
     entry.sunderUndated=not receipt or nil
   end
-  if after>before or entry and entry~=previous then Utils.trackReceipt(frame,line[1],receipt,true,{sender=line.sender,classFile=line.classFile,battleNetCharacter=line.battleNetCharacter}) end
+  local person
+  if after>before or entry and entry~=previous then
+    person={sender=line.sender,classFile=line.classFile,battleNetCharacter=line.battleNetCharacter}
+    Utils.trackReceipt(frame,line[1],receipt,true,person)
+  end
   if pending and #pending>count then
     pending[#pending].receivedAt=receipt
     pending[#pending].sender,pending[#pending].classFile=line.sender,line.classFile
     pending[#pending].battleNetCharacter=line.battleNetCharacter
   end
+  return person
 end
 
 -- A reminder is advisory and appears at most once per store per login.

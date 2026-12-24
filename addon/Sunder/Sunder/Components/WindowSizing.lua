@@ -2,7 +2,7 @@ local Core, Constants, Utils = unpack(select(2, ...))
 local Manager = Core.Components.WindowManager
 -- Keep names stable across the inspector and idle preferences, including
 -- disabled rooms that cannot currently be used as matching targets.
-local names = {main="General", messages="Whispers", guild="Guild", party="Party & Raid"}
+local names = {main="General", messages="Whispers", guild="Guild", party="Party & Raid", trade="Trade"}
 Manager.standardWindowNames = names
 local function label(text) return Core.Localize and Core:Localize(text) or text end
 
@@ -33,7 +33,7 @@ function Manager:SizeWindows()
         nil, "workspace:"..group.id, whispers)
     end
   end
-  for _, id in ipairs({"guild", "party"}) do
+  for _, id in ipairs({"guild", "party", "trade"}) do
     local controller = self.chatRooms and self.chatRooms[id]
     if controller and controller:IsRoomEnabled() then
       local settings, state = controller:RoomGeometry()
