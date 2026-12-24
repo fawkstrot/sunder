@@ -23,5 +23,5 @@
 ## 3. Verify and deliver
 
 - [x] Inspect fresh private simulator captures of actual standalone and Ellesmere windows in compact and ordinary states. Compare Guild navigation, roster, castle, cold Party, active mark, actions and overflow against pre-fix views. Open the whole image first. Replay an Ellesmere position callback after returning a room to General. Check both rails, the filters and the next floating position. Require the same visual review independently.
-- [ ] Update current user and developer guidance, changelog, test map and context. Run focused and full regression checks, named simulator tests, smoke comparisons with a no-addon control and frozen whole-change review. Do not assume simulator results prove real client timing.
-- [ ] Keep only reviewed gains. Verify both local packages, inspect the dry run and back up and install the matching build on Forever. Confirm source, backup and installed hashes. No gameplay input, remote publication or branch merge.
+- [x] Update current user and developer guidance, changelog, test map and context. Run focused and full regression checks, named simulator tests, smoke comparisons with a no-addon control and frozen whole-change review. Do not assume simulator results prove real client timing.
+- [x] Keep only reviewed gains. Verify both local packages, inspect the dry run and back up and install the matching build on Forever. Confirm source, backup and installed hashes. No gameplay input, remote publication or branch merge.
