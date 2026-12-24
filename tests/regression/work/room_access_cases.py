@@ -30,6 +30,16 @@ W:CloseMessages();G:CloseRoom();Party:CloseRoom()
 wm:RefreshMinimizedTabs()
 local shortcut=assert(wm.roomShortcut)
 local buttons=assert(wm.roomLaunchers,"closed windows have no return path")
+local function hiddenTabs(unread,...)
+  local hidden=assert(ui.dock.hiddenRoomTabs,"dock did not report omitted room tabs")
+  local names={}
+  for i,t in ipairs(hidden)do names[i]=t.roomID end
+  assert(#hidden==select("#",...),"unexpected omitted tabs: "..table.concat(names,","))
+  for i,button in ipairs({...}) do
+    assert(hidden[i]==button and not button:IsShown(),"wrong omitted tab at "..i..", expected "..button.roomID)
+  end
+  assert(shortcut.unreadCount==unread,"General counted the wrong hidden messages")
+end
 assert(not buttons.whispers or not buttons.whispers:IsShown(),"empty Whispers left a shortcut")
 assert(buttons.party:IsVisible(),"Party must remain available without a conversation")
 local function titleRed(tab)
@@ -652,7 +662,27 @@ do
   assert(replacement.hub:IsShown() and not borrowed:IsShown(),"launcher did not open its current group")
   local tab=replacement.minimizedTab
   local natural=tab:GetWidth()
+  do
+    local g,w,p=guild.minimizedTab,W.minimizedTab,party.minimizedTab
+    local lead=wm:LayoutRoomTabs(ui.dock,140,900)
+    local gap=wm.MINIMIZED_TAB_GAP
+    -- Enough for Guild and Party beside the selection, but not Whispers.
+    local width=140+lead+natural+g:GetWidth()+p:GetWidth()+3*gap
+    assert(w:GetWidth()>p:GetWidth() and g.tabX<w.tabX and w.tabX<p.tabX and p.tabX<tab.tabX)
+    wm:LayoutRoomTabs(ui.dock,140,width,"frameWidth")
+    assert(g:IsShown() and tab:IsShown() and not p:IsShown(),"Party skipped a wider Whispers tab")
+    hiddenTabs(0,w,p)
+    Party.unread=7;Party:UpdateUnread()
+    wm:LayoutRoomTabs(ui.dock,140,width)
+    assert(g:IsShown() and tab:IsShown(),"later unread Party displaced Guild or the selection")
+    hiddenTabs(7,w,p)
+    wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
+    assert(g:IsShown() and w:IsShown() and p:IsShown() and tab:IsShown())
+    hiddenTabs(0)
+    Party.unread=0;Party:UpdateUnread()
+  end
   wm:LayoutRoomTabs(ui.dock,140,60,"frameWidth")
+  hiddenTabs(0,guild.minimizedTab,W.minimizedTab,party.minimizedTab)
   assert(ui.dock.roomOverflow==tab and tab:GetWidth()<natural,"selected room did not compact")
   wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
   assert(not ui.dock.roomOverflow and tab:GetWidth()==natural and tab.tabWidth==natural,"selected room stayed compact")
@@ -688,7 +718,12 @@ do
   group:CloseMessages()
   local launcher=assert(buttons[cold])
   assert(launcher:IsVisible() and not group.minimizedTab:IsShown())
+  wm:LayoutRoomTabs(ui.dock,140,60,"frameWidth")
+  hiddenTabs(0,guild.minimizedTab,W.minimizedTab,party.minimizedTab,launcher)
   W:MoveToWorkspace(peer,"messages")
+  wm:LayoutRoomTabs(ui.dock,140,60,"frameWidth")
+  hiddenTabs(0,guild.minimizedTab,party.minimizedTab)
+  wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
   assert(not launcher:IsShown(),"moving the final conversation left an empty shortcut")
   W:MoveToWorkspace(peer,cold)
   group:CloseMessages()

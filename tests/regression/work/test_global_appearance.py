@@ -410,6 +410,28 @@ do
  local top=-item.points.TOPLEFT.y
  assert(top>=5+18 and item:GetHeight()==36 and overflowList:GetHeight()==top+36+3+6,
    "overflow must refit the heading and wrapped row once, excluding hidden buttons")
+ -- Stress a tall list without needing forty real chat slots. Blizzard
+ -- resolves a native choice through its parents, so scrolling must not
+ -- reparent the buttons or make the last one unreachable.
+ local rows={}
+ for i=1,40 do
+   local row=CreateFrame("Button",nil,overflowList)
+   row:SetText("Window "..i)
+   function row:GetTextHeight() return 36 end
+   rows[i]=row
+ end
+ overflowList.sunderRows=rows
+ dock:StyleOverflowList()
+ assert(overflowList:GetHeight()<=UIParent:GetHeight() and not rows[40]:IsShown()
+   and rows[1]:IsShown(),"oversized picker left choices offscreen")
+ local wheel=assert(overflowList:GetScript("OnMouseWheel"))
+ wheel(overflowList,-40)
+ assert(not rows[1]:IsShown() and rows[40]:IsShown() and rows[40]:GetParent()==overflowList)
+ wheel(overflowList,40)
+ assert(rows[1]:IsShown() and not rows[40]:IsShown())
+ for _,row in ipairs(rows) do row:Hide() end
+ overflowList.sunderRows=nil
+ dock:StyleOverflowList()
 end
 dock:BindOverflowSelection(overflowList);dock:BindOverflowSelection(overflowList)
 item.chatFrame=ChatFrame2
@@ -487,21 +509,94 @@ wholeNativeTabs()
 guild.unread=0;wm:RefreshMinimizedTabs()
 assert(reparents==0 and viewport:GetHorizontalScroll()==scroll and not shortcut.badge:IsShown(),
  "clearing overflow unread moved native tabs or retained badge space")
+do
+ local savedOrder=Core.db.profile.tabOrder
+ Core.db.profile.tabOrder={"ChatFrame3","ChatFrame1","ChatFrame2"}
+ overflow.sunderText=overflow.sunderText or overflow:CreateFontString()
+ overflow.sunderMeasure=overflow:CreateFontString()
+ local oldOverflowWidth=overflow:GetWidth()
+ -- Leave a measurable range where More fits but the localized room title does not.
+ local room=guild.room.minimizedTab
+ local font=room:GetFontString()
+ function font:GetUnboundedStringWidth()return 120 end
+ wm.roomTabFontRevision=(wm.roomTabFontRevision or 0)+1
+ GENERAL_CHAT_DOCK.selected=ChatFrame1
+ local combined,roomOnly=false,false
+ for _,hideCombat in ipairs({false,true}) do
+  Core.db.profile.combatLogHidden=hideCombat
+  local ordered=hideCombat and {trailing,tab} or {trailing,tab,combat}
+  for width=280,780,5 do
+   resize(width)
+   local start=viewport:GetHorizontalScroll()
+   local span=width-viewport.points.LEFT.x+viewport.points.RIGHT.x
+   if overflow:IsShown() then span=span-dock.windowActionWidth-overflow:GetWidth() end
+   local hidden=0
+   for _,native in ipairs(ordered) do
+    local x=native.points.LEFT.x-start
+    if x>=span or x+native:GetWidth()<=0 then
+     hidden=hidden+1
+     assert(native~=tab and dock.hiddenNativeTabs and dock.hiddenNativeTabs[hidden]==native.chatFrame,
+       "More lost stored native order or hid the selection")
+    else
+     assert(x>=0 and x+native:GetWidth()<=span,"More left a native title fragment")
+    end
+   end
+   local whispers=assert(wm.roomLaunchers.whispers or Core:GetModule("Whispers").minimizedTab)
+   local omitted=0
+   for _,candidate in ipairs({room,whispers}) do
+     if not candidate:IsShown() then
+       omitted=omitted+1
+       assert(dock.hiddenRoomTabs[omitted]==candidate,"More lost omitted room order at "..width)
+     end
+   end
+   assert(#dock.hiddenNativeTabs==hidden and #dock.hiddenRoomTabs==omitted,
+     "More included a stale or ineligible tab at "..width)
+   local count=hidden+omitted
+   assert(overflow:IsShown()==(count>0) and (count==0 or overflow.sunderText:GetText()=="More ("..count..")"),
+     "More must count all omitted native and room tabs")
+   if omitted==2 and hidden==2 then combined=true end
+   if omitted>0 and hidden==0 then roomOnly=true end
+  end
+  assert(not overflow:IsShown() and viewport:GetHorizontalScroll()==0,"More persisted after widening")
+ end
+ assert(combined and roomOnly,"width sweep missed combined or room-only overflow "..tostring(combined).."/"..tostring(roomOnly))
+ -- A docked frame can have no active tab button. The saved position
+ -- remains in the profile and must return on the next visible layout.
+ trailing:Hide()
+ resize(280)
+ assert(not dock.nativeTabOffsets[trailingFrame] and #dock.hiddenNativeTabs==0,
+   "a hidden native button still consumed space or entered More")
+ assert(Core.db.profile.tabOrder[1]=="ChatFrame3")
+ trailing:Show()
+ resize(780)
+ assert(trailing.points.LEFT.x==0 and not overflow:IsShown())
+ overflow.sunderMeasure,overflow.width=nil,nil
+ overflow:SetWidth(oldOverflowWidth)
+ Core.db.profile.tabOrder,Core.db.profile.combatLogHidden=savedOrder,false
+ GENERAL_CHAT_DOCK.selected=trailingFrame
+ resize(275)
+end
 wm.chatRooms,wm.minimizedHosts=previousRooms,previousHosts
 dock:LayoutDockedTabs(dock:GetOrderedDockFrames(),false,{index=2,width=41})
 assert(trailing.points.LEFT.x==before+42,"drag placeholder displaced native tabs incorrectly")
 assert(viewport.points.RIGHT.x==-5,"drag needs full viewport for edge scrolling")
 -- An oversized selected native tab used to alternate between its left and
 -- right edges on successive refreshes. Keep the beginning readable.
+trailing.Text:SetText("Expedition logistics")
+local natural=trailing:GetWidth()
 resize(180)
 local selectedLeft=trailing.points.LEFT.x
 for i=1,4 do
  dock:UpdateTabOrder()
  assert(viewport:GetHorizontalScroll()==selectedLeft,"oversized selected title jumped between edges")
+ local span=dock:GetWidth()-dock.windowActionWidth-overflow:GetWidth()+viewport.points.RIGHT.x-viewport.points.LEFT.x
+ assert(trailing:GetWidth()<=span and trailing.Text:GetText()=="Expedition logistics",
+   "Oversized active tab crosses the available viewport or lost its native title")
 end
 Core.db.profile.combatLogHidden=true;dock:UpdateTabOrder()
 assert(not combat:IsShown() and trailing.points.LEFT.x==tab:GetWidth()+1,"hidden Combat Log reserved a slot")
 resize(680)
+assert(trailing:GetWidth()==natural and trailing.Text:IsShown(),"wide tab kept its compact label")
 assert(not overflow:IsShown() and viewport:GetHorizontalScroll()==0,"stale scroll offset after widening")
 assert(viewport.points.RIGHT.x==-dock.windowActionWidth,"wide native tabs overlap header actions")
 function tab.Text:GetUnboundedStringWidth()return 102 end

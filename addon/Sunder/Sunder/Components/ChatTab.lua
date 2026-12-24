@@ -200,10 +200,48 @@ end
 local function fitTab(self)
   local width, title = self:GetLayoutWidth()
   self.Text:SetWidth(title)
+  local limit = self.chatFrame.isDocked and self.sunderDockLimit
+  local compact = false
+  self.sunderFullDockWidth = nil
+  if limit and width > limit then
+    self.sunderFullDockWidth, width = width, limit
+    local text = self.Text:GetText()
+    local available = math.max(1, title+limit-self.sunderFullDockWidth)
+    if (not canaccessvalue or canaccessvalue(text)) and type(text) == "string" and not text:find("|", 1, true) then
+      -- Keep the native label intact for Blizzard, measurements and tooltips.
+      local manager = Core.Components.WindowManager
+      local label = self.sunderShortTitle
+      if not label then
+        label = self:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
+        self.sunderShortTitle = label
+        label:SetPoint("LEFT", self.Text, "LEFT")
+        label:SetJustifyH("LEFT")
+        manager:CenterHeaderLabel(label)
+      end
+      manager:ApplyWindowTitle(label)
+      label:SetWidth(available)
+      manager:FitPlainLabel(label, text, available)
+      local color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
+      label:SetTextColor(color.r, color.g, color.b, color.a or 1)
+      compact = true
+    else
+      self.Text:SetWidth(available)
+    end
+  end
+  if self.sunderShortTitle then
+    self.sunderShortTitle:SetShown(compact)
+    self.Text:SetShown(not compact)
+  end
   local hooks = self.sunderHooks.hooks[self]
   local setWidth = hooks and hooks.SetWidth or self.SetWidth
   setWidth(self, width)
   if self.sunderHovered then self:RefreshTabTooltip() end
+end
+
+function ChatTabMixin:SetDockTitleLimit(limit)
+  if limit == self.sunderDockLimit then return end
+  self.sunderDockLimit = limit
+  fitTab(self)
 end
 
 -- Blizzard anchors the icon to its own tab art and label offsets, which leaves it low beside Sunder's label.

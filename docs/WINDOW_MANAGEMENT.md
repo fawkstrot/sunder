@@ -280,7 +280,9 @@ Click **General**, **Combat Log** or another room to switch views. If the select
 
 Click the **bubbles** at the left edge to visit the next room with unread messages. With no reachable unread messages, this opens the room list. Right-click for the list at any time. Each entry shows **In main chat**, **Floating**, **Minimized** or **Closed** and any unread count. When no rooms are available, it offers **Window settings**. The bubbles stay accessible while native tabs scroll and when decorative icons are off.
 
-A gold number beside the bubbles totals only the unread messages in minimized rooms that don’t fit. The list gives access to every available room. Native tabs have their own overflow button on the right. Click the **General** label to select it. Dragging, modified clicks and double-clicking the title work as before. No new keybindings are needed.
+When the row fills up, click **More (3)** to see the three tabs that don’t fit, in the same order as the row. Select a name to bring it into view. You can choose a minimized room, a shortcut or a native tab such as Combat Log. The number includes quiet tabs. If even the selected name is too long, hover over it for the full name. Scroll a tall list with the wheel or its scrollbar. Widen the window and **More** disappears once every tab fits.
+
+A gold number beside the bubbles totals only unread messages in hidden rooms. For example, **More (3)** beside a gold **1** means three tabs are out of view and one message is waiting in a hidden room. Click the **General** label to select it. Dragging, modified clicks and double-clicking the title work as before. No new keybindings are needed.
 
 Rooms without a receiver are skipped when cycling unless Guild can show a retained unread message. Within Whispers, each visit advances to another unread conversation. Your scroll position and unread state stay intact while you read older messages.
 
@@ -335,7 +337,7 @@ MessageLine uses explicit measured row heights for readable text, with text inse
 
 Room buttons use the native 22-unit row and the effective title font in every button state. Normally allow eight units on each side, at least 44 units per button and one unit between buttons. Measure the actual title and visible unread digits. Use the shared gold light and the same `99+` cap as other unread counts.
 
-Keep the selected room visible, scrolling the row or trimming its padding and width if needed. Fit the selected icon against the scrolling viewport. Fit each background room with its icon, name and count together. Prioritize unread rooms, then other live rooms. Offer gray shortcuts only when all live rooms fit. Keep names in a stable order as their state changes. Recalculate after resizing, font changes, group changes and unread changes. Reserve the overflow count before placing the final buttons. When a count moves, the old title stops pulsing and the visible title follows the current unread state and motion setting. The room list shows long custom names.
+Keep the selected room visible, scrolling the row or trimming its padding and width if needed. Fit the selected icon against the scrolling viewport. Fit each background room with its icon, name and count together. Use the player’s saved native order and the current room labels. Skip unavailable tabs. Keep a consecutive run of native tabs around the selection and stop admitting background rooms at the first one that does not fit. Keep the selection visible even when it comes later. Recalculate after resizing, font changes, group changes and unread changes. Budget the measured More label and unread digits before placing the final buttons. In tight spaces secondary actions move to the window menu. When a count moves, the old title stops pulsing and the visible title follows the current unread state and motion setting. The room list shows long custom names.
 
 ### Resize synchronization and minimums follow-up
 

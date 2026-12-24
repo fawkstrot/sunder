@@ -173,7 +173,7 @@ Drag title text and empty header space in main chat, Guild, Party and Whispers. 
 
 ### Shared window controls and Guild unread validation
 
-Undock Combat Log and a normal tab. Check movement, locking, corner resize, available settings links, return to General and repeated undocking. Preserve native filters and context menus. On the main dock, verify tab scrolling and overflow, maximize and restore, and collapse to the tab bar. Check combat deferral. A collapsed or minimized Guild room should count incoming messages once. Own messages and messages visible in the expanded room should leave unread unchanged. A reload preserves geometry and locks, clearing session unread. Guild messages must never steal focus or produce toasters.
+Undock Combat Log and a normal tab. Check movement, locking, corner resize, available settings links, return to General and repeated undocking. Preserve native filters and context menus. On the main dock, check whole tabs, selection through **More**, edge scrolling during drag, maximize and restore, and collapse to the tab bar. Check combat deferral. A collapsed or minimized Guild room should count incoming messages once. Own messages and messages visible in the expanded room should leave unread unchanged. A reload preserves geometry and locks, clearing session unread. Guild messages must never steal focus or produce toasters.
 
 With edit mode off and the overlay hidden, hold the title or unused header area while dragging. The header, messages, body and editor should move together and stay put on release. Verify the drag driver stops. Repeat with main chat, Combat Log, Guild, Party and Whispers, then lock and retry. In General, verify the saved mover anchor changes only at completion. Secondary tabs must still reorder and detach. Check narrow widths and tab overflow.
 
@@ -626,7 +626,7 @@ Validation completed: standard CLI suite and final-source dry-run/deployment sui
 
 ## Compact minimized tabs — 2026-11-18
 
-The November layout measured labels and wrapped minimized tabs. The [current single row](WINDOW_MANAGEMENT.md#compact-minimized-room-tabs) retains measured labels and badges. General’s bubbles now handle overflow. See [current coverage](TESTING.md#room-access-and-party-startup) and the dated records in [context](CONTEXT.md).
+The November layout measured labels and wrapped minimized tabs. The [current single row](WINDOW_MANAGEMENT.md#compact-minimized-room-tabs) retains measured labels and badges. **More** lists hidden tabs. General’s bubbles report unread messages in hidden rooms. See [current coverage](TESTING.md#room-access-and-party-startup) and the dated records in [context](CONTEXT.md).
 
 Compact-tab validation receipt: final standard/dry-run/deployment suites passed; installed hashes verified, backup `20261118T224547410162Z`; clean/upgrade packages rebuilt. Native visual review remains pending after user reload.
 

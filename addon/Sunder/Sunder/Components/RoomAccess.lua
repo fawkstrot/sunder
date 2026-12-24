@@ -555,10 +555,11 @@ end
 
 -- Resolve the owner again at click time. A profile, workspace or room may
 -- have disappeared while a menu was open or a mouse button was down.
-local function openRoom(id,host,controller,saved)
+local function openRoom(id,host,controller,saved,profile,character)
+  if profile and (Core.db.profile~=profile or Core.db.char~=character) then return end
   if InCombatLockdown() then
     Manager:CancelRoomSelection()
-    Manager:DeferRoomAction(host,function()openRoom(id,host,controller,saved)end,controller)
+    Manager:DeferRoomAction(host,function()openRoom(id,host,controller,saved,profile,character)end,controller)
     return
   end
   for _,room in ipairs(rooms(Manager,true)) do
@@ -581,6 +582,20 @@ local function openRoom(id,host,controller,saved)
       return
     end
   end
+end
+
+-- More is a snapshot of the omitted buttons. Never dispatch a held
+-- selection through a launcher reused by another profile or workspace.
+function Manager:OpenOverflowRoom(row)
+  local list=row:GetParent()
+  local dock=self.roomShortcut:GetParent()
+  local source=dock.hiddenRoomTabs[row.roomIndex]
+  if not row:IsVisible() or source~=row.source or not source or source:IsShown()
+    or source.roomID~=row.roomID or source.host~=row.host or source.controller~=row.controller
+    or source.savedGroup~=row.savedGroup then return end
+  local profile,character=row.profile,row.character
+  list:Hide()
+  openRoom(source.roomID,source.host,source.controller,source.savedGroup,profile,character)
 end
 
 function Manager:ShowRoomMenu(owner)
@@ -791,7 +806,15 @@ local function placeTab(manager,button,x,parent,markWidth)
     local font=button:GetFontString()
     font:ClearAllPoints();font:SetPoint("LEFT",pad+markWidth,0);font:SetPoint("RIGHT",-pad-reserve,0)
     -- Reanchoring can leave the label's own width at the previous font size.
-    font:SetWidth(math.max(1,width-pad*2-reserve-markWidth))
+    local labelWidth=math.max(1,width-pad*2-reserve-markWidth)
+    font:SetWidth(labelWidth)
+    if labelWidth<button.textWidth then
+      manager:FitPlainLabel(font,button.roomLabel,labelWidth)
+      button.shortTitle=true
+    elseif button.shortTitle then
+      font:SetText(button.roomLabel)
+      button.shortTitle=nil
+    end
     font:SetJustifyH(reserve+markWidth>0 and "LEFT" or "CENTER")
   end
   local star=manager:RoomWatchStar(button,button.watchSignal and width>=button.textWidth+pad*2+reserve)
@@ -838,28 +861,28 @@ local function shortcutSize(manager,dock,button,size)
   return lead,start-left
 end
 
--- The selected tab stays visible. Prefer unread rooms, then background
--- rooms and finally quiet shortcuts for any space left beside it.
--- If the overflow badge needs space, retire the last admitted button first.
+-- Always retain the selection. Take the longest prefix of the remaining
+-- measured tabs, in their actual display order. An unread badge can use
+-- space but must never promote a later room over an earlier one.
 local function fitTabs(manager,list,available,size)
   local shortcut,gap=manager.roomShortcut,manager.MINIMIZED_TAB_GAP
   local admitted,visible={},{}
   local total,hidden=0,0
-  local missedRoom=false
-  for priority=0,3 do
-    -- Don't advertise a closed room while a minimized one is in the menu.
-    if priority==3 and missedRoom then break end
-    for _,button in ipairs(list) do
-      if button.priority==priority then
-        if priority==0 or total+gap+button.tabWidth<=available then
-          admitted[#admitted+1]=button
-          visible[button]=true
-          total=total+gap+button.tabWidth
-        else
-          missedRoom=true
-          hidden=hidden+button.unreadCount
-        end
-      end
+  for _,button in ipairs(list) do
+    if button.selectedRoom then
+      visible[button]=true
+      total=total+gap+button.tabWidth
+    else
+      hidden=hidden+button.unreadCount
+    end
+  end
+  for _,button in ipairs(list) do
+    if not button.selectedRoom then
+      if total+gap+button.tabWidth>available then break end
+      admitted[#admitted+1]=button
+      visible[button]=true
+      total=total+gap+button.tabWidth
+      hidden=hidden-button.unreadCount
     end
   end
   local badgeWidth=0
@@ -870,7 +893,7 @@ local function fitTabs(manager,list,available,size)
       shortcut.unreadCount=hidden
     end
     badgeWidth=hidden>0 and shortcut.badge:GetWidth()+manager.HEADER_TITLE_GAP or 0
-    if #admitted==0 or admitted[#admitted].priority==0 or total+badgeWidth<=available then break end
+    if #admitted==0 or total+badgeWidth<=available then break end
     local last=table.remove(admitted)
     visible[last]=nil
     total=total-gap-last.tabWidth
@@ -882,8 +905,10 @@ end
 -- Only borrow space left after the native slots, including a held drag gap.
 function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   local shortcut=self.roomShortcut
-  if not shortcut or shortcut:GetParent()~=dock then return 0 end
   dock.roomOverflow=nil
+  local omitted={}
+  dock.hiddenRoomTabs=omitted
+  if not shortcut or shortcut:GetParent()~=dock then return 0 end
   self.roomNativeWidth,self.roomAvailable=nativeWidth,available
   local parent=dock.scrollFrame.child
   local size,gap=self:WindowTitleSize(),self.MINIMIZED_TAB_GAP
@@ -900,7 +925,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
       local button=prepareTab(self,room,parent,size)
       if button then
         prepared[#prepared+1]=button
-        button.priority=button.launcher and 3 or button.host.inMain and 0 or button.unreadCount>0 and 1 or 2
+        button.selectedRoom=not button.launcher and button.host.inMain
       end
     end
     dock.preparedRoomTabs=prepared
@@ -909,10 +934,21 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   -- Membership shortcuts keep their marks even before a room exists.
   -- Reserve the entire label, icon and count before admitting any tab.
   local mark=Core.db.profile.chatTitleIcons~=false and self:TitleIconSize()+self:HeaderIconGap(false) or 0
+  local needed,selection=nativeWidth+lead,nil
   for _,button in ipairs(list) do
     local membership=button.controller and (button.roomID=="party" or button.roomID=="guild")
     button.markWidth=(membership or not button.launcher) and mark or 0
     button.tabWidth=button.naturalWidth+button.markWidth
+    needed=needed+gap+button.tabWidth
+    if button.selectedRoom then selection=button.tabWidth end
+  end
+  if dock.overflowButton then
+    local more=dock:OverflowSpace(#list)
+    if dock.FitTabActions then
+      available=dock:FitTabActions(available,needed,lead,selection,more)
+      self.roomAvailable=available
+    end
+    if needed>available then available=available-more end
   end
   local visible,badgeWidth=fitTabs(self,list,available-nativeWidth-lead,size)
   lead=lead+badgeWidth
@@ -924,14 +960,15 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   -- of another visible room just because it changed from closed to open.
   local x=nativeWidth
   for _,button in ipairs(list) do
-    if visible[button] then
+    if not visible[button] then
+      omitted[#omitted+1]=button
+    else
       button.compactPadding=nil
       local markWidth=button.markWidth
-      if button.priority==0 and x+gap+button.tabWidth>available-lead then
+      if button.selectedRoom and x+gap+button.tabWidth>available-lead then
         -- Keep the active room at the end of the scrolling row, leaving
         -- the native overflow control free to select General or Combat Log.
-        local overflow=dock.overflowButton
-        local width=available-lead-(overflow and (overflow.width or overflow:GetWidth()) or 16)-5
+        local width=available-lead
         if width<button.tabWidth then
           -- Sacrifice the selected icon only if the tab itself cannot fit
           -- in the viewport even after scrolling the native labels away.
@@ -1022,9 +1059,14 @@ function Manager:RefreshMinimizedTabs()
   local dock=self.roomShortcut:GetParent()
   local previous,overflow=self.roomLead,dock.roomOverflow
   local width=overflow and overflow.tabWidth
+  local hidden=#(dock.hiddenRoomTabs or {})
+  local actions=dock.windowActionWidth
+  local more=dock.overflowButton
+  local moreWidth=more and more.width
   local lead=self:LayoutRoomTabs(dock,self.roomNativeWidth,self.roomAvailable)
-  if (previous~=lead or overflow~=dock.roomOverflow or overflow and width~=overflow.tabWidth)
-    and dock.LayoutTabViewport then
+  if dock.LayoutTabViewport and (previous~=lead or actions~=dock.windowActionWidth or overflow~=dock.roomOverflow
+    or overflow and width~=overflow.tabWidth or hidden~=#dock.hiddenRoomTabs
+    or more and (moreWidth~=more.width or more.list:IsShown())) then
     dock:LayoutTabViewport(lead,not dock.tabDrag)
   end
 end

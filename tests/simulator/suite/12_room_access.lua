@@ -264,6 +264,37 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
     assert(ok, failure)
 end)
 
+local function openWhispersPicker()
+    local dock = ui.dock
+    local more = dock.overflowButton
+    assert(more:IsVisible() and more.sunderText:IsVisible(), "Missing More for hidden Whispers")
+    local hidden = #(dock.hiddenNativeTabs or {}) + #(dock.hiddenRoomTabs or {})
+    assertEquals("More ("..hidden..")", more.sunderText:GetText(), "More must count hidden tabs")
+    assert(more.sunderText:GetUnboundedStringWidth() <= more:GetWidth() + .5, "Clipped More label")
+    more:Click("LeftButton")
+    local choice, count = nil, 0
+    for _, row in ipairs(more.list.buttons) do
+        if row:IsVisible() then
+            count = count + 1
+            -- The native tab stays shown inside the clipped scroll child.
+            local tab = _G[row.chatFrame:GetName().."Tab"]
+            local viewport = dock.scrollFrame
+            local x = tab:GetLeft() - viewport.child:GetLeft() - viewport:GetHorizontalScroll()
+            assert(x + tab:GetWidth() <= .5 or x >= viewport:GetRight() - viewport:GetLeft() - .5,
+                "Visible native tab duplicated in More")
+        end
+    end
+    for _, row in ipairs(more.list.roomButtons) do
+        if row:IsVisible() then
+            count = count + 1
+            if row.roomID == "whispers" then choice = row end
+        end
+    end
+    assertEquals(hidden, count, "More count disagrees with selectable rows")
+    assert(choice and choice:GetText():find("Whispers", 1, true), "Missing Whispers choice")
+    return choice
+end
+
 async_test("Whispers minimizes to a live gold unread tab and restores on click", function(done)
     local settings = host:Settings()
     local old, changes = {}, {enabled=true, mode="hub", autoSelect=false, showOnIncoming=false,
@@ -310,10 +341,17 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
                         local bubbles = assert(wm.roomShortcut, "Missing overflow shortcut")
                         assertTrue(bubbles:IsVisible() and bubbles.badge:IsVisible())
                         assertEquals("1", bubbles.badge:GetText())
+                        local pick = openWhispersPicker()
+                        assert(pick.sunderBadge and pick.sunderBadge:IsVisible(), "Missing hidden unread badge")
+                        assertEquals("1", pick.sunderBadge:GetText())
+                        assertEquals(1, host.records[sender].unread, "Opening More acknowledged Whispers")
+                        assert(not host.hub:IsVisible() and bubbles.badge:IsVisible())
+                        ui.dock.overflowButton:Click("LeftButton")
                         -- Change the font while the room is behind the bubbles.
                         -- A correct button rectangle can mask a stale label width.
                         title.set(nil, 18)
                         resize(900)
+                        assertFalse(ui.dock.overflowButton:IsVisible(), "More lingered when all tabs fit")
                         checkInline(tab)
                         checkTitle(tab)
                         checkBackgroundMark(tab)
@@ -342,6 +380,31 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
                         ChatFrame1Tab:Click("LeftButton")
                         checkBackground()
                         assert(not ui:IsMessageInputAvailable(sender) and ui.inputFrame == ChatFrame1)
+                        resize(240)
+                        assertFalse(tab:IsVisible())
+                        local stale = openWhispersPicker()
+                        resize(900)
+                        assertFalse(ui.dock.overflowButton.list:IsVisible(), "Stale More menu after widening")
+                        stale:GetScript("OnClick")(stale)
+                        checkBackground()
+                        resize(240)
+                        openWhispersPicker():Click("LeftButton")
+                        assertFalse(ui.dock.overflowButton.list:IsVisible(), "More stayed open after selection")
+                        checkMain()
+                        assert(tab:IsVisible() and tab.selectionLine:IsShown() and host.selected == sender)
+                        assertFalse(editor:HasFocus(), "Selecting Whispers through More stole keyboard focus")
+                        local savedName = host:HubSettings().name
+                        host:RenameWorkspace("Mythic Dungeon Coordinators")
+                        local label = tab:GetFontString()
+                        assert(label:GetText():find("…", 1, true) and label:GetUnboundedStringWidth() <= label:GetWidth()+.5,
+                            "The selected custom title clipped mid-letter")
+                        resize(900)
+                        assertEquals("Mythic Dungeon Coordinators", label:GetText())
+                        host:HubSettings().name = savedName
+                        host:UpdateBadges()
+                        assertFalse(ui.dock.overflowButton:IsVisible())
+                        ChatFrame1Tab:Click("LeftButton")
+                        checkBackground()
                         tab:Click()
                         popOut(floatingWidth, floatingHeight)
                         host.hubActionButtons.Minimize:Click()
@@ -437,6 +500,100 @@ test("Trade still closes from its floating header and General's room menu", func
     end)
     trade:CloseRoom()
     core.db.char.tradeChat = saved
+    resize(width)
+    assert(ok, failure)
+end)
+
+test("More preserves saved native order across resize and excludes disabled Combat Log", function()
+    local trade, profile = core:GetModule("TradeChat"), core.db.profile
+    local width, order, saved = ui.container:GetWidth(), profile.tabOrder, core.db.char.tradeChat
+    local visible = core:GetModule("Config").options.args.chat.args.windows.args.combatLog.args.combatLogVisible
+    local enabled, docked, shown, locked = visible.get(), ChatFrame2.isDocked, ChatFrame2:IsShown(), ChatFrame2.isLocked
+    local previous, selected = SELECTED_CHAT_FRAME, FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+    local viewport, more = ui.dock.scrollFrame, ui.dock.overflowButton
+    local function inside(tab)
+        if not tab:IsVisible() then return false end
+        local x = tab:GetLeft() - viewport.child:GetLeft() - viewport:GetHorizontalScroll()
+        local span = viewport:GetRight() - viewport:GetLeft()
+        if x + tab:GetWidth() <= .5 or x >= span - .5 then return false end
+        assert(x >= -.5 and x + tab:GetWidth() <= span + .5, "Partially visible tab")
+        return true
+    end
+    local function checkWide()
+        resize(900)
+        assertFalse(more:IsVisible(), "More persisted at full width")
+        assert(inside(ChatFrame2Tab) and inside(ChatFrame1Tab))
+        assert(ChatFrame2Tab:GetRight() <= ChatFrame1Tab:GetLeft() + .5, "Reordered native tabs")
+        assertEquals("ChatFrame2,ChatFrame1", table.concat(profile.tabOrder, ","))
+    end
+    core.db.char.tradeChat = {}
+    profile.tabOrder = {"ChatFrame2", "ChatFrame1"}
+    local ok, failure = pcall(function()
+        if not enabled then visible.set(nil, true) end
+        if not docked then FCF_DockFrame(ChatFrame2) end
+        ui:RefreshChatFrameLayout(ChatFrame2)
+        resize(900)
+        assertTrue(trade:Open())
+        trade.room.hubActionButtons.Minimize:Click()
+        trade.room.minimizedTab:Click()
+        checkWide()
+        -- Derive the expected omissions from the full row, independently of the picker.
+        local rooms = {}
+        for _, button in ipairs({viewport.child:GetChildren()}) do
+            if button.roomID and inside(button) then rooms[#rooms + 1] = button end
+        end
+        table.sort(rooms, function(a, b) return a:GetLeft() < b:GetLeft() end)
+        for _, showLog in ipairs({true, false}) do
+            if visible.get() ~= showLog then visible.set(nil, showLog) end
+            resize(240)
+            assert(inside(trade.room.minimizedTab), "Selected Trade lost its place")
+            assert(not inside(ChatFrame2Tab) and not inside(ChatFrame1Tab))
+            if not showLog then assertFalse(ChatFrame2Tab:IsShown()) end
+            local native = showLog and {ChatFrame2, ChatFrame1} or {ChatFrame1}
+            local omitted = {}
+            for _, button in ipairs(rooms) do
+                if not inside(button) then omitted[#omitted + 1] = button.roomID end
+            end
+            local count = #native + #omitted
+            assert(more:IsVisible() and more.sunderText:IsVisible())
+            assertEquals("More ("..count..")", more.sunderText:GetText())
+            more:Click("LeftButton")
+            local rows = {}
+            for _, pool in ipairs({more.list.buttons, more.list.roomButtons}) do
+                for _, row in ipairs(pool) do
+                    if row:IsVisible() then rows[#rows + 1] = row end
+                end
+            end
+            table.sort(rows, function(a, b) return a:GetTop() > b:GetTop() end)
+            assertEquals(count, #rows)
+            for i, row in ipairs(rows) do
+                if i > 1 then assert(rows[i-1]:GetBottom() >= row:GetTop() - .5, "Picker rows overlap") end
+                if native[i] then
+                    assert(row.chatFrame == native[i], "Native choice out of saved order")
+                    local tab = _G[native[i]:GetName().."Tab"]
+                    assertEquals(tab.Text:GetText(), row:GetFontString():GetText(), "Wrong native choice label")
+                else
+                    assertEquals(omitted[i - #native], row.roomID)
+                end
+            end
+            more:Click("LeftButton")
+            assertEquals("ChatFrame2,ChatFrame1", table.concat(profile.tabOrder, ","))
+        end
+        visible.set(nil, true)
+        checkWide()
+    end)
+    more.list:Hide()
+    trade:CloseRoom()
+    core.db.char.tradeChat, profile.tabOrder = saved, order
+    if visible.get() ~= enabled then visible.set(nil, enabled) end
+    FCF_SelectDockFrame(selected)
+    SELECTED_CHAT_FRAME = previous
+    if not docked then
+        FCF_UnDockFrame(ChatFrame2)
+        FCF_SetLocked(ChatFrame2, locked)
+        ChatFrame2:SetShown(shown)
+        ui:RefreshChatFrameLayout(ChatFrame2)
+    end
     resize(width)
     assert(ok, failure)
 end)

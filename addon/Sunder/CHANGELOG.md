@@ -1,5 +1,6 @@
 # Unreleased
 
+- Main chat respects your tab order as you resize it. **More (3)** lists the three tabs that don’t fit, with their names and unread counts. Selecting one brings it into view. New messages no longer move a later room ahead of an earlier one.
 - Reloading with Guild selected restores the castle tab, roster, Chat, Overview, Members, Activity and **Pop out room**, even when Forever returns an empty realm name. Selecting another tab while Guild loads keeps you there.
 - The Party icon appears before the first click. It dims with the name while solo and changes to crossed swords in a raid.
 - With Ellesmere, rooms stay aligned inside General after you pop them out and bring them back.

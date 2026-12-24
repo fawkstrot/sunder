@@ -1474,8 +1474,9 @@ assert(not W.minimizedTab.badge.unreadPulse or not W.minimizedTab.badge.unreadPu
 local fitWidth=nativeWidth+wm.roomLead+3*wm.MINIMIZED_TAB_GAP
 for _,host in ipairs({guild,W,party}) do fitWidth=fitWidth+host.minimizedTab:GetWidth() end
 layout(fitWidth-1)
-assert(assertTabBounds()==2 and not W.minimizedTab:IsShown() and not wm.roomShortcut.badge:IsShown(),
- "partial symbol fit displaced unread rooms or put a quiet tab on the badge")
+assert(assertTabBounds()==2 and guild.minimizedTab:IsShown() and W.minimizedTab:IsShown()
+ and not party.minimizedTab:IsShown() and wm.roomShortcut.badge:GetText()==tostring(Party.unread),
+ "partial fit must retain the first two complete tabs and count only hidden Party messages")
 layout(fitWidth)
 assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown(),"exact fit omitted a complete room")
 local compactWidth=party.minimizedTab:GetWidth()
@@ -1491,7 +1492,8 @@ for width=200,440,10 do
   local hidden=guild.minimizedTab:IsShown() and Party.unread or G.unread
   assert(wm.roomShortcut.badge:IsVisible() and wm.roomShortcut.badge:GetText()==tostring(hidden),"visible unread counted twice")
  end
- if count<3 then assert(not W.minimizedTab:IsShown(),"quiet Whispers displaced unread tabs") end
+ assert(guild.minimizedTab:IsShown()==(count>=1) and W.minimizedTab:IsShown()==(count>=2)
+   and party.minimizedTab:IsShown()==(count==3),"unread tabs changed the visible order")
 end
 assert(foundPartial,"resizing skipped intermediate room layouts")
 layout(150)
@@ -1533,7 +1535,9 @@ methods.GetUnboundedStringWidth=oldMeasure
 tabConfigChanged("font")
 local oldName=W.WorkspaceName;W.WorkspaceName=function()return string.rep("Long name ",20)end
 wm:RefreshMinimizedTabs()
-assert(assertTabBounds()==2 and not W.minimizedTab:IsShown(),"long name displaced unread rooms or wrapped")
+assert(assertTabBounds()==1 and guild.minimizedTab:IsShown() and not W.minimizedTab:IsShown()
+ and not party.minimizedTab:IsShown() and shortcut.badge:GetText()==tostring(Party.unread),
+ "a long name wrapped or a later unread room skipped over it")
 W.WorkspaceName=oldName
 layout(520)
 assert(assertTabBounds()==3 and W.minimizedTab:IsShown(),"room did not return after rename")

@@ -1261,6 +1261,7 @@ function Manager:CreateNativeHeader(header,options)
     -- the selected tab. Keep actions stable as messages arrive or are read.
     local reserve=56
     if room then reserve=reserve+self:WindowTitleSize()*(room.roomController and 7 or 9) end
+    if host.isMainHeader then reserve=math.max(reserve,header.tabSelectionReserve or 0) end
     if not force and width==lastWidth and host.minimized==lastMinimized and locked==lastLocked
         and edge==lastEdge and available==lastClose and room==lastRoom and reserve==lastReserve then return end
     lastRoom,lastReserve=room,reserve

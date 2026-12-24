@@ -548,3 +548,20 @@ Score one point per case with zero tolerance. (1) A named realm keeps its full k
 | --- | --- | --- | --- | --- | --- |
 | 0 | 2 / 6 | PASS | - | BASELINE | Cases 1 and 5. All 287 installed files match the earlier reviewed package. 176 resources, 23 focused and 49 full groups passed before extending the dataset. Four simulator views reproduced the empty native tab and missing action. New tests failed to bind the saved slot and publish a regional roster. Fix the shared identity check before slot discovery. |
 | 1 | 6 / 6 | PASS | PASS | KEPT | Use the historical regional key only for an accessible empty string with confirmed membership. Guild, visits and Trade now agree. 176 resources, 23 focused and 49 full groups, 53 simulator cases and six smoke comparisons passed. Two existing Blizzard diagnostics matched the control. Four before and 28 after views checked in both styles. All 26 regional after views report a valid key, receiver and body. Independent visual and whole-change review passed on the 14-file patch 6c5297f8 against 8fc1b59. |
+
+## 2026-12-24 · Keep main chat tabs in order with a counted More menu
+
+Start from codex/room-reload at 4125e08, the verified regional Guild repair. Exercise synthetic conversations, a guild, Party and Trade in both styles, custom groups, variable badge widths, native tab ordering, hidden Combat Log and widths including 240, 300, 410 and 490. Score one point per case with zero tolerance.
+
+1. Preserve saved native order, visibility preferences and ordinary wide layouts.
+2. Count hidden unread messages separately from the number of tabs.
+3. Use canonical room order without skipping over long titles or promoting unread rooms.
+4. Show More with the exact combined hidden count, even at zero unread, and remove it when everything fits.
+5. List only hidden eligible native and room tabs in order with their names and unread state.
+6. Switch directly to the intended hidden tab, keep the selection in view and reject stale targets.
+7. Show complete tabs on resize in both styles, including narrow headers and enlarged text. Keep drag behavior, draft and unread ownership, the width-only cache, regression tests, direct visual checks and independent approval as hard gates.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 2 / 7 | PASS | - | BASELINE | Cases 1 and 2. All 287 installed files matched the prior build. 176 resources, 23 focused and 49 full groups passed before adding cases. The two new focused probes reproduced skipping and missing overflow. The simulator failed the new Whispers picker check. Six captures confirmed quiet omissions and a native-only list. Budget a combined menu before fitting consecutive tabs. |
+| 1 | 7 / 7 | PASS | PASS | KEPT | Measure the eligible ordered row and reserve selection, More and hidden unread digits together. 176 resources, 23 focused and all 49 regression groups passed. All 54 simulator cases and six smoke comparisons passed with only the two control diagnostics. Across both styles, 1,140 width measurements, six prior views and 34 reviewed final views verified order, selection and complete titles or a deliberate ellipsis. Independent visual checks passed. ZIP contents and dry run matched. Full independent review passed on the 19-file patch d8de94bc against 4125e08. A further 504 layouts preserved all six permutations of three native tabs, including when Combat Log was disabled. |

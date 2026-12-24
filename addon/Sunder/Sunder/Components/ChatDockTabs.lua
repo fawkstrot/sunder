@@ -6,9 +6,7 @@ local ChatDockMixin = Core.Components.ChatDockMixin
 local C_Timer = C_Timer
 local FCFDock_GetSelectedWindow = FCFDock_GetSelectedWindow
 local FCFDock_HideInsertHighlight = FCFDock_HideInsertHighlight
-local FCFDockOverflowListButton_SetValue = FCFDockOverflowListButton_SetValue
 local FCF_SelectDockFrame = FCF_SelectDockFrame
-local CHAT_WINDOWS_COUNT = CHAT_WINDOWS_COUNT
 local GENERAL_CHAT_DOCK = GENERAL_CHAT_DOCK
 local GetCursorPosition = GetCursorPosition
 local IsMouseButtonDown = IsMouseButtonDown
@@ -29,30 +27,174 @@ local function isSelected(chatFrame)
 end
 
 
-function ChatDockMixin:FilterOverflowList(list)
-  if not Core.db.profile.combatLogHidden or list == nil or list.buttons == nil then
-    return
-  end
+local L = Core.Translate or string.format
 
-  local orderedFrames = self:GetOrderedDockFrames()
-  if list.numTabs then
-    list.numTabs:SetFormattedText(CHAT_WINDOWS_COUNT, #orderedFrames)
-  end
+local function naturalWidth(tab)
+  return tab.sunderFullDockWidth or tab:GetWidth()
+end
 
-  for index, chatFrame in ipairs(orderedFrames) do
-    local button = list.buttons[index]
-    if button then
-      FCFDockOverflowListButton_SetValue(button, chatFrame)
+local function moreLabel(count)
+  return L("More").." ("..count..")"
+end
+
+-- Measure in the active title font. Hold the digit budget fixed for the
+-- eligible set so changing the number hidden cannot cause a layout loop.
+function ChatDockMixin:OverflowSpace(roomCount)
+  local button = self.overflowButton
+  local manager = Core.Components.WindowManager
+  if button.sunderMeasure then
+    local sample = moreLabel(string.rep("8", #tostring(#(self.nativeTabFrames or {}) + roomCount)))
+    local size = manager:WindowTitleSize()
+    if button.sample ~= sample or button.fontRevision ~= manager.roomTabFontRevision or button.titleSize ~= size then
+      button.sample, button.fontRevision, button.titleSize = sample, manager.roomTabFontRevision, size
+      local measure = button.sunderMeasure
+      manager:ApplyWindowTitle(measure)
+      manager:ApplyWindowTitle(button.sunderText)
+      measure:SetText(sample)
+      button.width = manager:TextWidth(measure, sample, size) + 12
+      button:SetSize(button.width, manager:HeaderButtonSize())
     end
   end
+  return (button.width or button:GetWidth() or 16) + 5
+end
 
-  for index = #orderedFrames + 1, #list.buttons do
-    list.buttons[index]:Hide()
+-- As with room headers, move optional actions into the window menu
+-- before crowding the selected title. Budget the actual selection, even
+-- after a rename or reorder. Leave the layout independent of unread state.
+function ChatDockMixin:FitTabActions(available, needed, lead, selection, more)
+  local controls = self.windowControls
+  if not controls or not controls.fitMainActions then return available end
+  if not selection then
+    local frame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+    local tab = frame and self.nativeTabOffsets[frame] and _G[frame:GetName().."Tab"]
+    selection = tab and naturalWidth(tab) or 0
   end
+  local manager = Core.Components.WindowManager
+  local inset = self.windowTitleInset or manager:HeaderTitleInset()
+  local badge = manager:WindowTitleSize()*2 + manager.HEADER_TITLE_GAP
+  local previous = self.windowActionWidth or 0
+  self.tabSelectionReserve = inset+6+math.min(needed, lead+badge+selection+more)
+  controls.fitMainActions()
+  return available+previous-self.windowActionWidth
+end
+
+local function choiceIcon(button)
+  if not button.sunderIcon then
+    button.sunderIcon = button:CreateTexture(nil, "ARTWORK")
+    button.sunderIcon:SetPoint("LEFT", 4, 0)
+  end
+  local size = Core.Components.WindowManager:TitleIconSize()
+  button.sunderIcon:SetSize(size, size)
+  return button.sunderIcon
+end
+
+local function nativeChoiceIcon(button, frame)
+  local tab = _G[frame:GetName().."Tab"]
+  local mark = tab.titleIcon
+  local texture
+  if mark and mark:IsShown() then
+    texture = mark:GetTexture()
+  elseif frame == _G.ChatFrame1 and Core.db.profile.chatTitleIcons ~= false
+      and (Core.db.profile.chatTabIconOverrides or {}).ChatFrame1 ~= "none" then
+    texture = Core.Components.WindowManager.CHAT_TITLE_TEXTURE
+  end
+  if texture and not (button.conversationIcon and button.conversationIcon:IsShown()) then
+    local icon = choiceIcon(button)
+    icon:SetTexture(texture)
+    icon:Show()
+  elseif button.sunderIcon then button.sunderIcon:Hide() end
+end
+
+local function roomChoice(list, index, source)
+  local button = list.roomButtons[index]
+  local manager = Core.Components.WindowManager
+  if not button then
+    button = _G.CreateFrame("Button", nil, list)
+    manager:BindTitleButtonFont(button)
+    button.roomIndex = index
+    button:SetScript("OnClick", function(row) manager:OpenOverflowRoom(row) end)
+    list.roomButtons[index] = button
+  end
+  button.source, button.roomID, button.savedGroup = source, source.roomID, source.savedGroup
+  button.host, button.controller = source.host, source.controller
+  button.profile, button.character = Core.db.profile, Core.db.char
+  button:SetText(source.roomLabel)
+  local icon = choiceIcon(button)
+  manager:ApplyRoomIcon(icon, source.host, source.roomID, source.controller)
+  icon:SetShown(Core.db.profile.chatTitleIcons ~= false)
+  button:Show()
+  return button
+end
+
+-- Blizzard owns the native rows and their draft/selection handlers. Reuse
+-- them by frame identity and keep room choices in a separate bounded pool.
+function ChatDockMixin:FilterOverflowList(list)
+  if not list or not list.buttons then return end
+  local byFrame, rows = {}, {}
+  for _, button in ipairs(list.buttons) do
+    if button.chatFrame and (button:IsShown() or not byFrame[button.chatFrame]) then
+      byFrame[button.chatFrame] = button
+    end
+  end
+  for _, frame in ipairs(self.hiddenNativeTabs or {}) do
+    local button = byFrame[frame]
+    if button then
+      rows[#rows+1] = button
+      nativeChoiceIcon(button, frame)
+      byFrame[frame] = nil
+    end
+  end
+  for _, button in pairs(byFrame) do button:Hide() end
+  list.roomButtons = list.roomButtons or {}
+  local rooms = self.hiddenRoomTabs or {}
+  for index, source in ipairs(rooms) do
+    rows[#rows+1] = roomChoice(list, index, source)
+  end
+  for index = #rooms+1, #list.roomButtons do list.roomButtons[index]:Hide() end
+  list.sunderRows = rows
+  if list.numTabs then list.numTabs:SetText(L("Chat windows")) end
+end
+
+-- A resize or a room change must not replace the target under a held click.
+-- Keep the menu open for count-only updates.
+local function sameOverflow(dock, list)
+  local rows = list.sunderRows
+  if not rows or #rows ~= #dock.hiddenNativeTabs + #dock.hiddenRoomTabs then return false end
+  for index, frame in ipairs(dock.hiddenNativeTabs) do
+    if rows[index].chatFrame ~= frame then return false end
+  end
+  for index, source in ipairs(dock.hiddenRoomTabs) do
+    local row = rows[#dock.hiddenNativeTabs+index]
+    if row.source ~= source or row.host ~= source.host or row.controller ~= source.controller
+        or row.profile ~= Core.db.profile or row.character ~= Core.db.char or row.savedGroup ~= source.savedGroup
+        or row:GetText() ~= source.roomLabel then return false end
+  end
+  return true
+end
+
+local function countSpace(button, manager, size)
+  local source = button.source
+  local tab = button.chatFrame and _G[button.chatFrame:GetName().."Tab"]
+  local count = source and source.unreadCount or tab and tab.unreadText and tab.unreadText:IsShown() and tab.sunderUnreadCount or 0
+  local badge = button.sunderBadge
+  if count > 0 then
+    if not badge then
+      badge = button:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
+      button.sunderBadge = badge
+      badge:SetPoint("RIGHT", -8, 0)
+      manager:CenterHeaderLabel(badge)
+    end
+    manager:UpdateUnreadBadge(badge, count, size, true, source or tab)
+    return badge:GetWidth()+8
+  end
+  if badge then badge:Hide() end
+  return 0
 end
 
 local function colorOverflowRow(button)
   local frame, label = button.chatFrame, button:GetFontString()
+  if button.sunderIcon then Core.Components.WindowManager:StyleTitleIcon(button.sunderIcon, button.sunderHovered) end
+  if button.sunderWash then button.sunderWash:SetShown(button.sunderHovered or false) end
   local tab = frame and frame.isTemporary and _G[frame:GetName().."Tab"]
   if tab and tab.Text then
     label:SetTextColor(tab.Text:GetTextColor())
@@ -63,6 +205,27 @@ end
 
 local function readableOffset(value)
   if (not _G.canaccessvalue or _G.canaccessvalue(value)) and type(value) == "number" then return value end
+end
+
+-- Native overflow buttons depend on their exact parent chain for click
+-- selection. Page by whole rows and use the shared rail without reparenting.
+local function scrollChoices(list, offset)
+  local rows, page = list.sunderRows, list.sunderPage
+  if not rows or not page then return end
+  offset = math.max(0, math.min(math.floor(offset+.5), #rows-page))
+  if list.sunderOffset == offset then return end
+  list.sunderOffset = offset
+  local inset, pitch = list.sunderInset, list.sunderPitch
+  for index, row in ipairs(rows) do
+    local onPage = index > offset and index <= offset+page
+    if onPage then
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", list, "TOPLEFT", 5, -inset-(index-offset-1)*pitch)
+      colorOverflowRow(row)
+    end
+    row:SetShown(onPage)
+  end
+  Core.Components.WindowManager:UpdateScrollRail(list, #rows>page, pitch*page, #rows, page, offset, scrollChoices, inset, -3)
 end
 
 function ChatDockMixin:StyleOverflowList()
@@ -90,12 +253,22 @@ function ChatDockMixin:StyleOverflowList()
     list.numTabs:SetTextColor(0.65, 0.65, 0.65)
     width = math.max(width, manager:TextWidth(list.numTabs, "", size) + 48)
   end
-  for _, button in ipairs(list.buttons or {}) do
-    if button:IsShown() then
+  local rows = list.sunderRows or {}
+  if not list.sunderRows then
+    for _, button in ipairs(list.buttons or {}) do
+      if button:IsShown() then rows[#rows+1] = button end
+    end
+  end
+  for _, button in ipairs(rows) do
+    if button:GetFontString() then
       manager:BindTitleButtonFont(button)
       local label = button:GetFontString()
-      -- Five units either side of the button, then 20 either side of ButtonText.
-      if label then width = math.max(width, manager:TextWidth(label, "", size) + 50) end
+      local extra = countSpace(button, manager, size)
+      width = math.max(width, manager:TextWidth(label, "", size) + 50 + extra)
+      label:ClearAllPoints()
+      label:SetPoint("LEFT", button, "LEFT", 24, 0)
+      label:SetPoint("RIGHT", button, "RIGHT", -16-extra, 0)
+      label:SetJustifyH("LEFT")
     end
   end
   local scale = UIParent:GetEffectiveScale() / list:GetEffectiveScale()
@@ -106,19 +279,19 @@ function ChatDockMixin:StyleOverflowList()
     inset = math.max(inset, 5 + list.numTabs:GetStringHeight() + 3)
   end
 
-  local totalHeight = inset + 6
-  for index, button in ipairs(list.buttons or {}) do
-    if index == 1 then button:SetPoint("TOPLEFT", list, "TOPLEFT", 5, -inset) end
-    if button:IsShown() then
-      button:SetWidth(width - 10)
-      button:SetHeight(button:GetTextHeight())
-      totalHeight = totalHeight + button:GetHeight() + 3
-    end
+  local height = manager:HeaderButtonSize()
+  for _, button in ipairs(rows) do
+    button:SetWidth(width - 10)
+    height = math.max(height, button:GetTextHeight())
     local fontString = button:GetFontString()
     if fontString then
       colorOverflowRow(button)
       if not button.sunderHoverHooked then
         button.sunderHoverHooked = true
+        button.sunderWash = button:CreateTexture(nil, "BACKGROUND")
+        button.sunderWash:SetAllPoints()
+        button.sunderWash:SetColorTexture(1, .79, .4, .13)
+        button.sunderWash:Hide()
         button:HookScript("OnEnter", function ()
           button.sunderHovered = true
           colorOverflowRow(button)
@@ -127,17 +300,42 @@ function ChatDockMixin:StyleOverflowList()
           button.sunderHovered = false
           colorOverflowRow(button)
         end)
-        button:HookScript("OnHide", function () button.sunderHovered = false end)
+        button:HookScript("OnHide", function ()
+          button.sunderHovered = false
+          button.sunderWash:Hide()
+        end)
       end
     end
     if button.highlight then
       button.highlight:SetTexture(nil)
     end
   end
-  list:SetHeight(totalHeight)
-  -- Keep the native clamped child attached to its opener, clear of the whole dock.
+  -- Keep the clamped list clear of its opener, above or below the dock.
   local below = readableOffset(self:GetBottom())
   local top = readableOffset(self:GetTop())
+  local screen, pitch = UIParent:GetHeight()*scale, height+3
+  local space = below and top and math.max(below, screen-top) or screen
+  local page = math.min(#rows, math.max(1, math.floor((space-inset-6)/pitch)))
+  local totalHeight = inset+6+page*pitch
+  list:SetHeight(totalHeight)
+  for _, button in ipairs(rows) do button:SetHeight(height) end
+  if list.sunderRows then
+    if page < #rows and not list.sunderWheel then
+      list.sunderWheel = true
+      list:EnableMouseWheel(true)
+      list:HookScript("OnMouseWheel", function(owner, delta)
+        scrollChoices(owner, (owner.sunderOffset or 0)-delta)
+      end)
+    end
+    local previous = list.sunderOffset or 0
+    list.sunderOffset, list.sunderPage, list.sunderInset, list.sunderPitch = nil, page, inset, pitch
+    scrollChoices(list, previous)
+  else
+    for index, button in ipairs(rows) do
+      button:ClearAllPoints()
+      button:SetPoint("TOPLEFT", list, "TOPLEFT", 5, -inset-(index-1)*pitch)
+    end
+  end
   local dockHeight = readableOffset(self:GetHeight()) or Constants.DOCK_HEIGHT
   local gap = math.max(0, (dockHeight - self.overflowButton:GetHeight()) / 2)
   list:SetFrameStrata("DIALOG")
@@ -181,7 +379,8 @@ function ChatDockMixin:StyleOverflowButton()
     button.sunderText = button:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
     button.sunderText:SetPoint("CENTER", 0, 0)
     Core.Components.WindowManager:CenterHeaderLabel(button.sunderText)
-    button.sunderText:SetText("...")
+    button.sunderMeasure = button:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
+    button.sunderMeasure:Hide()
   end
   setTextColor(button.sunderText, button.sunderHovered)
 
@@ -192,6 +391,13 @@ function ChatDockMixin:StyleOverflowButton()
   button:HookScript("OnLeave", function ()
     button.sunderHovered = false
     setTextColor(button.sunderText, false)
+  end)
+  self.sunderHooks:HookScript(button.list, "OnHide", function (list)
+    list.sunderRows, list.sunderOffset, list.sunderPage = nil, nil, nil
+    for _, row in ipairs(list.roomButtons or {}) do
+      row.source, row.host, row.controller, row.savedGroup = nil, nil, nil, nil
+      row.profile, row.character = nil, nil
+    end
   end)
   self.sunderHooks:HookScript(button.list, "OnShow", function ()
     self:FilterOverflowList(button.list)
@@ -213,7 +419,7 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap,
   if self.windowControls and self.windowControls.fitMainActions then self.windowControls.fitMainActions() end
   local child = self.scrollFrame.child
   local totalWidth = 0
-  local offsets = {}
+  local offsets, frames = {}, {}
   local hasPreviousSlot = false
 
   -- Blizzard initially anchors the viewport to a native tab. Break that
@@ -222,7 +428,8 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap,
   self.scrollFrame:ClearAllPoints()
   for index, chatFrame in ipairs(orderedFrames) do
     local tab = _G[chatFrame:GetName().."Tab"]
-    if tab then
+    if tab and tab:IsShown() then
+      frames[#frames+1] = chatFrame
       if gap and gap.index == index then
         if hasPreviousSlot then
           totalWidth = totalWidth + 1
@@ -242,7 +449,7 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap,
       tab:SetPoint("LEFT", child, "LEFT", totalWidth, 0)
 
       offsets[chatFrame] = totalWidth
-      totalWidth = totalWidth + tab:GetWidth()
+      totalWidth = totalWidth + naturalWidth(tab)
       hasPreviousSlot = true
     end
   end
@@ -254,74 +461,106 @@ function ChatDockMixin:LayoutDockedTabs(orderedFrames, keepSelectedVisible, gap,
     totalWidth = totalWidth + gap.width
   end
 
-  self.nativeTabWidth, self.nativeTabOffsets = totalWidth, offsets
+  self.nativeTabWidth, self.nativeTabOffsets, self.nativeTabFrames = totalWidth, offsets, frames
   local wm = Core.Components.WindowManager
   local available = self:GetWidth() - (self.windowActionWidth or 0) - (self.windowTitleInset or wm:HeaderTitleInset())
   local lead = wm:LayoutRoomTabs(self, totalWidth, available, reason)
   self:LayoutTabViewport(lead, keepSelectedVisible)
 end
 
+-- Pick a deterministic run of complete native tabs around the selection.
+-- The previous scroll position is relevant only during a drag. Include an
+-- active room at the end when it cannot fit after all native slots.
+local function nativeSpan(dock, width, room)
+  local frames, offsets = dock.nativeTabFrames, dock.nativeTabOffsets
+  local index = #frames+1
+  local first, last
+  if room then
+    first, last = room.tabX, room.tabX+room.tabWidth
+  elseif #frames > 0 then
+    local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+    index = 1
+    for i, frame in ipairs(frames) do
+      if frame == selected then index = i; break end
+    end
+    first = offsets[frames[index]]
+    last = first+naturalWidth(_G[frames[index]:GetName().."Tab"])
+  else
+    return 0, width
+  end
+  for i = index-1, 1, -1 do
+    local start = offsets[frames[i]]
+    if last-start > width then break end
+    first = start
+  end
+  for i = index+1, #frames do
+    local finish = offsets[frames[i]]+naturalWidth(_G[frames[i]:GetName().."Tab"])
+    if finish-first > width then break end
+    last = finish
+  end
+  return first, math.min(width, last-first)
+end
+
 -- An unread total beside the fixed bubbles can change the viewport without
 -- reparenting Blizzard tabs in the middle of a native update.
 function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
-  local child = self.scrollFrame.child
-  local totalWidth, offsets = self.nativeTabWidth, self.nativeTabOffsets
+  local viewport, button = self.scrollFrame, self.overflowButton
   local room = self.roomOverflow
-  if room then totalWidth = room.tabX + room.tabWidth end
-  local titleInset = (self.windowTitleInset or Core.Components.WindowManager:HeaderTitleInset()) + lead
-  self.scrollFrame:SetPoint("LEFT", self, "LEFT", titleInset, 0)
-  local dockWidth = math.max(1,self:GetWidth()-(self.windowActionWidth or 0)-titleInset)
-  local overflowWidth = self.overflowButton.width or self.overflowButton:GetWidth() or 16
-  local hasOverflow = room ~= nil or totalWidth > dockWidth
-  local availableWidth = dockWidth
-
-  if hasOverflow then
-    self.overflowButton:ClearAllPoints();self.overflowButton:SetPoint("RIGHT",self,"RIGHT",-(self.windowActionWidth or 0),0)
-    self.overflowButton:Show()
-    availableWidth = math.max(1, dockWidth - overflowWidth - 5)
-  else
-    self.overflowButton:Hide()
-    self.overflowButton.list:Hide()
-    self.scrollFrame:SetPoint("RIGHT", self, "RIGHT", -(self.windowActionWidth or 0), 0)
+  local totalWidth = room and room.tabX+room.tabWidth or self.nativeTabWidth
+  local inset = (self.windowTitleInset or Core.Components.WindowManager:HeaderTitleInset()) + lead
+  viewport:SetPoint("LEFT", self, "LEFT", inset, 0)
+  local actions = self.windowActionWidth or 0
+  local width = math.max(1, self:GetWidth()-actions-inset)
+  local hidden, rooms = {}, self.hiddenRoomTabs or {}
+  self.hiddenNativeTabs = hidden
+  local drag = keepSelectedVisible == false
+  local overflow = #rooms > 0 or room or totalWidth > width and (#self.nativeTabFrames > 1 or drag)
+  if overflow then
+    width = math.max(1, width-self:OverflowSpace(#(self.preparedRoomTabs or {})))
   end
 
-  child:SetWidth(math.max(1, totalWidth, availableWidth))
-
-  local scrollOffset = self.scrollFrame:GetHorizontalScroll()
-  local trim = 0
-  if keepSelectedVisible ~= false then
-    local selectedFrame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
-    local selectedOffset = room and room.tabX or offsets[selectedFrame]
-    local selectedTab = room or selectedFrame and _G[selectedFrame:GetName().."Tab"]
-    if selectedOffset and selectedTab then
-      local selectedWidth = selectedTab:GetWidth()
-      if selectedWidth >= availableWidth or selectedOffset < scrollOffset then
-        scrollOffset = selectedOffset
-      elseif selectedOffset + selectedWidth > scrollOffset + availableWidth then
-        scrollOffset = selectedOffset + selectedWidth - availableWidth
-      end
-      -- Do not expose a fragment of the neighboring title next to the
-      -- overflow control. Keep the full viewport for dragging or a single
-      -- oversized selected tab. Native buttons retain their actual widths.
-      if hasOverflow and selectedWidth < availableWidth then
-        local first, last = selectedOffset, selectedOffset + selectedWidth
-        for frame, start in pairs(offsets) do
-          local finish = start + _G[frame:GetName().."Tab"]:GetWidth()
-          if start >= scrollOffset and finish <= scrollOffset + availableWidth then
-            first, last = math.min(first, start), math.max(last, finish)
-          end
-        end
-        scrollOffset = first
-        trim = availableWidth - (last - first)
-      end
+  local first, span = 0, width
+  if drag then
+    first = math.min(viewport:GetHorizontalScroll(), math.max(0, totalWidth-width))
+  elseif room or totalWidth > width then
+    first, span = nativeSpan(self, width, room)
+  end
+  local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+  local active = selected and self.nativeTabOffsets[selected] and _G[selected:GetName().."Tab"]
+  if drag or room or not active or not active.SetDockTitleLimit or naturalWidth(active) <= span then active = nil end
+  if self.compactTab and self.compactTab ~= active then self.compactTab:SetDockTitleLimit(nil) end
+  self.compactTab = active
+  if active then active:SetDockTitleLimit(span) end
+  for _, frame in ipairs(self.nativeTabFrames) do
+    local start = self.nativeTabOffsets[frame]
+    if start >= first+span or start+_G[frame:GetName().."Tab"]:GetWidth() <= first then
+      hidden[#hidden+1] = frame
     end
   end
-
-  if hasOverflow then
-    self.scrollFrame:SetPoint("RIGHT", self.overflowButton, "LEFT", -5 - trim, 0)
+  local count = #hidden+#rooms
+  local list = button.list
+  if count > 0 or drag and overflow then
+    -- Reserve the lane for edge scrolling. During a drag the visible
+    -- slots are transient and the picker cannot accept a selection.
+    if button.sunderText and not drag then button.sunderText:SetText(moreLabel(count)) end
+    button:ClearAllPoints()
+    button:SetPoint("RIGHT", self, "RIGHT", -actions, 0)
+    button:SetShown(not drag)
+    viewport:SetPoint("RIGHT", button, "LEFT", -5-(width-span), 0)
+    if list:IsShown() then
+      if drag or not sameOverflow(self, list) then
+        list:Hide()
+      else
+        self:StyleOverflowList()
+      end
+    end
+  else
+    button:Hide()
+    list:Hide()
+    viewport:SetPoint("RIGHT", self, "RIGHT", -actions, 0)
   end
-  local maximumScroll = math.max(0, totalWidth - availableWidth + trim)
-  self.scrollFrame:SetHorizontalScroll(math.max(0, math.min(scrollOffset, maximumScroll)))
+  viewport.child:SetWidth(math.max(1, totalWidth, width))
+  viewport:SetHorizontalScroll(first)
 end
 
 -- Tab widths also change while Blizzard's FCFDock_UpdateTabs is mid-loop (its tab colour update reaches Sunder),
