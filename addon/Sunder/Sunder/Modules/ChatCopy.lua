@@ -1,4 +1,4 @@
-local Core, _, Utils = unpack(select(2, ...))
+local Core, Constants, Utils = unpack(select(2, ...))
 local ChatCopy = Core:GetModule("ChatCopy")
 local TP = Core:GetModule("TextProcessing")
 
@@ -13,6 +13,28 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 
 local copyFrame
 local copyTextBox
+local snapshot
+
+local function activeFilter()
+  local profile = Core.db.profile
+  return profile.messageBlacklistEnabled and profile.messageBlacklist or ""
+end
+
+-- Profile switches, copies and resets publish REFRESH_CONFIG. Direct edits
+-- publish UPDATE_CONFIG instead. Each reusable reader watches both once.
+function ChatCopy:WatchMessageFilter(onChange)
+  local previous = activeFilter()
+  local function refresh()
+    local current = activeFilter()
+    if current == previous then return end
+    previous = current
+    onChange()
+  end
+  Core:Subscribe(Constants.EVENTS.REFRESH_CONFIG, refresh)
+  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function(key)
+    if key == "messageBlacklist" then refresh() end
+  end)
+end
 
 local function stripChatMarkup(text)
   return TP:PlainMessageText(text)
@@ -92,6 +114,7 @@ local function ensureCopyWindow()
   copyFrame:SetHeight(500)
   copyFrame:SetStatusText(L("Press Ctrl+C to copy, then close this window."))
   copyFrame:SetCallback("OnClose", function(widget)
+    snapshot = nil
     widget:Hide()
   end)
   copyFrame:SetLayout("Fill")
@@ -100,6 +123,13 @@ local function ensureCopyWindow()
   copyTextBox:SetLabel(L("All text is selected"))
   copyTextBox:DisableButton(true)
   copyFrame:AddChild(copyTextBox)
+  ChatCopy:WatchMessageFilter(function()
+    if not snapshot then return end
+    -- The player may have started a draft in the copy editor. Never replace it.
+    local current = copyTextBox:GetText()
+    if (not canaccessvalue or canaccessvalue(current)) and current == snapshot then copyFrame:Hide() end
+    snapshot = nil
+  end)
   Core:GetModule("Ellesmere"):SkinWindow(copyFrame, {copyTextBox})
 end
 
@@ -125,10 +155,11 @@ function ChatCopy:ShowWebAddress(address)
   self.webBox:HighlightText()
 end
 
-function ChatCopy:ShowText(title, text)
+function ChatCopy:ShowText(title, text, filtered)
   ensureCopyWindow()
   copyFrame:SetTitle(title)
   copyTextBox:SetText(text)
+  snapshot = filtered and text or nil
   copyFrame:Show()
   copyTextBox:SetFocus()
   copyTextBox:HighlightText()
@@ -140,7 +171,7 @@ function ChatCopy:Show(chatFrame)
     return
   end
 
-  self:ShowText(L("Sunder: Copy chat — ")..self.GetFrameLabel(chatFrame), readChatFrame(chatFrame))
+  self:ShowText(L("Sunder: Copy chat — ")..self.GetFrameLabel(chatFrame), readChatFrame(chatFrame), true)
 end
 
 -- A page is bounded independently of how much history the player keeps.

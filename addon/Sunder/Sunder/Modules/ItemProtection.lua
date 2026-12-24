@@ -152,7 +152,7 @@ local function refreshLocks(self)
     end
     return
   end
-  local inventory=self:Inventory();self.inventory=inventory
+  local inventory,complete=self:Inventory();self.inventory=inventory
   for id in pairs(self.owned) do if not records[id] then self:Release(id) end end
   for id,record in pairs(records) do
     local item=inventory[id]
@@ -160,7 +160,7 @@ local function refreshLocks(self)
       if accessible(item.info.hyperlink) and type(item.info.hyperlink)=="string" then record.link=item.info.hyperlink end
       self.status[id]=self:EnsureLock(item)
     else
-      self.status[id]="Not currently in your bags"
+      self.status[id]=complete and "Not currently in your bags" or "Checking item location"
     end
   end
 end
@@ -225,15 +225,27 @@ end
 function P:Toggle(id)
   if self:Records()[id] then self:Unprotect(id) else self:Protect(id) end
 end
+local function buttonVisible(button)
+  if button.IsVisible then return button:IsVisible() end
+  return button.IsShown and button:IsShown()
+end
 function P:Hovered()
   local hover=self.hover
   if not hover or not GameTooltip or not GameTooltip:IsShown() then return end
-  local owner=GameTooltip:GetOwner()
-  if not owner or not owner.IsMouseOver or not owner:IsMouseOver() then return end
-  local item=self:Slot(hover.bag,hover.slot)
-  if item and item.guid==hover.guid then return item.guid end
+  local owner,button=GameTooltip:GetOwner(),hover.button
+  -- SetBagItem and our sibling padlock can own successive tooltips on different copies.
+  if not owner or owner~=hover.owner or not self:IsBagButton(button) or not buttonVisible(button) then return end
+  if owner~=button then
+    if not self.badges or self.badges[button]~=owner or not buttonVisible(owner)
+      or owner.copyGUID~=hover.guid or owner.saved~=hover.saved then return end
+  end
+  if not owner.IsMouseOver or not owner:IsMouseOver() then return end
+  local ok,item=pcall(self.ButtonItem,self,button)
+  if ok and item and item.bag==hover.bag and item.slot==hover.slot and item.guid==hover.guid
+    and hover.saved==(not not self:Records()[item.guid]) then return item.guid end
 end
 function P:ToggleHovered()
+  if CursorHasItem and CursorHasItem() then return self:Notify(L("Clear your cursor before changing item protection.")) end
   local id=self:Hovered()
   if not id then return self:Notify(L("Hover a bag item, then use the Sunder item-protection key binding. You can also select an item in /sunder items.")) end
   self:Toggle(id)
@@ -246,7 +258,7 @@ function P:OnTooltip(tooltip,bag,slot)
     self.badges=self.badges or {};self:AddBadge(owner)
   end
   local ok,item=pcall(self.Slot,self,bag,slot)
-  self.hover=ok and item and {bag=bag,slot=slot,guid=item.guid} or nil
+  self.hover=ok and item and {owner=owner,button=owner,bag=bag,slot=slot,guid=item.guid,saved=not not self:Records()[item.guid]} or nil
   if not ok or not item or not cfg().tooltip or not self:Records()[item.guid] then return end
   tooltip:AddLine(" ")
   if cfg().enabled and self.owned[item.guid] and self:IsLocked(item.location) then
@@ -274,8 +286,10 @@ local function savedState(self,id)
   end
   local item=self.inventory and self.inventory[id]
   if item and not sameCopy(item.location,id) then return "Checking item location" end
-  if state=="Native lock active" and not (item and self.owned and self.owned[id] and self:IsLocked(item.location)) then
-    return "Lock not confirmed",item
+  if state=="Native lock active" then
+    local locked=item and self.owned and self.owned[id] and self:IsLocked(item.location)
+    if item and not sameCopy(item.location,id) then return "Checking item location" end
+    if not locked then return "Lock not confirmed",item end
   end
   return state or "Checking native lock",item
 end
@@ -295,22 +309,42 @@ local function protectionSummary()
   return L("Saved copies: %d. Active locks: %d. Needs attention: %d.",saved,saved-attention,attention)
 end
 function P:SavedValues(attentionOnly)
-  local values={}
+  -- Ace sorts multiselect keys. Number matching names in that same order
+  -- before filtering, including links whose hidden item payloads differ.
+  local ids,values,keys,counts={},{},{},{}
   for id,record in pairs(self:Records()) do
+    local name=record.link
+    if not name or name=="" then name=L("Item %s",tostring(record.itemID or "…")) end
+    local key=name:match("|h(.-)|h") or name
+    ids[#ids+1]=id
+    values[id],keys[id]=name,key
+    counts[key]=(counts[key] or 0)+1
+  end
+  table.sort(ids)
+  local seen={}
+  for _,id in ipairs(ids) do
+    local name,key=values[id],keys[id]
+    if counts[key]>1 then
+      seen[key]=(seen[key] or 0)+1
+      name=name.." #"..seen[key]
+    end
     local state,item=savedState(self,id)
     if not attentionOnly or (cfg().enabled and state~="Native lock active") then
       state=L(state)
-      local name=record.link or L("Item %s",tostring(record.itemID))
       values[id]=item and L("%s (bag %d, slot %d) — %s",name,item.bag,item.slot,state)
         or L("%s — %s",name,state)
+    else
+      values[id]=nil
     end
   end
-  return values
+  return values,ids
 end
 local function attentionDetails()
   local lines={}
-  for _,line in pairs(P:SavedValues(true)) do lines[#lines+1]=line end
-  table.sort(lines)
+  local values,ids=P:SavedValues(true)
+  for _,id in ipairs(ids) do
+    if values[id] then lines[#lines+1]=values[id] end
+  end
   if #lines==0 then return "" end
   lines[#lines+1]=L("Read-only view. Manage protection under All copies.")
   return table.concat(lines,"\n\n")
@@ -356,8 +390,32 @@ function P:DiscoverButtons()
     if not ok then self.lastError=L("Bag control: %s",tostring(err)) end
   end
 end
+local function showBadgeTooltip(badge)
+  local saved=badge.saved
+  GameTooltip:SetOwner(badge,"ANCHOR_RIGHT")
+  GameTooltip:AddLine(saved and L("Unprotect item") or L("Protect item"),1,.82,.4)
+  GameTooltip:AddLine(saved and L("Click to remove protection from this copy.") or L("Click to lock this copy in your bags."),.8,.82,.86)
+  if saved and not badge.confirmed then GameTooltip:AddLine(L("Lock not confirmed"),1,.45,.2) end
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+  P.hover={owner=badge,button=badge.itemButton,bag=badge.copyBag,slot=badge.copySlot,guid=badge.copyGUID,saved=saved}
+end
+local function updateBadgeState(badge,item,record)
+  local saved=not not record
+  local active=saved and P.owned and P.owned[item.guid] and P:IsLocked(item.location)
+  if badge.copyGUID==item.guid and badge.saved==saved and badge.copyBag==item.bag and badge.copySlot==item.slot then
+    if badge.confirmed==active then return end
+  else
+    badge.pressedGUID=nil
+  end
+  badge.copyGUID,badge.saved,badge.confirmed=item.guid,saved,active
+  badge.copyBag,badge.copySlot=item.bag,item.slot
+  badge.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\"..(saved and "ItemLocked" or "ItemUnlocked"))
+  badge.icon:SetVertexColor(1,active and .82 or saved and .42 or .85,active and .32 or saved and .15 or .9)
+  return true
+end
 function P:AddBadge(itemButton)
   local badge=CreateFrame("Button",nil,itemButton:GetParent())
+  badge.itemButton=itemButton
   badge:SetSize(16,16)
   badge:SetPoint("TOPRIGHT",itemButton,"TOPRIGHT",-1,-1)
   badge:EnableMouse(true)
@@ -365,36 +423,53 @@ function P:AddBadge(itemButton)
   badge:RegisterForClicks("LeftButtonUp")
   local icon=badge:CreateTexture(nil,"OVERLAY")
   icon:SetAllPoints();badge.icon=icon
+  local manager=Core.Components.WindowManager
   badge:SetScript("OnMouseDown",function(_,mouseButton)
-    if mouseButton~="LeftButton" then badge.pressedGUID=nil;return end
-    local item=self:ButtonItem(itemButton);badge.pressedGUID=item and item.guid
+    badge.pressedGUID=nil
+    if mouseButton~="LeftButton" then return end
+    local item=self:ButtonItem(itemButton)
+    if not item then badge:Hide();return end
+    local saved=not not self:Records()[item.guid]
+    -- Bag reflow can precede the next badge refresh. Never accept a different displayed action.
+    if badge.copyGUID and (badge.copyGUID~=item.guid or badge.saved~=saved) then
+      self:UpdateBadges()
+      return
+    end
+    badge.pressedGUID,badge.pressedSaved=item.guid,saved
   end)
   badge:SetScript("OnClick",function(_,mouseButton)
     if mouseButton~="LeftButton" then return end
     local item=self:ButtonItem(itemButton)
-    if item and item.guid==badge.pressedGUID then
-      if CursorHasItem and CursorHasItem() then self:Notify(L("Clear your cursor before changing item protection."))
-      else self:Toggle(item.guid) end
-    end
+    local id,saved=badge.pressedGUID,badge.pressedSaved
     badge.pressedGUID=nil
-    GameTooltip:Hide();self:UpdateBadges()
+    if item and item.guid==id and saved==(not not self:Records()[id]) then
+      if CursorHasItem and CursorHasItem() then self:Notify(L("Clear your cursor before changing item protection."))
+      else self:Toggle(id) end
+    end
+    self:UpdateBadges()
   end)
   badge:SetScript("OnEnter",function()
     local item=self:ButtonItem(itemButton)
-    if not item then return end
-    GameTooltip:SetOwner(badge,"ANCHOR_RIGHT")
-    local saved=self:Records()[item.guid]
-    GameTooltip:AddLine(saved and L("Unprotect item") or L("Protect item"),1,.82,.4)
-    GameTooltip:AddLine(saved and L("Click to remove this copy's lock.") or L("Click to lock this copy in your bags."),.8,.82,.86)
-    if saved and not (self.owned and self.owned[item.guid] and self:IsLocked(item.location)) then
-      GameTooltip:AddLine(L("Protection saved; native lock is not active."),1,.45,.2)
-    end
-    Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    if not item then badge:Hide();return end
+    updateBadgeState(badge,item,self:Records()[item.guid])
+    showBadgeTooltip(badge)
   end)
-  badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
+  local function retireTooltip()
+    if self.hover and self.hover.owner==badge then self.hover=nil end
+    manager:HideOwnedTooltip(badge)
+  end
+  badge:SetScript("OnLeave",retireTooltip)
+  badge:SetScript("OnHide",function()
+    badge.copyGUID,badge.pressedGUID=nil,nil
+    retireTooltip()
+  end)
   badge:Hide();self.badges[itemButton]=badge
   -- Reused bag buttons can reappear without a native bag-open event.
   if itemButton.HookScript then
+    itemButton:HookScript("OnHide",function()
+      if self.hover and self.hover.button==itemButton then self.hover=nil end
+      badge:Hide()
+    end)
     itemButton:HookScript("OnShow",function()
       if self.badgeDriver and not self.shuttingDown and cfg().enabled then self.badgeDriver:Show() end
     end)
@@ -405,19 +480,18 @@ function P:UpdateBadges()
   local active=cfg().enabled and not self.shuttingDown and not InCombatLockdown()
   local polling=false
   for button,badge in pairs(self.badges or {}) do
-    local shown=active and (button.IsVisible and button:IsVisible() or not button.IsVisible and button:IsShown())
+    local shown=active and buttonVisible(button)
     if shown then polling=true end
     local item=shown and self:ButtonItem(button)
     local saved=item and self:Records()[item.guid]
     local visible=item
       and (saved or cfg().bagControls~=false and (cfg().alwaysShowControls or button:IsMouseOver() or badge:IsMouseOver()))
     if visible then
-      local active=saved and self.owned and self.owned[item.guid] and self:IsLocked(item.location)
-      badge.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\"..(saved and "ItemLocked" or "ItemUnlocked"))
-      badge.icon:SetVertexColor(1,active and .82 or saved and .42 or .85,active and .32 or saved and .15 or .9)
+      local changed=updateBadgeState(badge,item,saved)
       badge:SetFrameStrata(button:GetFrameStrata())
       badge:SetFrameLevel(button:GetFrameLevel()+30)
       badge:Show()
+      if changed then Core.Components.WindowManager:RefreshOwnedTooltip(badge,showBadgeTooltip) end
     else badge:Hide() end
   end
   if self.badgeDriver then self.badgeDriver:SetShown(polling) end

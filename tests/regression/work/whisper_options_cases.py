@@ -60,6 +60,8 @@ def run():
     assert(sounds.soundCooldown.hidden() and sounds.customSound.hidden() and sounds.sound.hidden())
     assert(sounds.replaceNativeSound.get())
     assert(history.clear.hidden() and history.clear.confirm)
+    assert(history.clear.arg=="destructive" and history.clear.dialogControl=="SunderAction")
+    assert(route.closeRead.confirm and route.closeRead.arg~="destructive", "Closing retains transcripts")
     history.more.func()
     assert(not history.clear.hidden())
     cfg.historyLines=180

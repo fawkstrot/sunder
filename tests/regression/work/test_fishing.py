@@ -9,7 +9,11 @@ lua.globals().fishingDefaults = lua.table_from(dict(settings.globals().core.defa
 lua.execute('''
 F={}; config={key="SPACE",autoPole=false}; callbacks={}; permanent={SPACE="JUMP",F8="ACTIONBUTTON1"}
 Core={defaults={profile={fishing=fishingDefaults}},db={char={},profile={fishing=config},RegisterCallback=function(_,event,fn) callbacks[event]=fn end}}
-function Core:GetModule(name) if name=="Fishing" then return F end return {Print=function(_,s) lastNotice=s end,OpenSettings=function()end} end
+function Core:GetModule(name)
+ if name=="Fishing" then return F end
+ if name=="Fonts" then return {ApplyLabel=function(_,label,size) label.size=size end} end
+ return {Print=function(_,s) lastNotice=s end,OpenSettings=function()end}
+end
 function Core:RegisterFeature(id,feature) assert(id=="fishing"); self.feature=feature end
 combat=false; secure=false; channel=nil; pole=false; unknown=false; conflict=false; learned=true
 function InCombatLockdown() return combat end

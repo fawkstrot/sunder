@@ -88,6 +88,19 @@ def run():
     widget:OnRelease()
     widget:OnAcquire()
     assert(row.label.tint[2]==.87,"Match button colors leaked into another action")
+    widget:SetCustomData("destructive")
+    local danger=row.label.tint[2]
+    assert(danger<.8 and row.label.tint[1]==1 and row.edge.alpha==1)
+    row:fire("OnEnter")
+    assert(row.label.tint[2]>danger and row.label.tint[2]<.96)
+    row:fire("OnMouseDown","LeftButton")
+    assert(row.label.tint[2]<danger)
+    widget:SetDisabled(true)
+    row:fire("OnClick","LeftButton")
+    assert(events.OnClick==1 and row.label.tint[1]==.55)
+    widget:OnRelease()
+    widget:OnAcquire()
+    assert(row.label.tint[2]==.87 and not row.role)
     """)
 
     lua.execute("""
@@ -227,14 +240,40 @@ def run():
       end
       return heading
     end
+    GameFontNormal,GameFontHighlight="Normal","Highlight"
+    local function field()
+      local label=CreateFrame("Frame"):CreateFontString()
+      function label:SetFontObject(font) self.font=font end
+      return label
+    end
+    function gui.WidgetRegistry.Dropdown()
+      return {type="Dropdown",label=field(),text=field()}
+    end
+    function gui.WidgetRegistry.LSM30_Font()
+      local button={}
+      function button:HookScript(event,fn) self[event]=fn end
+      return {type="LSM30_Font",frame={dropButton=button,label=field(),text=field()}}
+    end
+    gui.WidgetRegistry["Dropdown-Item-Toggle"]=function()
+      return {type="Dropdown-Item-Toggle",text=field()}
+    end
+    function gui.WidgetRegistry.EditBox()
+      return {type="EditBox",label=field()}
+    end
+    function gui.WidgetRegistry.Slider()
+      return {type="Slider",editbox=field(),lowtext=field(),hightext=field()}
+    end
     function gui.WidgetRegistry.MultiLineEditBox()
       local box={}
       function box:SetJustifyH(v) self.h=v end
       function box:SetJustifyV(v) self.v=v end
-      return {type="MultiLineEditBox",editBox=box}
+      local editor={type="MultiLineEditBox",editBox=box,label=field(),numlines=5}
+      function editor:SetLabel(name) self.labelHeight=name~="" and 10 or 0 end
+      function editor:SetNumLines(n) self.height=n*14+41+self.labelHeight end
+      return editor
     end
     function gui:RegisterWidgetType(name,constructor)
-      assert(name=="SunderOptionLabel" or name=="SunderMultiline" or name==core.OptionHomeHeading)
+      assert(name:match("^Sunder") and not self.WidgetRegistry[name])
       self.WidgetRegistry[name]=constructor
     end
     """)
@@ -243,11 +282,45 @@ def run():
     lua.execute("""
     local args={single={type="input"},list={type="input",multiline=3},standard={type="description"},custom={type="description",dialogControl="SunderChatPreview"},
       other={type="description",control="Other"},heading={type="header"}}
+    args.detail={type="description",fontSize="small"}
+    args.value={type="select"}
+    args.styled={type="select",itemControl="PreviewItem"}
+    args.radio={type="select",style="radio"}
+    args.lsm={type="select",dialogControl="LSM30_Font"}
+    args.range={type="range"}
+    local confirm=function() return true end
+    args.remove={type="execute",confirm=confirm,arg="destructive"}
+    args.apply={type="execute",confirm=true}
     core:PrepareOptions({args={child={type="group",args=args}}})
+    assert(args.standard.fontSize=="medium" and args.detail.fontSize=="small" and not args.custom.fontSize)
+    assert(args.remove.dialogControl=="SunderAction" and args.remove.confirm==confirm and args.remove.arg=="destructive")
+    assert(args.apply.dialogControl=="SunderAction" and args.apply.confirm==true and not args.apply.arg)
     assert(args.standard.dialogControl=="SunderOptionLabel" and not args.heading.dialogControl)
     assert(args.custom.dialogControl=="SunderChatPreview" and not args.other.dialogControl)
     local widgets=core.Libs.AceGUI.WidgetRegistry
-    assert(not args.single.dialogControl and args.list.dialogControl=="SunderMultiline")
+    assert(args.single.dialogControl and args.list.dialogControl=="SunderMultiline")
+    assert(not args.radio.dialogControl and args.lsm.dialogControl=="LSM30_Font")
+    local font=widgets[core.OptionFont]()
+    local stock=widgets.LSM30_Font()
+    assert(font.frame.label.font=="Normal" and font.frame.text.font=="Highlight")
+    assert(not stock.frame.dropButton.OnClick and not stock.frame.text.font)
+    local ink={}
+    function ink:SetColorTexture(...) self.rgba={...} end
+    font.dropdown={bgTex=ink}
+    assert(font.frame.dropButton.OnClick, "The font preview menu must cover text beneath it")
+    font.frame.dropButton.OnClick()
+    assert(ink.rgba[4]==1 and ink.rgba[1]<.2)
+    font.dropdown=nil
+    font.frame.dropButton.OnClick()
+    local dropdown=widgets[args.value.dialogControl]()
+    assert(dropdown.type==args.value.dialogControl and dropdown.label.font=="Normal" and dropdown.text.font=="Highlight")
+    local item=widgets[args.value.itemControl]()
+    assert(item.type==args.value.itemControl and item.text.font=="Highlight" and item.text.horizontal=="LEFT")
+    assert(not widgets["Dropdown-Item-Toggle"]().text.font and args.styled.itemControl=="PreviewItem")
+    assert(not widgets.Dropdown().text.font and not widgets.EditBox().label.font)
+    assert(widgets[args.single.dialogControl]().label.font=="Normal")
+    local slider=widgets[args.range.dialogControl]()
+    assert(slider.editbox.font=="Highlight" and slider.editbox.height>=16 and not widgets.Slider().editbox.font)
     local heading,original=widgets.SunderHomeHeading(),widgets.Heading()
     original:OnAcquire()
     for i=1,2 do
@@ -259,6 +332,10 @@ def run():
     local list,foreign=widgets.SunderMultiline(),widgets.MultiLineEditBox()
     assert(list.type=="SunderMultiline" and list.editBox.h=="LEFT" and list.editBox.v=="TOP")
     assert(foreign.type=="MultiLineEditBox" and not foreign.editBox.h and not foreign.editBox.v)
+    list:SetLabel("Paste")
+    assert(list.label.font=="Normal" and list.labelHeight>=14 and list.height==111+list.labelHeight)
+    list:SetLabel("")
+    assert(list.labelHeight==0 and not foreign.label.font)
     local mine,plain=widgets.SunderOptionLabel(),widgets.Label()
     assert(mine.type=="SunderOptionLabel" and plain.type=="Label")
     for _,font in ipairs({"Highlight","Large","Small"}) do

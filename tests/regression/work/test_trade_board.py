@@ -8,14 +8,39 @@ lua = LuaRuntime(unpack_returned_tuples=True)
 root = Path(os.environ["SUNDER_ADDON_ROOT"]) / "Sunder"
 lua.execute("""
 Core={Components={},RegisterFeature=function() end}
+local text={}
+function Core:GetModule(name) assert(name=="TextProcessing");return text end
 function RegionalUniqueNamesEnabled() return true end
 function canaccessvalue(v) return v~="restricted" end
 """)
-for module in ("Whitelist", "Modules/TradeBoard"):
+for module in ("Whitelist", "Modules/TextProcessing", "Modules/TradeBoard"):
     lua.execute((root / (module + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.eval("{Core}"))
 
 lua.execute(r"""
 local new=assert(Core.Components.NewTradeBoard,"missing session board")
+-- A changed invite or web path must survive even if ordinary text folds to
+-- the same words. Use the same escape boundaries as the detail view.
+for _,offer in ipairs({
+  "https://example.org/offer/ABC", "www.example.org/?ref=ABC", "(discord.gg/ABC).",
+  "discord.com/invite/ABC", "discordapp.com/invite/ABC", "http://example.org/#ABC",
+  "https://example.org/one discord.gg/ABC", "|cff112233discord.gg/ABC|r",
+  "prefix||discord.gg/ABC", "|Hspell:12|h[X]|h(https://example.org/ABC)",
+  "https://example.org/A|cff112233BC|r", "|cff112233prices|rhttps://example.org/ABC",
+}) do
+  local links=new()
+  local seller,original=links:Observe("Rin","a","WTS "..offer,1)
+  local nextOffer="WTS "..offer:gsub("BC","Bc")
+  local _,changed,how=links:Observe("Rin","a",nextOffer,2)
+  assert(how=="distinct" and original.count==1 and seller.posts[1]==changed and changed.raw==nextOffer,offer)
+  local _,same,again=links:Observe("Rin","a","  wts   "..offer.." ",3)
+  assert(again=="repeat" and same==original and original.count==2 and seller.posts[1]==changed)
+end
+local links=new()
+local _,first=links:Observe("Rin","a","WTB |cff112233discord.gg/AbC|r",1)
+local _,again,how=links:Observe("Rin","a","wtb discord.gg/AbC",2)
+assert(first==again and how=="repeat","cosmetic color changed destination identity")
+local _,_,changed=links:Observe("Rin","a","wtb discord.gg/aBC",3)
+assert(changed=="distinct")
 local board=new()
 local a,ore,kind=board:Observe("Ella Lake","a","WTS ore 10g",0)
 assert(kind=="new")

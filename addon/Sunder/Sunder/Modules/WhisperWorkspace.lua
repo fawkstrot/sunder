@@ -185,6 +185,13 @@ function W:WorkspaceGroups()
   return groups
 end
 
+-- Allocate before excluding the source so duplicates keep the same labels
+-- wherever the menu opens. WorkspaceGroups still returns unmodified names.
+function W:WorkspaceChoices(samples)
+  local choices = Core.Components.WindowManager:WindowChoices({samples=samples,groupsOnly=true})
+  return choices
+end
+
 function W:PromptRemoveWorkspace(id)
   if not W:IsCustomWorkspace(id) then return end
   StaticPopupDialogs.SUNDER_DELETE_WHISPER_GROUP = StaticPopupDialogs.SUNDER_DELETE_WHISPER_GROUP or {
@@ -497,7 +504,7 @@ function W:WorkspaceMenu(owner, frame)
     local here
     if not frame then here=self.hostId or "messages"
     elseif placement=="hub" then here=workspace or "messages" end
-    local choices=W:WorkspaceGroups()
+    local choices=W:WorkspaceChoices()
     local groups=here=="messages" and #choices==0 and menu or menu:CreateButton(L("Whisper groups"))
     local function add(label,action) groups:CreateButton(label,guarded(action)) end
     if here~="messages" then
@@ -513,7 +520,7 @@ function W:WorkspaceMenu(owner, frame)
     for _, group in ipairs(choices) do
       local destination,settings = group.id,group.saved
       if destination~=here then
-        add(L(frame and "Move to %s" or "Open %s", group.name), function ()
+        add(L(frame and "Move to %s" or "Open %s", group.label), function ()
           if Core.db.char.messageWorkspaces[destination]~=settings then return end
           if frame then W:MoveToWorkspace(frame, destination) else W:GetWorkspace(destination):OpenMessages() end
         end)
@@ -561,21 +568,30 @@ function W:CreateWindowControls(chrome)
     end
   end)
   rename:SetScript("OnDoubleClick", function (_, mouse) if not mouse or mouse == "LeftButton" then if self.roomController then self.roomController:ToggleMaximized()else Core.Components.WindowManager:ToggleMaximized(self)end end end)
-  rename:SetScript("OnEnter", function ()
+  local manager=Core.Components.WindowManager
+  manager:BindHeaderTooltip(rename, function ()
+    manager:WatchCombatTooltip(rename,rename.showHeaderTooltip)
     GameTooltip:SetOwner(rename, "ANCHOR_TOP"); GameTooltip:AddLine(self:WorkspaceName(), 1, 1, 1)
     if self.previewActive then GameTooltip:AddLine(L("Local sample conversations. No whispers are sent."), 0.7, 0.75, 0.8) end
     local nav=self.headerConversationNavigation
-    if nav and not self.minimized and not nav.all:IsShown() and (nav.total or 0)>0 then
+    if self.minimized then
+      GameTooltip:AddLine(L("Click to expand this window"), 0.7, 0.75, 0.8)
+    elseif nav and not nav.all:IsShown() and (nav.total or 0)>0 then
       GameTooltip:AddLine(L("Click to find a conversation"), 0.7, 0.75, 0.8)
     end
-    GameTooltip:AddLine(L("Drag to move • Double-click to maximize • Right-click for window actions"), 0.7, 0.75, 0.8)
-    if Core.Components.WindowManager:CanDropRoom(self) then
+    if manager:CanMove(self:HubSettings()) then
+      local hint=self.maximized and L("Drag to move • Double-click to restore size • Right-click for window actions")
+        or L("Drag to move • Double-click to maximize • Right-click for window actions")
+      GameTooltip:AddLine(hint, 0.7, 0.75, 0.8)
+    else
+      GameTooltip:AddLine(L("Position and size locked • Right-click for window actions"), 0.7, 0.75, 0.8)
+    end
+    if manager:CanDropRoom(self) then
       GameTooltip:AddLine(L("Drag this title onto General to minimize."), 0.7, 0.75, 0.8)
     end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
-  rename:SetScript("OnLeave", function () GameTooltip:Hide() end)
-  Core.Components.WindowManager:BindDrag(rename,function()self:BeginHubMove(true)end,function()self:StopHubMove(true)end)
+  manager:BindDrag(rename,function()self:BeginHubMove(true)end,function()self:StopHubMove(true)end)
 end
 
 function W:RenameWorkspace(value)
@@ -917,25 +933,29 @@ function W:CreateConversationNavigation(scroll, child, preview)
   nav:SetFrameLevel(chrome:GetFrameLevel() + 5)
   nav.scroll, nav.child, nav.preview = scroll, child, not not preview
   if preview then self.previewNavigation = nav else self.conversationNavigation = nav end
-  local all = Core.Components.WindowManager:CreateUnreadIndicator(nav)
+  local manager = Core.Components.WindowManager
+  local all = manager:CreateUnreadIndicator(nav)
   nav.all = all
   all:RegisterForClicks("LeftButtonUp")
   if all.SetMotionScriptsWhileDisabled then all:SetMotionScriptsWhileDisabled(true) end
   all:SetScript("OnClick", function ()
     self.hubOpenedAt=GetTime(); self.lastUserInteraction=GetTime()
-    GameTooltip:Hide()
+    manager:HideOwnedTooltip(all)
     if self.minimized then self:SetMinimized(false) else self:ShowConversationPicker(preview, all) end
   end)
-  all:SetScript("OnEnter", function ()
+  manager:BindHeaderTooltip(all, function ()
     GameTooltip:SetOwner(all, "ANCHOR_TOP")
-    GameTooltip:AddLine(L("%d unread messages", nav.unreadTotal or 0), 1, 1, 1)
+    GameTooltip:AddLine(manager:UnreadMessageText(nav.unreadTotal), 1, 1, 1)
     GameTooltip:AddLine(L("All conversations (%d)", nav.total or 0), 0.7, 0.75, 0.8)
     if self.minimized then GameTooltip:AddLine(L("Click to expand this window"), 0.7, 0.75, 0.8)
     elseif (nav.total or 0) > 0 then GameTooltip:AddLine(L("Click to find a conversation"), 0.7, 0.75, 0.8) end
-    if (nav.hiddenUnread or 0) > 0 then GameTooltip:AddLine(L("%d unread conversations outside this view", nav.hiddenUnread), 1, 0.75, 0.25) end
+    if not self.minimized and (nav.hiddenUnread or 0) > 0 then
+      local hint=nav.hiddenUnread==1 and L("%d unread conversation outside this view",1)
+        or L("%d unread conversations outside this view",nav.hiddenUnread)
+      GameTooltip:AddLine(hint, 1, 0.75, 0.25)
+    end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
-  all:SetScript("OnLeave", function () GameTooltip:Hide() end)
   all:HookScript("OnHide", function ()
     local picker = self.conversationPicker
     if picker and not not picker.preview == nav.preview then picker:Hide() end
@@ -985,13 +1005,17 @@ function W:RefreshConversationNavigation(preview)
 end
 
 function W:UpdateConversationCounter(nav,count,unread,hidden)
-  nav.total, nav.unreadTotal, nav.hiddenUnread = count,unread,hidden
-  local widthChanged=Core.Components.WindowManager:StyleUnreadIndicator(nav.all,unread)
+  local manager=Core.Components.WindowManager
+  local changed=nav.total~=count or nav.hiddenUnread~=hidden or nav.minimized~=self.minimized
+  nav.total, nav.unreadTotal, nav.hiddenUnread, nav.minimized = count,unread,hidden,self.minimized
+  local widthChanged=manager:StyleUnreadIndicator(nav.all,unread,changed)
   nav.all:SetEnabled(self.minimized or count > 0)
   local active=self:ConversationNavigation(self.previewActive)
   if self.headerConversationNavigation~=active or (widthChanged and nav==active) then
     self:LayoutHeaderStrip()
     if self:SingleRowHeader() then self:LayoutConversationStrip(self.previewActive) end
+  elseif changed and nav==active and not nav.all:IsShown() and self.hubTitleButton then
+    manager:RefreshOwnedTooltip(self.hubTitleButton,self.hubTitleButton.showHeaderTooltip)
   end
 end
 
@@ -1312,6 +1336,21 @@ function W:ToggleConversationPin(frame)
   W:UpdateBadges(); W:Save()
 end
 
+-- Badge updates visit every open tab. Measure only when its label or available
+-- space changes, including after a list layout or a native slot rebind.
+local function fitTabName(tab,label,width)
+  local name=tab.lastPreviewLabel or tab.lastLabel
+  if not name then return end
+  local face,size,flags=label:GetFont()
+  local scale=tab:GetEffectiveScale()
+  local fit=tab.stripNameFit
+  local measure=label.GetUnboundedStringWidth or label.GetStringWidth
+  if fit and fit.name==name and fit.width==width and fit.face==face and fit.size==size
+    and fit.flags==flags and fit.scale==scale and fit.measure==measure then return end
+  Core.Components.WindowManager:FitPersonName(label,name,width)
+  tab.stripNameFit={name=name,width=width,face=face,size=size,flags=flags,scale=scale,measure=measure}
+end
+
 function W:StyleConversationTab(tab)
   local pad = self:UsesChatAppearance() and self:HeaderPadding() or metric("tabPadding", 6, 4, 12)
   local manager=Core.Components.WindowManager
@@ -1335,7 +1374,9 @@ function W:StyleConversationTab(tab)
     end
     label:ClearAllPoints(); label:SetPoint("LEFT", left, 0)
     label:SetWordWrap(false);label:SetJustifyH("LEFT")
-    label:SetWidth(math.max(1,tab:GetWidth()-left-right))
+    local width=math.max(1,tab:GetWidth()-left-right)
+    label:SetWidth(width)
+    fitTabName(tab,label,width)
     if inline then
       manager:CenterHeaderLabel(label)
     else

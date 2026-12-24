@@ -251,12 +251,14 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
     local point = {w.hub:GetPoint()}
     local reader = FCF_OpenTemporaryWindow("WHISPER", "Rina", nil, false)
     local sender = FCF_OpenTemporaryWindow("WHISPER", "Tala", nil, false)
+    local unreadButton
     local function finish(verify)
         local ok, afterRefresh = pcall(verify)
         -- The people list and its aggregate filter update together next frame.
         C_Timer.After(0, function()
             done(function()
                 if ok and afterRefresh then ok, afterRefresh = pcall(afterRefresh) end
+                if unreadButton then unreadButton:GetScript("OnLeave")(unreadButton) end
                 FCF_Close(sender)
                 FCF_Close(reader)
                 w.hub:ClearAllPoints()
@@ -274,6 +276,11 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
             w.hub:ClearAllPoints()
             w.hub:SetPoint("TOP", UIParent, "TOP", 0, -200)
             w:SetPeopleFilter("unread")
+            -- Leave the pointer in place as the aggregate changes next frame.
+            unreadButton = w.peopleFilters.buttons[2]
+            unreadButton:GetScript("OnEnter")(unreadButton)
+            assertTrue(GameTooltip:IsOwned(unreadButton))
+            assertEquals("0 unread messages", GameTooltipTextLeft2:GetText())
             for i = 1, 8 do sender:AddMessage("At the gate", 1, .55, .86, ChatTypeInfo.WHISPER.id) end
         end)
         if not ok then return finish(function() error(failure) end) end
@@ -284,6 +291,10 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
                 local pulse = badge.unreadPulse
                 local filter = w.peopleFilters.unread
                 local filterPulse = filter.unreadPulse
+                assertTrue(GameTooltip:IsOwned(unreadButton))
+                assertEquals("8 unread messages", GameTooltipTextLeft2:GetText())
+                unreadButton:GetScript("OnLeave")(unreadButton)
+                unreadButton = nil
                 assertTrue(filterPulse and filterPulse.titlePulse and filterPulse.titlePulse:IsPlaying())
                 for _, label in ipairs({badge,filter,w.conversationNavigation.all:GetFontString()}) do
                     assertEquals("8", label:GetText())
@@ -330,6 +341,60 @@ async_test("A simulated whisper arrival lights the right counters and its notifi
                     assertEquals("0", filter:GetText())
                     assertFalse(filterPulse:IsPlaying() or filterPulse.titlePulse:IsPlaying() or filter.unreadTitleGlow:IsShown())
                 end
+            end)
+        end)
+    end)
+end)
+
+async_test("Filtering Whispers keeps the active reply and reveals its recipient when editing", function(done)
+    local w, ui = core:GetModule("Whispers"), core:GetModule("UIManager")
+    local settings, old = w:Settings(), {}
+    local changes = {autoSelect=false, showOnIncoming=false, soundEnabled=false, enabled=true,
+        mode="hub", conversationLayout="list", unreadBadges=true}
+    for key, value in pairs(changes) do old[key], settings[key] = settings[key], value end
+    local previous, wasOpen, chatID = w.peopleFilter, w.hub and w.hub:IsShown(), ChatTypeInfo.WHISPER.id
+    ChatTypeInfo.WHISPER.id = 251
+    w:OpenMessages()
+    local selected = FCF_OpenTemporaryWindow("WHISPER", "Tala Whiteriver", nil, false)
+    local other = FCF_OpenTemporaryWindow("WHISPER", "Elowen Summersong", nil, false)
+    C_Timer.After(0, function()
+        local ok, failure = pcall(function()
+            w:SelectConversation(selected, false)
+            selected:AddMessage("|Hplayer:Tala Whiteriver|h[Tala Whiteriver]|h whispers: Are you coming?", 1, .55, .86, 251)
+            w:SetPeopleFilter("unread")
+            local counter=w.conversationNavigation.all
+            counter:GetScript("OnEnter")(counter)
+            assertTrue(GameTooltip:IsOwned(counter))
+            assertEquals("0 unread messages", GameTooltipTextLeft1:GetText())
+            other:AddMessage("At the gate", 1, .55, .86, 251)
+        end)
+        C_Timer.After(0, function()
+            done(function()
+                if ok then
+                    ok, failure = pcall(function()
+                        assertTrue(w.selected == selected and not w.hubTabs[selected]:IsShown())
+                        assertTrue(w.hubTabs[other]:IsShown() and w.records[other].unread == 1)
+                        local counter=w.conversationNavigation.all
+                        assertTrue(GameTooltip:IsOwned(counter))
+                        assertEquals("1 unread message", GameTooltipTextLeft1:GetText())
+                        counter:GetScript("OnLeave")(counter)
+                        assertTrue(ui:OpenMessageInput(w.selected))
+                        local box = ui:GetChatWindow(selected).editBox
+                        assertTrue(box:HasFocus())
+                        assertEquals("Tala Whiteriver", box.GetTellTarget and box:GetTellTarget() or box:GetAttribute("tellTarget"))
+                        assertTrue(w.peopleFilter == "all" and w.hubTabs[selected]:IsShown())
+                        assertEquals(1, w.records[other].unread)
+                    end)
+                end
+                core.Components.WindowManager:HideOwnedTooltip(w.conversationNavigation.all)
+                ui:GetChatWindow(selected).editBox:ClearFocus()
+                FCF_Close(other)
+                FCF_Close(selected)
+                ChatTypeInfo.WHISPER.id = chatID
+                for key in pairs(changes) do settings[key] = old[key] end
+                w:SetPeopleFilter(previous)
+                if not wasOpen then w:CloseMessages() end
+                assert(ok, failure)
             end)
         end)
     end)

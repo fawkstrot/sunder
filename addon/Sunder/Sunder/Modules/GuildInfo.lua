@@ -51,7 +51,7 @@ function G:BindGuildLinks(row,label,source)
     row:SetScript("OnHyperlinkLeave",leaveGuildLink)
   end
   if row.guildWebBound then
-    if not active and GameTooltip.IsOwned then leaveGuildLink(row) end
+    if not active and row.guildWebLabel then wm():HideOwnedTooltip(row) end
     row:SetHyperlinksEnabled(not not active)
     row.guildWebLabel=active and label or nil
     row.guildWebOwner=active and self.currentGuild or nil
@@ -180,11 +180,24 @@ function G:EnsureGuildInfo()
     scroll:SetVerticalScroll(math.max(0,math.min(child:GetHeight()-scroll:GetHeight(),position)))
     wm():UpdateListScrollIndicator(scroll,child,true)
   end)
-  panel.whisper=wm():CreateTextAction(panel,L("Whisper"),function()self:OpenWhisper(self:CardMember())end)
-  panel.invite=wm():CreateTextAction(panel,L("Invite"),function()self:InviteMember(self:CardMember())end)
-  panel.remind=wm():CreateTextAction(panel,L("Notify when online"),function()self:ToggleGuildReminder(self:CardMember())end)
-  panel.favorite=theme():IconButton(panel,"favorite",L("Favorite / unfavorite this person"),function()self:ToggleMemberFavorite(self:CardMember())end)
+  -- A roster refresh can update a card in place. Opening another card or
+  -- hiding this one must retire presses before the same controls are reused.
+  local function press(button) button.pressedCard=panel.cardRevision end
+  local function recipient(button)
+    local held=button.pressedCard
+    button.pressedCard=nil
+    if button:IsVisible() and (not held or held==panel.cardRevision) then return self:CardMember() end
+  end
+  panel.whisper=wm():CreateTextAction(panel,L("Whisper"),function()self:OpenWhisper(recipient(panel.whisper))end)
+  panel.invite=wm():CreateTextAction(panel,L("Invite"),function()self:InviteMember(recipient(panel.invite))end)
+  panel.remind=wm():CreateTextAction(panel,L("Notify when online"),function()self:ToggleGuildReminder(recipient(panel.remind))end)
+  panel.favorite=theme():IconButton(panel,"favorite",L("Favorite / unfavorite this person"),function()self:ToggleMemberFavorite(recipient(panel.favorite))end)
+  panel.cardRevision=0
+  for _,button in ipairs({panel.whisper,panel.invite,panel.remind,panel.favorite}) do
+    button:HookScript("OnMouseDown",press)
+  end
   panel:SetScript("OnHide",function()
+    panel.cardRevision=panel.cardRevision+1
     if self.infoMode and self.EndGuildVisit then self:EndGuildVisit(false) end
     if self.infoMode=="member" and self.ResetMemberActivity then self:ResetMemberActivity()end
   end)
@@ -226,7 +239,7 @@ function G:UpdateGuildBackCount()
   local count=self.unread or 0
   local back=p.chatBack
   local value=count>0 and L("Back to chat · %d",count) or L("Back to chat")
-  back:SetText(value)
+  wm():SetTextActionLabel(back,value)
   local available=math.max(1,p:GetWidth()-2*(p.pad or 0))
   local w=wm():TextWidth(back:GetFontString(),value,wm():WindowTitleSize())+12
   back:SetWidth(math.min(available,w))
@@ -246,6 +259,7 @@ function G:ShowMemberCard(member,source)
   if not self:IsCurrentMember(member) then return end
   self:EnsureGuildInfo()
   local p=self.infoDrawer
+  p.cardRevision=p.cardRevision+1
   if self.infoMode=="guild" then
     local scroll=p.scroll:GetVerticalScroll()
     local anchor={scroll=scroll,key=member.key,tab=self.infoTab}
@@ -393,7 +407,7 @@ function G:RefreshGuildInfo()
   p.remind:SetShown(person~=nil and not online)
   if person and not online then
     local active=self:HasGuildReminder(person)
-    p.remind:SetText(active and L("Cancel alert") or L("Notify when online"))
+    wm():SetTextActionLabel(p.remind,active and L("Cancel alert") or L("Notify when online"))
     wm():LayoutTextActionLabel(p.remind)
   end
   p.favorite:ClearAllPoints()

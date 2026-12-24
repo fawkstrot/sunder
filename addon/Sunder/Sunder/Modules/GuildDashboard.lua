@@ -15,6 +15,18 @@ local function text(value)
   return (readable(value):sub(1,4096):gsub("|","||"))
 end
 local columns={{"name","Name",.42},{"level","Level",.14,"Lvl"},{"rank","Rank",.2},{"zone","Location",.24,"Zone"}}
+local function showFilterTip(b)
+  if not b.tip then return end
+  GameTooltip:SetOwner(b,"ANCHOR_TOP")
+  GameTooltip:AddLine(b.tip,.8,.83,.88,true)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+  GameTooltip:Show()
+end
+local function setFilterTip(b,tip)
+  if b.tip==tip then return end
+  b.tip=tip
+  wm():RefreshOwnedTooltip(b,showFilterTip)
+end
 local function filterButton(parent,label,callback)
   local b=CreateFrame("Button",nil,parent);b:SetNormalFontObject("SunderChatDockFont");b:SetText(label)
   wm():LayoutTextActionLabel(b)
@@ -22,13 +34,7 @@ local function filterButton(parent,label,callback)
   b.indicator=b:CreateTexture(nil,"OVERLAY");b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
   function b:Refresh()wm():StyleFilterButton(self,self.selected,self.hovered,theme():InterfaceAccent())end
   b:SetScript("OnClick",callback)
-  wm():BindFilterButton(b,b.Refresh,function()
-    if not b.tip then return end
-    GameTooltip:SetOwner(b,"ANCHOR_TOP")
-    GameTooltip:AddLine(b.tip,.8,.83,.88,true)
-    Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
-    GameTooltip:Show()
-  end)
+  wm():BindFilterButton(b,b.Refresh,showFilterTip)
   return b
 end
 local function changed(self)
@@ -121,7 +127,7 @@ function G:EnsureGuildDashboard()
   end
   p.measure=p.child:CreateFontString(nil,"OVERLAY","SunderChatDockFont");p.measure:SetWordWrap(true);p.measure:Hide()
   p.scroll:HookScript("OnVerticalScroll",function()if self.infoMode=="guild" then self:RenderGuildDashboardRows()end end)
-  p:HookScript("OnHide",function()p.search:ClearFocus();GameTooltip:Hide()end)
+  p:HookScript("OnHide",function()p.search:ClearFocus()end)
 end
 local function showDirectory(p,visible)
   for _,list in ipairs({p.sortButtons,p.scopes,{p.favorites,p.myZone,p.search,p.clearFilter,p.directorySummary,p.sortLabel}})do
@@ -164,8 +170,14 @@ function G:HideGuildIdentity(p)
   if p.tabard then p.tabard:Hide()end
   if p.identity then p.identity:Hide()end
 end
+local function showCountTip(help)
+  if not accessible(G.onlineCount) or not accessible(G.totalCount) then wm():HideOwnedTooltip(help);return end
+  GameTooltip:SetOwner(help,"ANCHOR_TOP");GameTooltip:AddLine(G:GuildCountText(),1,1,1)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+end
+local function hideCountTip(help)wm():HideOwnedTooltip(help)end
 function G:LayoutGuildIdentity(p,width,pad,inset,line,back)
-  self:HideGuildIdentity(p)
+  if p.tabard then p.tabard:Hide()end
   local left=pad
   local available=width-pad*2-back:GetWidth()-8
   if available>=200 and C_GuildInfo and C_GuildInfo.GetGuildTabardInfo and _G.SetSmallGuildTabardTextures then
@@ -185,16 +197,13 @@ function G:LayoutGuildIdentity(p,width,pad,inset,line,back)
     help.light:SetSize(12,12);help.light:SetPoint("LEFT")
     help.count=help:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
     help.count:SetPoint("LEFT",14,0);help.count:SetWordWrap(false)
-    help:SetScript("OnEnter",function()
-      if not accessible(self.onlineCount) or not accessible(self.totalCount) then return end
-      GameTooltip:SetOwner(help,"ANCHOR_TOP");GameTooltip:AddLine(self:GuildCountText(),1,1,1)
-      Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-    end)
-    help:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    help:SetScript("OnEnter",showCountTip)
+    help:SetScript("OnLeave",hideCountTip)
+    help:SetScript("OnHide",hideCountTip)
   end
   p.title:SetPoint("TOPRIGHT",back,"TOPLEFT",-6,0)
   p.guildTitleSpace=available+back:GetWidth()
-  if not accessible(self.onlineCount) or not accessible(self.totalCount) then return top end
+  if not accessible(self.onlineCount) or not accessible(self.totalCount) then p.identity:Hide();return top end
   local count=p.identity.count
   local title=wm():WindowTitleSize()
   wm():ApplyWindowTitle(count);count:SetText(tostring(self.onlineCount or 0))
@@ -206,7 +215,11 @@ function G:LayoutGuildIdentity(p,width,pad,inset,line,back)
     p.identity:SetSize(summaryWidth,line);p.identity:Show()
     p.title:SetPoint("TOPRIGHT",p.identity,"TOPLEFT",-6,0)
     p.guildTitleSpace=p.guildTitleSpace-summaryWidth-6
-  end
+    if p.identity.online~=self.onlineCount or p.identity.total~=self.totalCount then
+      p.identity.online,p.identity.total=self.onlineCount,self.totalCount
+      wm():RefreshOwnedTooltip(p.identity,showCountTip)
+    end
+  else p.identity:Hide()end
   return top
 end
 local function controlFont(button,size)
@@ -234,7 +247,7 @@ local function layoutDirectory(self,p,left,width,top,size,height)
   end
   local single=width>=total+230
   local searchLine=single and width-total-10 or width
-  p.clearFilter:SetText(searchLine>=380 and "Clear filters" or "Clear")
+  wm():SetTextActionLabel(p.clearFilter,searchLine>=380 and "Clear filters" or "Clear")
   local clear=controlFont(p.clearFilter,font)
   local summary=math.min(searchLine*.33,142)
   local search=searchLine-clear-summary-12
@@ -538,20 +551,21 @@ function G:RefreshGuildDashboard()
     p.sortLabel:SetText("Sort by")
     for i,b in ipairs(p.sortButtons)do
       b.selected=(self.infoSort or "name")==columns[i][1]
-      b.tip="Sort by "..columns[i][2]:lower()
+      local tip="Sort by "..columns[i][2]:lower()
       b.arrow:SetShown(b.selected)
       if b.selected then
-        b.tip=b.tip..(self.infoDescending and " (descending)" or " (ascending)")
+        tip=tip..(self.infoDescending and " (descending)" or " (ascending)")
         local x=wm():TextWidth(b:GetFontString(),b:GetText(),b.columnFont or size)+6
         b.arrow:ClearAllPoints();b.arrow:SetPoint("LEFT",math.min(x,b:GetWidth()-11),0)
         b.arrow:SetTexture(self.infoDescending and "Interface\\AddOns\\Sunder\\Media\\Icons\\collapse-down.tga"
           or "Interface\\AddOns\\Sunder\\Media\\Icons\\collapse-up.tga")
         b.arrow:SetVertexColor(theme():InterfaceAccent())
       end
+      setFilterTip(b,tip)
       b:Refresh()
     end
     if self.infoMyZone then zone=readable(self:CurrentZone())end
-    p.myZone.tip=self.infoMyZone and zone=="" and "Your current zone is unavailable." or "Online members in your current zone"
+    setFilterTip(p.myZone,self.infoMyZone and zone=="" and "Your current zone is unavailable." or "Online members in your current zone")
   else
     rank=playerRank(p)
     motd=readable(self:GuildAnnouncement())
@@ -626,6 +640,17 @@ local function renderMember(row,spec,width,size)
   end
   row.sub:SetTextColor(.73,.79,.84);row.sub:SetAlpha(alpha)
 end
+local function showMemberTip(row)
+  local current=row.spec
+  local person=G.memberByName and G.memberByName[current.key]
+  if person~=current.person or not G:IsCurrentMember(person) then wm():HideOwnedTooltip(row);return end
+  GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(wm():FormatPersonName(person.name,person),1,1,1)
+  GameTooltip:AddLine((person.level and person.level>0 and person.level.." · " or "")..text(person.class),.7,.75,.8)
+  GameTooltip:AddLine(text(person.rank).." · "..(person.online and text(person.zone) or "Offline"),.65,.7,.75)
+  if Core.db.profile.guildChat.publicNotes and person.note~="" then GameTooltip:AddLine(text(person.note),.65,.7,.75,true)end
+  if current.section then GameTooltip:AddLine("View member",.95,.78,.46)end
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+end
 function G:RenderGuildDashboardRows()
   local p=self.infoDrawer;if not p or self.infoMode~="guild" or not p:IsShown()then return end
   local specs=self.infoDashboardSpecs or {};local offset=p.scroll:GetVerticalScroll();local bottom=offset+p.scroll:GetHeight()
@@ -679,14 +704,7 @@ function G:RenderGuildDashboardRows()
         local current=row.spec
         if not current or self.infoMode~="guild" or not p:IsShown()then return end
         if current.kind=="member" then
-          local person=self.memberByName and self.memberByName[current.key]
-          if person~=current.person or not self:IsCurrentMember(person) then return end
-          GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(wm():FormatPersonName(person.name,person),1,1,1)
-          GameTooltip:AddLine((person.level and person.level>0 and person.level.." · " or "")..text(person.class),.7,.75,.8)
-          GameTooltip:AddLine(text(person.rank).." · "..(person.online and text(person.zone) or "Offline"),.65,.7,.75)
-          if Core.db.profile.guildChat.publicNotes and person.note~="" then GameTooltip:AddLine(text(person.note),.65,.7,.75,true)end
-          if current.section then GameTooltip:AddLine("View member",.95,.78,.46)end
-          Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+          showMemberTip(row)
         elseif current.kind=="class" or current.kind=="zone" then
           GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(current.label,.9,.92,.94);GameTooltip:AddLine(current.kind=="class" and (current.entry.count.." Online / "..current.entry.total.." members") or current.entry.preview,.75,.8,.85,true);GameTooltip:AddLine("Click to view members",.65,.7,.75);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
         end
@@ -695,10 +713,10 @@ function G:RenderGuildDashboardRows()
           else row.fill:SetColorTexture(1,1,1,.04)end
         end
       end)
-      row:SetScript("OnLeave",function()row.fill:SetColorTexture(1,1,1,row.baseAlpha or 0);GameTooltip:Hide()end)
-      row:SetScript("OnHide",function()row.fill:SetColorTexture(0,0,0,0);row.spec=nil;self:BindGuildLinks(row,row.labels[1],nil) end)
+      row:SetScript("OnLeave",function()row.fill:SetColorTexture(1,1,1,row.baseAlpha or 0);wm():HideOwnedTooltip(row)end)
+      row:SetScript("OnHide",function()wm():HideOwnedTooltip(row);row.fill:SetColorTexture(0,0,0,0);row.spec=nil;self:BindGuildLinks(row,row.labels[1],nil) end)
     end
-    if row.spec~=spec and GameTooltip.IsOwned and GameTooltip:IsOwned(row)then GameTooltip:Hide()end
+    local previous=row.spec
     row.spec=spec;row:ClearAllPoints();row:SetPoint("TOPLEFT",spec.x or 0,-spec.top);row:SetSize(width,spec.height)
     row.star:Hide();row.baseAlpha=0
     row.fill:SetColorTexture(1,1,1,row.baseAlpha);row.bar:Hide();row.track:Hide();row.sub:Hide();row.sub:SetAlpha(1);row.sub:SetTextColor(.6,.67,.73)
@@ -780,6 +798,12 @@ function G:RenderGuildDashboardRows()
       end
     end
     row:Show()
+    if previous and previous~=spec then
+      if spec.kind=="member" and previous.kind=="member" and previous.guild==spec.guild
+        and previous.key==spec.key and previous.person.guid==spec.person.guid then
+        wm():RefreshOwnedTooltip(row,showMemberTip)
+      else wm():HideOwnedTooltip(row)end
+    end
     end
   end
   for i=slot+1,#p.dashboardRows do p.dashboardRows[i]:Hide()end

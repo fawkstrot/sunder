@@ -100,7 +100,7 @@ function CombatLogBarMixin:UpdateBackground()
 end
 
 function CombatLogBarMixin:StyleButtons()
-  local previousButton
+  local visible, desired = {}, 0
   local buttonIndex = 1
 
   while true do
@@ -117,32 +117,51 @@ function CombatLogBarMixin:StyleButtons()
       button:HookScript("OnEnter", function ()
         button.sunderHovered = true
         self:UpdateButtonHighlightFont(button)
+        if button.sunderClipped then
+          GameTooltip:SetOwner(button, "ANCHOR_TOP")
+          GameTooltip:SetText(button:GetFontString():GetText())
+          GameTooltip:Show()
+        end
       end)
       button:HookScript("OnLeave", function ()
         button.sunderHovered = false
         self:UpdateButtonHighlightFont(button)
+        if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
       end)
     end
 
     local text = button:GetFontString()
-    if text then
+    if text and button:IsShown() then
       text:ClearAllPoints()
       text:SetPoint("LEFT", button, "LEFT")
       text:SetJustifyH("LEFT")
-      button:SetWidth(text:GetStringWidth() + BUTTON_RIGHT_PADDING)
-    end
-
-    if button:IsShown() then
-      button:ClearAllPoints()
-      if previousButton then
-        button:SetPoint("LEFT", previousButton, "RIGHT")
-      else
-        button:SetPoint("LEFT", self, "LEFT", getLeftTextPadding() + TEXT_ALIGNMENT_OFFSET, 0)
-      end
-      previousButton = button
+      text:SetWordWrap(false)
+      -- The native label keeps a stock width independent of its button.
+      local measured = Core.Components.WindowManager:TextWidth(text, text:GetText() or "", Core.db.profile.tabFontSize)
+      button.sunderWidth = math.max(24, measured + 4 + BUTTON_RIGHT_PADDING)
+      desired = desired + button.sunderWidth
+      visible[#visible + 1] = button
     end
 
     buttonIndex = buttonIndex + 1
+  end
+
+  local left = getLeftTextPadding() + TEXT_ALIGNMENT_OFFSET
+  local available = self:GetWidth() - left - Constants.COMBAT_LOG_BAR_HEIGHT
+  local minimum = 24 * #visible
+  local scale = math.min(1, math.max(0, available - minimum) / math.max(1, desired - minimum))
+  for i, button in ipairs(visible) do
+    local width = 24 + math.floor((button.sunderWidth - 24) * scale)
+    local labelWidth = math.max(1, width - (scale < 1 and 4 or BUTTON_RIGHT_PADDING))
+    button.sunderClipped = labelWidth < button.sunderWidth - BUTTON_RIGHT_PADDING
+    button:SetWidth(width)
+    button:GetFontString():SetWidth(labelWidth)
+    button:ClearAllPoints()
+    if i > 1 then
+      button:SetPoint("LEFT", visible[i - 1], "RIGHT")
+    else
+      button:SetPoint("LEFT", self, "LEFT", left, 0)
+    end
   end
 end
 

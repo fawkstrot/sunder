@@ -87,6 +87,57 @@ for name, mixin in (("NativeCombatLog", "Adapter"), ("CombatLogBar", "CombatLogB
     lua.globals()[mixin] = lua.execute(component + "\nreturn " + mixin, "Sunder", namespace)
 lua.execute(source.read_text(encoding="utf-8"), "Sunder", namespace)
 lua.execute("""
+local bar=setmetatable({width=460},{__index=CombatLogBarMixin})
+function bar:GetWidth()return self.width end
+function Core.Components.WindowManager:TextWidth(label)return label:GetUnboundedStringWidth() end
+local size=12
+local theme=Core.GetThemeColor
+function Core:GetThemeColor()return {} end
+Core.db.profile.textLeftPadding=4
+Constants.COMBAT_LOG_BAR_HEIGHT=20
+local buttons={}
+for i,caption in ipairs({"My actions","What happened to me?"}) do
+  local label={width=43}
+  function label:GetText()return caption end
+  function label:GetStringWidth()return self.width end
+  function label:GetUnboundedStringWidth()return #caption*size/2 end
+  function label:SetWidth(width)self.width=width end
+  function label:SetWordWrap(value)self.wrap=value end
+  local button={label=label,scripts={}}
+  function button:GetFontString()return label end
+  function button:SetWidth(width)self.width=width end
+  function button:IsShown()return true end
+  function button:HookScript(key,script)self.scripts[key]=script end
+  for _,name in ipairs({"SetAlpha","SetJustifyH","ClearAllPoints","SetPoint","SetNormalFontObject","SetHighlightFontObject"})do
+    button[name]=function()end;label[name]=button[name]
+  end
+  _G["CombatLogQuickButtonFrameButton"..i]=button
+  buttons[i]=button
+end
+for _,font in ipairs({12,18})do
+  size=font
+  bar:StyleButtons()
+  for _,button in ipairs(buttons)do
+    assert(button.label.width>=button.label:GetUnboundedStringWidth() and button.width>=button.label.width,
+      "native filter caption retained its stock clipped width")
+  end
+end
+bar.width=185
+bar:StyleButtons()
+assert(buttons[1].width+buttons[2].width<=160 and buttons[2].label.wrap==false)
+local tooltip=GameTooltip
+GameTooltip={SetOwner=function(self,b)self.owner=b end,SetText=function(self,t)self.text=t end,
+  Show=function(self)self.visible=true end,Hide=function(self)self.visible=false end,
+  IsOwned=function(self,b)return self.owner==b end}
+buttons[2].scripts.OnEnter(buttons[2])
+assert(GameTooltip.visible and GameTooltip.text=="What happened to me?")
+buttons[2].scripts.OnLeave(buttons[2])
+assert(not GameTooltip.visible)
+GameTooltip=tooltip
+Core.GetThemeColor=theme
+for i=1,2 do _G["CombatLogQuickButtonFrameButton"..i]=nil end
+""")
+lua.execute("""
 ui:OnInitialize()
 local function chat(name)
   local frame = {shown = true, GetName = function() return name end}

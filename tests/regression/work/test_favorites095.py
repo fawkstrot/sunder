@@ -1,3 +1,115 @@
+from work.whisper_fixture import create_whispers
+
+lua = create_whispers()
+lua.execute("""
+local group=assert(W:CreateWorkspace("Team"))
+local frame=conversation("HeaderPerson","Robin-Realm")
+W:OnWindowOpened(frame);drain();W:MoveToWorkspace(frame,group.hostId);drain()
+local nav=group.conversationNavigation
+local badge=nav.all
+local lines,owner={},GameTooltip.SetOwner
+function GameTooltip:SetOwner(...)
+ lines={}
+ owner(self,...)
+end
+function GameTooltip:AddLine(line)lines[#lines+1]=line end
+local function hover(button)
+ assert(button:IsVisible(),"expected visible group header")
+ button:GetScript("OnEnter")(button)
+ assert(GameTooltip:IsOwned(button) and GameTooltip:IsShown())
+end
+local function update(total,unread,hidden)
+ group:UpdateConversationCounter(nav,total,unread,hidden)
+end
+W.records[frame].unread=1
+W:UpdateBadges();drain()
+hover(badge)
+assert(lines[1]=="1 unread message" and lines[3]=="Click to find a conversation",table.concat(lines," | "))
+group:SetMinimized(true,true)
+assert(lines[3]=="Click to expand this window","collapsed header still offers the picker")
+update(1,1,1)
+assert(not lines[4],"collapsed list described offscreen rows while every row was hidden")
+badge:GetScript("OnClick")(badge,"LeftButton")
+assert(not group.minimized and not GameTooltip:IsShown(),"counter click failed to restore the group")
+drain()
+update(3,2,0)
+hover(badge)
+local layout,pulse,sounds=group.LayoutHeaderStrip,group.PulseHeaderUnread,soundsPlayed
+function group:LayoutHeaderStrip()error("hint change relaid out the header")end
+function group:PulseHeaderUnread()error("hint change pulsed the header")end
+update(4,2,0)
+assert(lines[2]=="All conversations (4)","stale conversation total")
+update(4,2,1)
+assert(lines[4]=="1 unread conversation outside this view","stale hidden count")
+update(4,2,2)
+assert(lines[4]=="2 unread conversations outside this view")
+update(4,2,0)
+assert(not lines[4] and soundsPlayed==sounds and GameTooltip:IsOwned(badge))
+group.LayoutHeaderStrip,group.PulseHeaderUnread=layout,pulse
+update(4,100,0)
+assert(badge:GetText()=="99+" and lines[1]=="100 unread messages")
+update(4,101,0)
+assert(badge:GetText()=="99+" and lines[1]=="101 unread messages","capped digits hid new arrivals")
+GameTooltip:SetOwner(UIParent,"ANCHOR_NONE");GameTooltip:Show()
+update(4,102,0)
+badge:GetScript("OnLeave")(badge)
+assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown() and #lines==0,"counter took another tooltip")
+hover(badge)
+badge:GetScript("OnLeave")(badge)
+update(4,103,0)
+assert(not GameTooltip:IsShown(),"counter reopened tooltip after leave")
+hover(badge)
+badge:Hide()
+assert(not GameTooltip:IsShown(),"hidden counter kept tooltip")
+update(4,104,0)
+assert(not GameTooltip:IsShown(),"hidden counter reopened tooltip")
+badge:Show()
+local title=group.hubTitleButton
+hover(title)
+group:RenameWorkspace("Crew");drain()
+assert(lines[1]=="Crew","group title retained previous name")
+assert(Core.Components.WindowManager:SetWindowLocked(group.hostId,true));drain()
+local hint=table.concat(lines," ")
+assert(GameTooltip:IsOwned(title) and GameTooltip:IsShown() and not hint:find("Drag to move",1,true)
+ and not hint:find("Double-click to maximize",1,true),"locked group still advertises movement")
+""")
+
+lua = create_whispers()
+lua.execute("""
+local frame=conversation("ChatFrame11","Visitor-Realm")
+W:OnWindowOpened(frame);drain()
+W:OpenMessages()
+local groups=Core.db.char.messageWorkspaces
+groups.group1,groups.group2,groups.group3={name="Team"},{name="Team"},{name="Whispers"}
+local actions
+MenuUtil={CreateContextMenu=function(owner,build)
+ actions={}
+ build(owner,{CreateButton=function(menu,label,callback)
+   assert(not actions[label],"duplicate action "..label)
+   actions[label]=callback;return menu
+ end,CreateDivider=function() end,CreateTitle=function() end})
+end}
+W:WorkspaceMenu(W.hub)
+local first,second=assert(actions["Open Team"]),assert(actions["Open Team (2)"])
+assert(actions["Open Whisper group: Whispers"])
+local options=Core.features.whispers.buildOptions().args.workspaces.args
+assert(options.workspace_group1.name=="Team" and options.workspace_group2.name=="Team (2)")
+assert(options.workspace_group3.name=="Whisper group: Whispers")
+local opened,moved
+function W:GetWorkspace(id) return {OpenMessages=function()opened=id end} end
+function W:MoveToWorkspace(target,id)assert(target==frame);moved=id end
+first();assert(opened=="group1")
+second();assert(opened=="group2")
+options.workspace_group1.args.open.func();assert(opened=="group1")
+W:WorkspaceMenu(W.hub,frame)
+local move=assert(actions["Move to Team (2)"])
+assert(actions["Move to Whispers"] and actions["Move to Whisper group: Whispers"])
+move();assert(moved=="group2")
+groups.group2={name="Team"}
+moved=nil;second();move();options.workspace_group2.args.open.func()
+assert(not moved and opened=="group1","group action followed a replacement ID")
+""")
+
 exec(open('work/test_084.py',encoding='utf-8').read())
 lua.execute('''
 W:ClearPreviewData();cfg.enabled=true;cfg.mode="hub";cfg.conversationLayout="list"
@@ -127,6 +239,10 @@ local lines,add={},GameTooltip.AddLine
 function GameTooltip:AddLine(line) lines[#lines+1]=line end
 chosen:GetScript("OnEnter")(chosen)
 assert(lines[1]:find("Archive600-Realm",1,true) and lines[2]=="41 · Mage" and lines[4]:find("Right-click",1,true),"contact "..table.concat(lines," / "))
+lines={}
+W:RememberPersonDetails(chosen.contact.target,{level=42,class="Mage"})
+W:QueuePersonRefresh();drain()
+assert(lines[2]=="42 · Mage" and GameTooltip:IsOwned(chosen),"saved person detail did not refresh")
 
 oldStar:GetScript("OnMouseDown")(oldStar,"LeftButton")
 oldStar:Hide()
@@ -163,6 +279,32 @@ cfg.conversationLayout="list";W:RefreshHubStyle()
 W:SetPeopleFilter("unread")
 assert(scroll:GetVerticalScroll()==0 and not shown("Archive580-Realm"))
 for _,row in ipairs(W.savedFavoriteRows)do assert(not row:IsShown() and not row.contact,"hidden row retained an actionable contact") end
+do
+ local archive,names,add=char.whisperArchive,W.battleNetCharacterNames,GameTooltip.AddLine
+ char.whisperArchive={["BN_WHISPER:friend#1234"]={kind="BN_WHISPER",battleTag="Friend#1234",lines={{"saved"}},closed=true}}
+ W.battleNetCharacterNames={["friend#1234"]="First Character"}
+ W:SetPeopleFilter("all");drain()
+ scroll:SetVerticalScroll(scroll.scrollRail.maximum);W:RefreshSavedPeopleRows()
+ local row,lines=assert(shown("Friend#1234")),{}
+ function GameTooltip:AddLine(line) lines[#lines+1]=line end
+ row:GetScript("OnEnter")(row)
+ assert(lines[1]=="First Character" and lines[2]=="Friend#1234")
+ lines={}
+ W.battleNetCharacterNames["friend#1234"]="Second Character"
+ W:QueuePersonRefresh();drain()
+ assert(row.savedDisplayName=="Second Character" and lines[1]==row.savedDisplayName and lines[2]=="Friend#1234","stale saved Battle.net tooltip")
+ lines={}
+ W:LayoutPeopleRows(false);W:QueuePersonRefresh();drain()
+ assert(#lines==0 and GameTooltip:IsOwned(row),"unchanged saved tooltip was rebuilt")
+ GameTooltip:SetOwner(scroll,"ANCHOR_TOP");GameTooltip:Show()
+ W.battleNetCharacterNames["friend#1234"]=nil
+ W:QueuePersonRefresh();drain()
+ row:GetScript("OnLeave")(row)
+ assert(#lines==0 and GameTooltip:IsOwned(scroll) and GameTooltip:IsShown(),"saved contact interfered with another tooltip")
+ GameTooltip:Hide()
+ char.whisperArchive,W.battleNetCharacterNames,GameTooltip.AddLine=archive,names,add
+ W:SetPeopleFilter("unread");drain()
+end
 char.whisperArchive,char.whisperFavorites=previousArchive,previousFavorites
 restorePeopleHistory();restorePeopleHistory=nil
 W:SetPeopleFilter(previousFilter);drain()
@@ -488,6 +630,19 @@ W:PreviewAction("Group",first)
 local group=first.host
 W:PreviewConversationMenu(W.previewTabs[1],second)
 local transfer=assert(actions["Move to "..group:WorkspaceName()])
+local savedGroups=Core.db.char.messageWorkspaces
+Core.db.char.messageWorkspaces={group1={name=group:WorkspaceName()},group2={name=group:WorkspaceName()}}
+W:PreviewConversationMenu(W.previewTabs[1],second)
+local moveSample=assert(actions["Move to "..group:WorkspaceName()])
+assert(actions["Move to Whisper group: "..group:WorkspaceName()])
+local moveCopy=assert(actions["Move to Whisper group: "..group:WorkspaceName().." (2)"])
+Core.db.char.messageWorkspaces.group2={name=group:WorkspaceName()}
+moveCopy()
+assert(second.host==W,"sample moved to replacement saved group")
+moveSample()
+assert(second.host==group,"saved group shadowed the temporary destination")
+W:MovePreviewConversation(second,W)
+Core.db.char.messageWorkspaces=savedGroups
 W:MovePreviewConversation(first,W)
 W:PreviewAction("Group",third)
 assert(third.host==group,"test requires a recycled temporary group")
@@ -683,9 +838,76 @@ row:GetScript("OnEnter")(row)
 assert(hints[1]:find("Row-Realm",1,true) and hints[2]=="37" and hints[3]:find("Click: read"))
 row:GetScript("OnLeave")(row)
 GameTooltip.AddLine=add
+local function checkLiveHint(tab,level)
+ local api=C_FriendList
+ local friend={name="Row-Realm",level=level,className="Mage",connected=true}
+ C_FriendList={GetNumFriends=function()return 1 end,GetFriendInfoByIndex=function()return friend end}
+ local function update(expected)
+  hints={}
+  W:RefreshPersonMetadata();drain()
+  assert(tab:IsVisible() and GameTooltip:IsOwned(tab) and GameTooltip:IsShown())
+  if expected then
+   assert(#hints==4 and hints[2]==expected,"live tooltip expected "..expected.." got "..tostring(hints[2]))
+  else assert(#hints==0,"unchanged tooltip repainted") end
+ end
+ function GameTooltip:AddLine(line)hints[#hints+1]=line end
+ tab:GetScript("OnEnter")(tab)
+ update(level.." · Mage")
+ friend.level=level+1;update(friend.level.." · Mage")
+ friend.className="Warrior";update(friend.level.." · Warrior")
+ update()
+ -- Hold the display label constant while replacing the record's lookup key.
+ local record=W.records[frame]
+ local key,target=record.key,record.target
+ record.key,record.target="row-elsewhere",nil
+ hints={};W:UpdateBadges()
+ assert(hints[1]:find("Row-Realm",1,true) and hints[2]:find("Click: read"),"kept a different contact's level")
+ record.key,record.target=key,target
+ update(friend.level.." · Warrior")
+ hints={}
+ W:ToggleConversationPin(frame)
+ assert(hints[4]:find("Shift-click: unpin",1,true))
+ hints={};W:ToggleConversationPin(frame)
+ assert(hints[4]:find("Shift-click: pin",1,true))
+ hints={};GameTooltip:SetOwner(UIParent,"ANCHOR_NONE")
+ friend.level=level+2;W:RefreshPersonMetadata();drain()
+ tab:GetScript("OnLeave")(tab)
+ assert(#hints==0 and GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown(),"stole another tooltip")
+ tab:GetScript("OnEnter")(tab)
+ tab:Hide()
+ assert(not GameTooltip:IsShown(),"hidden live row kept its tooltip")
+ tab:Show()
+ GameTooltip.AddLine=add
+ C_FriendList=api
+end
+checkLiveHint(row,38)
 W.records[frame].unread=7
 local badges=layouts(row,function() W:UpdateBadges() end)
 assert(row.unread:IsShown() and row.unread:GetText()=="7" and row.personRowOptions.identity==W.records[frame])
+do
+ local label=row:GetFontString()
+ local old=label.GetUnboundedStringWidth
+ function label:GetUnboundedStringWidth()return #self:GetText()*self:GetWidth()/6 end
+ group:LayoutPeopleRows(false)
+ assert(label:GetText():sub(-3)=="…" and label:GetUnboundedStringWidth()<=label:GetWidth(),"whisper name clipped by unread badge")
+ assert(row.unread:GetText()=="7" and row.unread:IsShown())
+ hints={}
+ function GameTooltip:AddLine(line)hints[#hints+1]=line end
+ row:GetScript("OnEnter")(row)
+ row:GetScript("OnLeave")(row)
+ GameTooltip.AddLine=add
+ assert(hints[1]:find("Row-Realm",1,true),"hover lost the full name")
+ local previous=canaccessvalue
+ canaccessvalue=function(value)return value~=99999 end
+ function label:GetUnboundedStringWidth()return 99999 end
+ group:LayoutPeopleRows(false)
+ assert(label:GetText()==W:ConversationLabel(frame),"a restricted measurement changed the name")
+ canaccessvalue=previous
+ function label:GetUnboundedStringWidth()return #self:GetText() end
+ group:LayoutPeopleRows(false)
+ assert(label:GetText()==W:ConversationLabel(frame),"name did not expand after reflow")
+ label.GetUnboundedStringWidth=old
+end
 assert(row.underline:IsShown()==row.personRowOptions.selected,"live unread edge disagrees with selection")
 local people=layouts(row,function() group:LayoutPeopleRows(false) end)
 local tabs=layouts(row,function() group:LayoutHubTabs() end)
@@ -741,6 +963,12 @@ assert(row:GetWidth()==group:TabWidth(),"badge refresh did not size a horizontal
 assert(badges<=1 and people<=1 and tabs<=2 and stable<=2 and rebound<=3,
  string.format("repeated person layouts per refresh (badges %d, group rows %d, tabs %d, preview %d, rebound %d)",
   badges,people,tabs,stable,rebound))
+checkLiveHint(row,42)
+W:MoveToWorkspace(frame,"messages");drain()
+checkLiveHint(W.hubTabs[frame],46)
+cfg.conversationLayout="list";W:ApplySettings(false,"conversationLayout");drain()
+checkLiveHint(W.hubTabs[frame],50)
+W:RefreshPersonMetadata();drain()
 FCF_Close(frame);W:RemoveWorkspace(group.hostId);drain()
 cfg.conversationLayout,cfg.unreadBadges,W.peopleFilter=oldLayout,oldBadges,oldFilter
 """)

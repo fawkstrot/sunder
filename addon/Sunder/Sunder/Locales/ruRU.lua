@@ -264,7 +264,7 @@ Core:RegisterTranslations("ruRU", {
 Core:RegisterInterfaceTranslations("ruRU", {
   ["Sunder's chat foundation is Glassy 1.9.7 by Solessfir, based on Glass by Mitchel Cabuloy (mixxorz). Emote art and adapted features are by Nelson Abrantes. The addon includes original license and bundled-library notices. EllesmereUI integration is optional."] = "В основе чата Sunder лежит Glassy 1.9.7 от Solessfir, созданный на базе Glass от Mitchel Cabuloy (mixxorz). Автор изображений эмоций и адаптированных функций — Nelson Abrantes. В комплект входят исходная лицензия и уведомления для встроенных библиотек. Интеграция с EllesmereUI доступна по желанию.",
   ["Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."] = "Перетащите заголовок, чтобы переместить окно, или правый нижний угол, чтобы изменить размер. Закреплённое окно можно открепить в его меню.",
-  ["To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."] = "Откройте настройки окна, которое хотите изменить. Нажмите «Подогнать размер» и выберите образец. Включите синхронизацию, чтобы размер менялся вместе с образцом.",
+  ["In Window settings, choose Match size and select a source window. Choose Copy once for a single change, or keep the size in sync to follow later changes."] = "В настройках окна выберите «Подогнать размер» и укажите исходное окно. Нажмите «Скопировать один раз» или включите синхронизацию размера для последующих изменений.",
   ["Start here"] = "С чего начать",
   ["Try sample chat"] = "Попробовать демочат",
   ["About Sunder"] = "О Sunder",
@@ -1241,7 +1241,7 @@ Core:RegisterInterfaceTranslations("ruRU", {
   ["Clear your cursor before changing item protection."] = "Освободите указатель мыши перед изменением защиты предмета.",
   ["Unprotect item"] = "Снять защиту",
   ["Protect item"] = "Защитить предмет",
-  ["Click to remove this copy's lock."] = "Щёлкните, чтобы снять блокировку с этого экземпляра.",
+  ["Click to remove protection from this copy."] = "Нажмите, чтобы снять защиту с этого экземпляра.",
   ["Click to lock this copy in your bags."] = "Щёлкните, чтобы заблокировать этот экземпляр в сумках.",
   ["Protection saved; native lock is not active."] = "Защита сохранена, игровая блокировка не активна.",
   ["Bank sort paused: an item lock could not be released."] = "Сортировка банка приостановлена. Не удалось снять блокировку предмета.",

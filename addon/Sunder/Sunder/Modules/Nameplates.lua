@@ -134,7 +134,10 @@ local function config() return Core.db.profile.nameplates end
 local function displayMode(c)
   if IsInInstance then
     local _, instance = IsInInstance()
-    if (instance=="party" or instance=="raid") and c.instanceMode~="inherit" then return c.instanceMode end
+    if instance=="party" or instance=="raid" then
+      if c.instanceMode~="inherit" then return c.instanceMode,instance,true end
+      return c.mode,instance
+    end
   end
   return c.mode
 end
@@ -431,7 +434,7 @@ function N:OnEnable()
   self:Refresh()
 end
 function N:OnDisable() self.disabled=true; self:Refresh(); if not self.pending and self.events then self.events:UnregisterAllEvents() end end
-function N:Status()
+function N:Status(warningsOnly)
   if self.pending then return "Changes will apply after combat." end
   if self.failed and next(self.failed) then return "Some settings could not be applied or restored. Try again outside combat." end
   if self.missing and next(self.missing) then return "Some nameplate settings are unavailable on this client." end
@@ -441,6 +444,7 @@ function N:Status()
       if desired[key] then return "The game or another addon changed a setting. Use Apply preferences in Friendly display to take control again." end
     end
   end
+  if warningsOnly then return nil end
   if config().enabled or config().advancedEnabled then return "Enabled overrides apply where supported." end
   return "Sunder overrides are off."
 end
@@ -458,25 +462,33 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
   end
   local function report()
     if not config().enabled then return "Friendly display is off." end
-    local mode=displayMode(config())
-    local status=displays[mode] or "Unknown display"
-    if N.pending then return "Waiting for combat to end." end
-    if filtered(mode) then
+    local mode,area,override=displayMode(config())
+    local scope=L("Default display here")
+    if area then
+      if override then
+        scope=L(area=="party" and "Dungeon override" or "Raid override")
+      else
+        scope=L(area=="party" and "Dungeon" or "Raid").." · "..L("Default display")
+      end
+    end
+    local status=scope.." · "..L(displays[mode] or "Unknown display")
+    if N.pending then return status end
+    if mode=="bars" then
+      status=status.."\n"..L("WoW controls whether native bars appear.")
+    elseif filtered(mode) then
       local count=0
       for _ in pairs(bars) do count=count+1 end
-      status=status.." · Sunder bars attached: "..count
-      if count==0 then status=status..". No accessible group bars. Try Blizzard bars for everyone." end
-    end
-    if ellesmereOwns(keys.visible) then
-      status=status.."\nEllesmere Nameplates is loaded. Turn off its friendly player display to test Sunder alone."
+      status=status.."\n"..L("Sunder bars attached: %d",count)
+      if count==0 then status=status..". "..L("Try Blizzard bars for everyone.") end
     end
     return status
   end
   local friendly={
-    intro={type="description",order=0,name="Group filters affect health bars. Other friendly names stay visible. Where WoW blocks custom bars, only names remain."},
+    intro={type="description",order=0,name="Group filters affect health bars only. Where WoW blocks custom bars, you may see just names."},
     enabled={type="toggle",name="Set friendly nameplates",order=1,get=get,set=set},
-    status={type="description",order=2,arg="liveDescription",name=function() return N:Status() end},
-    overlap={type="description",order=2.5,name="Ellesmere Nameplates also manages some of these settings. Sunder yields if another addon changes them.",
+    status={type="description",order=2,arg="liveDescription",name=function() return N:Status() end,
+      hidden=function() return not N:Status(true) end},
+    overlap={type="description",order=4.015,name="Sunder yields to changes from Ellesmere Nameplates. Turn off its friendly player display to test Sunder alone.",
       hidden=function() return not ellesmereOwns(keys.visible) end},
     mode={type="select",name="Default display",order=3,values=displays,get=get,set=set,disabled=unsupported("visible")},
     instanceMode={type="select",name="Dungeons and raids",order=4,values=instances,get=get,set=set,disabled=unsupported("visible")},
@@ -524,7 +536,9 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
   local args = {friendly={type="group",name="Friendly display",order=1,args=friendly}}
   local advanced = {
     advancedHelp={type="description",order=1.5,name="This switch also controls World and camera. Turning it off restores values Sunder still controls and keeps your choices."},
-    status=friendly.status, overlap=friendly.overlap,
+    status=friendly.status,
+    overlap={type="description",order=2.5,name="Ellesmere Nameplates also manages some of these settings. Sunder yields if another addon changes them.",
+      hidden=friendly.overlap.hidden},
   }
   args.advanced={type="group",name="Plate overrides",order=2,args=advanced}
   local sections = {

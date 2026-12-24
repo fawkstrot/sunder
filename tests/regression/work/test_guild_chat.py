@@ -112,6 +112,16 @@ local row=G.rows[2];local memberKey=row.member.key
 row:GetScript("OnClick")(row,"LeftButton")
 assert(G.selectedMember==memberKey and row.selected and row.selectedFill:IsShown() and not guildWhisper,"selection opened a whisper or lacked persistent styling")
 row:GetScript("OnDoubleClick")(row,"LeftButton");assert(guildWhisper and guildWhisper.key==memberKey)
+guildWhisper=nil
+row:GetScript("OnMouseDown")(row,"LeftButton");row:GetScript("OnClick")(row,"LeftButton")
+row:GetScript("OnDoubleClick")(row,"LeftButton");assert(guildWhisper and guildWhisper.key==memberKey,"normal row double-click lost")
+guildWhisper=nil
+row:GetScript("OnMouseDown")(row,"LeftButton");row:GetScript("OnClick")(row,"LeftButton")
+G.query="Bob";G:FilterRoster()
+G.query="";G:FilterRoster()
+assert(row:IsShown() and row.member.key==memberKey)
+row:GetScript("OnMouseDown")(row,"LeftButton");row:GetScript("OnDoubleClick")(row,"LeftButton")
+assert(not guildWhisper,"Guild double-click survived hiding and reusing the row")
 W.OpenSavedFavorite=oldWhisper
 G.query="alchemy";G:FilterRoster();assert(#G.filtered==1 and G.filtered[1].name=="Anne Vale")
 G.query="";gp.offline=true;G:FilterRoster();assert(#G.filtered==5 and not G.filtered[5].online)
@@ -865,7 +875,56 @@ local root=CreateFrame("Frame",nil,UIParent);root:SetSize(600,200)
 local header=CreateFrame("Frame",nil,root);header:SetHeight(28)
 local docking=0
 local controls=manager:CreateNativeHeader(header,{settings=function()return manager:Settings("combat-fixture")end,
- start=function()end,stop=function()end,dockAction=function()docking=docking+1 end})
+ source=function()return root end,
+ start=function()end,stop=function()end,dockAction=function()
+  if combat then ui:DockWindow(root) else docking=docking+1 end
+ end})
+do
+ local saved,button=GameTooltip,controls.dock
+ GameTooltip={}
+ function GameTooltip:SetOwner(owner)self.owner=owner end
+ function GameTooltip:IsOwned(owner)return self.owner==owner end
+ function GameTooltip:IsShown()return self.shown end
+ function GameTooltip:Show()self.shown=true end
+ function GameTooltip:Hide()self.shown=false end
+ function GameTooltip:AddLine(line)self.line=line end
+ function root:IsProtected()return true end
+ local events=manager.chatOpacityEvents
+ button:GetScript("OnEnter")(button)
+ assert(GameTooltip.line=="Return to General")
+ combat=true;events:GetScript("OnEvent")(events,"PLAYER_REGEN_DISABLED")
+ assert(GameTooltip.line=="Return this window to General after combat.","blocked dock action still advertises return")
+ local function click(control)
+  for _,event in ipairs({"OnMouseDown","OnMouseUp","OnClick"}) do control:GetScript(event)(control,"LeftButton") end
+ end
+ local config=Core:GetModule("Config")
+ local previous,notice=config.Print
+ function config:Print(line)notice=line end
+ GameTooltip:SetOwner(UIParent);GameTooltip:AddLine("Other")
+ click(button)
+ config.Print=previous
+ assert(not root.isDocked and notice=="Return this window to General after combat.","protected return was not refused")
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown() and GameTooltip.line=="Other","blocked Dock click stole another tooltip")
+ button:GetScript("OnEnter")(button)
+ combat=false;events:GetScript("OnEvent")(events,"PLAYER_REGEN_ENABLED")
+ assert(GameTooltip.line=="Return to General")
+ GameTooltip:SetOwner(UIParent)
+ button:GetScript("OnLeave")(button)
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown(),"leaving Dock dismissed another tooltip")
+ local cfg={movementLocked=false}
+ local lock=manager:CreateLock(header,function()return cfg end,function()end)
+ assert(lock:IsVisible())
+ lock:GetScript("OnEnter")(lock)
+ GameTooltip:SetOwner(UIParent);GameTooltip:AddLine("Other")
+ click(lock)
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown() and GameTooltip.line=="Other","lock click stole another tooltip")
+ lock:GetScript("OnEnter")(lock)
+ assert(GameTooltip.line=="Unlock position and size")
+ click(lock)
+ assert(GameTooltip:IsOwned(lock) and GameTooltip.line=="Lock position and size","owned lock tooltip failed to update")
+ lock:GetScript("OnLeave")(lock)
+ GameTooltip=saved
+end
 assert(not controls.settings,"unmapped settings cog was displayed")
 controls.dock:GetScript("OnClick")();assert(docking==1)
 manager:RegisterNativeSurface(root,header)
@@ -1336,7 +1395,14 @@ for _,button in ipairs({G.guildMore,G.guildBook})do
  assert(G.infoMode=="guild" and G.infoTab=="overview" and not G.column:IsShown())
  local back=G.infoDrawer.chatBack
  assert(back:IsShown() and back:GetText()=="Back to chat")
+ local line,addLine=nil,GameTooltip.AddLine
+ function GameTooltip:AddLine(text)line=text end
+ back:GetScript("OnEnter")(back)
+ assert(GameTooltip:IsShown() and line==back:GetText())
  G:OnGuildMessage("Test Guild Member")
+ assert(GameTooltip:IsShown() and line==back:GetText(),"hovered Back tooltip missed waiting count")
+ back:GetScript("OnLeave")(back)
+ GameTooltip.AddLine=addLine
  assert(G.unread==1 and back:GetText()=="Back to chat · 1","hidden message missing from Back")
  back:GetScript("OnClick")(back)
  assert(G.column:IsShown() and G.unread==0)
@@ -1382,6 +1448,42 @@ assert(f:AddMessageAt(1,G.frame,"normal guild line",1,1,1,40))
 """)
 
 lua.execute("""
+local function watchGuildTooltip()
+ local saved=GameTooltip
+ GameTooltip={}
+ function GameTooltip:SetOwner(owner)self.owner=owner;self.lines={}end
+ function GameTooltip:IsOwned(owner)return self.owner==owner end
+ function GameTooltip:IsShown()return self.shown end
+ function GameTooltip:Show()self.shown=true end
+ function GameTooltip:Hide()self.shown=false;self.owner=nil end
+ function GameTooltip:AddLine(line)self.lines[line]=true end
+ return saved
+end
+do
+ local saved=watchGuildTooltip()
+ local badge=G.room.unreadBadge
+ G.room:SetMinimized(true,true)
+ G:OnGuildMessage("Party Tank","TankGUID");drain()
+ badge:GetScript("OnEnter")(badge)
+ assert(badge:IsVisible() and GameTooltip.lines["1 unread message"])
+ assert(GameTooltip.lines["Click to expand this window"],"collapsed Guild hint doesn't name its action")
+ for i=2,102 do
+  G:OnGuildMessage("Party Tank","TankGUID");drain()
+  assert(badge:GetText()==(i>99 and "99+" or tostring(i)))
+  assert(GameTooltip:IsOwned(badge) and GameTooltip:IsShown() and GameTooltip.lines[i.." unread messages"],
+    "stationary Guild badge missed unread "..i)
+ end
+ GameTooltip.shown=false
+ G:OnGuildMessage("Party Tank","TankGUID");drain()
+ assert(not GameTooltip:IsShown(),"unread refresh revived a hidden tooltip")
+ badge:GetScript("OnEnter")(badge)
+ G.room.hubChrome:Hide()
+ G:OnGuildMessage("Party Tank","TankGUID");drain()
+ assert(not badge:IsVisible() and not GameTooltip:IsShown(),"hidden Guild badge retained its tooltip")
+ G.room.hubChrome:Show()
+ G.room:SetMinimized(false,true);drain()
+ GameTooltip=saved
+end
 local members,filtered=G.members,G.filtered
 local zone=GetRealZoneText;GetRealZoneText=function()return "City"end
 local function member(name,online,where,class)
@@ -1399,6 +1501,42 @@ GameTooltip.SetText=GameTooltip.AddLine
 G.countHelp:GetScript("OnEnter")(G.countHelp)
 GameTooltip.AddLine,GameTooltip.SetText=addLine,setText
 assert(hint:find("2 Online",1,true) and hint:find("1 Offline",1,true),"presence tooltip needs both counts")
+do
+ local saved,row=watchGuildTooltip(),G.rows[1]
+ G.countHelp:GetScript("OnEnter")(G.countHelp)
+ G.totalCount=4;G:RenderRoster()
+ assert(GameTooltip.lines["2 Online · 2 Offline"],"Guild total changed with unchanged online count")
+ G.totalCount=3;G:RenderRoster()
+ local person=row.member
+ row:GetScript("OnEnter")(row)
+ assert(GameTooltip:IsOwned(row) and GameTooltip.lines.Online)
+ local whisper="Click for details. Use the right-side star/pin to organize. Double-click to whisper."
+ local events=Core.Components.WindowManager.chatOpacityEvents
+ assert(GameTooltip.lines[whisper])
+ combat=true;events:GetScript("OnEvent")(events,"PLAYER_REGEN_DISABLED")
+ assert(GameTooltip:IsOwned(row) and GameTooltip.lines.Online and not GameTooltip.lines[whisper],"Guild offers whisper during combat")
+ assert(GameTooltip.lines["Click for details."] and not GameTooltip.lines["Click for details and alerts."],"online Guild hint offers an offline alert")
+ combat=false;events:GetScript("OnEvent")(events,"PLAYER_REGEN_ENABLED")
+ assert(GameTooltip.lines[whisper],"Guild whisper missing after combat")
+ local zone=person.zone
+ person.zone="Harbor";person.status="AFK";G:RenderRoster()
+ assert(GameTooltip.lines.Harbor and GameTooltip.lines.Away and not GameTooltip.lines[zone],"Guild member hints retained stale details")
+ local unchanged=GameTooltip.lines
+ G.scroll:GetScript("OnVerticalScroll")(G.scroll)
+ assert(GameTooltip.lines==unchanged,"scroll repainted unchanged member tooltip")
+ person.zone=zone;person.status=nil
+ G.filtered={G.filtered[2],G.filtered[1]};G:RenderRoster()
+ assert(not GameTooltip:IsShown(),"recycled Guild row kept previous tooltip")
+ G:SetRosterFilter("all")
+ G:SetRosterShown(false)
+ assert(G.toggle:IsVisible())
+ G.toggle:GetScript("OnEnter")(G.toggle)
+ G.totalCount=4;G:RenderRoster()
+ assert(GameTooltip.lines["2 Online · 2 Offline"] and GameTooltip.lines["Show / hide members"],"compact toggle lost current presence or action")
+ G.toggle:GetScript("OnLeave")(G.toggle)
+ G.totalCount=3;G:SetRosterShown(true)
+ GameTooltip=saved
+end
 local filters=G.rosterFilters
 local function checkFilters(width,expected)
  local bottom=G:LayoutRosterFilters(30,width)
@@ -1436,6 +1574,18 @@ for line in G.empty:GetText():gmatch("[^\\n]+")do
 end
 G.query="";G:SetRosterFilter("all")
 assert(G.rowHeight==Core.Components.WindowManager:PersonRowHeight() and G.rows[1].separator:IsShown())
+do
+ local row=G.rows[1]
+ local name=row.member.name
+ row.member.name=string.rep("雪",24)
+ G:RenderRoster()
+ local short=row.name:GetText()
+ assert(short:sub(-3)=="…" and row.name:GetStringWidth()<=row.name:GetWidth(),"roster name ended mid-letter")
+ assert(short:sub(1,-4)==string.rep("雪",math.floor((#short-3)/3)),"roster name split UTF-8")
+ row.member.name=name
+ G:RenderRoster()
+ assert(row.name:GetText()==name,"recycled roster name stayed abbreviated")
+end
 G.rosterFilters.buttons[2]:GetScript("OnClick")();assert(#G.filtered==1 and G.filtered[1]==a)
 G:ToggleMemberFavorite(c);G:SetRosterFilter("favorites");assert(#G.filtered==1 and G.filtered[1]==c,"offline favorites disappeared")
 assert(G.countLabel:GetText()=="2","presence count followed the roster filter")
@@ -1956,6 +2106,21 @@ end
 G:ShowGuildInfo();compactBounds()
 assert(G.infoTab=="overview" and p.scroll:GetVerticalScroll()==0)
 click(p.tabs[2]);compactBounds()
+do
+ local line,addLine=nil,GameTooltip.AddLine
+ function GameTooltip:AddLine(text)line=text end
+ click(p.scopes[2])
+ local clear=p.clearFilter
+ clear:GetScript("OnEnter")(clear)
+ assert(GameTooltip:IsShown() and line=="Clear")
+ G.room.hub:SetSize(900,360);G.room:LayoutHub()
+ assert(clear:GetText()=="Clear filters")
+ assert(GameTooltip:IsShown() and line==clear:GetText(),"hovered Clear tooltip missed wider label")
+ clear:GetScript("OnLeave")(clear)
+ GameTooltip.AddLine=addLine
+ click(clear)
+ G.room.hub:SetSize(380,220);G.room:LayoutHub();compactBounds()
+end
 for _,control in ipairs({p.search,p.clearFilter,p.scopes[1],p.scopes[2],p.scopes[3],p.myZone,p.favorites})do
  local pos=control.points.TOPLEFT
  assert(control:IsVisible() and pos and pos.x>=0 and pos.x+control:GetWidth()<=p:GetWidth()+.01)

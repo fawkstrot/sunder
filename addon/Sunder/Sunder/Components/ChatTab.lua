@@ -161,6 +161,40 @@ function ChatTabMixin:GetLayoutWidth()
   return width, math.max(1, width - inset)
 end
 
+local function showTabTooltip(tab, refresh)
+  local frame, manager = tab.chatFrame, Core.Components.WindowManager
+  local title = tab.Text:GetText()
+  if canaccessvalue and not canaccessvalue(title) then title = nil end
+  title = title or frame:GetName()
+  local controls = Core.db.char.windowControls
+  local settings = controls and controls[frame.isDocked and "main" or frame:GetName()]
+  local drag
+  local blocked = not frame.isDocked and manager:NativeCombatBlocked(frame)
+  if not blocked and (not settings or manager:CanMove(settings)) then
+    drag = (frame == _G.ChatFrame1 or not frame.isDocked) and L("Drag to move this window") or L("Drag to reorder")
+  end
+  if refresh and tab.sunderHintTitle == title and tab.sunderHintDrag == drag then return end
+  tab.sunderHintTitle, tab.sunderHintDrag = title, drag
+  GameTooltip:SetOwner(tab, "ANCHOR_TOPLEFT")
+  GameTooltip:SetText(title, 1, 1, 1)
+  GameTooltip:AddLine(L("Click to select"), 0.8, 0.8, 0.8)
+  if drag then GameTooltip:AddLine(drag, 0.8, 0.8, 0.8) end
+  GameTooltip:AddLine(L("Shift-click to copy"), 0.8, 0.8, 0.8)
+  GameTooltip:AddLine(L("Right-click for chat options"), 0.8, 0.8, 0.8)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+  GameTooltip:Show()
+end
+
+local function refreshTabTooltip(tab)
+  showTabTooltip(tab, true)
+end
+
+function ChatTabMixin:RefreshTabTooltip()
+  if Core.db.profile.chatTabTooltips then
+    Core.Components.WindowManager:RefreshOwnedTooltip(self, refreshTabTooltip)
+  end
+end
+
 -- The native label can retain the width of its original font. Refresh it on
 -- font changes, renames and available space changes in detached headers.
 local function fitTab(self)
@@ -169,6 +203,7 @@ local function fitTab(self)
   local hooks = self.sunderHooks.hooks[self]
   local setWidth = hooks and hooks.SetWidth or self.SetWidth
   setWidth(self, width)
+  if self.sunderHovered then self:RefreshTabTooltip() end
 end
 
 -- Blizzard anchors the icon to its own tab art and label offsets, which leaves it low beside Sunder's label.
@@ -245,6 +280,7 @@ function ChatTabMixin:UpdateVisualState()
   -- Whisper tabs keep their own colors below, but their unread count still clears once they are read.
   if not self.sunderWhisperManaged and (self.sunderUnreadCount or 0) > 0 and self:IsSelected() then self:SetUnreadCount(0) end
   self:StyleTabText()
+  if self.sunderHovered then self:RefreshTabTooltip() end
 end
 
 function ChatTabMixin:StyleTabText()
@@ -359,14 +395,8 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
       self.sunderHovered = true
       self:UpdateVisualState()
       if Core.db.profile.chatTabTooltips then
-        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-        GameTooltip:SetText(self.Text:GetText() or self.chatFrame:GetName(), 1, 1, 1)
-        GameTooltip:AddLine(L("Click to select"), 0.8, 0.8, 0.8)
-        local movesWindow = self.chatFrame == _G.ChatFrame1 or not self.chatFrame.isDocked
-        GameTooltip:AddLine(movesWindow and L("Drag to move this window") or L("Drag to reorder"), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine(L("Shift-click to copy"), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine(L("Right-click for chat options"), 0.8, 0.8, 0.8)
-        Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+        if not self.chatFrame.isDocked then Core.Components.WindowManager:WatchCombatTooltip(self,refreshTabTooltip) end
+        showTabTooltip(self)
       end
     end)
   end
@@ -374,9 +404,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
     self.sunderHooks:SecureHookScript(self, "OnLeave", function ()
       self.sunderHovered = false
       self:UpdateVisualState()
-      if GameTooltip:IsOwned(self) then
-        GameTooltip:Hide()
-      end
+      Core.Components.WindowManager:HideOwnedTooltip(self)
     end)
   end
 

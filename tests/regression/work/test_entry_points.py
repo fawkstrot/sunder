@@ -329,6 +329,10 @@ local function collect(node)
   for _, child in pairs(node.args or {}) do collect(child) end
 end
 collect(options.about.args.commands)
+local matchHelp=options.about.args.about.args.matching.name
+assert(matchHelp:find("Match size",1,true) and matchHelp:find("Copy once",1,true)
+  and matchHelp:find("in sync",1,true) and not matchHelp:find("Keep matched",1,true),
+  "Start here describes an unavailable window matching action")
 local help = table.concat(labels," ")
 for _, command in ipairs({"messages","favorites","raid","protect","fish options","fish macro","fish key","fish lure","preview","stuns move","auctions options"}) do
   assert(help:find("/sunder "..command,1,true), "Missing command "..command)

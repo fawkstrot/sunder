@@ -201,3 +201,105 @@ chat = [path for path in controls if path.startswith("chat.")]
 assert 0 < len(chat) <= 106, f"{len(chat)} visible Chat controls, expected at least 40% below 177"
 assert not any('previewAutoNotify' in key or 'messageBlacklist' in key for key in chat)
 print(f"Fresh Chat controls {len(chat)}/177, by page {dict(Counter(p.split('.')[1] for p in chat))}")
+
+# Ace replaces the whole tree on NotifyChange and recycles buttons on scroll.
+lua.execute("""
+local function widget(w)
+  w.events={}
+  function w:SetCallback(event,func) self.events[event]=func end
+  function w:release()
+    if self.events.OnRelease then self.events.OnRelease(self) end
+    if self.OnRelease then self:OnRelease() end
+    self.events={}
+  end
+  return w
+end
+local function row(level)
+  local button={level=level,text={align="LEFT",height=14}}
+  function button.text:GetHeight() return self.height end
+  function button.text:SetHeight(value) self.height=value end
+  function button.text:GetText() return "Appearance" end
+  function button.text:SetText(text) self.measured=text end
+  function button.text:SetJustifyH(value) self.align=value end
+  function button.text:GetJustifyH() return self.align end
+  function button:SetNormalFontObject(font) self.normal=font; self.text.align="CENTER" end
+  function button:SetHighlightFontObject(font) self.hover=font end
+  function button:GetNormalFontObject() return self.normal end
+  function button:GetHighlightFontObject() return self.hover end
+  return button
+end
+GameFontNormal,GameFontHighlight="GameFontNormal","GameFontHighlight"
+function CreateFont()
+  local font={}
+  function font:CopyFontObject(source) self.source=source end
+  function font:SetJustifyH(value) self.align=value end
+  return font
+end
+local function refresh(self,level)
+  if level then self.buttons[2].level=level end
+  for _,button in ipairs(self.buttons) do
+    button.normal=button.level==1 and "GameFontNormal" or "GameFontHighlightSmall"
+    button.hover=button.level==1 and "GameFontHighlight" or "GameFontHighlightSmall"
+  end
+end
+local function add(self,tree) self.children={tree}; tree:RefreshTree() end
+local tree=widget({type="TreeGroup",buttons={row(1),row(2)},RefreshTree=refresh})
+-- AceConfigDialog's InjectInfo always installs CleanUserData on the tree.
+local cleaned,released=0,0
+local function clean() cleaned=cleaned+1 end
+local function release() released=released+1 end
+tree:SetCallback("OnRelease",clean)
+tree.OnRelease=release
+local host=widget({children={},frame={},AddChild=add})
+host:AddChild(tree)
+local dialog=core.Libs.AceConfigDialog
+local tip={lines=1}
+dialog.tooltip=tip
+function tip:GetOwner() return self.owner end
+function tip:NumLines() return self.lines end
+function tip:Hide() self.shown=false end
+local child=tree.buttons[2]
+function child.text:IsTruncated() return self.clipped or false end
+tree:SetCallback("OnButtonEnter",function(_,_,_,button) tip.shown=true;tip.owner=button end)
+dialog.OpenFrames={Sunder=host}
+function dialog:SelectGroup() end
+function dialog:Open() end
+function modules.Ellesmere:IsActive() return false end
+function core.Components.WindowManager:PresentDialogBacking() end
+modules.Config:OpenSettings("windows")
+modules.Config:OpenSettings("windows")
+assert(tree.buttons[1].normal.source=="GameFontNormal" and tree.buttons[2].normal.source=="GameFontHighlight")
+for _,button in ipairs(tree.buttons) do
+  assert(button.normal.align=="LEFT" and button.hover.align=="LEFT")
+  assert(button.text.height>=15 and button.text.height<=18 and button.text.measured=="Appearance")
+end
+assert(tree.buttons[2].text.align=="LEFT")
+local function enter() tree.events.OnButtonEnter(tree,"OnButtonEnter","windows",child) end
+enter()
+assert(not tip.shown,"A repeated title blocks the adjacent settings")
+child.text.clipped=true
+enter()
+assert(tip.shown,"A clipped title still needs its tooltip")
+child.text.clipped=false
+tip.lines=2
+enter()
+assert(tip.shown,"Help text must remain available")
+tree:RefreshTree(1)
+assert(tree.buttons[2].normal.source=="GameFontNormal")
+tree:RefreshTree(2)
+assert(tree.buttons[2].hover.source=="GameFontHighlight")
+tree:release()
+assert(tree.OnRelease==release and cleaned==1 and released==1)
+assert(tree.RefreshTree==refresh and tree.buttons[2].normal=="GameFontHighlightSmall")
+assert(tree.buttons[2].text.height==14)
+assert(tree.buttons[2].text.align=="LEFT")
+tree:SetCallback("OnRelease",clean)
+host:AddChild(tree)
+assert(tree.buttons[2].normal.source=="GameFontHighlight")
+host:release()
+tree:release()
+assert(tree.OnRelease==release and cleaned==2 and released==2)
+assert(host.AddChild==add and tree.RefreshTree==refresh)
+host:AddChild(tree)
+assert(tree.buttons[2].hover=="GameFontHighlightSmall")
+""")

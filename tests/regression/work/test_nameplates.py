@@ -97,6 +97,28 @@ local count=writes
 local friendly=args.friendly.args
 assert(friendly.sizeSource.hidden() and friendly.overlap.hidden())
 ellesmereLoaded=true; assert(not friendly.overlap.hidden()); ellesmereLoaded=false
+assert(friendly.report.name()=="Friendly display is off.")
+local savedMode,savedInstance,savedArea=config.mode,config.instanceMode,instance
+config.enabled=true; config.mode="group";config.instanceMode="bars";instance="party";ellesmereLoaded=true
+local here=friendly.report.name()
+assert(here:find("Dungeon override",1,true) and here:find("Blizzard bars for everyone",1,true), here)
+assert(here:find("WoW controls",1,true) and not here:find("attached",1,true))
+assert(not friendly.overlap.hidden() and friendly.overlap.name:find("Ellesmere Nameplates",1,true))
+assert(not here:find("Ellesmere",1,true),"Keep only one conflict explanation")
+assert(args.world.args.status.hidden(),"Avoid claiming overrides are active on a disabled world tab")
+N.pending=true
+assert(not friendly.status.hidden() and friendly.status.name():find("combat"))
+N.pending=nil
+instance="raid";config.instanceMode="inherit"
+here=friendly.report.name()
+assert(here:find("Raid",1,true) and here:find("Default display",1,true) and here:find("Party and raid bars",1,true))
+assert(here:find("attached: 0",1,true) and here:find("Try Blizzard bars for everyone",1,true))
+config.instanceMode="names"
+assert(friendly.report.name():find("Raid override",1,true) and friendly.report.name():find("Names only",1,true))
+instance="none"
+assert(friendly.report.name():find("Default display",1,true) and not friendly.report.name():find("Raid override",1,true))
+assert(writes==count and config.mode=="group" and config.instanceMode=="names")
+config.enabled=false;config.mode=savedMode;config.instanceMode=savedInstance;instance=savedArea;ellesmereLoaded=false
 friendly.showSources.func();assert(not friendly.sizeSource.hidden())
 assert(advanced.distance.hidden() and advanced.visibility.hidden() and advanced.fade.hidden())
 advanced.showDistance.func()

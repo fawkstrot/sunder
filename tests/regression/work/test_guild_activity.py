@@ -2,6 +2,42 @@
 from work.guild_fixture import lua, root
 
 lua.execute("""
+-- A scan can fill the same visible row with a new member who took the old
+-- character name. Never send a held action to the replacement.
+local get=GetGuildRosterInfo
+local function refresh(guid)
+  function GetGuildRosterInfo(i)
+    if i~=1 then return get(i) end
+    local member={get(i)}
+    member[17]=guid
+    return unpack(member,1,17)
+  end
+  G:RefreshRoster();drain()
+  local row=assert(G.rows[1])
+  assert(row:IsVisible() and row.member.guid==guid and G:IsCurrentMember(row.member))
+  return row
+end
+local row=refresh("Player-Test-A")
+local pin,star=row.pinControl,row.favoriteButton
+local function down(c)c:GetScript("OnMouseDown")(c,"LeftButton")end
+local function click(c)c:GetScript("OnClick")(c,"LeftButton")end
+down(pin);assert(refresh("Player-Test-B")==row);click(pin)
+assert(not G:IsMemberPinned(row.member),"held pin landed on replacement member")
+down(star);assert(refresh("Player-Test-C")==row);click(star)
+assert(not G:IsMemberFavorite(row.member),"held favorite landed on replacement member")
+local selected=G.selectedMember
+down(row);assert(refresh("Player-Test-D")==row);click(row)
+assert(G.selectedMember==selected and not G.infoMode,"held card opened for replacement member")
+down(row);row:Hide();row:Show();click(row)
+assert(G.selectedMember==selected and not G.infoMode,"retired row accepted a held click")
+down(pin);assert(refresh("Player-Test-D")==row);click(pin)
+assert(G:IsMemberPinned(row.member),"unchanged roster cancelled a deliberate click")
+down(pin);click(pin)
+GetGuildRosterInfo=get
+G:RefreshRoster();drain()
+""")
+
+lua.execute("""
 T={};Copy={};TP={};Core.Libs=Core.Libs or {}
 local get=Core.GetModule
 function Core:GetModule(name,...)
@@ -252,6 +288,42 @@ for _,line in ipairs(Core.db.char.guildRoomHistory.lines) do
  assert(not line.guid and not line.senderGuid)
 end
 frame.GetMessageInfo=read
+""")
+
+lua.execute("""
+-- The drawer reuses its controls. A delayed release must not select a
+-- different recipient, even when the new card also has a valid member.
+local a,b=assert(G.memberByName["zara ember"]),assert(G.memberByName["bob stone"])
+local p=G.infoDrawer
+local whisper,invite,group=W.OpenSavedFavorite,InviteUnit,IsInGroup
+local recipient
+function W:OpenSavedFavorite(who) recipient=who.target end
+function InviteUnit(name) recipient=name end
+function IsInGroup()return false end
+local function press(button)
+  local down=button:GetScript("OnMouseDown")
+  if down then down(button,"LeftButton") end
+end
+local function release(button)button:GetScript("OnClick")(button,"LeftButton")end
+for _,button in ipairs({p.whisper,p.invite}) do
+  recipient=nil
+  G:ShowMemberCard(a);press(button)
+  G:ShowMemberCard(b);release(button)
+  assert(not recipient,"held card click transferred to another guildmate")
+  press(button);p:Hide();release(button)
+  assert(not recipient,"hidden card allowed a contact")
+  p:Show();press(button);p:Hide();p:Show();release(button)
+  assert(not recipient,"reopening restored an old card click")
+  press(button);G:RefreshGuildInfo();release(button)
+  assert(recipient==b.name,"ordinary same-card refresh blocked a deliberate contact")
+end
+G:ShowMemberCard(a);press(p.favorite)
+G:ShowMemberCard(b)
+local before=G:IsMemberFavorite(b)
+release(p.favorite)
+assert(before==G:IsMemberFavorite(b),"held card click changed another favorite")
+W.OpenSavedFavorite,InviteUnit,IsInGroup=whisper,invite,group
+G:ShowMemberCard(a)
 """)
 
 lua.execute(r"""

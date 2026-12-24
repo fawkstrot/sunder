@@ -99,7 +99,7 @@ end)
 Core:RegisterInterfaceTranslations("koKR", {
   ["Sunder's chat foundation is Glassy 1.9.7 by Solessfir, based on Glass by Mitchel Cabuloy (mixxorz). Emote art and adapted features are by Nelson Abrantes. The addon includes original license and bundled-library notices. EllesmereUI integration is optional."] = "Sunder 채팅은 Mitchel Cabuloy(mixxorz)의 Glass를 바탕으로 Solessfir가 개발한 Glassy 1.9.7을 기반으로 합니다. 감정표현 그림과 일부 응용 기능은 Nelson Abrantes의 작품입니다. 원본 라이선스와 내장 라이브러리 고지가 포함되어 있습니다. EllesmereUI 연동은 선택 사항입니다.",
   ["Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."] = "제목 표시줄을 드래그하면 창을 이동하고 오른쪽 아래 모서리를 드래그하면 크기를 조절합니다. 잠긴 창은 창 메뉴에서 잠금을 해제하세요.",
-  ["To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."] = "크기를 바꿀 창에서 창 설정을 여세요. 크기 맞추기를 선택하고 기준 창을 지정하세요. 계속 맞추기를 켜면 이후 변경 사항도 반영됩니다.",
+  ["In Window settings, choose Match size and select a source window. Choose Copy once for a single change, or keep the size in sync to follow later changes."] = "창 설정에서 크기 맞추기를 선택하고 기준 창을 지정하세요. 한 번만 복사를 선택하거나 크기를 동기화해 이후 변경 사항도 적용하세요.",
   ["Start here"] = "시작하기",
   ["Try sample chat"] = "예시 채팅 체험",
   ["About Sunder"] = "Sunder 정보",
@@ -1076,7 +1076,7 @@ Core:RegisterInterfaceTranslations("koKR", {
   ["Clear your cursor before changing item protection."] = "아이템 보호를 변경하기 전에 커서에 들고 있는 것을 내려놓으세요.",
   ["Unprotect item"] = "아이템 보호 해제",
   ["Protect item"] = "아이템 보호",
-  ["Click to remove this copy's lock."] = "클릭하면 이 아이템의 잠금이 해제됩니다.",
+  ["Click to remove protection from this copy."] = "클릭하면 이 아이템의 보호를 해제합니다.",
   ["Click to lock this copy in your bags."] = "클릭하면 가방에 있는 이 아이템이 잠깁니다.",
   ["Protection saved; native lock is not active."] = "보호 설정이 저장되었으나 기본 잠금이 적용되지 않았습니다.",
   ["Bank sort paused: an item lock could not be released."] = "아이템 잠금을 해제하지 못해 은행 정리를 일시 중지했습니다.",

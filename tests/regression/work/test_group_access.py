@@ -100,7 +100,7 @@ a.add.set(nil,"Ada Vale-Other"); assert(not a.resetInstances.get())
 a.person.set(nil,"ada vale-home")
 -- Both hosts pass the original info from confirm to func. Reusing a stale
 -- prompt cannot revoke either character, even after switching back.
-assert(a.remove.confirm and a.person.order<a.grants.order and a.resetInstances.order<a.remove.order)
+assert(a.remove.arg=="destructive" and a.remove.confirm and a.person.order<a.grants.order and a.resetInstances.order<a.remove.order)
 assert(a.remove.order<a.intro.order and a.intro.order<a.add.order)
 local stale, returned={}, {}
 assert(a.remove.confirm(stale):find("Ada Vale-Home",1,true))
@@ -117,6 +117,12 @@ a.remove.confirm(replaced)
 core.db.char.whitelist["ada vale-home"]={name="Ada Vale-Home",grants={resetInstances=true}}
 a.remove.func(replaced)
 assert(a.resetInstances.get() and #a.person.sorting()==2)
+local edited={}
+a.remove.confirm(edited)
+a.acceptInvite.set(nil,true)
+a.acceptInvite.set(nil,false)
+a.remove.func(edited)
+assert(a.resetInstances.get() and #a.person.sorting()==2, "stale removal survived an edit to grants")
 assert(not a.resetInstances.hidden() and not a.resetInstancesHelp.hidden() and not a.remove.hidden())
 ask("Sunder Reset!"); ask(nil,"B"); ask("secret"); assert(#sent==0)
 leader=false; ask(); ask(); step(8)
@@ -753,6 +759,8 @@ end
 function methods:GetText() return self.value end
 function methods:ClearFocus() self.scripts.OnEditFocusLost(self) end
 function methods:GetStringHeight() return 14 end
+function methods:SetFontObject(font) self.fontObject=font end
+GameFontNormal={}
 function methods:GetWidth() return 860 end
 function methods:CreateFontString() return CreateFrame("Label") end
 function methods:CreateTexture() return CreateFrame("Texture") end
@@ -772,6 +780,7 @@ C_AutoComplete={GetAutoCompleteResults=function(text,n,pos,full,inc,exc)
 end}
 """)
 for path in (root.parent / "libs/AceGUI-3.0/widgets/AceGUIWidget-EditBox.lua",
+             root / "Components/OptionText.lua",
              root / "CharacterInput.lua"):
     lua.execute(path.read_text(encoding="utf-8-sig"), "Sunder", lua.globals().vars)
 lua.execute("""
@@ -779,6 +788,8 @@ local group=feature.buildOptions()
 local registry=core.Libs.AceGUI.WidgetRegistry
 local widget=registry[group.args.add.dialogControl]()
 assert(widget.type=="SunderCharacterInput" and widget.editbox.scripts.OnHide)
+assert(widget.label.fontObject==GameFontNormal, "Character caption must match other input labels")
+assert(not registry.SunderInput().editbox.scripts.OnHide)
 assert(not registry.EditBox().editbox.scripts.OnHide)
 local input,accept=widget.editbox,widget.button
 local changes,submitted=0,nil
@@ -798,9 +809,11 @@ input:SetText("Ad",true)
 assert(popup.shown and #popup.matches==2 and popup.matches[2]=="Ada Reed")
 input.scripts.OnEnterPressed(input)
 assert(input:GetText()=="Ada Vale" and changes==0)
+assert(group.args.person.hidden and group.args.person.hidden(), "Completing a suggestion must not reveal the picker")
 input:ClearFocus(); assert(changes==0)
 accept.scripts.OnClick(accept)
 commit("Ada Vale")
+assert(not group.args.person.hidden() and group.args.grants.name():find("Ada Vale",1,true))
 assert(input:GetText()=="" and changes==1 and group.args.person.get()=="ada vale")
 assert(group.args.add.validate(nil,"Bad#123"):find("Enter a character") and group.args.person.get()=="ada vale")
 input:SetText("Zed Wind",true); input.scripts.OnEnterPressed(input)

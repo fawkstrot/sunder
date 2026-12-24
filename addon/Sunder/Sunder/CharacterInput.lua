@@ -219,9 +219,9 @@ end
 local gui = Core.Libs.AceGUI
 if gui and gui.WidgetRegistry and gui.WidgetRegistry.EditBox then
   gui:RegisterWidgetType(control, function()
-    local widget = gui.WidgetRegistry.EditBox()
+    local widget = gui.WidgetRegistry[Core.OptionInput or "EditBox"]()
     widget.type = control
     Core:BindCharacterInput(widget.editbox)
     return widget
-  end, 1)
+  end, 2)
 end

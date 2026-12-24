@@ -732,6 +732,7 @@ function Manager:RegisterChatOpacity(root, id, exempt)
         self:AcknowledgeChatOpacity(currentMouseFocus())
       else
         self.chatOpacityInCombat = event == "PLAYER_REGEN_DISABLED"
+        self:RefreshOwnedTooltip(self.combatTooltipOwner,self.combatTooltipRefresh)
         self:SampleChatOpacity()
       end
     end)
@@ -938,7 +939,9 @@ function Manager:FitPlainLabel(label,text,width)
   local measure=label.GetUnboundedStringWidth or label.GetStringWidth
   local function fits(value)
     label:SetText((value:gsub("|","||")))
-    return measure(label)<=width
+    local measured=measure and measure(label)
+    if (_G.canaccessvalue and not canaccessvalue(measured)) or type(measured)~="number" then return true end
+    return measured<=width
   end
   if fits(text) then return end
   if not fits("…") then label:SetText("");return end
@@ -1098,7 +1101,7 @@ function Manager:CreateAction(parent,key,tooltip,action,style)
     GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(type(tooltip)=="function" and tooltip() or L(tooltip),1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end
   b:SetScript("OnEnter",function()b.hovered=true;self:RefreshAction(b);b:ShowActionTooltip()end)
-  b:SetScript("OnLeave",function()b.hovered=nil;self:RefreshAction(b);GameTooltip:Hide()end)
+  b:SetScript("OnLeave",function()b.hovered=nil;self:RefreshAction(b);self:HideOwnedTooltip(b)end)
   local function release()
     icon:ClearAllPoints();icon:SetPoint("CENTER",b.iconOffsetX or 0,0)
   end
@@ -1111,7 +1114,7 @@ function Manager:CreateAction(parent,key,tooltip,action,style)
   b:SetScript("OnDisable",function()b.actionDisabled=true;release();self:RefreshAction(b)end)
   b:SetScript("OnEnable",function()b.actionDisabled=nil;self:RefreshAction(b)end)
   b:SetScript("OnHide",function()
-    if b.hovered and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(b) then GameTooltip:Hide()end
+    self:HideOwnedTooltip(b)
     b.hovered=nil;release();self:RefreshAction(b)
   end)
   b:SetScript("OnClick",function(...)
@@ -1132,7 +1135,7 @@ function Manager:CreateLock(parent,settings,stop,style)
       cfg.movementLocked=not cfg.movementLocked
     end
     stop();b:Refresh()
-    if b.hovered == true then b:ShowActionTooltip() end
+    self:RefreshOwnedTooltip(b,b.ShowActionTooltip)
   end
   b=self:CreateAction(parent,"unlock",function()
     return settings().movementLocked and L("Unlock position and size") or L("Lock position and size")
@@ -1157,6 +1160,10 @@ function Manager:RaiseNativeActions(header)
     button:SetFrameStrata(header:GetFrameStrata())
     button:SetFrameLevel(level + 6)
   end
+end
+
+function Manager:NativeCombatBlocked(frame)
+  return frame and InCombatLockdown() and frame:IsProtected()
 end
 
 function Manager:CreateNativeHeader(header,options)
@@ -1373,6 +1380,18 @@ function Manager:SetRoomMinimized(host, minimized, instant)
 end
 
 
+function Manager:BindHeaderTooltip(button,show)
+  button.showHeaderTooltip=show
+  button:SetScript("OnEnter",show)
+  local function clear() self:HideOwnedTooltip(button) end
+  button:SetScript("OnLeave",clear)
+  button:HookScript("OnHide",clear)
+end
+
+function Manager:UnreadMessageText(count)
+  return count==1 and L("%d unread message",count) or L("%d unread messages",count or 0)
+end
+
 function Manager:CreateUnreadIndicator(parent)
   local button=CreateFrame("Button",nil,parent)
   self:BindTitleButtonFont(button)
@@ -1401,16 +1420,24 @@ function Manager:StyleUnreadText(label,count,owner,identity)
   return text
 end
 
-function Manager:StyleUnreadIndicator(button,count)
+function Manager:StyleUnreadIndicator(button,count,detailsChanged)
   local previousText=button:GetText()
   local label=button:GetFontString()
+  local previousCount=label.headerUnreadCount
   self:StyleUnreadText(label,count,button)
   label:SetShown(label.headerUnreadCount>0)
   if button.titleHost then self:StyleUnreadTitle(button.titleHost,button) end
   local previousWidth=button.unreadSlotWidth
+  local widthChanged
   if previousWidth and previousText~=button:GetText() then
-    return self:LayoutUnreadIndicator(button)~=previousWidth
+    widthChanged=self:LayoutUnreadIndicator(button)~=previousWidth
   end
+  -- A stationary pointer still needs the exact count after the badge
+  -- reaches 99+. Other details can change without moving a single digit.
+  if detailsChanged or previousCount~=label.headerUnreadCount then
+    self:RefreshOwnedTooltip(button,button.showHeaderTooltip)
+  end
+  return widthChanged
 end
 
 local function swell(group,order,from,to,duration)
@@ -1612,9 +1639,15 @@ function Manager:CreateWindowAction(parent,id,host,action,style)
     if not self:CanUseAction(button) then return end
     action(...)
     self:RefreshRoomActions(host)
-    if button.hovered and button.ShowActionTooltip then button:ShowActionTooltip()end
+    self:RefreshOwnedTooltip(button,button.ShowActionTooltip)
   end
-  button=self:CreateAction(parent,spec.icon,function()return button.windowTooltip or spec.tooltip end,command,style)
+  button=self:CreateAction(parent,spec.icon,function()
+    if id=="Dock" and host.nativeSource then
+      self:WatchCombatTooltip(button,button.ShowActionTooltip)
+      if self:NativeCombatBlocked(host.nativeSource()) then return L("Return this window to General after combat.") end
+    end
+    return button.windowTooltip or spec.tooltip
+  end,command,style)
   button.windowAction=id;button.windowHost=host
   button.windowCommand=command
   self:StyleHeaderAction(button)
@@ -2059,6 +2092,8 @@ function Manager:UpdateRoomTitle(host,text)
   if host.roomController and host.hubMark then self:ApplyRoomIcon(host.hubMark,host) end
   text=text or host:WorkspaceName()
   if title:GetText()~=text then title:SetText(text) end
+  local button=host.hubTitleButton
+  if button then self:RefreshOwnedTooltip(button,button.showHeaderTooltip) end
   if not chrome.titleInsets then return end
   -- The anchored font string can report its uncut text width. A rename can
   -- also precede the next size callback, so bound both to the current room.
@@ -2306,6 +2341,27 @@ function Manager:FormatPersonDetail(person)
   if class~="" then text=text~="" and text.." · "..class or class end
   return (text:gsub("|","||"))
 end
+-- Live lists can change under a stationary pointer. Refresh only the visible
+-- control that still owns the tooltip, without replaying mouse events.
+-- Track only the latest combat-sensitive hint. A different tooltip may have
+-- taken ownership by the time the next combat event arrives.
+function Manager:WatchCombatTooltip(button,show)
+  self.combatTooltipOwner,self.combatTooltipRefresh=button,show
+end
+
+function Manager:HideOwnedTooltip(button)
+  if self.combatTooltipOwner==button then self:WatchCombatTooltip(nil,nil) end
+  if button and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(button) then
+    GameTooltip:Hide()
+  end
+end
+
+function Manager:RefreshOwnedTooltip(button, show)
+  if not (button and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(button)) then return end
+  if not button:IsVisible() then GameTooltip:Hide()
+  elseif show and GameTooltip:IsShown() then show(button) end
+end
+
 function Manager:AddPersonTooltipDetail(person)
   local detail=person and self:FormatPersonDetail(person) or ""
   if detail~="" then GameTooltip:AddLine(detail,.8,.82,.85) end
@@ -2339,7 +2395,7 @@ end
 function Manager:BindFilterButton(button,refresh,tooltip)
   local function clear()
     button.hovered,button.pressed=nil,nil
-    if GameTooltip.IsOwned and GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    self:HideOwnedTooltip(button)
     refresh(button)
   end
   button:SetScript("OnEnter",function()
@@ -2405,8 +2461,27 @@ function Manager:LayoutTextActionLabel(button)
   text:SetWordWrap(false)
 end
 
+local function showTextActionTooltip(button)
+  GameTooltip:SetOwner(button,"ANCHOR_TOP")
+  GameTooltip:AddLine(button:GetText() or "",1,1,1)
+  if button.actionDetail then GameTooltip:AddLine(button.actionDetail,.76,.80,.87) end
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+  GameTooltip:Show()
+end
+
+-- A button may stay under the pointer while the offered action changes.
+-- Compare the final caption and expanded detail, never an intermediate
+-- measurement or the last pointer event.
+function Manager:SetTextActionLabel(button,text,show,detail)
+  if button:GetText()~=text then button:SetText(text) end
+  if button.actionLabel==text and button.actionDetail==detail then return end
+  button.actionLabel,button.actionDetail=text,detail
+  self:RefreshOwnedTooltip(button,show or showTextActionTooltip)
+end
+
 function Manager:CreateTextAction(parent,label,callback,filter)
   local b=CreateFrame("Button",nil,parent);b:SetNormalFontObject("SunderChatDockFont");b:SetText(label)
+  b.actionLabel=label
   self:LayoutTextActionLabel(b)
   local plate=b:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.04)
   if filter then
@@ -2415,8 +2490,10 @@ function Manager:CreateTextAction(parent,label,callback,filter)
     b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
   end
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");b:GetHighlightTexture():SetVertexColor(1,1,1,.06)
-  b:SetScript("OnEnter",function()GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(b:GetText() or label,1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
-  b:SetScript("OnLeave",function()GameTooltip:Hide()end)
+  local function hide() self:HideOwnedTooltip(b) end
+  b:SetScript("OnEnter",function() showTextActionTooltip(b) end)
+  b:SetScript("OnLeave",hide)
+  b:SetScript("OnHide",hide)
   b:SetScript("OnEnable",function()b:SetAlpha(1)end);b:SetScript("OnDisable",function()b:SetAlpha(.35)end)
   b:SetScript("OnClick",callback)
   return b
@@ -2436,10 +2513,16 @@ local function memberRowMetrics(self,width)
   return size+detail+9+(narrow and 18 or 0),size,detail,narrow
 end
 function Manager:PersonRowHeight(host) return (memberRowMetrics(self,host and host:TabWidth())) end
+function Manager:FitPersonName(label,name,width)
+  if (_G.canaccessvalue and not canaccessvalue(name)) or (_G.issecretvalue and issecretvalue(name)) or type(name)~="string" then return end
+  -- Never split native markup or protected name tokens.
+  if name:find("|",1,true) then label:SetText(name)
+  else self:FitPlainLabel(label,name:gsub("[\r\n]+"," "),width) end
+end
+
 function Manager:LayoutPersonRow(host,row,options)
-  if row.personRowOptions and row.personRowOptions.identity~=options.identity
-    and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(row) then
-    GameTooltip:Hide()
+  if row.personRowOptions and row.personRowOptions.identity~=options.identity then
+    self:HideOwnedTooltip(row)
   end
   row.personRowOptions=options
   local height,size,detail,narrow=memberRowMetrics(self,options.unreadCount and row:GetWidth())
@@ -2522,8 +2605,10 @@ function Manager:LayoutPersonRow(host,row,options)
   self:ApplyMemberFont(label,size,not options.label and row)
   -- Native font glyphs sit below their line-box center. Raise the identity block
   -- two pixels so the separator has balanced visible breathing room.
-  label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(math.max(1,row:GetWidth()-right-9),size+2)
+  local nameWidth=math.max(1,row:GetWidth()-right-9)
+  label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(nameWidth,size+2)
   label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE");label:SetWordWrap(false)
+  self:FitPersonName(label,options.displayName,nameWidth)
   secondary:ClearAllPoints();secondary:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-1);secondary:SetSize(detailWidth,detail+2)
   if not shown and not stacked then label:ClearAllPoints();label:SetPoint("LEFT",row,"LEFT",4,2)end
 end
@@ -2548,7 +2633,7 @@ end
 
 -- Shared player actions: resolve only existing unit tokens, never target a player
 -- or issue background inspection requests. Revalidate identity/range on click.
-function Manager:ResolveInspectUnit(name)
+function Manager:ResolveInspectUnit(name,expectedGUID)
   if type(name)~="string" or (_G.canaccessvalue and not canaccessvalue(name)) or name:find("|K",1,true)then return end
   local tokens={"player","target","focus","mouseover"}
   for i=1,4 do tokens[#tokens+1]="party"..i end
@@ -2556,20 +2641,24 @@ function Manager:ResolveInspectUnit(name)
   for _,unit in ipairs(tokens)do
     local full=GetUnitName and GetUnitName(unit,true) or UnitName and UnitName(unit)
     if type(full)=="string" and (not _G.canaccessvalue or canaccessvalue(full)) and full:lower()==name:lower()then
-      if InspectUnit and CanInspect and CanInspect(unit) and (not UnitIsConnected or UnitIsConnected(unit)) and (not CheckInteractDistance or CheckInteractDistance(unit,1))then return unit end
+      local guid=expectedGUID and UnitGUID and UnitGUID(unit)
+      local matches=not expectedGUID or expectedGUID~="" and (not _G.canaccessvalue or canaccessvalue(guid)) and guid==expectedGUID
+      if matches
+        and InspectUnit and CanInspect and CanInspect(unit) and (not UnitIsConnected or UnitIsConnected(unit))
+        and (not CheckInteractDistance or CheckInteractDistance(unit,1)) then return unit end
     end
   end
 end
-function Manager:AddInspectAction(menu,name,eligible)
+function Manager:AddInspectAction(menu,name,eligible,expectedGUID)
   if type(name)~="string" or (_G.canaccessvalue and not canaccessvalue(name)) or name:find("|K",1,true)then return end
   local button=menu:CreateButton(L("Inspect"),function()
     if eligible and not eligible() then return end
-    local unit=self:ResolveInspectUnit(name)
+    local unit=self:ResolveInspectUnit(name,expectedGUID)
     if unit and not (InCombatLockdown and InCombatLockdown())then InspectUnit(unit)
     else Core:GetModule("Config"):Print(L("Inspect requires an available nearby player outside combat."))end
   end)
   if button and button.SetEnabled then
-    button:SetEnabled(not (InCombatLockdown and InCombatLockdown()) and (not eligible or eligible()) and self:ResolveInspectUnit(name)~=nil)
+    button:SetEnabled(not (InCombatLockdown and InCombatLockdown()) and (not eligible or eligible()) and self:ResolveInspectUnit(name,expectedGUID)~=nil)
   end
 end
 -- Names use a saved class token when present, then current known character metadata.

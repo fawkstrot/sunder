@@ -52,6 +52,8 @@ assert(not party.savingOff.hidden())
 assert(character.partyRoomArchive==archive and character.partyRoomHistory==current)
 party.manageHistory.func()
 assert(party.clearHistory.confirm and party.clearHistory.confirmText:find("character"))
+assert(party.clearHistory.arg=="destructive" and party.clearHistory.dialogControl=="SunderAction",
+       "Group history deletion must look different from an ordinary action")
 party.clearHistory.func()
 assert(not character.partyRoomArchive and not character.partyRoomHistory and not p.remember)
 """)

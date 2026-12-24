@@ -1,4 +1,4 @@
-local Core, Constants, Utils = unpack(select(2, ...))
+local Core, Constants = unpack(select(2, ...))
 local Manager = Core.Components.WindowManager
 -- Keep names stable across the inspector and idle preferences, including
 -- disabled rooms that cannot currently be used as matching targets.
@@ -20,53 +20,40 @@ function Manager:SizeWindows()
   local main = self:Settings("main")
   local windows = {{id="main", name=label(names.main), kind="main", host=controls,
     frame=ui and ui.moverFrame, settings=main, state=main, token=Core.db.profile, opacityID="main"}}
-  local function room(id, name, settings, host, state, opacityID, limits)
+  local groups, native = self:WindowChoices()
+  local function room(id, name, settings, host, state, limits, isGroup)
     if not settings or (host and (host.previewActive or host.transientSettings)) then return end
     windows[#windows+1] = {id=id, name=name, kind="room", host=host, frame=host and host.hub,
-      settings=settings, state=state or settings, token=settings, opacityID=opacityID or id, limits=limits}
+      settings=settings, state=state or settings, token=settings, opacityID=isGroup and "workspace:"..id or id, limits=limits}
   end
   local whispers = Core:GetModule("Whispers", true)
   if whispers and whispers.Settings and whispers:Settings().enabled then
     room("messages", label(names.messages), whispers:Settings(), whispers)
-    for _, group in ipairs(whispers:WorkspaceGroups()) do
-      room(group.id, group.name, group.saved, whispers.workspaces and whispers.workspaces[group.id],
-        nil, "workspace:"..group.id, whispers)
+    for _, group in ipairs(groups) do
+      room(group.id, group.label, group.saved, whispers.workspaces and whispers.workspaces[group.id],
+        nil, whispers, true)
     end
   end
   for _, id in ipairs({"guild", "party", "trade"}) do
     local controller = self.chatRooms and self.chatRooms[id]
     if controller and controller:IsRoomEnabled() then
       local settings, state = controller:RoomGeometry()
-      room(id, label(names[id]), settings, controller.room, state, nil, controller)
+      room(id, label(names[id]), settings, controller.room, state, controller)
     end
   end
-  local native = {}
-  for _, window in pairs(ui and ui.state and ui.state.windows or {}) do
-    if self:IsOpenDetachedWindow(window) then
-      local frame = window.chatFrame
-      local id = frame:GetName()
-      local settings = self:Settings(id)
-      local record = whispers and whispers.records and whispers.records[frame]
-      local name = record and record.name
-      local slot = tonumber(id:match("^ChatFrame(%d+)$"))
-      if not record and slot and FCF_GetChatWindowInfo then
-        local ok, title = pcall(FCF_GetChatWindowInfo, slot)
-        if ok then name = title end
-      end
-      name = Utils.chatWindowLabel(frame, name)
-      -- Recycled native slots must not acquire their predecessor's links.
-      self.nativeSizeOwners = self.nativeSizeOwners or {}
-      local owner = self.nativeSizeOwners[id]
-      if not owner or owner.window ~= window or owner.record ~= record then
-        owner = {window=window, record=record}
-        self.nativeSizeOwners[id] = owner
-      end
-      native[#native+1] = {id=id, name=name, kind="native", window=window, frame=frame,
-        settings=settings, state=settings, token=owner, opacityID=self:NativeChatOpacityID(frame)}
+  for _, item in ipairs(native) do
+    local id, frame = item.id, item.frame
+    local settings = self:Settings(id)
+    -- Recycled native slots must not acquire their predecessor's links.
+    self.nativeSizeOwners = self.nativeSizeOwners or {}
+    local owner = self.nativeSizeOwners[id]
+    if not owner or owner.window ~= item.window or owner.record ~= item.record then
+      owner = {window=item.window, record=item.record}
+      self.nativeSizeOwners[id] = owner
     end
+    windows[#windows+1] = {id=id, name=item.label, kind="native", window=item.window, frame=frame,
+      settings=settings, state=settings, token=owner, opacityID=self:NativeChatOpacityID(frame)}
   end
-  table.sort(native, function(a,b) return a.id < b.id end)
-  for _, descriptor in ipairs(native) do windows[#windows+1] = descriptor end
   return windows
 end
 
@@ -253,6 +240,8 @@ function Manager:SetWindowLocked(id, locked)
   local button = host and host.movementLockButton or dock and dock.windowControls and dock.windowControls.lock
   if button then button:Refresh() end
   refreshHeader(window)
+  local tab = dock and dock.tab
+  if tab and tab.RefreshTabTooltip then tab:RefreshTabTooltip() end
   if window.kind == "main" then
     local ui = Core:GetModule("UIManager")
     if ui.mainControls and ui.mainResize and ui.mainResize.SetShown then ui:RefreshMainResizeGrips() end

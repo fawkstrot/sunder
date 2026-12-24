@@ -659,6 +659,9 @@ function W:Place(frame, destination, selectIt)
       frame:Show()
     end
     ui:RefreshChatFrameLayout(frame)
+    -- Removing a hub tab hides its renderer. An already shown native frame
+    -- will not fire OnShow again, so restore visibility after reparenting.
+    if destination == "detached" then window.slidingMessageFrame:SetSunderShown(frame:IsShown()) end
     if destination == "main" then ui.dock:UpdateTabOrder() end
     if destination == "detached" and not selectIt and not self:Settings().showOnIncoming and window.detachedLayout then
       window.detachedLayout.container:Hide()

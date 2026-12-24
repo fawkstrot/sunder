@@ -18,20 +18,7 @@ function G:StyleGuildText(label,button)
   return size
 end
 
-function G:GuildCountText()
-  local online=self.onlineCount or 0
-  return L("%d Online · %d Offline",online,math.max(0,(self.totalCount or 0)-online))
-end
-
-function G:LayoutGuildCount(available,size)
-  local title,count=self.guildLabel,self.countLabel
-  title:SetText(L("Members"));count:SetText(tostring(self.onlineCount or 0))
-  local titleWidth=wm:TextWidth(title,title:GetText(),size)
-  local countWidth=wm:TextWidth(count,count:GetText(),size)
-  title:SetWidth(titleWidth);title:SetShown(titleWidth+4+14+countWidth<=available)
-  count:SetWidth(countWidth);count:SetJustifyH("RIGHT");count:Show()
-  self.countHelp:SetSize(countWidth+14,size+4);self.countHelp:Show()
-end
+function G:GuildCountText()return self:PresenceCountText()end
 
 local function paintBook(button)
   if button.hovered then button.icon:SetVertexColor(1,.87,.52)
@@ -46,19 +33,6 @@ local function captionLink(parent,label,action)
 end
 
 function G:CreateGuildCaption()
-  local help=CreateFrame("Button",nil,self.panel)
-  self.countHelp=help
-  help:SetPoint("RIGHT",self.countLabel,"RIGHT")
-  help:SetScript("OnEnter",function()
-    GameTooltip:SetOwner(help,"ANCHOR_TOP");GameTooltip:AddLine(self:GuildCountText(),1,1,1)
-    Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-  end)
-  help:SetScript("OnLeave",function()GameTooltip:Hide()end)
-  local light=help:CreateTexture(nil,"ARTWORK")
-  self.countLight=light
-  light:SetTexture("Interface\\FriendsFrame\\StatusIcon-Online")
-  light:SetSize(12,12);light:SetPoint("LEFT")
-
   local caption=self.captionHelp
   local function overview()self:ShowGuildInfo()end
   local book=wm:CreateAction(caption,"guild-book","Guild info",overview)

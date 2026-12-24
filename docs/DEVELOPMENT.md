@@ -64,6 +64,8 @@ Use the virtual environment's interpreter for the `python` examples below. On ma
 
 ## Shared settings and labels
 
+Keep normal option labels, inputs, selections and slider values in the Sunder widget types in `OptionText.lua`. Keep explicit controls and the SharedMedia registry intact. `Config.lua` borrows navigation rows only from the current Sunder host. Restore their fonts, height, alignment and callbacks on release. Test pointer entry, exit, a changed tree and another addon's tree. Do not edit the vendor pool. `SunderAction` is responsible for appearance and press feedback. Keep the original AceConfig confirmation and domain checks. Use `arg = "destructive"` for an action that removes or overwrites a user's data.
+
 Each feature supplies one options table through `Features.lua`. Use `Core:GetSettingsPath` and `Config:OpenSettings` for navigation, and `Config:CommandAction` for the launcher and command list. Readable titles for unnamed chat windows come from `Utils.chatWindowLabel`. Keep native frame names as identifiers. See [the interface review](INTERFACE_REVIEW.md) for the navigation map.
 
 `/sunder` opens Home directly. Commands and menu links can open specific pages in the same AceConfigDialog window. Keep the Blizzard Settings category registered. In Ellesmere, **Sunder → Settings → Quick access** contains one **Open Sunder settings** button. It closes Ellesmere and opens Sunder Home. Keep individual Sunder controls out of Ellesmere search. Edit UI element links use the registered `preSelectFn` to select their Sunder page. Mover sizing, save and discard stay with Edit UI. Skin, accent and font integration remain optional.
@@ -81,6 +83,8 @@ A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an op
 `python tools/sunder.py package` creates deterministic ZIPs and SHA-256 file hashes under ignored `dist/`. CI tests and builds the same artifacts. Publishing is a separate deliberate step.
 
 ## Interface checks
+
+The [whole-interface test map](TESTING.md#whole-interface-checks) pairs user tasks with regression groups. Keep the pointer still during a change of count or selection. Compare text, help, active actions and a release after a refresh. When validating deferred messages, wait for a bounded number of rendered frames. Checking only the outer window missed blank detached conversations.
 
 Use [Sunder’s visual review procedure](../.agents/skills/sunder-hillclimb/references/iteration.md#visual-review) for every design review, UI change and UX audit. The coordinator and independent visual reviewer both inspect actual images and record what they observed. Follow the user task from its entry point through the resulting view, including hidden and return states. Cover the entire requested scope. Rerender the affected views after fixes using identical inputs.
 

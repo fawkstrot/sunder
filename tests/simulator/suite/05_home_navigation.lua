@@ -1,17 +1,80 @@
+-- The simulator renders SetText but does not mirror it to GameTooltipTextLeft1.
+-- Observe the actual first line without replacing the tooltip or its rendering.
+local function hoverChoice(row)
+    local firstLine, setText = nil, GameTooltip.SetText
+    GameTooltip.SetText = function(tip, text, ...)
+        firstLine = text
+        return setText(tip, text, ...)
+    end
+    local ok, err = pcall(row:GetScript("OnEnter"), row)
+    GameTooltip.SetText = setText
+    assert(ok, err)
+    assertTrue(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
+    return firstLine
+end
+
+test("Clipped profile choices reveal their full names before switching", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local gui = core.Libs.AceGUI
+    local picker = gui:Create(core.OptionDropdown)
+    picker.frame:SetParent(UIParent)
+    picker.frame:SetPoint("CENTER")
+    picker:SetWidth(210)
+    picker.frame:Show()
+    local stem = string.rep("W", 30)
+    local names = {"Default", stem.."A", stem.."B"}
+    picker:SetList(names, {1, 2, 3}, core.OptionChoice)
+    picker:SetValue(1)
+    picker.button:Click()
+    for index, item in ipairs(picker.pullout.items) do
+        local row = item.frame
+        assertTrue(row:IsVisible())
+        if index == 1 then
+            row:GetScript("OnEnter")(row)
+            assertFalse(GameTooltip:IsOwned(row))
+        else
+            assertEquals(names[index], hoverChoice(row))
+        end
+        assertEquals(1, picker:GetValue())
+        if index == 3 then picker.button:Click() else row:GetScript("OnLeave")(row) end
+        assertFalse(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
+    end
+    picker:Release()
+end)
+
 test("Standalone navigation keeps row indents and Home owns its heading rules", function()
     local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
     local config, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
-    config:OpenSettings("whispers")
+    config:OpenSettings("windows")
     local tree
     for _, child in ipairs(dialog.OpenFrames.Sunder.children) do
         if child.type == "TreeGroup" then tree = child end
     end
     assertNotNil(tree)
     tree:RefreshTree(true, true)
-    local offsets = {}
+    local offsets, hovered = {}, {}
+    local _, normalSize = GameFontHighlight:GetFont()
     for _, row in ipairs(tree.buttons) do
         if row:IsShown() then
             assertEquals("LEFT", row.text:GetJustifyH())
+            if row.level > 1 then
+                local _, size = row.text:GetFont()
+                assertEquals(normalSize, size, "Nested settings navigation should match regular label text")
+            end
+            if not row.selected and not hovered[row.level] then
+                hovered[row.level] = row
+                row:LockHighlight()
+                row:GetScript("OnEnter")(row)
+                assertEquals("LEFT", row.text:GetJustifyH())
+                assertFalse(row.text:IsTruncated(), "A default navigation caption should fit on hover")
+                if row.text.IsTruncated and not row.text:IsTruncated() then
+                    assertFalse(dialog.tooltip:IsShown() and dialog.tooltip:GetOwner()==row and dialog.tooltip:NumLines()==1)
+                end
+                row:GetScript("OnLeave")(row)
+                assertEquals("LEFT", row.text:GetJustifyH())
+                row:UnlockHighlight()
+                assertEquals("LEFT", row.text:GetJustifyH())
+            end
             for i = 1, row.text:GetNumPoints() do
                 local point, _, _, x = row.text:GetPoint(i)
                 if point == "LEFT" then offsets[row.level] = x end
@@ -19,6 +82,12 @@ test("Standalone navigation keeps row indents and Home owns its heading rules", 
         end
     end
     assertTrue(offsets[1] ~= nil and offsets[2] ~= nil and offsets[2] > offsets[1])
+    assertTrue(hovered[1] ~= nil and hovered[2] ~= nil)
+    dialog.OpenFrames.Sunder:Hide()
+    assertEquals(GameFontNormal, hovered[1]:GetNormalFontObject())
+    assertEquals(GameFontHighlight, hovered[1]:GetHighlightFontObject())
+    assertEquals(GameFontHighlightSmall, hovered[2]:GetNormalFontObject())
+    assertEquals(GameFontHighlightSmall, hovered[2]:GetHighlightFontObject())
 
     config:OpenSettings()
     local headings = 0
@@ -40,6 +109,54 @@ test("Standalone navigation keeps row indents and Home owns its heading rules", 
     assertEquals("CENTER", heading.label:GetJustifyH())
     assertTrue(heading.left:IsShown())
     heading:Release()
+end)
+
+test("The chat font picker keeps SharedMedia previews at the adjacent label size", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local config, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
+    config:OpenSettings("appearance")
+    local data = config.options.args.chat.args.appearance.args.typography.args.fallback
+    local function find(parent)
+        if parent:GetUserData("option") == data then return parent end
+        for _, child in ipairs(parent.children or {}) do
+            local picker = find(child)
+            if picker then return picker end
+        end
+    end
+    local picker = assert(find(dialog.OpenFrames.Sunder))
+    local frame = picker.frame
+    local stock = core.Libs.AceGUI:Create("LSM30_Font")
+    stock:SetList(data.values)
+    stock:SetValue(picker:GetValue())
+    assertEquals(data.values, core.Libs.LSM:HashTable("font"))
+    assertEquals(stock.frame.text:GetText(), frame.text:GetText())
+    assertEquals((stock.frame.text:GetFont()), (frame.text:GetFont()))
+    assertEquals("LEFT", frame.label:GetJustifyH())
+    assertEquals("RIGHT", frame.text:GetJustifyH())
+    assertEquals(select(2, GameFontNormal:GetFont()), (select(2, frame.label:GetFont())))
+    assertEquals(select(2, GameFontHighlight:GetFont()), (select(2, frame.text:GetFont())))
+    assertEquals(select(2, GameFontHighlightSmall:GetFont()), (select(2, stock.frame.text:GetFont())))
+    stock:Release()
+    frame.dropButton:Click()
+    assertTrue(picker.dropdown:IsVisible())
+    frame.dropButton:Click()
+    assertNil(picker.dropdown)
+    local long = string.rep("W", 30).." font"
+    local list = {[long] = (frame.text:GetFont())}
+    picker:SetList(list)
+    picker:SetValue(long)
+    frame.dropButton:GetScript("OnEnter")(frame.dropButton)
+    assertTrue(dialog.tooltip:IsOwned(frame))
+    local last = _G["AceConfigDialogTooltipTextLeft"..dialog.tooltip:NumLines()]
+    assertEquals(long, last:GetText())
+    frame.dropButton:GetScript("OnLeave")(frame.dropButton)
+    frame.dropButton:Click()
+    local row = picker.dropdown.contentRepo[1]
+    assertEquals(long, hoverChoice(row))
+    frame.dropButton:Click()
+    assertFalse(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
+    for _, event in ipairs({"OnEnter", "OnLeave", "OnHide"}) do assertNil(row:GetScript(event)) end
+    dialog.OpenFrames.Sunder:Hide()
 end)
 
 async_test("Home shortcuts show left-aligned icons and hover feedback after Ace layout", function(done)

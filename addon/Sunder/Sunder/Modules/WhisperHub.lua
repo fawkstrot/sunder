@@ -405,6 +405,11 @@ function W:RefreshHubStyle()
   end
 end
 
+local function clearConversationHint(tab)
+  tab.conversationHint = nil
+  Core.Components.WindowManager:HideOwnedTooltip(tab)
+end
+
 function W:AddHubTab(frame)
   self:EnsureHub()
   if self.hubTabs[frame] then return end
@@ -413,7 +418,8 @@ function W:AddHubTab(frame)
   if self.retiredHubTabs then self.retiredHubTabs[frame] = nil end
   tab:Show()
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
-  self:EnableTabTransfer(tab, frame)
+  self:EnableTabTransfer(tab, frame) -- replaces OnHide on every bind
+  tab:HookScript("OnHide",clearConversationHint)
   tab:SetHeight(self:ConversationTabHeight())
   -- A native slot can change recipients even without a row rebind. Keep the
   -- guard from mouse-down across hide/show, including a reused tab's new click.
@@ -443,7 +449,9 @@ function W:AddHubTab(frame)
     bindPress(tab); bindPress(tab.favoriteButton); bindPress(tab.pinControl)
   end
   local nativeTab = _G[frame:GetName().."Tab"]
-  label:SetText(W:ConversationLabel(frame))
+  tab.stripNameFit=nil
+  tab.lastLabel=W:ConversationLabel(frame)
+  label:SetText(tab.lastLabel)
   local unread = tab.unread or tab:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
   unread:SetPoint("RIGHT", -5, 0); unread:SetTextColor(1, 0.82, 0)
   tab.unread, tab.label = unread, label
@@ -457,18 +465,33 @@ function W:AddHubTab(frame)
     elseif pin then W:ToggleConversationPin(frame)
     else self:SelectConversation(frame, false, skipInput) end
   end)
-  tab:SetScript("OnEnter", function ()
-    local record=W.records[frame]
-    local person=record and frame.chatType=="WHISPER" and W:PersonDetails(record.target or record.key)
-    Core.Components.WindowManager:BeginPersonTooltip(tab,"ANCHOR_TOPLEFT",W:ConversationLabel(frame),person)
-    if frame.chatType=="BN_WHISPER" then
-      GameTooltip:AddLine(W:AccountTag(frame) or L("Battle.net recipient unavailable"))
-    end
+  local manager = Core.Components.WindowManager
+  local function showConversationTooltip()
+    local record = W.records[frame]
+    if not record then return end
+    local label = W:ConversationLabel(frame)
+    local person = frame.chatType=="WHISPER" and W:PersonDetails(record.target or record.key)
+    local name = manager:FormatPersonName(label,person)
+    local detail = person and manager:FormatPersonDetail(person) or ""
+    local tag = frame.chatType=="BN_WHISPER" and (W:AccountTag(frame) or L("Battle.net recipient unavailable"))
+    local pinned = not not record.pinned
+    -- Compare displayed values. Friend updates can replace a table or mutate
+    -- a roster entry without changing the conversation label.
+    local previous = tab.conversationHint
+    if previous and previous.name==name and previous.detail==detail and previous.tag==tag and previous.pinned==pinned then return end
+    tab.conversationHint = {name=name,detail=detail,tag=tag,pinned=pinned}
+    manager:BeginPersonTooltip(tab,"ANCHOR_TOPLEFT",label,person)
+    if tag then GameTooltip:AddLine(tag) end
     GameTooltip:AddLine(L("Click: read  •  Right-click: conversation actions"), 0.75, 0.75, 0.75)
-    GameTooltip:AddLine(L("Shift-click: pin  •  Middle-click: close"), 0.75, 0.75, 0.75)
+    GameTooltip:AddLine(pinned and L("Shift-click: unpin  •  Middle-click: close") or L("Shift-click: pin  •  Middle-click: close"), 0.75, 0.75, 0.75)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+  end
+  tab.showConversationTooltip = showConversationTooltip
+  tab:SetScript("OnEnter", function ()
+    tab.conversationHint = nil
+    showConversationTooltip()
   end)
-  tab:SetScript("OnLeave", function () GameTooltip:Hide() end)
+  tab:SetScript("OnLeave",clearConversationHint)
   self.hubTabs[frame] = tab
   self.hubOrder[#self.hubOrder + 1] = frame
   self:RestoreConversationOrder()
@@ -655,7 +678,13 @@ function W:UpdateBadges()
     local tab = r.placement == "hub" and host.hubTabs and host.hubTabs[frame]
     if tab then
       local text = W:ConversationLabel(frame)
-      if tab.lastLabel ~= text then tab.label:SetText(text); tab.lastLabel = text end
+      if tab.lastLabel ~= text then
+        tab.label:SetText(text)
+        tab.lastLabel = text
+      end
+      if tab.conversationHint then
+        Core.Components.WindowManager:RefreshOwnedTooltip(tab, tab.showConversationTooltip)
+      end
       Core.Components.WindowManager:SetActionSelected(tab.favoriteButton,W:IsFavorite(frame),"favorite")
       host:SetTabAppearance(tab, host.selected == frame, r.unread > 0)
       if not host.IsConversationList or not host:IsConversationList() then host:StyleConversationTab(tab) end

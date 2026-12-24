@@ -353,12 +353,60 @@ do
  overflowList.numTabs=overflowList:CreateFontString()
  function overflowList.numTabs:SetFontObject(font) self.font=font end
  function overflowList.numTabs:GetStringHeight() return 18 end
+ function overflowList.numTabs:GetUnboundedStringWidth() return self.font=="SunderWindowTitleFont" and 146.2 or 90 end
+ local width,measures=186.1,0
+ local label=item:GetFontString()
+ function label:GetUnboundedStringWidth()
+   measures=measures+1
+   return item.normalFont=="SunderWindowTitleFont" and width or 70
+ end
+ unused:GetFontString().GetUnboundedStringWidth=function() return 900 end
+ overflowList:SetWidth(147)
+ local center=overflowList:CreateTexture(nil,"BACKGROUND")
+ overflowList.NineSlice={Center=center}
+ function overflowList:SetBackdropColor(...) self.NineSlice.Center:SetVertexColor(...) end
+ function overflowList:SetIgnoreParentAlpha(value) self.independent=value end
+ overflowList:SetPoint("LEFT",dock.overflowButton,"RIGHT")
+ local bottom=dock.GetBottom
+ function dock:GetBottom() return 400 end
  item:SetText("Combat Log");item:SetHeight(8)
  function item:GetTextHeight() return self.normalFont=="SunderWindowTitleFont" and 36 or 8 end
  dock:StyleOverflowList()
  assert(overflowList.numTabs.font=="SunderWindowTitleFont" and item.normalFont==overflowList.numTabs.font
    and item.highlightFont==item.normalFont and item.disabledFont==item.normalFont,"overflow kept the legacy dock size")
+ assert(overflowList:GetWidth()>=187+50 and overflowList:GetWidth()<300 and item:GetWidth()==overflowList:GetWidth()-10,
+   "native overflow did not fit the visible title and its conversation icon margins")
+ assert(overflowList.points.TOPRIGHT and overflowList.points.TOPRIGHT.rpoint=="BOTTOMRIGHT" and not overflowList.points.LEFT,
+   "native overflow still covers the header")
+ assert(center.color and center.color[4]==1 and center.vertex[4]==1 and overflowList.independent,
+   "translucent native tooltip center or faded dock lets chat text bleed through")
+ assert(overflowList.points.TOPRIGHT.y==-math.max(0,(dock:GetHeight()-dock.overflowButton:GetHeight())/2),
+   "overflow gap extends beyond the dock edge")
+ local previousMeasures=measures
  item:GetScript("OnEnter")(item);item:GetScript("OnLeave")(item)
+ assert(previousMeasures==measures,"hover should only update the current row color")
+ item:GetScript("OnEnter")(item)
+ item:Hide();item:Show()
+ assert(not item.sunderHovered,"recycled native row retained hover after dismissal")
+ function dock:GetBottom() return 10 end
+ width=60
+ dock:StyleOverflowList()
+ assert(overflowList:GetWidth()>=147+48 and overflowList:GetWidth()<237 and item:GetWidth()==overflowList:GetWidth()-10,
+   "reused button kept stale width or clipped the heading")
+ assert(overflowList.points.BOTTOMRIGHT and overflowList.points.BOTTOMRIGHT.rpoint=="TOPRIGHT" and not overflowList.points.TOPRIGHT,
+   "overflow near the bottom must open above its owner")
+ assert(#overflowList.backgroundRegions==1 and not item.independent,"popup backing leaked into pooled buttons")
+ local accessible,restricted=canaccessvalue,{}
+ canaccessvalue=function(value) return value~=restricted end
+ function dock:GetBottom() return restricted end
+ width=3000
+ function overflowList:GetEffectiveScale() return 2 end
+ dock:StyleOverflowList()
+ assert(overflowList:GetWidth()==UIParent:GetWidth()/2 and overflowList.points.TOPRIGHT,
+   "overflow exceeded the scaled screen or used restricted geometry")
+ overflowList.GetEffectiveScale=nil
+ canaccessvalue=accessible
+ dock.GetBottom=bottom
  local top=-item.points.TOPLEFT.y
  assert(top>=5+18 and item:GetHeight()==36 and overflowList:GetHeight()==top+36+3+6,
    "overflow must refit the heading and wrapped row once, excluding hidden buttons")

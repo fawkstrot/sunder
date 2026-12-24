@@ -12,7 +12,7 @@ local SOURCE_TEXT = {player = "You", other = "Other", unknown = "Unknown caster"
 local DEFAULT_X, DEFAULT_Y = 260, 130
 local COLUMN_GAP = 8
 local TENTHS_LIMIT = 5
-local FRAMED_DETAIL_HEIGHT = 30
+local FRAMED_DETAIL_HEIGHT, COMPACT_DETAIL_HEIGHT = 30, 23
 local SOLID = "Interface\\Buttons\\WHITE8X8"
 local CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
 local FRAME_ATLAS = "ui-castingbar-frame"
@@ -42,11 +42,10 @@ local function clean(value)
   if type(value) == "string" then return (value:gsub("|", "||")) end
 end
 
-local function describe(unit, unitName, source, settings)
+local function describe(unit, source, settings)
   local detail
   if settings.showUnit ~= false then
     detail = unit == "focus" and "Focus" or "Target"
-    if unitName and unitName ~= "" then detail = detail .. " · " .. clean(unitName) end
   end
   if settings.showSource ~= false and source then
     local name = SOURCE_TEXT[source] or SOURCE_TEXT.unknown
@@ -166,24 +165,69 @@ local function layoutBar(row, settings, width, height, color, leftInset, clockWi
   row.spark:SetShown(row.showSpark)
 end
 
-local function layoutRow(row, settings, width, height, color, detail, showIcon, fonts)
+local function captionWidth(detail, size)
+  -- "Unknown caster" needs more room than "Other" before the unit suffix.
+  local scale = detail:find(SOURCE_TEXT.unknown .. " · ", 1, true) and 12.5 or 7.5
+  return math.ceil(size * scale) + 4
+end
+
+local function layoutRow(row, settings, width, height, color, detail, showIcon, fonts, unitName)
   row.frame:SetSize(width, height)
   local framed = settings.barStyle ~= "compact"
   local iconSize = math.min(25, height - (framed and 8 or 4))
   local fontSize = number(settings.fontSize, 13, 10, 20)
   local clockSize = math.min(fontSize + (framed and 1 or 0), height - (framed and 6 or 4))
-  local secondarySize = math.min(12, math.max(9, fontSize - 3))
-  local hasDetailRoom = height >= (framed and FRAMED_DETAIL_HEIGHT or 23)
+  local hasDetailRoom = height >= (framed and FRAMED_DETAIL_HEIGHT or COMPACT_DETAIL_HEIGHT)
   local showCaster = row.caster ~= nil and settings.showSource ~= false and hasDetailRoom
   local showDetail = (detail ~= nil or showCaster) and hasDetailRoom
-  local primarySize = math.min(clockSize, showDetail and height - secondarySize - 4 or height)
-  local clockWidth = settings.showTimer == false and 0 or math.ceil(clockSize * (framed and 3.05 or 2.9)) + 4
-  local left = showIcon and iconSize + (framed and 11 or 7) or 7
-  local right = 7 + clockWidth
-  layoutBar(row, settings, width, height, color, showIcon and iconSize + 7 or 3, clockWidth, showIcon, iconSize)
   local compactDetail = detail ~= nil and not hasDetailRoom
-  local shortWidth = width < 200
-  local compactWidth = compactDetail and math.max(0, math.floor((width - left - right) * (shortWidth and .26 or .4))) or 0
+  local left = showIcon and iconSize + (framed and 11 or 7) or 7
+  local clockScale = framed and 3.05 or 2.9
+  -- Leave space for a short spell and one caption even at the smallest bar width.
+  if compactDetail and settings.showTimer ~= false then
+    clockSize = math.min(clockSize, math.max(10, math.floor((width - left - 11 - 80) / clockScale)))
+  end
+  -- Reserve a typical two-word spell without inspecting any bound aura text.
+  if hasDetailRoom and settings.showTimer ~= false then
+    clockSize = math.min(clockSize, math.max(10, math.floor((width - left - 11) / (clockScale + 6.3))))
+  end
+  local clockWidth = settings.showTimer == false and 0 or math.ceil(clockSize * clockScale) + 4
+  local right = 7 + clockWidth
+  local secondarySize = math.min(12, math.max(10, fontSize - 1))
+  local available = width - left - right
+  local compactWidth = 0
+  local textHeight = height - (framed and 8 or 3)
+  if compactDetail then
+    -- Only size public captions. Spell names and live timer values belong to Blizzard.
+    secondarySize = math.min(secondarySize, math.max(10, math.floor((available - 44) / 3.6)))
+    local unit = detail:match(" · (.+)$")
+    local fullWidth = captionWidth(detail, secondarySize)
+    if (unit or detail == SOURCE_TEXT.unknown) and available >= fullWidth + clockSize * 6 then
+      compactWidth = fullWidth
+    else
+      detail = unit or (detail == SOURCE_TEXT.unknown and "?" or detail)
+      compactWidth = math.max(0, math.min(available - 40, math.ceil(secondarySize * 3.6) + 4))
+    end
+  elseif showDetail then
+    secondarySize = math.min(secondarySize, math.max(10, math.floor(textHeight / 2)))
+    if showCaster and detail then
+      -- Split only after reserving the unit label and a useful caster field.
+      secondarySize = math.min(secondarySize, math.max(10, math.floor((available - 4) / 7.2)))
+      showCaster = available >= 2 * math.ceil(secondarySize * 3.6) + 4
+    elseif detail then
+      if available < captionWidth(detail, secondarySize) then
+        detail = detail:match(" · (.+)$") or (detail == SOURCE_TEXT.unknown and "?" or detail)
+      elseif settings.showUnit ~= false and unitName and unitName ~= "" and available >= secondarySize * 12 then
+        detail = detail .. " · " .. clean(unitName)
+      end
+    end
+  end
+  local primarySize = clockSize
+  if hasDetailRoom then
+    primarySize = math.min(clockSize, math.max(10, math.floor(available / 6.3)),
+      showDetail and textHeight - secondarySize or height)
+  end
+  layoutBar(row, settings, width, height, color, showIcon and iconSize + 7 or 3, clockWidth, showIcon, iconSize)
 
   row.name:ClearAllPoints()
   row.name:SetPoint("LEFT", row.overlay, "LEFT", left, showDetail and (secondarySize + 1) / 2 or 0)
@@ -195,11 +239,10 @@ local function layoutRow(row, settings, width, height, color, detail, showIcon, 
   row.detail:ClearAllPoints()
   local detailY = compactDetail and 0 or -(primarySize + 1) / 2
   local detailWidth = compactDetail and compactWidth - 4
-    or showCaster and detail and math.floor((width - left - right) * .36) or width - left - right
+    or showCaster and detail and math.ceil(secondarySize * 3.6) or available
   if compactDetail then
     row.detail:SetPoint("RIGHT", row.overlay, "RIGHT", -right, 0)
     row.detail:SetJustifyH("RIGHT")
-    if not framed or shortWidth then detail = detail:match("^(.-) · ") or detail end
   else
     row.detail:SetPoint("LEFT", row.overlay, "LEFT", left, detailY)
     row.detail:SetJustifyH("LEFT")
@@ -446,7 +489,7 @@ end
 local function configureGroup(column, spec, settings, source, filter, width, height, spacing, limit)
   local container = column.container
   local method, direction = nativeSort(settings.sort)
-  local details = describe(spec.unit, nil, source ~= "all" and source or nil, settings)
+  local details = describe(spec.unit, source ~= "all" and source or nil, settings)
   local color = rowColor(settings, source)
   local style = appearanceStamp(settings, color, width, height, details)
   local layout = {elementSpacing = spacing, groupSpacing = spacing, elementWidth = width, elementHeight = height}
@@ -708,11 +751,9 @@ function View:Render(rows, settings, mode, nativeSpecs)
           row.frame:SetPoint(rowPoint, rowAnchor, rowRelative, x, rowStep * offset)
           offset = offset + rowStride
           local color = rowColor(rowSettings, entry.source)
-          local unitName = entry.unitName
-          if rowSettings.barStyle ~= "compact" and rowHeight < FRAMED_DETAIL_HEIGHT then unitName = nil end
-          local detail = describe(entry.unit, unitName, entry.source, rowSettings)
+          local detail = describe(entry.unit, entry.source, rowSettings)
           local hasIcon = rowSettings.showIcon ~= false and entry.icon ~= nil
-          layoutRow(row, rowSettings, rowWidth, rowHeight, color, detail, hasIcon, self.fonts)
+          layoutRow(row, rowSettings, rowWidth, rowHeight, color, detail, hasIcon, self.fonts, entry.unitName)
           row.icon:SetTexture(entry.icon)
           row.name:SetText(clean(entry.name) or "Crowd control")
           row.duration, row.expires = entry.duration, entry.expirationTime

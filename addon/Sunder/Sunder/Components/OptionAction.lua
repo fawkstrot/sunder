@@ -12,6 +12,20 @@ local function paint(row)
     row.fill:SetColorTexture(.11,.11,.11,1)
     row.label:SetTextColor(.55,.55,.55)
     row.icon:SetVertexColor(.45,.45,.45)
+  elseif row.role=="destructive" then
+    if row.pressed then
+      row.edge:SetColorTexture(.77,.35,.24,1)
+      row.fill:SetColorTexture(.16,.08,.06,1)
+      row.label:SetTextColor(1,.57,.43)
+    elseif row.hover then
+      row.edge:SetColorTexture(.78,.43,.32,1)
+      row.fill:SetColorTexture(.29,.15,.12,1)
+      row.label:SetTextColor(1,.85,.77)
+    else
+      row.edge:SetColorTexture(.55,.29,.23,1)
+      row.fill:SetColorTexture(.20,.12,.10,1)
+      row.label:SetTextColor(1,.72,.61)
+    end
   elseif row.pressed then
     row.edge:SetColorTexture(.62,.41,.20,1)
     row.fill:SetColorTexture(.12,.10,.08,1)
@@ -174,4 +188,4 @@ gui:RegisterWidgetType("SunderAction",function()
   end
   function widget:OnWidthSet(width) fit(row,width) end
   return gui:RegisterAsWidget(widget)
-end,4)
+end,5)

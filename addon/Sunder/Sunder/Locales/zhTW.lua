@@ -86,7 +86,7 @@ end)
 Core:RegisterInterfaceTranslations("zhTW", {
   ["Sunder's chat foundation is Glassy 1.9.7 by Solessfir, based on Glass by Mitchel Cabuloy (mixxorz). Emote art and adapted features are by Nelson Abrantes. The addon includes original license and bundled-library notices. EllesmereUI integration is optional."] = "Sunder 的聊天功能採用 Solessfir 的 Glassy 1.9.7，以 Mitchel Cabuloy（mixxorz）的 Glass 為基礎。表情圖案與改編功能由 Nelson Abrantes 製作。插件內附原始授權條款及隨附函式庫聲明。可選擇整合 EllesmereUI。",
   ["Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."] = "拖曳標題列可移動視窗，拖曳右下角可調整大小。若視窗已鎖定，可從視窗選單解鎖。",
-  ["To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."] = "若要比照其他視窗的大小，請在要調整的視窗開啟「視窗設定」，選擇「比照大小」後再選來源。啟用「持續同步」即可跟隨後續變更。",
+  ["In Window settings, choose Match size and select a source window. Choose Copy once for a single change, or keep the size in sync to follow later changes."] = "在「視窗設定」中選擇「比照大小」，然後選取來源視窗。選擇「複製一次」或同步大小以套用日後的變更。",
   ["Start here"] = "從這裡開始",
   ["Try sample chat"] = "試用範例聊天",
   ["About Sunder"] = "關於 Sunder",
@@ -1063,7 +1063,7 @@ Core:RegisterInterfaceTranslations("zhTW", {
   ["Clear your cursor before changing item protection."] = "變更物品保護前，請先放下游標上的物品。",
   ["Unprotect item"] = "解除物品保護",
   ["Protect item"] = "保護物品",
-  ["Click to remove this copy's lock."] = "點擊即可解除這件物品的鎖定。",
+  ["Click to remove protection from this copy."] = "點擊即可移除此件物品的保護。",
   ["Click to lock this copy in your bags."] = "點擊即可鎖定背包中的這件物品。",
   ["Protection saved; native lock is not active."] = "已儲存保護設定，內建鎖定尚未生效。",
   ["Bank sort paused: an item lock could not be released."] = "銀行整理已暫停，無法解除物品鎖定。",

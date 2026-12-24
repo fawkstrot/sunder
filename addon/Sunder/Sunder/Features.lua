@@ -47,7 +47,7 @@ local function addFeatureReset(group, feature)
   if feature.resetPage then page = assert(group.args[feature.resetPage], "Unknown reset page") end
   page.args.resetFeature = {
     type = "execute", name = L("Reset %s settings", Core:Localize(feature.name)),
-    order = 1000, nameLocalized = true,
+    order = 1000, nameLocalized = true, arg = "destructive",
     desc = feature.resetPrompt, confirm = Core.ConfirmCurrentProfile, confirmText = feature.resetPrompt,
     disabled = function() return InCombatLockdown() end,
     func = function(info)
@@ -192,13 +192,22 @@ function Core:PrepareOptions(options)
   local config = self:GetModule("Config")
   local function prepareOptions(group)
     for _, option in pairs(group.args or {}) do
-      if option.type == "execute" and not option.dialogControl and not option.confirm then
-        option.dialogControl = "SunderAction"
-      elseif not option.dialogControl and not option.control then
-        if option.type == "description" then
+      if not option.dialogControl and not option.control then
+        if option.type == "execute" and not option.image then
+          -- AceConfigDialog still runs confirm on the same OnClick path.
+          option.dialogControl = "SunderAction"
+        elseif option.type == "description" then
+          option.fontSize = option.fontSize or "medium"
           option.dialogControl = self.OptionLabel
+        elseif option.type == "select" and option.style ~= "radio" and not option.dropdownControl then
+          option.dialogControl = self.OptionDropdown
+          option.itemControl = option.itemControl or self.OptionChoice
+        elseif option.type == "range" then
+          option.dialogControl = self.OptionSlider
         elseif option.type == "input" and option.multiline then
           option.dialogControl = self.OptionMultiline
+        elseif option.type == "input" then
+          option.dialogControl = self.OptionInput
         end
       end
       if option.type == "execute" and option.arg == "openWindow" then

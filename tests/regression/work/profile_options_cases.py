@@ -13,6 +13,11 @@ def run():
     assert(args.manage and args.copyfrom.order < args.transfer.order
         and args.transfer.order < args.manage.order and args.manage.order < args.delete.order)
     assert(args.delete.hidden() and args.reset.hidden())
+    assert(args.reset.arg == "destructive" and args.transfer.args.replaceProfile.arg == "destructive",
+           "Profile overwrite actions need the destructive action treatment")
+    assert(args.delete.arg == "nocurrent" and args.copyfrom.arg == "nocurrent",
+           "Copy and delete selectors must still exclude the active profile")
+    assert(args.transfer.args.importNew.arg ~= "destructive")
     args.manage.func()
     assert(not args.delete.hidden() and not args.reset.hidden())
     local pending = {}

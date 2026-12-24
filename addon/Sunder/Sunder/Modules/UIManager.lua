@@ -375,7 +375,7 @@ end
 
 function UIManager:DockWindow(frame)
   if not frame or frame.isDocked then return end
-  if InCombatLockdown() and frame:IsProtected()then
+  if Core.Components.WindowManager:NativeCombatBlocked(frame)then
     Core:GetModule("Config"):Print(L("Return this window to General after combat."));return
   end
   if not FCF_DockFrame then Core:GetModule("Config"):Print(L("This client cannot dock this window."));return end

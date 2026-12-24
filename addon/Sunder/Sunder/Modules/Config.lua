@@ -372,11 +372,91 @@ local function getChatOptions()
   }
 end
 
+-- Highlight changes reapply the Button's font, including its alignment.
+-- Share two private copies so a pointer move never shifts the caption.
+local navigationHeading, navigationText
+local function navigationFont(name, source)
+  local font = CreateFont(name)
+  font:CopyFontObject(source)
+  font:SetJustifyH("LEFT")
+  return font
+end
+
+-- AceConfig constructs TreeGroup directly, without a dialogControl option.
+-- Only adapt instances in this host. Ace fires OnRelease before pooling.
+local function styleNavigation(tree)
+  if tree.type ~= "TreeGroup" or not tree.RefreshTree or not tree.buttons or not tree.OnRelease then return end
+  navigationHeading = navigationHeading or navigationFont("SunderNavigationHeading", _G.GameFontNormal)
+  navigationText = navigationText or navigationFont("SunderNavigationText", _G.GameFontHighlight)
+  local refresh, release, original = tree.RefreshTree, tree.OnRelease, {}
+  local function styleRows()
+    for _, button in ipairs(tree.buttons) do
+      if button.level and button.GetNormalFontObject and button.GetHighlightFontObject then
+        local saved = original[button]
+        if not saved or saved.level ~= button.level then
+          original[button] = {level=button.level, align=button.text:GetJustifyH(),
+            height=saved and saved.height or button.text:GetHeight(),
+            normal=button:GetNormalFontObject(), hover=button:GetHighlightFontObject()}
+        end
+        button:SetNormalFontObject(button.level == 1 and navigationHeading or navigationText)
+        button:SetHighlightFontObject(navigationText)
+        button.text:SetJustifyH("LEFT")
+        -- Ace assigned text at the small size and caps its label at 14.
+        -- Remeasure after applying the font, inside the same 18-unit row.
+        button.text:SetHeight(16)
+        button.text:SetText(button.text:GetText())
+      end
+    end
+  end
+  function tree:RefreshTree(...)
+    refresh(self, ...)
+    styleRows()
+  end
+  -- AceConfig adds a separate tooltip even when TreeGroup disables its own.
+  -- Keep help and clipped names. AceGUI clears this callback on release.
+  local enter, tip = tree.events.OnButtonEnter, AceConfigDialog.tooltip
+  if enter and tip and tip.GetOwner and tip.NumLines then
+    tree:SetCallback("OnButtonEnter", function(self, event, value, button)
+      enter(self, event, value, button)
+      if tip:GetOwner() == button and tip:NumLines() == 1
+          and button.text.IsTruncated and button.text:IsTruncated() == false then
+        tip:Hide()
+      end
+    end)
+  end
+  -- AceConfigDialog owns the OnRelease event for option cleanup. AceGUI
+  -- then calls this instance's release method before returning it to the pool.
+  function tree:OnRelease()
+    self.RefreshTree, self.OnRelease = refresh, release
+    for button, saved in pairs(original) do
+      if saved.normal then button:SetNormalFontObject(saved.normal) end
+      if saved.hover then button:SetHighlightFontObject(saved.hover) end
+      button.text:SetJustifyH(saved.align)
+      button.text:SetHeight(saved.height)
+    end
+    release(self)
+  end
+  styleRows()
+end
+
+local function bindNavigation(host)
+  if not host.AddChild or not host.events or host.events.OnRelease then return end
+  -- NotifyChange can replace the entire tree while keeping the host open.
+  local add, prior = host.AddChild, rawget(host, "AddChild")
+  function host:AddChild(child, ...)
+    add(self, child, ...)
+    styleNavigation(child)
+  end
+  host:SetCallback("OnRelease", function(self) self.AddChild = prior end)
+  for _, child in ipairs(host.children) do styleNavigation(child) end
+end
+
 function C:RegisterBlizzardOptions()
   if self.blizzardOptions then return end
 
   if Settings and Settings.RegisterCanvasLayoutCategory then
     local panel = AceGUI:Create("BlizOptionsGroup")
+    bindNavigation(panel)
     panel:SetName("Sunder")
     panel:SetTitle("Sunder")
     panel:SetUserData("appName", "Sunder")
@@ -773,6 +853,7 @@ function C:OpenSettings(section, subsection)
     AceConfigDialog:Open("Sunder")
     local dialog=AceConfigDialog.OpenFrames and AceConfigDialog.OpenFrames.Sunder
     if dialog then
+      bindNavigation(dialog)
       fitSettingsDialog(dialog)
       Core.Components.WindowManager:PresentDialogBacking(dialog.frame,true)
     end
@@ -782,6 +863,7 @@ function C:OpenSettings(section, subsection)
   if pooled and pooled.frame:IsShown() then pooled:Hide() end
   if settingsWindow == nil then
     settingsWindow = AceGUI:Create("Frame")
+    bindNavigation(settingsWindow)
     -- The pooled controls inside go back to AceGUI; only the kept window carries the skin.
     settingsWindow:SetCallback("OnClose", function (widget) widget:ReleaseChildren() end)
     _G.SunderSettingsFrame = settingsWindow.frame

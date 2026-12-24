@@ -16,10 +16,14 @@ end}
 function CreateFrame(...)
   local panel=originalFrame(...)
   function panel:SetPoint(...) end
-  function panel:SetHeight(h) end
+  function panel:SetHeight(h) self.height=h end
   function panel:EnableMouse(v) assert(not v) end
-  function panel:SetWidth(w) assert(w>20) end
-  function panel:CreateTexture() return {SetAllPoints=function()end,SetColorTexture=function()end} end
+  function panel:SetWidth(w) assert(w>20);self.width=w end
+  function panel:CreateTexture()
+    return {SetAllPoints=function()end,SetColorTexture=function()end,
+      SetPoint=function(self,p) self.point=p end, SetSize=function(self,w,h) self.width,self.height=w,h end,
+      Show=function(self) self.visible=true end,Hide=function(self) self.visible=false end}
+  end
   function panel:CreateFontString()
     return {SetPoint=function()end,SetWordWrap=function()end,SetText=function(self,s) self.text=s end,
       GetStringWidth=function(self) return #self.text*6 end}
@@ -61,15 +65,34 @@ opts.lureChoice.set(nil,"best");armed(6533)
 enchantMS=599999;button:PreClick();cast()
 assert(clock and F.lurePanel.label.text:find("10:00"))
 t=t+1;clock.tick();assert(F:Status():find("9:59"))
+local panel=F.lurePanel
+assert(panel.label.size==15 and panel.height==26,"readable lure text in the existing panel")
+local warning=panel.warning
+local before=#alerts
+enchantMS=30001;changed()
+assert(not warning.visible and panel.label.text:find("0:31"))
+t=t+1;clock.tick()
+assert(warning.visible and panel.label.text:find("|cffffba550:30") and warning.point=="BOTTOMLEFT")
+local full=warning.width
+assert(full<=panel.width and warning.height==2)
+t=t+15;clock.tick()
+assert(panel.warning==warning and warning.width==full/2 and panel.label.text:find("0:15") and #alerts==before)
+enchantMS=120000;changed();assert(not warning.visible)
+enchantMS=22000;changed();assert(warning.visible)
 opts.lureDisplay.set(nil,false);assert(not F.lurePanel.visible)
+assert(not warning.visible)
 opts.lureDisplay.set(nil,true);assert(F.lurePanel.visible)
+assert(warning.visible)
 channel="Fishing";F:Refresh();assert(F.applied=="Interact")
 enchantMS=nil;t=t+600;clock.tick()
+assert(not warning.visible)
 assert(not clock and action("SPACE")=="INTERACTTARGET" and not button.attrs.macrotext)
 channel=nil;F:Refresh();armed(6533)
 stateCombat();changed();assert(not F.lurePanel.visible and action("SPACE")=="JUMP")
 enchantMS=30000;peace();cast();assert(clock)
+assert(warning.visible)
 F:Command("auto off");pole=false;F:OnEvent("PLAYER_EQUIPMENT_CHANGED",16)
+assert(not warning.visible)
 assert(not clock and not F.lurePanel.visible);cast()
 pole=true;enchantMS=nil;unknown=true;F:OnEvent("PLAYER_EQUIPMENT_CHANGED",16);cast()
 unknown=false;F:OnEvent("GET_ITEM_INFO_RECEIVED",100);armed(6533)

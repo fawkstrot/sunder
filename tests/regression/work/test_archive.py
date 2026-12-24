@@ -303,6 +303,8 @@ lua.execute("""
 local oldGet=Core.GetModule
 copyModule={};copyProcessing={};widgets={}
 local methods={}
+function methods:Show() self.shown=true end
+function methods:Hide() self.shown=false end
 function methods:SetText(text)self.text=text end
 function methods:GetText()return self.text end
 function methods:SetLabel(text)self.label=text end
@@ -358,12 +360,19 @@ function manager:ApplySurface(frame,options)
   return originalSurface(self,frame,options)
 end
 local subscribed,dispatch=Core.Subscribe,Core.Dispatch
-local searchUpdate
+local listeners,refreshListeners={},{}
+Constants.EVENTS.REFRESH_CONFIG=Constants.EVENTS.REFRESH_CONFIG or "Sunder/REFRESH_CONFIG"
+local function refreshProfile()
+  for _,callback in ipairs(refreshListeners) do callback() end
+end
 function Core:Subscribe(event,callback)
-  if event==Constants.EVENTS.UPDATE_CONFIG then searchUpdate=callback end
+  if event==Constants.EVENTS.REFRESH_CONFIG then refreshListeners[#refreshListeners+1]=callback end
+  if event==Constants.EVENTS.UPDATE_CONFIG then listeners[#listeners+1]=callback end
+end
+local function searchUpdate(key)
+  for _,callback in ipairs(listeners) do callback(key) end
 end
 copyModule:ShowArchive(entry)
-Core.Subscribe=subscribed
 local view=copyModule.searchView
 assert(view.root.windowSurface and view.root.windowResizeGrip and view.input:HasFocus())
 assert(view.scope=="archive" and #view.results==0)
@@ -394,6 +403,7 @@ view.copy:GetScript("OnClick")()
 assert(widgets[2].type==Core.OptionMultiline,"copied messages should use the top-left editor")
 assert(widgets[2].text:find("history line 500",1,true) and widgets[2].text:find("history line 471",1,true)
   and not widgets[2].text:find("history line 470",1,true),"copy page included another page")
+Core.Subscribe=subscribed
 firstRow:GetScript("OnMouseDown")(firstRow)
 local copiedPage=widgets[2].text
 view.next:GetScript("OnClick")();drain()
@@ -436,14 +446,51 @@ assert(widgets[2].text:find(lines[1][1],1,true),"copy changed the literal pipe o
 view:ShowContext(view.results[1])
 local profile=Core.db.profile
 local enabled,filter=profile.messageBlacklistEnabled,profile.messageBlacklist
+local request=view.requestID
+refreshProfile()
+searchUpdate("messageBlacklist")
+assert(view.returnPage and request==view.requestID and widgets[1].shown,"unchanged filter reset the context")
+Core.db.profile=setmetatable({messageBlacklistEnabled=true,messageBlacklist="first archived"},{__index=profile})
+refreshProfile()
+assert(not widgets[1].shown and not view.returnPage and not view.rows[1]:IsShown(),"profile retained blocked copy or context")
+drain()
+assert(view.count==0,"profile retained blocked matches")
+Core.db.profile=profile
+refreshProfile()
+drain()
+assert(view.count==1,"profile restore lost matches")
+row:GetScript("OnMouseDown")(row);row:GetScript("OnClick")(row)
+view:ShowContext(view.results[1])
 profile.messageBlacklistEnabled,profile.messageBlacklist=true,"first archived"
 searchUpdate("messageBlacklist")
+check(widgets[1].shown==false,"stale pristine copy remained visible")
 assert(not view.returnPage and not view.rows[1]:IsShown(),"filtered context remained visible")
 drain()
 assert(view.count==0 and view.input:GetText()=='"first archived" pipe',"filter changed the search")
 profile.messageBlacklistEnabled,profile.messageBlacklist=enabled,filter
 searchUpdate("messageBlacklist");drain()
 assert(#view.results==1 and view.results[1].text==lines[1][1],"restoring the filter lost the result")
+view.copy:GetScript("OnClick")()
+searchUpdate("messageBlacklist");drain()
+check(widgets[1].shown,"unchanged filter retired a current copy")
+widgets[2]:SetText("edited draft")
+copyModule:ShowWebAddress("https://example.org")
+profile.messageBlacklistEnabled,profile.messageBlacklist=true,"first archived"
+searchUpdate("messageBlacklist");drain()
+check(widgets[1].shown and widgets[2].text=="edited draft","filter discarded player edits")
+check(copyModule.webFrame.shown and copyModule.webBox.text=="https://example.org","filter changed web address")
+profile.messageBlacklistEnabled,profile.messageBlacklist=enabled,filter
+searchUpdate("messageBlacklist");drain()
+view.copy:GetScript("OnClick")()
+widgets[2]:SetText("edited draft")
+profile.messageBlacklistEnabled,profile.messageBlacklist=true,"first archived"
+refreshProfile();drain()
+check(widgets[1].shown and widgets[2].text=="edited draft","profile discarded player edits")
+check(copyModule.webFrame.shown and copyModule.webBox.text=="https://example.org","profile changed web address")
+copyModule:ShowText("Player name","Keva")
+profile.messageBlacklistEnabled,profile.messageBlacklist=enabled,filter
+refreshProfile();drain()
+check(widgets[1].shown and widgets[2].text=="Keva","profile hid an unfiltered player name")
 local oldLog,oldChar=SunderConversationLog,Core.db.char
 SunderConversationLog={lines={{"first archived in General | pipe",receivedAt=123}}}
 Core.db.char={}
@@ -467,6 +514,25 @@ check(view.status:GetText()=="1 match","singular result count")
 local profile=Core.db.profile
 local pad,tab,message,match=profile.bodyPadding,profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat
 local mw,mh=profile.windowMinWidth,profile.windowMinHeight
+view.results[1].receivedAt=123
+for _,scale in ipairs({13,18,24}) do
+  profile.bodyPadding,profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat=8,13,scale,true
+  view.root:SetSize(280,160)
+  searchUpdate("messageFontSize")
+  local _,sourceSize=row.source:GetFont()
+  local _,actionSize=row.showContext:GetFontString():GetFont()
+  local _,fieldSize=view.input:GetFont()
+  check(sourceSize>=math.max(12,math.floor(scale*.78)) and actionSize>=sourceSize+1,"small metadata "..scale)
+  check(fieldSize>=math.floor(scale*.9),"small controls "..scale)
+  check(view.copy:GetFontString():GetUnboundedStringWidth()<=view.copy:GetWidth()-6,"copy clipped "..scale)
+  check(row.stamp:GetUnboundedStringWidth()<=row.stamp:GetWidth(),"date clipped "..scale)
+  check(view.status:GetUnboundedStringWidth()<=view.statusWidth,"count clipped "..scale)
+  for _,scope in ipairs(view.scopeButtons) do
+    check(scope:GetFontString():GetUnboundedStringWidth()<=scope:GetWidth()-6,"scope clipped "..scale)
+  end
+  check(row.showContext:GetFontString():GetUnboundedStringWidth()<=row.showContext:GetWidth()-24,
+    "context action clipped "..scale)
+end
 profile.bodyPadding,profile.tabFontSize,profile.messageFontSize,cfg.hubMatchChat=32,32,32,true
 profile.windowMinWidth,profile.windowMinHeight=280,160
 view.root:SetSize(280,160)
@@ -478,8 +544,25 @@ check(view.status:GetUnboundedStringWidth()<=statusWidth,"clipped count")
 local bodyHeight=view.root:GetHeight()-view.header:GetHeight()-64-3*view.field:GetHeight()-12
 check(bodyHeight>=64+view.detailSize+5+view.bodySize,"search chrome leaves no legible results")
 check(view.placeholder:GetUnboundedStringWidth() <= view.root:GetWidth()-64-27-view.clear:GetWidth()-6,"clipped prompt")
-button:GetScript("OnEnter")(button)
-assert(button.hovered)
+do
+ local add,lines=GameTooltip.AddLine,{}
+ function GameTooltip:AddLine(value)lines[#lines+1]=value end
+ local original=view.context.label
+ view.context.label="A long name that needs the full tooltip"
+ searchUpdate("messageFontSize")
+ button:GetScript("OnEnter")(button)
+ assert(button.hovered and lines[2]==view.context.label)
+ lines={}
+ view.context.label="A different long name that also needs the full tooltip"
+ searchUpdate("messageFontSize")
+ assert(lines[1]=="This chat" and lines[2]==view.context.label,"same short label left wrong conversation on hover")
+ lines={}
+ searchUpdate("messageFontSize")
+ assert(#lines==0,"unchanged context redrew the same tooltip")
+ view.context.label=original
+ searchUpdate("messageFontSize")
+ GameTooltip.AddLine=add
+end
 button:Hide()
 assert(not button.hovered)
 -- A larger independent Whispers font can need more width than the native tabs.

@@ -27,7 +27,8 @@ local function label(parent, text, face)
 end
 
 local function button(parent, text, width, click)
-  local widget = GUI:Create("Button")
+  local widget = GUI:Create("SunderAction")
+  widget.sunderAuctionText = text
   widget:SetText(text)
   widget:SetWidth(width)
   widget:SetCallback("OnClick", click)
@@ -36,7 +37,7 @@ local function button(parent, text, width, click)
 end
 
 local function dropdown(parent, title)
-  local widget = GUI:Create("Dropdown")
+  local widget = GUI:Create(Core.OptionDropdown)
   widget:SetFullWidth(true)
   widget:SetLabel(title)
   parent:AddChild(widget)
@@ -44,7 +45,7 @@ local function dropdown(parent, title)
 end
 
 local function field(parent, title, default)
-  local widget = GUI:Create("EditBox")
+  local widget = GUI:Create(Core.OptionInput)
   widget:SetLabel(title)
   widget:SetFullWidth(true)
   widget:SetMaxLetters(35)
@@ -79,11 +80,16 @@ local function sampleProgress(result, time)
   return text
 end
 
-local function quoteDetails(result, book, config, time)
-  if not result then return "Select an item to see its prices and what to do next." end
-  local lines = {(decisionText[result.decision] or "Watch") .. " · " .. result.reason}
+local function decision(result, book)
+  if not book then return "Unavailable" end
+  return decisionText[result.decision] or "Watch"
+end
+
+local function quoteDetails(result, book, config, time, sharedCount, canOpen)
+  local scope = sharedCount and ("All %d items · "):format(sharedCount) or ""
+  local lines = {scope .. decision(result, book) .. " · " .. result.reason}
   if book and time - book.observedAt > Auctions.QuoteAge then
-    lines[#lines + 1] = "Open in AH for a fresh native quote."
+    lines[#lines + 1] = canOpen and "Open in AH for a fresh native quote." or "Recheck at a faction Auction House for a fresh quote."
   end
   if book and book.levels[1] then
     local tier = book.levels[1]
@@ -125,32 +131,29 @@ local function setText(widget, value)
   return true
 end
 
-local function rowText(title, result, book, time)
+local function rowText(title, result, book, time, shared, waiting)
+  if not result then return waiting and (title .. " · " .. waiting) or title end
   local lowest, nextLevel = book and book.levels[1], book and book.levels[2]
-  local price = result and result.lowestPrice or lowest and lowest.unitPrice
-  local quantity = result and result.lowestQuantity or lowest and lowest.quantity
-  local nextPrice = result and result.nextPrice or nextLevel and nextLevel.unitPrice
-  local nextQuantity = result and result.nextQuantity or nextLevel and nextLevel.quantity
-  local state, detail = "Waiting for a scan", nil
-  if result then
-    state = decisionText[result.decision] or "Watch"
-    if result.decision == "vendor" then
-      detail = ("Buy %d · Sell to a vendor · %s gain"):format(result.quantity, money(result.net))
-    elseif result.decision == "buy" then
-      detail = ("Buy %d · %s estimated gain if all sell"):format(result.quantity, money(result.net))
-    else
-      detail = sampleProgress(result, time) or result.reason
-    end
-  end
-  local line = title .. " · " .. state
+  local price = result.lowestPrice or lowest and lowest.unitPrice
+  local quantity = result.lowestQuantity or lowest and lowest.quantity
+  local nextPrice = result.nextPrice or nextLevel and nextLevel.unitPrice
+  local nextQuantity = result.nextQuantity or nextLevel and nextLevel.quantity
+  local state = decision(result, book)
+  local line = shared and result.decision == "pass" and title or (title .. " · " .. state)
   if price then
     line = line .. ("\n%d at %s each"):format(quantity, money(price))
     if nextPrice then line = line .. (" · Next %d at %s each"):format(nextQuantity, money(nextPrice)) end
   end
+  if result.decision == "vendor" then
+    return line .. ("\nBuy %d · Sell to a vendor · %s gain"):format(result.quantity, money(result.net))
+  elseif result.decision == "buy" then
+    return line .. ("\nBuy %d · %s estimated gain if all sell"):format(result.quantity, money(result.net))
+  end
+  local detail = sampleProgress(result, time) or (not shared and result.reason)
   return detail and line .. "\n" .. detail or line
 end
 
-local function refreshRows(self, view, labels, order, scores, books, time)
+local function refreshRows(self, view, labels, order, scores, books, time, shared, waiting)
   local changed = #view.rows ~= #order
   if changed then
     view.results:ReleaseChildren()
@@ -178,15 +181,19 @@ local function refreshRows(self, view, labels, order, scores, books, time)
     local row = view.rows[index]
     row.itemID = id
     local selected = id == self.watchItemID
-    local text = rowText(labels[id], scores[id], books[id], time)
+    local text = rowText(labels[id], scores[id], books[id], time, shared, waiting)
     -- Keep selection understandable without color and across a live re-sort.
-    changed = setText(row, selected and ("Selected · " .. text) or text) or changed
     if selected then
       local accent = Core:GetThemeColor("tabHighlightTextColor")
+      text = ("|cff%02x%02x%02xSelected · %s|r"):format(
+        math.floor(accent.r * 255), math.floor(accent.g * 255), math.floor(accent.b * 255), text)
       row:SetColor(accent.r, accent.g, accent.b)
-    elseif row.selected ~= false then
-      row:SetColor(1, 1, 1)
+    else
+      -- Explicit text color keeps a previous selection from looking active on hover.
+      text = "|cffffffff" .. text .. "|r"
+      if row.selected ~= false then row:SetColor(1, 1, 1) end
     end
+    changed = setText(row, text) or changed
     row.selected = selected
   end
   if changed then view.results:DoLayout() end
@@ -197,12 +204,20 @@ function Auctions:RefreshView()
   local view = self.watchView
   local available, issue = Reader:Available()
   local opened, faction = Reader:IsOpen(), self:HasFactionHouse()
-  view.status:SetText(self.status or (available and (opened
-    and (faction and "Waiting for the next auction check." or "Confirm this is your faction's Auction House to begin refreshing.")
-    or "Open a faction Auction House to start refreshing.")
-    or issue))
-  view.scan:SetText(faction and (self.autoPaused and "Resume refreshing" or "Pause refreshing") or "Scan faction AH")
-  view.scan:SetDisabled(not available or not opened)
+  local status = self.status
+  if not available then
+    status = issue
+  elseif self.houseDisabled then
+    status = "The Auction House is unavailable."
+  elseif not opened then
+    status = "Open a faction Auction House to check prices."
+  elseif not status then
+    status = faction and "Waiting for the next auction check." or "Confirm this is your faction's Auction House to begin refreshing."
+  end
+  view.status:SetText(status)
+  local scanText = faction and (self.autoPaused and "Resume refreshing" or "Pause refreshing") or "Scan faction AH"
+  if setText(view.scan, scanText) then view.scan:SetWidth(155) end
+  view.scan:SetDisabled(not available or not opened or not not self.houseDisabled)
   view.refresh:SetDisabled(not (available and faction) or not not self.scanning)
   view.autoStatus:SetText(faction and not self.autoPaused and "Automatic refresh on while the watchlist is open." or "")
 
@@ -210,10 +225,14 @@ function Auctions:RefreshView()
   local labels, ids = watchedItems()
   local order, summaries, books, freshDeals = {}, {}, {}, {}
   local checked, priced, relists, vendors, building, unavailable, aging = 0, 0, 0, 0, 0, 0, 0
+  local shared = #ids > 1
   for _, id in ipairs(ids) do
     -- Holdings and budgets can change between scans. Share this evaluation across the entire view.
     local score, book = self:CurrentResult(id)
     summaries[id], books[id] = score, book
+    local first = summaries[ids[1]]
+    shared = shared and score and not score.net and score.reason == first.reason
+      and decision(score, book) == decision(first, books[ids[1]])
     if book then
       checked = checked + 1
       if book.levels[1] then priced = priced + 1 end
@@ -245,7 +264,7 @@ function Auctions:RefreshView()
   self.watchItemID = id
   local summary = ("%d of %d checked · %d priced"):format(checked, #ids, priced)
   local deals = relists + vendors
-  if deals == 0 then summary = summary .. " · 0 deals" end
+  if (opened or checked > 0) and deals == 0 then summary = summary .. " · 0 deals" end
   if relists > 0 then summary = summary .. (" · %d relist %s"):format(relists, relists == 1 and "candidate" or "candidates") end
   if vendors > 0 then summary = summary .. (" · %d vendor %s"):format(vendors, vendors == 1 and "deal" or "deals") end
   if unavailable > 0 then summary = summary .. (" · %d unavailable"):format(unavailable) end
@@ -257,16 +276,31 @@ function Auctions:RefreshView()
     summary = summary .. "\nOlder results need a fresh quote."
   elseif deals == 0 and priced > 0 and not self.scanning then
     summary = summary .. "\nNo deals meet the current limits."
-  elseif priced == 0 and checked > 0 and not self.scanning then
+  elseif priced == 0 and checked > unavailable and not self.scanning then
     summary = summary .. "\nThis scan returned no buyout prices."
   end
   setText(view.overview, summary)
-  refreshRows(self, view, labels, order, summaries, books, time)
+  local waiting = checked > 0 and (scan and scan.checking and "Pending" or "Unchecked")
+  refreshRows(self, view, labels, order, summaries, books, time, shared, waiting)
   local score, book = summaries[id], books[id]
   setText(view.selection, id and (name(id) .. " · Details") or "Item details")
-  setText(view.detail, quoteDetails(score, book, config, time))
+  local canOpen = book and id and self:CanOpenQuote(id)
+  local detail
+  if score then
+    detail = quoteDetails(score, book, config, time, shared and #ids, canOpen)
+  elseif not id then
+    detail = "Add an item to your watchlist in Settings."
+  elseif self.scanning then
+    detail = "Waiting for a scan result."
+  else
+    detail = available and faction and "No scan result yet. Choose Recheck item for a quote." or "No scan result yet."
+  end
+  setText(view.detail, detail)
   view.recheck:SetDisabled(not (available and faction and id) or not not self.scanning)
-  view.open:SetDisabled(not (book and id and self:CanOpenQuote(id)))
+  -- A new book for the same item also replaces the quote under the pointer.
+  if not canOpen or view.openBook ~= book then view.openPressed = nil end
+  view.openBook = canOpen and book or nil
+  view.open:SetDisabled(not canOpen)
   local signal = id and self.LatestSignal(self:Market(), id)
   local paper = ""
   if signal then
@@ -308,25 +342,46 @@ function Auctions:BuildWatchView(content)
     if self.watchItemID then self:Scan(self.watchItemID) end
   end)
   view.open = button(actions, "Open in AH", 130, function()
-    if self.watchItemID then self:OpenQuote(self.watchItemID) end
+    local itemID = view.openPressed
+    view.openPressed = nil
+    if self.watchView ~= view then return end
+    if itemID and itemID == self.watchItemID then
+      self:OpenQuote(itemID)
+    else
+      view.status:SetText("Prices changed. Review the item and choose Open in AH again.")
+      view.content:DoLayout()
+    end
+  end)
+  -- Only the dispatcher survives recycling. AceGUI clears the view callback on release.
+  local frame = view.open.frame
+  if not frame.sunderQuoteHook then
+    frame:HookScript("OnMouseDown", function(row, key)
+      if key == "LeftButton" then row.obj:Fire("OnQuotePress") end
+    end)
+    frame.sunderQuoteHook = true
+  end
+  view.open:SetCallback("OnQuotePress", function()
+    view.openPressed = view.openBook and self.watchItemID
   end)
   view.paper = label(content, "", GameFontHighlightSmall)
   local heading = GUI:Create("Heading")
   heading:SetFullWidth(true)
   heading:SetText("Watchlist")
   content:AddChild(heading)
-  label(content, "Select an item to see its prices. Confirmed transactions appear in Trade log.", GameFontHighlightSmall)
   view.results = group(content, "List")
   self:RefreshView()
 end
+
+local coinHelp = "Use g, s or c for money. A number without a unit means gold."
 
 local function purchaseForm(self, content, store, notice)
   label(content, "Record the quantity and total you actually paid on the faction Auction House.")
   local labels, keys = watchedItems()
   local item = dropdown(content, "Purchased item")
-  item:SetList(labels, keys)
+  item:SetList(labels, keys, Core.OptionChoice)
   item:SetValue(labels[self.tradeItemID] and self.tradeItemID or nil)
   local quantity = field(content, "Units purchased")
+  label(content, coinHelp)
   local cost = field(content, "Total paid, such as 97s 60c")
   button(content, "Record purchase", 155, function()
     local lot, problem = self:RecordPurchase(store, item:GetValue(), tonumber(quantity:GetText()), parseMoney(cost:GetText()))
@@ -352,6 +407,7 @@ local function listingForm(self, content, store, lot, apply)
   label(content, ("Prepare a listing for all %d remaining units."):format(lot.remaining))
   local draft = self.saleDraft
   local price = draft and draft.lotID == lot.id and draft.price or lot.target
+  label(content, coinHelp)
   local unitPrice = field(content, "Price per unit", price and money(price))
   if lot.target then label(content, "The saved target comes from the buy-time scan. Check the live asking prices before posting.") end
   button(content, "Prepare in Sell tab", 165, function()
@@ -362,7 +418,7 @@ local function listingForm(self, content, store, lot, apply)
   if not manualControls(self, content) then return end
   local deposit = field(content, "Total deposit paid")
   local duration = dropdown(content, "Listing duration")
-  duration:SetList(durations, {2, 8, 24})
+  duration:SetList(durations, {2, 8, 24}, Core.OptionChoice)
   local config = self:TradingSettings()
   duration:SetValue(config.duration)
   button(content, "Record listing", 155, function()
@@ -383,6 +439,7 @@ local function vendorForm(self, content, store, lot, apply)
   local expected = lot.remaining * lot.vendorPrice
   label(content, ("Sell these %d units to an NPC vendor. Expected proceeds %s at %s each."):format(
     lot.remaining, money(expected), money(lot.vendorPrice)))
+  label(content, coinHelp)
   local proceeds = field(content, "Actual total received", money(expected))
   button(content, "Record vendor sale", 165, function()
     local _, time = self:TradingSettings()
@@ -398,8 +455,9 @@ local function salesForm(self, content, store, lot, apply)
     and "Matched auction mail is recorded when you collect it."
     or "This listing needs manual receipt entry.")
   if not manualControls(self, content) then return end
-  label(content, "Enter running totals from paid auction receipts for this listing. The sale proceeds field excludes the returned deposit.")
+  label(content, "Use running totals from paid receipts only. Enter returned deposits separately. Leave uncertain sales for review.")
   local quantity = field(content, "Units sold on this listing", tostring(listing.sold))
+  label(content, coinHelp)
   local net = field(content, "Net sale proceeds, excluding deposit", money(listing.net))
   local returned = field(content, "Deposit returned", money(listing.returned))
   button(content, "Record paid sales", 155, function()
@@ -434,7 +492,7 @@ local function reviewReceipts(content, queue)
   end
   if #order == 0 then return end
   local chooser = dropdown(content, "Collected receipts to review")
-  chooser:SetList(labels, order)
+  chooser:SetList(labels, order, Core.OptionChoice)
   chooser:SetValue(order[1])
   local detail = label(content, "")
   local function showReceipt()
@@ -476,7 +534,7 @@ function Auctions:RefreshLedger(message)
   local exposure = Ledger.Exposure(store)
   label(content, ("Recorded net %s · Inventory and deposits at risk %s"):format(money(total), money(exposure)))
   local chooser = dropdown(content, "Trade lot")
-  chooser:SetList(options, order)
+  chooser:SetList(options, order, Core.OptionChoice)
   chooser:SetValue(selected and selected.id or 0)
   chooser:SetCallback("OnValueChanged", function(_, _, id)
     self.selectedLotID = id
@@ -494,7 +552,7 @@ function Auctions:RefreshLedger(message)
     end
   end
   if not selected then
-    label(content, "Purchases made through a Sunder buy quote and matching auction mail appear here automatically.")
+    label(content, "Sunder records verified purchases started with Open in AH and matched auction mail. Check for an existing record before entering a purchase.")
     if manualControls(self, content) then purchaseForm(self, content, store, notice) end
   else
     label(content, ("%d bought for %s · %d sold · %d remaining"):format(

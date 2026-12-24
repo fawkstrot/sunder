@@ -74,7 +74,7 @@ local function copyResults(results)
     if #line >= perLine then line = line:sub(1, clipEnd(line, perLine - 4)).."…" end
     lines[i] = line
   end
-  ChatCopy:ShowText(#results == 1 and "Copy message" or "Copy search results", table.concat(lines, "\n"))
+  ChatCopy:ShowText(#results == 1 and "Copy message" or "Copy search results", table.concat(lines, "\n"), true)
 end
 
 local function resultRow(view, index)
@@ -164,23 +164,26 @@ local function showRows(view, reset)
     row.body:SetJustifyV("TOP")
     local inset = pad
     local vertical = math.max(5, pad)
-    local stampWidth = math.min((width - inset * 2) * .47, detail * 11)
-    row.stamp:ClearAllPoints()
-    row.stamp:SetPoint("TOPRIGHT", row, "TOPRIGHT", -inset, -vertical)
-    row.stamp:SetWidth(stampWidth)
     row.stamp:SetText(receipt(result))
-    row.stamp:SetTextColor(.57, .62, .69)
+    local available = width - inset * 2
+    local stampWidth = math.min(available, WM:TextWidth(row.stamp, row.stamp:GetText(), detail) + 2)
+    local stacked = available - stampWidth < detail * 6
+    local metadataHeight = (detail + 5) * (stacked and 2 or 1)
+    row.stamp:ClearAllPoints()
+    row.stamp:SetPoint("TOPRIGHT", row, "TOPRIGHT", -inset, -vertical - (stacked and detail + 5 or 0))
+    row.stamp:SetWidth(stampWidth)
+    row.stamp:SetTextColor(.68, .73, .81)
     row.source:ClearAllPoints()
     row.source:SetPoint("TOPLEFT", row, "TOPLEFT", inset, -vertical)
-    row.source:SetPoint("RIGHT", row.stamp, "LEFT", -6, 0)
+    row.source:SetWidth(stacked and available or available - stampWidth - 6)
     row.source:SetText(escape(result.label))
     row.source:SetTextColor(.76, .80, .87)
     row.body:ClearAllPoints()
-    row.body:SetPoint("TOPLEFT", row, "TOPLEFT", inset, -vertical - detail - 5)
+    row.body:SetPoint("TOPLEFT", row, "TOPLEFT", inset, -vertical - metadataHeight)
     row.body:SetWidth(math.max(1, width - inset * 2))
     row.body:SetText(preview(result))
     row.body:SetTextColor(.91, .93, .96)
-    local height = vertical * 2 + detail + 5 + math.max(bodySize, row.body:GetStringHeight())
+    local height = vertical * 2 + metadataHeight + math.max(bodySize, row.body:GetStringHeight())
     local red, green, blue = theme():InterfaceAccent()
     row.accent:SetColorTexture(red, green, blue, .14)
     row.accent:SetShown(result.selected == true)
@@ -232,11 +235,15 @@ local function layout(view)
   local pad, size = WM:BodyPadding(), theme():InterfaceTextSize()
   view.padding = pad
   view.bodySize = math.max(10, math.min(32, tonumber(Core.db.profile.messageFontSize) or size))
-  view.detailSize = WM:PersonDetailSize(theme())
+  -- Messages and tabs can use independent sizes. Keep nearby controls
+  -- legible alongside large messages even when the tab font stays small.
+  size = math.max(size, math.floor(view.bodySize * .9))
+  view.detailSize = math.max(12, WM:PersonDetailSize(theme()), math.floor(view.bodySize * .8))
   local controlHeight = math.max(24, size + 10)
   local headerHeight,headerRow = WM:HeaderHeight(),WM:HeaderRowHeight()
   local footerInset = math.max(4, pad)
-  local copyWidth = math.ceil(size * 5.6)
+  font(view.copy:GetFontString(), size, "CENTER", controlHeight)
+  local copyWidth = WM:TextWidth(view.copy:GetFontString(), view.copy:GetText(), size) + 14
   local footerWidth = pad + footerInset + 22 + controlHeight * 2 + 12 + copyWidth
   -- A separate Whispers type size can exceed the native tab minimum.
   view.minimumWorkspaceWidth = footerWidth + view.detailSize * 6
@@ -247,8 +254,6 @@ local function layout(view)
   view.minimumContentHeight = headerHeight + pad + footerInset + 3 * controlHeight + 12 + math.max(rowHeight, hintHeight)
   local width, height = WM:ClampWindowSize(root:GetWidth(), root:GetHeight(), view)
   if width ~= root:GetWidth() or height ~= root:GetHeight() then root:SetSize(width, height) end
-  local metadataWidth = width - 2 * pad - WM.SCROLL_RAIL_WIDTH - 8
-  view.detailSize = math.min(view.detailSize, math.max(9, math.floor(metadataWidth / 21)))
   header:SetHeight(headerHeight)
   WM:ApplyWindowTitle(view.title)
   view.title:SetJustifyH("LEFT")
@@ -288,11 +293,8 @@ local function layout(view)
     if index == 1 then
       local label = escape(view.context.label or "This window")
       button:SetText(label)
-      button.fullLabel = nil
-      if WM:TextWidth(button:GetFontString(), label, size) > scopeWidth - 6 then
-        button.fullLabel = label
-        button:SetText("This chat")
-      end
+      local compact = WM:TextWidth(button:GetFontString(), label, size) > scopeWidth - 6
+      WM:SetTextActionLabel(button, compact and "This chat" or label, nil, compact and label or nil)
     end
     button:Refresh()
   end
@@ -302,7 +304,6 @@ local function layout(view)
   view.next:SetSize(controlHeight, controlHeight)
   view.previous:SetSize(controlHeight, controlHeight)
   view.copy:SetSize(copyWidth, controlHeight)
-  font(view.copy:GetFontString(), size, "CENTER", controlHeight)
   font(view.status, view.detailSize)
   view.status:SetTextColor(.68, .73, .81)
   view.status:ClearAllPoints()
@@ -400,15 +401,10 @@ local function createScopeButton(view, scope, text)
   button:HookScript("OnEnter", function()
     button.hovered = true
     button:Refresh()
-    if button.fullLabel then
-      GameTooltip:AddLine(button.fullLabel, .76, .80, .87)
-      GameTooltip:Show()
-    end
   end)
   button:HookScript("OnLeave", function() button.hovered = nil; button:Refresh() end)
   button:HookScript("OnHide", function()
     button.hovered = nil
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
     button:Refresh()
   end)
   return button
@@ -569,14 +565,14 @@ local function createView()
     chatBackgroundColor=true, headerBackgroundColor=true, backgroundFade=true,
     backgroundFadeLeftPercent=true, backgroundFadeRightPercent=true, tabHighlightTextColor=true,
     windowMinWidth=true, windowMinHeight=true, whispers=true}
+  ChatCopy:WatchMessageFilter(function()
+    if not root:IsShown() or not view.context then return end
+    ChatCopy:CancelSearch()
+    view.returnPage = nil
+    search(view, 1)
+    layout(view)
+  end)
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function(key)
-    if key == "messageBlacklist" and root:IsShown() and view.context then
-      ChatCopy:CancelSearch()
-      view.returnPage = nil
-      search(view, 1)
-      layout(view)
-      return
-    end
     if themeKeys[key] and root:IsShown() then layout(view) end
   end)
   return view

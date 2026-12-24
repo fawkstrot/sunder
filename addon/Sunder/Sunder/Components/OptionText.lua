@@ -22,14 +22,157 @@ local function bindDraft(widget, draft)
   end
 end
 
+-- An anchored font string may report its full natural width even when
+-- clipped. Compare against the control minus its check/arrow and insets.
+local function clippedValue(label, frame, inset)
+  local text = label:GetText()
+  if not text or text == "" then return end
+  if label:IsTruncated() or Core.Components.WindowManager:TextWidth(label, text, 12) > frame:GetWidth() - inset then
+    return (text:gsub("|", "||"))
+  end
+end
+
+local function showChoice(row, label, inset)
+  local name = clippedValue(label, row, inset)
+  if not name then return end
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:SetText(name, 1, 1, 1, true)
+  GameTooltip:Show()
+end
+
+local function hideChoice(row)
+  Core.Components.WindowManager:HideOwnedTooltip(row)
+end
+
+-- Keep AceConfig's option name and help on the closed picker.
+local function selectedHint(button, frame, value)
+  if not (button and value) then return end
+  button:HookScript("OnEnter", function()
+    local tip = Core.Libs.AceConfigDialog.tooltip
+    if tip and tip:IsOwned(frame) and tip:IsShown() then
+      local name = clippedValue(value, frame, 35)
+      if name then
+        tip:AddLine(name, 1, 1, 1, true)
+        tip:Show()
+      end
+    end
+  end)
+end
+
+-- SharedMedia lends rows to other addons. Use only empty script slots and
+-- return them before the row goes back into the font menu cache.
+local function enterFont(row)
+  showChoice(row, row.text, 20)
+end
+
+local function releaseFont(row)
+  hideChoice(row)
+  row:SetScript("OnEnter", nil)
+  row:SetScript("OnLeave", nil)
+  row:SetScript("OnHide", nil)
+end
+
+-- Instantiate the stock controls directly so AceGUI only ever pools these
+-- frames under our own type. Retain the native edit and selection handlers.
+if gui.WidgetRegistry.Dropdown then
+  if gui.WidgetRegistry["Dropdown-Item-Toggle"] then
+    Core.OptionChoice = "SunderChoice"
+    gui:RegisterWidgetType(Core.OptionChoice, function()
+      local item = gui.WidgetRegistry["Dropdown-Item-Toggle"]()
+      item.type = Core.OptionChoice
+      item.text:SetFontObject(_G.GameFontHighlight)
+      item.text:SetJustifyH("LEFT")
+      if item.frame then
+        item.frame:HookScript("OnEnter", function(row) showChoice(row, item.text, 26) end)
+        item.frame:HookScript("OnLeave", hideChoice)
+        item.frame:HookScript("OnHide", hideChoice)
+      end
+      return item
+    end, 1)
+  end
+  Core.OptionDropdown = "SunderDropdown"
+  gui:RegisterWidgetType(Core.OptionDropdown, function()
+    local widget = gui.WidgetRegistry.Dropdown()
+    widget.type = Core.OptionDropdown
+    widget.label:SetFontObject(_G.GameFontNormal)
+    widget.label:SetJustifyH("LEFT")
+    widget.text:SetFontObject(_G.GameFontHighlight)
+    widget.text:SetJustifyH("RIGHT")
+    selectedHint(widget.button, widget.frame, widget.text)
+    selectedHint(widget.button_cover, widget.frame, widget.text)
+    return widget
+  end, 1)
+end
+-- SharedMedia previews use the current size when applying a different
+-- typeface. Set it once on our own frames, leaving its font list intact.
+if gui.WidgetRegistry.LSM30_Font then
+  Core.OptionFont = "SunderFont"
+  gui:RegisterWidgetType(Core.OptionFont, function()
+    local widget = gui.WidgetRegistry.LSM30_Font()
+    widget.type = Core.OptionFont
+    local label, value = widget.frame.label, widget.frame.text
+    if label and value then
+      label:SetFontObject(_G.GameFontNormal)
+      label:SetJustifyH("LEFT")
+      value:SetFontObject(_G.GameFontHighlight)
+      value:SetJustifyH("RIGHT")
+    end
+    -- The SharedMedia menu lends us its content backing and clears that
+    -- texture when the menu returns to the shared pool.
+    local button = widget.frame.dropButton
+    if button and button.HookScript then
+      selectedHint(button, widget.frame, value)
+      button:HookScript("OnClick", function()
+        local menu = widget.dropdown
+        if menu and menu.bgTex then menu.bgTex:SetColorTexture(0, 0, 0, 1) end
+        if not (menu and menu.contentRepo) then return end
+        for _, row in ipairs(menu.contentRepo) do
+          if row.text and not (row:GetScript("OnEnter") or row:GetScript("OnLeave") or row:GetScript("OnHide")) then
+            row:SetScript("OnEnter", enterFont)
+            row:SetScript("OnLeave", hideChoice)
+            row:SetScript("OnHide", releaseFont)
+          end
+        end
+      end)
+    end
+    return widget
+  end, 1)
+end
+if gui.WidgetRegistry.Slider then
+  Core.OptionSlider = "SunderSlider"
+  gui:RegisterWidgetType(Core.OptionSlider, function()
+    local widget = gui.WidgetRegistry.Slider()
+    widget.type = Core.OptionSlider
+    widget.editbox:SetFontObject(_G.GameFontHighlight)
+    widget.editbox:SetJustifyH("CENTER")
+    widget.editbox:SetHeight(18)
+    widget.lowtext:SetFontObject(_G.GameFontHighlight)
+    widget.hightext:SetFontObject(_G.GameFontHighlight)
+    local acquire = widget.OnAcquire
+    function widget:OnAcquire()
+      acquire(self)
+      self:SetHeight(48)
+    end
+    return widget
+  end, 1)
+end
 if gui.WidgetRegistry.EditBox then
+  Core.OptionInput = "SunderInput"
   Core.OptionProfileName = "SunderProfileName"
-  gui:RegisterWidgetType(Core.OptionProfileName, function()
+  local function input()
     local widget = gui.WidgetRegistry.EditBox()
+    widget.type = Core.OptionInput
+    widget.label:SetFontObject(_G.GameFontNormal)
+    widget.label:SetJustifyH("LEFT")
+    return widget
+  end
+  gui:RegisterWidgetType(Core.OptionInput, input, 1)
+  gui:RegisterWidgetType(Core.OptionProfileName, function()
+    local widget = input()
     widget.type = Core.OptionProfileName
     widget.SetCustomData = bindDraft
     return widget
-  end, 1)
+  end, 2)
 end
 if gui.WidgetRegistry.MultiLineEditBox then
   Core.OptionMultiline = "SunderMultiline"
@@ -38,8 +181,21 @@ if gui.WidgetRegistry.MultiLineEditBox then
     widget.type = Core.OptionMultiline
     widget.SetCustomData = bindDraft
     Core:AlignOptionEditor(widget.editBox)
+    widget.label:SetFontObject(_G.GameFontNormal)
+    widget.label:SetJustifyH("LEFT")
+    widget.label:SetHeight(16)
+    local setLabel = widget.SetLabel
+    function widget:SetLabel(text)
+      setLabel(self, text)
+      -- Ace reserves ten units for a small caption. Reuse its layout with
+      -- room for the normal font, preserving the unlabeled copy views.
+      if self.labelHeight > 0 then
+        self.labelHeight = 16
+        self:SetNumLines(self.numlines)
+      end
+    end
     return widget
-  end, 1)
+  end, 2)
 end
 if gui.WidgetRegistry.Heading then
   Core.OptionHomeHeading = "SunderHomeHeading"

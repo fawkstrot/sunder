@@ -54,7 +54,7 @@ local function pitch(post,preview)
   return (post.display:gsub("||","\1"):gsub("(|Hitem:[^|]+|h[^|]+|h)","|cff83d5fa%1|r"):gsub("\1","||"))
 end
 local function dismiss(row)
-  if GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+  wm:HideOwnedTooltip(row)
 end
 local unavailable={}
 local function valid(s,p)
@@ -113,6 +113,15 @@ local function info(s,p,detail,compact)
   return hint
 end
 local compare
+local function showOffer(r)
+  if not valid(r.seller,r.post) then return dismiss(r) end
+  GameTooltip:SetOwner(r,"ANCHOR_RIGHT")
+  GameTooltip:AddLine(r.seller.name,1,.83,.54,true)
+  GameTooltip:AddLine(pitch(r.post),.94,.95,.97,true)
+  GameTooltip:AddLine(info(r.seller,r.post),.72,.76,.85,true)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+  GameTooltip:Show()
+end
 local function result(v,i)
   local r=v.rows[i]
   if r then return r end
@@ -126,15 +135,7 @@ local function result(v,i)
   r:GetHighlightTexture():SetVertexColor(1,.83,.5,.12)
   r.rule=r:CreateTexture(nil,"BACKGROUND")
   r.rule:SetColorTexture(.8,.83,.9,.13)
-  r:SetScript("OnEnter",function()
-    if not valid(r.seller,r.post) then return end
-    GameTooltip:SetOwner(r,"ANCHOR_RIGHT")
-    GameTooltip:AddLine(r.seller.name,1,.83,.54,true)
-    GameTooltip:AddLine(pitch(r.post),.94,.95,.97,true)
-    GameTooltip:AddLine(info(r.seller,r.post),.72,.76,.85,true)
-    Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
-    GameTooltip:Show()
-  end)
+  r:SetScript("OnEnter",showOffer)
   r:SetScript("OnLeave",dismiss)
   r:SetScript("OnHide",dismiss)
   r.compare=accentLink(r,"Compare")
@@ -152,6 +153,7 @@ local function rowLabels(r,member)
   -- A new digit can change the space left for the name.
   local content,s,p=r.content,r.seller,r.post
   r.name:SetText(s.name)
+  wm:RefreshOwnedTooltip(r,showOffer)
   r.meta:SetText(info(s,p))
   if measure(r.meta)+measure(r.name)+32>content then r.meta:SetText(info(s,p,false,true)) end
   -- Keep a complete count or age. The hover and detail retain every term.
@@ -339,17 +341,15 @@ local function controls(v)
   v.whisper:SetScript("OnEvent",function(button)
     if button:IsVisible() then button:SetEnabled(not InCombatLockdown() and valid(v.detail,v.match)) end
   end)
-  local function contactTip(b)
+  function v.contactTip(b)
     if not valid(v.detail,v.match) then return end
     GameTooltip:SetOwner(b,"ANCHOR_TOP")
     GameTooltip:AddLine(b:GetText().." · "..v.detail.name,1,1,1,true)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
     GameTooltip:Show()
   end
-  v.whisper:SetScript("OnEnter",contactTip)
-  v.whisper:SetScript("OnHide",dismiss)
-  v.hide:SetScript("OnEnter",contactTip)
-  v.hide:SetScript("OnHide",dismiss)
+  v.whisper:SetScript("OnEnter",v.contactTip)
+  v.hide:SetScript("OnEnter",v.contactTip)
   guard(v.hide,v,function()
     T:GetBoard():SetHidden(v.detail.key,not v.detail.hidden)
     local guild=Core:GetModule("GuildChat",true)
@@ -396,7 +396,7 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   if reading then
     v.more:Hide()
     if s==unavailable then return bar+5 end
-    v.hide:SetText(s.hidden and L("Restore") or L("Hide"))
+    wm:SetTextActionLabel(v.hide,s.hidden and L("Restore") or L("Hide"),v.contactTip)
     v.whisper:SetEnabled(not InCombatLockdown())
     wm:ApplyMemberFont(v.who)
     v.who:SetText(s.name)
@@ -417,7 +417,7 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   font(v.search,v.size)
   font(v.search.hint,v.size)
   if v.new:IsShown() then
-    v.new:SetText(L("%d new",v.buffered))
+    wm:SetTextActionLabel(v.new,L("%d new",v.buffered))
     wm:StyleFilterButton(v.new,true,false,Core:GetModule("Whispers"):InterfaceAccent())
   end
   local clear=v.clear:IsShown() and linkWidth(v.clear)+3 or 0
@@ -429,7 +429,7 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   local lowerCue=false
   v.more:SetShown(compact)
   if compact then
-    v.more:SetText(L("%s…",v.filters[v.scope]:GetText()))
+    wm:SetTextActionLabel(v.more,L("%s…",v.filters[v.scope]:GetText()))
     filters=actionWidth(v.more)
     stack=space<filters+(short and 82 or math.max(110,v.size*7))
     lowerCue=stack and cue>0 and space<math.max(100,v.size*7)

@@ -105,7 +105,7 @@ end)
 Core:RegisterInterfaceTranslations("deDE", {
   ["Sunder's chat foundation is Glassy 1.9.7 by Solessfir, based on Glass by Mitchel Cabuloy (mixxorz). Emote art and adapted features are by Nelson Abrantes. The addon includes original license and bundled-library notices. EllesmereUI integration is optional."] = "Sunders Chat basiert auf Glassy 1.9.7 von Solessfir, das auf Glass von Mitchel Cabuloy (mixxorz) aufbaut. Die Emote-Grafiken und angepassten Funktionen stammen von Nelson Abrantes. Das Addon enthält die ursprünglichen Lizenzhinweise und Hinweise zu den mitgelieferten Bibliotheken. Die Integration von EllesmereUI ist optional.",
   ["Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."] = "Ziehe ein Fenster an der Titelleiste, um es zu verschieben, oder an der rechten unteren Ecke, um seine Größe zu ändern. Gesperrte Fenster kannst du im Fenstermenü entsperren.",
-  ["To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."] = "Öffne im Fenster, das du ändern möchtest, die Fenstereinstellungen. Wähle „Größe angleichen“ und dann das Quellfenster. Mit „Gekoppelt lassen“ übernimmst du auch spätere Änderungen.",
+  ["In Window settings, choose Match size and select a source window. Choose Copy once for a single change, or keep the size in sync to follow later changes."] = "Wähle unter „Fenstereinstellungen“ die Option „Größe angleichen“ und ein Quellfenster. Wähle „Einmal kopieren“ oder synchronisiere die Größe auch bei späteren Änderungen.",
   ["Start here"] = "Erste Schritte",
   ["Try sample chat"] = "Beispielchat testen",
   ["About Sunder"] = "Über Sunder",
@@ -1082,7 +1082,7 @@ Core:RegisterInterfaceTranslations("deDE", {
   ["Clear your cursor before changing item protection."] = "Lege zuerst ab, was du am Mauszeiger hältst, bevor du den Gegenstandsschutz änderst.",
   ["Unprotect item"] = "Schutz aufheben",
   ["Protect item"] = "Gegenstand schützen",
-  ["Click to remove this copy's lock."] = "Klicke, um die Sperre für dieses Exemplar aufzuheben.",
+  ["Click to remove protection from this copy."] = "Klicke, um den Schutz für dieses Exemplar zu entfernen.",
   ["Click to lock this copy in your bags."] = "Klicke, um dieses Exemplar in deinen Taschen zu sperren.",
   ["Protection saved; native lock is not active."] = "Schutz gespeichert. Die WoW-Sperre ist inaktiv.",
   ["Bank sort paused: an item lock could not be released."] = "Banksortierung pausiert. Eine Gegenstandssperre konnte nicht aufgehoben werden.",

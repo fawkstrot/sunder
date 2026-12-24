@@ -80,15 +80,16 @@ function Access:Allows(name, id)
   return permissions[id] ~= nil and entry ~= nil and entry.grants[id] == true
 end
 
+local revision = 0
 local function change(id, enabled)
   local entry = entries()[selected]
   if not entry then return end
+  if entry.grants[id] ~= (enabled or nil) then revision = revision + 1 end
   entry.grants[id] = enabled or nil
   local callback = permissions[id].changed
   if callback then callback(selected, enabled) end
 end
 
-local revision = 0
 local function selectCharacter(key)
   selected = key
   revision = revision + 1
@@ -104,8 +105,8 @@ local function add(value)
   Core:GetModule("Config"):Print(L(existing and "Selected %s in Whitelist." or "Added %s in Whitelist.", list[key].name))
 end
 
--- Both hosts return the same info on acceptance. A replaced entry or a
--- different selection (even briefly) invalidates the original prompt.
+-- Both hosts return the same info on acceptance. Selecting a different
+-- person or editing a grant invalidates the prompt, even after changing back.
 local function confirmRemoval(info)
   local entry = entries()[selected]
   if not entry then return end
@@ -152,7 +153,7 @@ Core:RegisterFeature("whitelist", {
     local afterPermissions = 11 + #order
     local args = {
       person = {type = "select", name = "Character", order = 1, width = "full",
-        values = choices, sorting = characterOrder, disabled = empty,
+        values = choices, sorting = characterOrder, hidden = empty, disabled = empty,
         get = function() return noSelection() and NO_SELECTION or selected end,
         set = function(_, key) selectCharacter(entries()[key] and key or nil) end},
       grants = {type = "header", order = 2, hidden = noSelection,
@@ -161,7 +162,7 @@ Core:RegisterFeature("whitelist", {
           return entry and L("Permissions for %s", entry.name) or "Permissions"
         end},
       remove = {type = "execute", name = "Remove and revoke access", order = afterPermissions, width = "full",
-        hidden = noSelection, disabled = noSelection, confirm = confirmRemoval, func = remove},
+        arg = "destructive", hidden = noSelection, disabled = noSelection, confirm = confirmRemoval, func = remove},
       intro = {type = "description", order = afterPermissions + 1,
         name = "On Forever, include the surname and skip the realm. Press Tab to complete a name, then confirm it. New characters start with no permissions."},
       add = {type = "input", name = "Add or select a character", order = afterPermissions + 2, width = "full", dialogControl = Core.CharacterInput,

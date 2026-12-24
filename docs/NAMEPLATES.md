@@ -27,7 +27,7 @@ You can explicitly override overlapping native settings while Ellesmere Nameplat
 
 ## Friendly display
 
-New profiles start with **Party and raid bars** enabled. Existing disabled profiles stay off. Open `/sunder nameplates` and select **Friendly display**. Enable **Set friendly nameplates** if needed. The default applies outdoors. Choose a separate display for dungeons and raids or inherit the default. Open **Show current and inherited values** to inspect Blizzard settings.
+New profiles start with **Party and raid bars** enabled. Existing disabled profiles stay off. Open `/sunder nameplates` and select **Friendly display**. Enable **Set friendly nameplates** if needed. The default applies outdoors. Dungeons and raids share one setting. Choose a different display for both or inherit the default. The status shows which display applies here and whether it comes from the default or an override. WoW controls whether native bars appear. Open **Show current and inherited values** to inspect Blizzard settings.
 
 | Display | What to look for |
 | --- | --- |

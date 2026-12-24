@@ -1,8 +1,53 @@
 # Testing Sunder
 
+## Whole-interface checks
+
+In `settings094` and `edit_registration0910`, create native tabs with the same name in reverse slot order. Include case variants, a literal suffix and an unavailable native name. Compare the exact target of each setting across Windows, Visibility and Ellesmere Edit UI. Toggle the second copy and confirm only that destination changes. Check a single short name separately.
+
+In `chat_spacing097`, `favorites095`, `global_appearance`, `party_chat`, `guild_chat` and the room access cases, hold the pointer on titles and unread counts. Add one message, then two, then more than 99. Change the number of conversations without changing the total, lock and unlock, rename, minimize and convert Party to Raid. Check the exact hint, owner, animation and read state. Changing the label should never reopen a dismissed tooltip or replace another control's tooltip.
+
+For the Windows picker, the Match size source, copy destinations and the bubbles menu, create a Whisper group named Trade. Check that the built-in Trade room, the custom group and an unrelated group have distinct labels and action targets. Remove and recreate the conflicting group before accepting an old action. Check the key and saved name as well as the text. See the [picker measurement caveat](SIMULATOR.md#current-validation).
+
+Repeat with two groups sharing a name, a renamed main Whispers room, a detached native Trade tab and mixed capitalization. Compare the suffixes on the matching groups in Visibility, the Whispers settings, open and move menus, the header, practice and Edit UI. Exercise each destination and verify its ID. At compact width, hover over **Next** in practice and read the full action.
+
+Test a literal numbered name alongside a generated suffix, including **Trade (2)** and **Whisper group: Trade**. Check that a detached native window cannot take an open group card’s name. A docked tab that forces a longer name on one group must leave its sibling’s number alone. Verify a setting changes only the selected owner. The main fixtures are `test_settings094.py`, `test_trade_room.py` and `test_edit_registration0910.py`.
+
+Hold a title, an unread tab, the bubbles, a roster row and a protected detached tab in turn. Enter combat and leave again. Check the action hint at each transition and try an unrelated tooltip owner in between. Keep the button’s actual restrictions intact. For the stun display, test both bar styles at 270 × 18, 205 × 38 and 380 × 18. Keep Target or Focus readable when source details must be dropped.
+
+Keep the pointer still as the underlying data changes. Compare the live label, visible tooltip and click destination. Check the second Trade advertiser, a friend leveling, a waiting Guild message, a newly enabled reminder, Pause becoming Resume and two different long conversation titles displayed as **This chat**. Verify another owner can take the tooltip without Sunder reclaiming it. Keep an open Party action through a disconnect and hold a Guild pin across replacement of the same name with a different GUID. Neither action should transfer.
+
+In Item Protection, move a different saved copy under the padlock before pressing, during a held click and while hovering. Test lock readback changes on the same GUID, a hidden button, a foreign tooltip and a missing GUID during an incomplete scan. Distinguish unknown location from confirmed absence. Look for both **Trade** and **Whisper group: Trade** in the window picker as well as in the room list.
+
+Hover over one copy, then move directly onto a second copy’s padlock. Use the shortcut. Only the second copy may change. Repeat with an occupied cursor, an unrelated tooltip, a recycled button, a different slot and a changed saved state. Require no action for an unconfirmed target. Cover both native and legacy container buttons.
+
+Replace the member on a Guild, Party or Raid row between clicks and again after the second press before the double-click callback. Verify the new occupant receives no whisper action. Reuse a nearby unit name with a different GUID before choosing Inspect. Verify the request is canceled. Keep a positive case for each action on the original person.
+
+Read a conversation, select Unread and let a second person whisper. Confirm a reply from the open transcript names the original person and still leaves the other person's messages unread. Use `11_chat_feedback.lua` to inspect the actual native edit box.
+
+Keep a tooltip open while a Party or Raid member disconnects, a Battle.net contact switches characters or the seller repeats an offer. Check the same row for current data, exactly one connection status and accurate actions. Recycle it and verify the old identity is gone. A repeated offer may update its tooltip without rebuilding the board. In the bubbles menu open a custom group named Trade, then the actual board. Verify each has its own state, content and saved dimensions.
+
+Use the profile selector with names that differ only after the visible edge. Hover over each before selecting. Close and reopen the selector and verify that no stale value or tooltip leaks to another option. Switch, copy, reset and import a profile changing the filter while reading search context, with both untouched copies and edited drafts. Test a second change with identical rules. On paused practice event five, move the controls across the sample and check the draft again. Exercise a 160 × 38 framed Stun Meter with 20-unit text as well as the compact single-line case.
+
+Check a narrow Whispers conversation strip as well as the list. With the pointer still over the Unread filter, deliver several messages, then read them. Verify full names on hover, ellipses only at overflow, badge clearance, restored text after reuse, tooltip ownership and no extra width measurements on unchanged refreshes. With a full-name tooltip open, learn a surname on a character tab and pin a practice conversation into the first slot. Read the new occupant’s name without moving the pointer. Repeat with a hidden tooltip and an unrelated owner. Open the chat font selector above other text and compare it with a separately acquired stock picker.
+
+Use the [19 acceptance cases](superpowers/plans/2026-12-24-whole-interface.md) alongside the existing feature tests. Keep the normal 13-unit text, 18-unit stress view, matching data, styles and exact build in each comparison.
+
+- Run `test --focus chat_spacing097 chat_input global_appearance favorites095 guild_chat party_chat`. Redock Combat Log, move General and verify the native text, rail and filter names. Detach both a selected and a background Whisper. Verify messages, viewport, draft, unread counts and the remaining conversation. Check the 280-unit overflow list against a busy transcript. In narrow member lists check the full identity on hover, badge and star positions, recycled rows and the presence count under a filter.
+- Run `test --focus archive message_search`. Change a phrase filter with a copy open. A stale untouched message copy closes. Text the user edited, a selected name and a web address stay available. Inspect a match, Show context, Back and copy at large sizes. Pause practice at the fifth event and check both the reply field and sample notification.
+- Run `test --focus settings094 entry_points sunder_platform group_access`. Check the same page from Sunder, Blizzard Settings and the Ellesmere shortcut. Hover and leave both navigation levels, refresh, release the tree and acquire a plain Ace tree. Check fonts, indents and callbacks. Check dropdown choices, slider values and profile buttons. Cancel a removal, change a grant and change it back. Confirming an old removal must leave the person and their permissions intact.
+- Run `test --focus bank_sort098 item_clicks093 nameplates`. Compare identical saved names in both protection views and replace a slot during a lock query. Check the default rule outside, the explicit override in a dungeon and inheritance in a raid. Verify the current rule and ownership without changing other preferences.
+- Run `test --focus auction_reader auction_ledger auction_refresh auction_trades auction_receipts auctions`. Compare waiting, partial, unavailable, matching and mixed decisions. Change the selected item and hold Open in AH across a new quote. Check the press again after a widget is reused. Include the purchase, held and listed forms, price tiers, amounts without a unit and deposits. No live purchase is part of the tests.
+- Run `test --focus fishing stun_meters_view stun_meters stun_meters_nameplates`. Compare an active lure with the final 30 seconds. Verify compact bars at 160 × 18 and large text alongside normal, preview and positioning states.
+
+Run the full suite and the [simulator checks](SIMULATOR.md#current-validation) on the same files. A geometry assertion alone cannot verify a screenshot.
+
 ## Trade and Guild visits
 
 Run `test --focus trade_board trade_channel trade_room trade_view trade_entry guild_overview guild_return guild_visits guild_activity` through the [project CLI](DEVELOPMENT.md). Include `guild_chat`, `party_chat`, `settings094`, `global_appearance`, `sunder_platform` and the standard suite for shared behavior.
+
+Keep a repeated Trade post in place when only prose changes case. Change the case in an invite, path, query or fragment and verify that both exact destinations remain after leaving General. Include escaped pipes, punctuation, multiple links and colors adjoining a web address. In the seller view verify the corrected address opens the intended copy field and an older address cannot activate on that row. For Guild, press a card action before replacing or hiding the card. Release must do nothing. A same-card refresh must still allow deliberate contact.
+
+**December 24 fault checks.** Each of these nine roots passed against an isolated copy matching the package. With one change at a time, all nine failed an assertion as expected. The Trade cases respectively froze the repeat count, removed the General-only check, collided the board with a custom group, left a hovered offer stale and renamed the command. The Guild cases changed the compact sort caption, discarded complete rosters, reversed the promotion comparison and exposed hidden offers. The original source hashes were unchanged. These are targeted fault checks, separate from live behavior and the earlier 30-root trace.
 
 - The board cases test full identities, repeated posts and prices, literal searches, multiple intentions, variants, exact item IDs, filters, expiry and limits. The channel fixture checks slot changes, prior filters, censorship, ignores, reports, inaccessible data and fail-open routing.
 - Room and entry tests exercise saved state, an old workspace ID collision, minimization, late combat actions, stale menus, settings routes and local integration. The view fixture checks coalescing, clipping, reading position, safely recycled rows, deferred search callbacks, Back, links and hidden work. On a 2,000-post board, 100 individual repeat deliveries must refresh the count without a full layout. New terms or expiry must invalidate this shortcut.
@@ -121,7 +166,7 @@ Use a focused run while editing. Run the full suite before delivery. The dry run
 
 ### Current ownership
 
-The current suite has **30 Lua behavior roots and six tooling roots**. A reachability check accounts for 67 Python regression scripts, including all 66 originals and `entry_points`. Six shared fixture modules provide setup. A separate instrumented run observed 75 script executions. All 67 scripts reached Lua assertions. The trace counted calls, including repeated checks inside loops and setup. It cannot measure branch coverage. The two sweeps of the timed message scenario exercise both conversation layouts. Guild, Party and transcript geometry no longer replay the entire Whispers chain.
+The current suite has **39 Lua behavior roots and six tooling roots**. `test_runner.py` checks that each test script is reachable from the CLI. There are 76 Python `test_*.py` files under `tests/regression`. The earlier instrumented run covered the 30 behavior roots at the time and observed 75 script executions. All 67 scripts in that trace reached Lua assertions. The trace counted calls, including repeated checks inside loops and setup. It cannot measure branch coverage. The two sweeps of the timed message scenario exercise both conversation layouts. Guild, Party and transcript geometry no longer replay the entire Whispers chain.
 
 | To exercise | Run with `test --focus` |
 | --- | --- |
@@ -130,6 +175,8 @@ The current suite has **30 Lua behavior roots and six tooling roots**. A reachab
 | Native input, docking, renderer hierarchy, resize, spacing and opacity | `chat_input editors_bounds chat_spacing097 chat_window_opacity` |
 | Shared window appearance and Edit UI registration | `global_appearance edit_registration0910` |
 | Guild and Party rooms, practice, group history and chat search | `guild_chat party_chat message_search` |
+| Guild directory, return reminders, roster changes and member context | `guild_overview guild_return guild_visits guild_activity` |
+| Trade posts, channel and General, window access, presentation and commands | `trade_board trade_channel trade_room trade_view trade_entry` |
 | Native lock intent, badges, movement, clicks and bank cleanup | `item_clicks093 bank_sort098` |
 | Font inheritance, nameplates, fishing and character permissions | `fonts nameplates fishing group_access` |
 | Stun effects and overlay rendering | `stun_meters stun_meters_view stun_meters_nameplates` |
@@ -221,7 +268,7 @@ Each short name below denotes `tests/regression/work/test_<name>.py`. The three 
 | `chat_window_opacity` | Independent idle and combat state, wake and exemptions | Use 95% fallback in combat | Caught |
 | `group_access` | Exact grants, membership, reset timing, reconnect and reporting | Raise stable reconnect grace from three to fifteen seconds | Caught |
 
-Following the repairs, **all 30 current behavior roots** rejected a selected fault in their own production path, with an unmodified pass checked separately for each. The 130-to-180 px sidebar fault now belongs to `favorites095`. For `chat_spacing097`, the fault removes the owning renderer’s scrollbar clearance. The additional `entry_points` probe replaces the binding header with an internal key. The `sunder_platform` probe redirects the Guild shortcut to Whispers.
+Following the repairs, **all 30 behavior roots at that time** rejected a selected fault in their own production path, with an unmodified pass checked separately for each. The 130-to-180 px sidebar fault now belongs to `favorites095`. For `chat_spacing097`, the fault removes the owning renderer’s scrollbar clearance. The additional `entry_points` probe replaces the binding header with an internal key. The `sunder_platform` probe redirects the Guild shortcut to Whispers.
 
 The font test now asserts the provider returned alongside the path. The reader test leaves the native API ready for half a second after a partial book arrives and requires no additional request. The older test immediately marked the API busy, masking the pacing defect.
 

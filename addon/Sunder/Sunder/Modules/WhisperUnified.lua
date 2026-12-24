@@ -38,6 +38,13 @@ function W:StylePeopleFilter(button)
   local r,g,b=self:InterfaceAccent()
   Core.Components.WindowManager:StyleFilterButton(button,active,hover,r,g,b)
 end
+local function showFilterTooltip(button)
+  local key=button.key
+  GameTooltip:SetOwner(button,"ANCHOR_TOP");GameTooltip:AddLine(button.accessibleLabel,1,1,1)
+  if key=="unread" then GameTooltip:AddLine(Core.Components.WindowManager:UnreadMessageText(button.unreadTotal),1,.8,.35) end
+  GameTooltip:AddLine(key=="all" and L("Open conversations and saved messages. Favorites and pins appear first.") or key=="unread" and L("People with messages you have not read.") or L("Starred people and saved contacts."),.7,.75,.8)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+end
 function W:EnsurePeopleFilters()
   if self.peopleFilters then return end
   local bar=CreateFrame("Frame",nil,self.hub);self.peopleFilters=bar
@@ -58,11 +65,7 @@ function W:EnsurePeopleFilters()
       b.counter:SetText("0");b.counter:SetJustifyH("CENTER");b.counter:SetWordWrap(false);bar.unread=b.counter
     end
     b:SetScript("OnClick",function() self:SetPeopleFilter(key) end)
-    Core.Components.WindowManager:BindFilterButton(b,function() self:StylePeopleFilter(b) end,function()
-      GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(label,1,1,1)
-      if key=="unread" then GameTooltip:AddLine(L("%d unread messages", b.unreadTotal or 0),1,.8,.35) end
-      GameTooltip:AddLine(key=="all" and L("Open conversations and saved messages. Favorites and pins appear first.") or key=="unread" and L("People with messages you have not read.") or L("Starred people and saved contacts."),.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-    end)
+    Core.Components.WindowManager:BindFilterButton(b,function() self:StylePeopleFilter(b) end,showFilterTooltip)
   end
 end
 -- Recenter only the contents when a count changes. Keep the three equal
@@ -101,6 +104,7 @@ function W:RefreshPeopleFilterCounts()
       Core.Components.WindowManager:StyleUnreadText(button.counter,total,nil,preview)
       positionFilter(button)
       self:StylePeopleFilter(button)
+      if button.hovered then Core.Components.WindowManager:RefreshOwnedTooltip(button,showFilterTooltip) end
     end
   end
 end
@@ -179,6 +183,25 @@ function W:OpenSavedFavorite(contact)
     end
   end) end
 end
+local function showSavedTooltip(button)
+  local current=button.contact
+  if not current then return end
+  local manager=Core.Components.WindowManager
+  local details=not current.battleTag and W:PersonDetails(current.key or current.target)
+  button.tipName=button.savedDisplayName
+  button.tipTag=current.battleTag
+  button.tipDetail=details and manager:FormatPersonDetail(details) or ""
+  manager:BeginPersonTooltip(button,"ANCHOR_RIGHT",button.savedDisplayName,details)
+  if current.battleTag and button.savedDisplayName~="BN · "..current.battleTag then GameTooltip:AddLine(current.battleTag) end
+  GameTooltip:AddLine(L("Click to open this conversation without sending a message."),.7,.75,.8)
+  if current.archiveKey then GameTooltip:AddLine(L("Right-click for saved history, search or confirmed deletion."),.7,.75,.8) end
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+end
+local function hideSavedTooltip(button)
+  button.tipName,button.tipTag,button.tipDetail=nil,nil,nil
+  Core.Components.WindowManager:HideOwnedTooltip(button)
+end
+
 function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
   local pad=self:PeopleRowInset()
   local b=self.savedFavoriteRows[savedRowIndex]
@@ -219,27 +242,29 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
         end
       else W:OpenSavedFavorite(contact) end
     end)
-    b:SetScript("OnEnter",function(button)
-      local current=button.contact
-      if not current then return end
-      local details=not current.battleTag and W:PersonDetails(current.key or current.target)
-      Core.Components.WindowManager:BeginPersonTooltip(button,"ANCHOR_RIGHT",button:GetText(),details)
-      if current.battleTag and button:GetText()~="BN · "..current.battleTag then GameTooltip:AddLine(current.battleTag) end
-      GameTooltip:AddLine(L("Click to open this conversation without sending a message."),.7,.75,.8)
-      if button.contact.archiveKey then GameTooltip:AddLine(L("Right-click for saved history, search or confirmed deletion."),.7,.75,.8) end
-      Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave",function()GameTooltip:Hide()end)
+    b:SetScript("OnEnter",showSavedTooltip)
+    b:SetScript("OnLeave",hideSavedTooltip)
+    b:SetScript("OnHide",hideSavedTooltip)
+  end
+  if b.tipName and b.contact and (b.contact.archiveKey or b.contact.key)~=(contact.archiveKey or contact.key) then
+    hideSavedTooltip(b)
   end
   b.contact=contact;b:ClearAllPoints();b:SetPoint("TOPLEFT",child,"TOPLEFT",pad,-y)
   b:SetSize(self:TabWidth(),self:ConversationRowHeight());local person=not contact.battleTag and W:PersonDetails(contact.key or contact.target)
   local character=contact.battleTag and W.battleNetCharacterNames and W.battleNetCharacterNames[contact.battleTag:lower()]
-  b:SetText(character or contact.battleTag and "BN · "..contact.battleTag or W.whisperNames and W.whisperNames[contact.key] or person and person.name or contact.target)
+  b.savedDisplayName=character or contact.battleTag and "BN · "..contact.battleTag or W.whisperNames and W.whisperNames[contact.key] or person and person.name or contact.target
+  b:SetText(b.savedDisplayName)
   b.savedFavorite=isFavorite
   Core.Components.WindowManager:SetActionSelected(b.favoriteButton,isFavorite,"favorite")
   b:GetFontString():SetTextColor(.62,.65,.70)
   b.savedPinned=contact.pinned
-  self:LayoutPersonDetails(b,contact.key or contact.target);b:Show();return b
+  self:LayoutPersonDetails(b,contact.key or contact.target,person);b:Show()
+  local manager=Core.Components.WindowManager
+  if b.tipName and (b.tipName~=b.savedDisplayName or b.tipTag~=contact.battleTag
+    or b.tipDetail~=(person and manager:FormatPersonDetail(person) or "")) then
+    manager:RefreshOwnedTooltip(b,showSavedTooltip)
+  end
+  return b
 
 end
 -- The saved list can grow for the lifetime of a character. Keep only the
@@ -302,7 +327,7 @@ local function retireSavedRows(host,used)
   for i=used+1,#(host.savedFavoriteRows or {}) do
     local row=host.savedFavoriteRows[i]
     row:Hide()
-    row.contact,row.personRowOptions=nil,nil
+    row.contact,row.personRowOptions,row.savedDisplayName=nil,nil,nil
   end
 end
 

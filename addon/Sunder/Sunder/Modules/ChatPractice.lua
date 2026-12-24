@@ -40,13 +40,26 @@ local function action(parent,label,callback,width,filter)
   return button
 end
 
-local function bindDrag(region,frame)
+local function refreshTrayPosition()
+  local h=Practice.active and Practice.owner and Practice.owner.room
+  if h and h.minimizedWhisperTray and h.minimizedWhisperTray:IsShown() then
+    h:UpdateMinimizedWhispers()
+  end
+end
+
+local function bindDrag(region,frame,onMoved)
   local manager=C.WindowManager
-  local function stop()manager:StopNativeMove(frame,frame)end
+  local function stop()
+    manager:StopNativeMove(frame,frame)
+    if onMoved then onMoved() end
+  end
   manager:BindDrag(region,function()manager:StartNativeMove(frame,frame,nil,stop)end,stop)
 end
 
 local layoutControls
+local function readable(value)
+  return (not canaccessvalue or canaccessvalue(value)) and type(value)=="number"
+end
 local function createRoom()
   local state,profile={}, {rosterShown=true}
   local r={kind="General",members={},filtered={},records={},log={},archives={},profile=profile}
@@ -182,6 +195,29 @@ local function createRoom()
   -- Only sample entries reach this private tray. Clicks resolve inside the practice roster.
   h.UpdateMinimizedWhispers=C.UpdateWhisperToastTray
   h.QueueMinimizedWhisper=C.WhisperToastQueue
+  local sync=h.SyncWorkspacePresentation
+  function h:SyncWorkspacePresentation()
+    sync(self)
+    refreshTrayPosition()
+  end
+  -- The controls and room can move independently. End the available stack
+  -- space at the controls so the shared pager can choose the unobstructed side.
+  function h:ToastStackSpace(anchor,inset,above,below)
+    local bar=Practice.controls
+    if not bar:IsShown() then return above,below end
+    local x,y,w,height=anchor:GetRect()
+    local left,bottom,width,tall=bar:GetRect()
+    if not (readable(x) and readable(y) and readable(w) and readable(height)
+      and readable(left) and readable(bottom) and readable(width) and readable(tall)) then return 0,below end
+    if x+w<=left or left+width<=x then return above,below end
+    if bottom+tall>y+height then
+      above=math.min(above,math.max(0,bottom-y-height-2*inset))
+    end
+    if bottom<y then
+      below=math.min(below,math.max(0,y-bottom-tall-2*inset))
+    end
+    return above,below
+  end
   function h:OpenMinimizedWhisper(entry)
     if entry and entry.sample then r:OpenWhisper(entry.person) end
   end
@@ -343,7 +379,7 @@ function Practice:EnsureControls()
     if self.active and not bar:IsShown() then self:Stop() end
   end)
   bar:SetClampedToScreen(true);bar:SetFrameStrata("DIALOG")
-  bindDrag(bar,bar)
+  bindDrag(bar,bar,refreshTrayPosition)
   local body=CreateFrame("Frame",nil,bar)
   body:SetAllPoints(bar);body:SetFrameLevel(bar:GetFrameLevel()+2)
   local function label(align)
@@ -435,10 +471,13 @@ layoutControls=function(bar,host,width)
   bar.title:SetTextColor(r,g,b)
   bar.status:SetTextColor(.78,.8,.84)
   bar.live:SetWidth(compact and 76 or 110)
-  bar.live:SetText(compact and "Live UI" or "Check live UI")
+  local function label(button,short,full)
+    manager:SetTextActionLabel(button,compact and short or full,nil,compact and full or nil)
+  end
+  label(bar.live,"Live UI","Check live UI")
   bar.title:SetWidth(compact and 92 or 136)
-  bar.exit:SetText(compact and "Exit" or "Exit practice")
-  bar.step:SetText(compact and "Next" or "Next event")
+  label(bar.exit,"Exit","Exit practice")
+  label(bar.step,"Next","Next event")
   for _,text in ipairs({bar.title,bar.status,bar.upcoming,bar.draftHint}) do style(text) end
   local typing=math.min(18,tonumber(Core.db.profile.editBoxFontSize) or 13)
   fonts:ApplyLabel(bar.placeholder,typing,"editBoxFont")
@@ -482,7 +521,7 @@ function Practice:Status()
   end
   bar.upcoming:SetText(caption)
   bar.upcoming:SetShown(not bar.inspection:IsShown())
-  bar.pause:SetText(self.paused and "Resume" or "Pause")
+  C.WindowManager:SetTextActionLabel(bar.pause,self.paused and "Resume" or "Pause")
   bar.pause:SetEnabled(nextEvent~=nil);bar.step:SetEnabled(nextEvent~=nil)
   for _,button in ipairs(bar.chapters) do
     C.WindowManager:StyleFilterButton(button,button:GetText()==self.chapter,false,self.owner.room:InterfaceAccent())
@@ -530,7 +569,7 @@ end
 local function placeRoom(host,bar)
   local width=UIParent:GetWidth()
   local margin=16
-  local minimum=C.WindowManager:MinimumWindowSize(host)
+  local minimum,minHeight=C.WindowManager:MinimumWindowSize(host)
   local available=math.max(minimum,width-margin*2)
   local x,size=0,math.min(math.max(minimum,host.hub:GetWidth()),available)
   local live=Core:GetModule("Whispers").hub
@@ -548,7 +587,12 @@ local function placeRoom(host,bar)
   bar.screenWidth,bar.screenHeight=width,UIParent:GetHeight()
   bar:ClearAllPoints();bar:SetPoint("TOP",UIParent,"TOP",x,-margin)
   layoutControls(bar,host,math.min(size,600,width))
-  host.hub:SetWidth(size)
+  -- Budget a wrapped sample at first placement. Leave manual sizing alone.
+  local p=Core.db.profile
+  local line=math.max(6,tonumber(p.messageFontSize) or 13)+2
+  local sample=2*(line+C.WindowManager:BodyPadding())+(tonumber(p.messageLeading) or 0)
+  local roomHeight=bar.screenHeight-bar:GetHeight()-margin*3-sample
+  host.hub:SetSize(size,math.max(minHeight,math.min(host.hub:GetHeight(),roomHeight)))
   host.hub:ClearAllPoints()
   host.hub:SetPoint("TOP",UIParent,"TOP",x,-bar:GetHeight()-margin*2)
   host:SaveHubGeometry()

@@ -412,6 +412,7 @@ function W:UpdateMinimizedWhispers()
   local padding=self:BodyPadding()
   local offset=clamp(self.whisperToastOffset or 0,0,math.max(0,#queue-1))
   local above,below,width=stackSpace(anchor,inset)
+  if self.ToastStackSpace then above,below=self:ToastStackSpace(anchor,inset,above,below) end
   local stamp=count==0 and "hidden" or table.concat({limit,offset,#queue,padding,size,leading,
     Core.messageFontRevision or 0,tostring(profile.messageFont),width,above,below,tostring(anchor),inset},":")
   -- Newer measures the preceding page too. An offscreen favorite can

@@ -4,9 +4,17 @@ Open **Item Protection** or use `/sunder items`. The summary separates saved cop
 
 When protection is enabled and a saved copy lacks a confirmed active lock, choose **Needs attention** to see the reason for each affected copy. This view is read-only. Choose **All copies** to manage protection. The filter disappears when the last issue clears.
 
+Saved copies with the same name get numbers such as **#1** and **#2** in both views. These numbers can change when you add or remove a copy. Check the bag and slot when available before unchecking an item. Protection follows the individual item even if its number changes.
+
+**Lock not confirmed** means the saved protection request has no verified active Sunder lock on that copy. Removing the request does not release anyone else’s lock.
+
+**Checking item location** means the bag scan could not verify the copy’s location. Only a complete scan can report that a copy is absent. The padlock tooltip updates if a bag slot changes under your pointer. If the item or action changes during a click, Sunder cancels that click.
+
 **Bag padlocks** offers **Off**, **On hover** and **Always**. Saved copies keep their badges when padlocks are off. **Show protection in item tooltips** is independent. Changing either control leaves the saved items and native locks intact.
 
 To use the shortcut, assign **Toggle protection for the item under the cursor** under **Key Bindings → Sunder**. The same action is available through `/sunder protect`. The previous binding still resolves. Internal chat editor actions stay out of the normal binding list.
+
+Point at the bag item or its padlock. If you move from one copy to another, the shortcut applies to the copy under your pointer. Sunder checks the tooltip owner, bag, slot, item identity and saved state again before acting. Clear any item on your cursor first. If the item moved, the button disappeared or another tooltip took over, hover over the item again.
 
 The established strict native lock remains the only shipping mode. Protection is saved per physical item GUID. Unprotect a copy before using, moving or equipping it. Foreign locks and replacement items in stale slots are never unlocked.
 

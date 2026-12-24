@@ -109,6 +109,13 @@ tick=pending;pending=nil;now=942;tick()
 assert(not pending and refreshes>previous and not board:HasOffers(now))
 assert(not send(nil,nil,nil,nil,nil,nil,"Player-2"))
 assert(send(20,nil,nil,nil,nil,nil,"Player-2") and observed==10)
+-- Both posts leave General. The new address must be independently readable.
+assert(send(60,"WTS crafting orders https://example.org/offer/ABC",nil,nil,nil,nil,"Player-2"))
+assert(send(61,"WTS crafting orders https://example.org/offer/AbC",nil,nil,nil,nil,"Player-2"))
+assert(send(62,"wts  CRAFTING orders https://example.org/offer/ABC",nil,nil,nil,nil,"Player-2"))
+local offers=board:Rows("crafting","all",nil,now)
+assert(#offers==1 and #offers[1].seller.posts==3 and offers[1].post.raw=="WTS crafting orders https://example.org/offer/AbC"
+ and offers[1].seller.posts[2].count==2,"suppressed the corrected destination as a repeat")
 T:ResetTradeChannel()
 T.disabled=true
 dispatch(nil,"PLAYER_REPORT_SUBMITTED","Player-2")

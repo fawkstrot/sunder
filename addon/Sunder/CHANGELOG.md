@@ -2,7 +2,24 @@
 
 - Open Trade with `/sunder trade`. Search recent offers, compare linked items and open a whisper from a post. Each person gets one row. Repeats update the count without jumping ahead.
 - While Trade is open, accepted offers move out of General by default. Turn off **Move Trade messages to the board** in **Chat → Trade** to keep them in both places.
+- Hover over an offer to see the message and current repeat count. The new count shows how many rows will update.
+- A corrected Discord invite or web link stays separate on Trade even when only one letter’s capitalization changes.
+- Menus and settings distinguish rooms, detached tabs and custom groups with matching names. Duplicate groups get a number without changing their saved names. Detaching a tab keeps existing group names in place.
 - Guild **Overview** shows online favorites and changes since your last visit. Member cards can show recent guild messages and Trade offers. Choose **Notify when online** for a one-time alert this session.
+- Fixed blank detached Whispers and Combat Log messages appearing outside the window after docking. The tab menu keeps its labels readable over chat.
+- Long names now end with an ellipsis before the row controls or unread badge. Hover to see the full name. The Whispers tooltip updates as messages arrive. In Party and Raid, hover over the online count to see both online and offline totals.
+- Party, Raid and Guild check the character again before opening a whisper or inspecting someone when a roster changes under the pointer.
+- Switching or closing a Guild member card cancels a held click on its actions.
+- Hover hints for room titles, chat shortcuts and members update when combat starts or ends. You can keep the pointer still.
+- Search controls follow larger chat text. Changing a profile’s active phrase filter refreshes search and closes an untouched message copy. Edited text stays open.
+- Practice notifications leave the reply field clear, including after moving the practice controls.
+- Increased the size of nested settings labels, dropdown values and instructions. Hover over a shortened choice to see its full name. Settings actions that remove or overwrite data use a distinct color.
+- Whitelist opens on the name field until you add someone. A pending removal expires if you change their permissions.
+- Item Protection distinguishes identical saved copies and refreshes the padlock action if the bag slot changes under your pointer. An incomplete scan shows **Checking item location**.
+- Fixed an item protection shortcut that could act on the previous item after moving to another padlock.
+- Friendly nameplates show which display rule applies in your current area.
+- Auctions highlights the selected item, groups repeated explanations and clarifies coin amounts. If the selected quote changes during a click, review it before opening the Auction House listing.
+- Fishing shows a shrinking amber line in the last 30 seconds of a lure. Stun Meters keeps the unit and countdown readable on compact bars.
 - Whisper notifications use the chat font and frame. Short replies fit on one line and longer previews wrap once.
 - A Battle.net notification shows your character favorite when Sunder can verify who sent it. Account favorites, histories and reply destinations stay separate.
 - Whispers filters, counts and conversation tabs follow title settings when matching chat. Names follow the member settings. Hovering or clicking keeps each font steady. Read tabs give the count space back to the name.

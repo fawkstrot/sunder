@@ -162,8 +162,12 @@ Core.db.profile.itemProtection.enabled=false;P:Refresh()
 assert(not locked["Item-B"] and P:Records()["Item-B"])
 Core.db.profile.itemProtection.enabled=true;P:Refresh();assert(locked["Item-B"])
 -- A stale tooltip must never toggle another item that replaced the hovered copy.
-GameTooltip.GetOwner=function()return {IsMouseOver=function()return true end}end
-GameTooltip:Show();P.hover={bag=0,slot=1,guid="Item-B"}
+local hovered=CreateFrame("Button");hovered:Show()
+hovered.GetBagID=function()return 0 end
+hovered.GetID=function()return 1 end
+hovered.IsMouseOver=function()return true end
+GameTooltip.GetOwner=function()return hovered end
+GameTooltip:Show();P:OnTooltip(GameTooltip,0,1)
 assert(P:Hovered()=="Item-B")
 items["0:1"]={guid="Item-C",itemID=200,hyperlink="[Replacement]"}
 assert(P:Hovered()==nil)

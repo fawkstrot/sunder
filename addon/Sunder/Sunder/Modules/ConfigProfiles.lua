@@ -129,6 +129,7 @@ end
 
 local function confirmProfileChange(option, prompt, perform)
   local picker = option.type == "select"
+  if not picker then option.arg = "destructive" end
   option.confirm = function (info, source)
     Core.ConfirmCurrentProfile(info)
     if picker then info.sourceProfile = Core.db.profiles[source] end

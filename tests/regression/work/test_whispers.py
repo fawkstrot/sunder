@@ -77,15 +77,40 @@ do
  MenuUtil=oldMenu
 end
 cara,cw=conversation("ChatFrame13","Cara-Realm")
-W:OnWindowOpened(cara);W:OnNativeMessage(cara,1);drain()
-assert(W.selected==bob and not cw.slidingMessageFrame:IsShown(),"new conversation replaced current reading")
-assert(W.records[cara].unread==1)
+do
+ local badge=W.conversationNavigation.all
+ local add,lines=GameTooltip.AddLine,{}
+ function GameTooltip:AddLine(text)lines[#lines+1]=text end
+ assert(badge:IsVisible() and badge:GetText()=="1","expected visible Whispers unread counter")
+ badge:GetScript("OnEnter")(badge)
+ assert(lines[1]=="1 unread message")
+ lines={}
+ W:OnWindowOpened(cara);W:OnNativeMessage(cara,1);drain()
+ assert(W.selected==bob and not cw.slidingMessageFrame:IsShown(),"new conversation replaced current reading")
+ assert(W.records[cara].unread==1)
+ assert(badge:GetText()=="2")
+ assert(lines[1]=="2 unread messages" and GameTooltip:IsOwned(badge) and GameTooltip:IsShown(),
+   "incoming whisper left the hovered counter stale")
+ lines={}
+ W:OnNativeMessage(cara,1);drain()
+ assert(W.records[cara].unread==2 and badge:GetText()=="3" and lines[1]=="3 unread messages",
+   "a second whisper from the same sender left the hovered counter stale")
+ badge:GetScript("OnLeave")(badge)
+ assert(not GameTooltip:IsShown())
+ GameTooltip.AddLine=add
+end
 W:SelectConversation(cara,false)
 assert(W.selected==cara and cw.slidingMessageFrame:IsShown() and not bw.slidingMessageFrame:IsShown())
 assert(W.records[cara].unread==0 and lastInput==cw.editBox)
 W:SelectConversation(cara,true);assert(repliedTo==cara)
+cw.editBox:SetText("For Cara")
+bw.editBox:SetText("For Bob")
 W:Place(cara,"detached",true);drain()
 assert(W.records[cara].placement=="detached" and cw.slidingMessageFrame:GetParent()==cw.detachedLayout.container)
+assert(cw.slidingMessageFrame:IsVisible(),"detaching the selected conversation hid its transcript")
+assert(W.selected==bob and bw.slidingMessageFrame:IsVisible(),"the remaining conversation disappeared")
+assert(cw.editBox:GetText()=="For Cara" and bw.editBox:GetText()=="For Bob")
+assert(not bw.editBox:HasFocus() and lastInput==cw.editBox)
 local wm=Core.Components.WindowManager
 local slot=cara:GetName()
 local identity=wm:SizeWindow(slot).token
@@ -95,10 +120,27 @@ assert(not wm:CanEditSizeAxis("messages","width"))
 cara:SetSize(642,357)
 W:Place(cara,"hub",true);drain()
 assert(wm:CanEditSizeAxis("messages","width"),"regrouping kept a detached owner")
+W:SelectConversation(bob,false)
+assert(not cw.slidingMessageFrame:IsShown())
+cw.slidingMessageFrame.state.scrollAtBottom=false
+W:OnNativeMessage(cara,1)
+assert(W.records[cara].unread==1)
 W:Place(cara,"detached",true);drain()
+assert(cw.slidingMessageFrame:IsVisible(),"detaching a background conversation hid its transcript")
+assert(W.selected==bob and bw.slidingMessageFrame:IsVisible())
+assert(cw.editBox:GetText()=="For Cara" and bw.editBox:GetText()=="For Bob")
+assert(W.records[cara].unread==1,"detaching acknowledged messages while scrolled back")
+cw.slidingMessageFrame.state.scrollAtBottom=true
 assert(wm:SizeWindow(slot).token~=identity,"regrouping retained a stale native target")
 assert(cara:GetWidth()==642 and cara:GetHeight()==357,"detaching again lost the last live dimensions")
 assert(wm:SetWindowDimension("messages","width",originalWidth))
+local showIncoming=cfg.showOnIncoming
+cfg.showOnIncoming=false
+W:Place(cara,"detached",false)
+assert(not cw.slidingMessageFrame:IsVisible(),"automatic placement ignored the hidden-on-arrival preference")
+W:SelectConversation(cara,false)
+assert(cw.slidingMessageFrame:IsVisible() and W.records[cara].unread==0)
+cfg.showOnIncoming=showIncoming
 W:Place(cara,"hub",true);drain()
 assert(cw.editBox:GetParent()==W.hubContent and not cw.detachedLayout.container:IsShown())
 Core.sunderMoverUnlocked=true;W:SetHubEditMode(true)

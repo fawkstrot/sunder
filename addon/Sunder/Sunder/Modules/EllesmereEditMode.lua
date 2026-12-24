@@ -185,6 +185,32 @@ function E:RefreshEditElements()
   local W=Core:GetModule("Whispers")
   local seen={}
   local main=ui.moverFrame
+  -- Reserve active built-ins first. Names are display-only, never mover keys.
+  local manager=Core.Components.WindowManager
+  local used,hosts,labels={},{},{}
+  local groups,detached,primary=manager:WindowChoices()
+  local function available(room)
+    if room.CanEditRoom then return room:CanEditRoom() end
+    return room.frame and room:IsRoom(room.frame)
+  end
+  if main then used.chat=true end
+  for id,controller in pairs(manager.chatRooms or {})do
+    local host=controller.room
+    if host and available(controller)then
+      hosts[id.."_room"]=host
+      if host.hub and not unavailableRoom(host)then
+        labels[host]=manager:UniqueWindowLabel(host:WorkspaceName(),used)
+      end
+    end
+  end
+  local hasGroups=false
+  for id,host in pairs(W.workspaces or {})do
+    hosts[id]=host
+    if id~="messages" and host.hub then hasGroups=true end
+  end
+  if hosts.messages and W.hub and not unavailableRoom(W) and W:Settings().enabled then
+    labels[W]=primary
+  end
   if main then
     local key="Sunder_Chat";seen[key]=true
     self:AddEditElement(key,"Chat",main,"windows",
@@ -195,9 +221,10 @@ function E:RefreshEditElements()
       function()refresh("framePosition")end,function()return ui.moverFrame~=main end,nil,function()return Core.Components.WindowManager:Settings("main").movementLocked end)
     if self.editSession then main:Show();main.boundsFrame:Hide() end
   end
+  for _,item in ipairs(detached)do labels[item.frame]=item.label end
   for _,window in pairs(ui.state and ui.state.windows or {})do
     local frame=window.chatFrame
-    if self:IsDetachedEditWindow(window) then
+    if labels[frame] then
       local key="Sunder_"..frame:GetName();seen[key]=true
       local function hidden()
         local current=ui:GetChatWindow(frame)
@@ -212,7 +239,7 @@ function E:RefreshEditElements()
         if not frame.isTemporary and FCF_SavePositionAndDimensions then FCF_SavePositionAndDimensions(frame)end
         if W.Save then W:Save()end
       end
-      local label=Utils.chatWindowLabel(frame)
+      local label=labels[frame]
       local room=Core.Components.WindowManager:GetChatRoom(frame)
       local record=W.records and W.records[frame]
       local section=room and room.roomSettings or record and "whispers" or "windows"
@@ -240,13 +267,13 @@ function E:RefreshEditElements()
       end
     end
   end
-  local function available(room)
-    if room.CanEditRoom then return room:CanEditRoom() end
-    return room.frame and room:IsRoom(room.frame)
-  end
-  local hosts={};for id,host in pairs(W.workspaces or {})do hosts[id]=host end
-  for id,controller in pairs(Core.Components.WindowManager.chatRooms or {})do
-    if controller.room and available(controller)then hosts[id.."_room"]=controller.room end
+  if hasGroups and W:Settings().enabled then
+    for _,group in ipairs(groups)do
+      local host=hosts[group.id]
+      if host and host.hub and not unavailableRoom(host)then
+        labels[host]=group.label
+      end
+    end
   end
   for id,host in pairs(hosts)do
     local room=host.roomController
@@ -264,7 +291,7 @@ function E:RefreshEditElements()
         if host.tabMinimized then Core.Components.WindowManager:RemoveMinimizedTab(host)end
         if host.minimized then host:SetMinimized(false,true)end
       end
-      self:AddEditElement(key,host:WorkspaceName(),frame,room and room.roomSettings or "whispers",
+      self:AddEditElement(key,labels[host] or host:WorkspaceName(),frame,room and room.roomSettings or "whispers",
         function(value)setRoomSize(host,value,nil)end,
         function(value)setRoomSize(host,nil,value)end,
         function(p)place(frame,p);host:SaveHubGeometry()end,

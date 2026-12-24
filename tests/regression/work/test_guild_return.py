@@ -54,11 +54,22 @@ assert(p.favorite.points.LEFT.relative==p.remind,"favorite overlaps resize area"
 assert(not p.body:GetText():find("City",1,true),"stale zone on Offline card")
 local function click()p.remind:GetScript("OnClick")(p.remind)end
 local start=p.remind:GetText()
+p.remind:GetScript("OnMouseDown")(p.remind,"LeftButton")
+G:ReturnToMembers();G:ShowMemberCard(member());click()
+assert(p.remind:GetText()==start,"previous card armed a return notice")
 entry[17]="Player-1-BEEF";click()
 entry[17]="Player-1-CAFE";G:RefreshGuildInfo()
 assert(p.remind:GetText()==start,"recycled character armed an alert")
+local line,addLine=nil,GameTooltip.AddLine
+function GameTooltip:AddLine(text)line=text end
+p.remind:GetScript("OnEnter")(p.remind)
+assert(GameTooltip:IsShown() and line==start)
 click();assert(p.remind:GetText()~=start)
+assert(GameTooltip:IsShown() and line=="Cancel alert","hovered reminder tooltip missed activation")
 click();assert(p.remind:GetText()==start)
+assert(GameTooltip:IsShown() and line==start,"hovered reminder tooltip missed cancellation")
+p.remind:GetScript("OnLeave")(p.remind)
+GameTooltip.AddLine=addLine
 entry[9]=true;update();assert(#notices==0 and not p.remind:IsVisible())
 entry[9]=false;update();click()
 G:ReturnToMembers();assert(G.infoTab=="members" and not p.remind:IsVisible())

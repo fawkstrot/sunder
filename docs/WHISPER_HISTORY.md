@@ -2,6 +2,8 @@
 
 ## Behavior
 
+**Unread** filters the list. The conversation you were reading stays open. When you start a reply from that conversation, Sunder returns to **All** and shows the recipient in the editor. Other conversations keep their unread counts.
+
 Whisper previews share a single frame, use message text and wrap once. A gold star in a Battle.net preview can reflect a favorite character verified at delivery. The account keeps its own favorite setting. Switching characters later cannot move the star to another sender. If the game cannot identify the character with confidence, the preview uses only the account favorite.
 
 In **Chat → Whispers**, choose **Whispers window**, **Tabs in main chat** or **Regular WoW chat**. Under **History**, choose **Manage history…** to review reopening limits and deletion. **Chat → Messages** has the shared timestamp switch and separate Whispers settings. Use `/sunder history` to browse the character's conversation log and `/sunder search` to search current and recorded chat.
@@ -13,6 +15,8 @@ Live Battle.net routing can use a native recipient that resolves to the same acc
 Identified WoW characters appear by character name in Battle.net rows and notifications. The BN prefix is reserved for the fallback account label. Hover the row or open the conversation picker to check the full BattleTag. Character whispers from the same friend have their own recipient, history, favorites and unread state. If the account cannot be verified, reopen it from Friends.
 
 Click a live conversation and press Enter to reply to that person. Sunder uses the conversation's native character or Battle.net recipient even after another command changed the editor's channel. Incoming messages and automatic window restore do not take over Enter.
+
+When you detach a conversation, you can keep reading it alongside the one in Whispers. Each keeps its own draft. If you’ve scrolled back, detaching preserves the unread count.
 
 Battle.net replies use the current native account name token. When reopening saved history, Sunder matches the full BattleTag against the current friends list and waits for a resolvable recipient. The saved identity stays tied to the full BattleTag across sessions.
 
@@ -171,3 +175,5 @@ Search ignores case. Enter several words to match all of them, or use quotes aro
 All history also recognizes matching journal and archived room entries when one wraps the sender in brackets or uses the native whisper prefix. Matching uses the precise receipt time, message body and channel or whisper direction, with sender or peer identity. Each journal entry accounts for one archive occurrence. Genuine repeats remain searchable. This comparison runs when searching existing history and leaves saved transcripts intact.
 
 Use the arrows to browse pages without restarting the search. The search window uses Sunder's shared surface, movement, resize grip and scrollbar. It cancels old searches when the query, scope or window changes.
+
+If switching, copying, resetting or importing a profile changes which phrases you hide, Sunder runs the query again from page one. An untouched message copy closes so it no longer shows old results. Edited copies, selected names and web addresses stay open.

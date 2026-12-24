@@ -10,6 +10,9 @@ Automatic width starts at 130 UI units and includes an adjustment for larger tex
 
 ## Settings, rooms and utility windows
 
+- Windows, Visibility and Ellesmere Edit UI use the same slot order for detached native tabs. If you have two tabs called Ore, **Detached: Ore (2)** refers to the same tab in each list. If an existing name already includes that suffix, the next duplicate skips it. These numbers are display hints. Settings stay attached to the original windows.
+- Hold the pointer over the title or its count to see what you can do. A locked title no longer advertises dragging. The tooltip changes when Party becomes Raid or when a room is minimized. A compact **99+** still shows the full unread count on hover. Refreshing the tooltip leaves the pulse and read state alone.
+- WindowManager reserves existing names before offering a list of destinations. For example, a **Trade** board can appear alongside **Whispers: Trade**, **Whisper group: Trade** and **Detached: Trade**. A second group with the same name gets **(2)** unless that suffix already belongs to a typed name. A group named Trade (2) is labeled **Whisper group: Trade (2)**. An unrelated group can keep its short name when you detach a matching native tab. The new tab gets the **Detached** prefix. The stored name, destination ID, order of saved groups and sizing rules stay intact.
 - `Features.lua` defines the Sunder settings tree. Ellesmere Edit UI element links use the registered `preSelectFn` to open the relevant page through `Config:OpenSettings`. The minimap's **Chat windows** submenu offers bulk visibility, size and layout editing. The command reads **Finish editing layout** while editing.
 - `RosterRoom:RoomOpenOption` and `CollapseOption` expose room actions and saved collapse direction without constructing a window on page load. `OpenNativeRoom` checks the next slot before the native allocator clears filters. A proposed General or Combat Log slot is left alone.
 - `WindowManager:AddRoomMenuActions` uses the owning room's position lock and current size state. Person rows reserve the unread count on the name line. The second line can use the full width up to the pin and star. A pressed control must still belong to the same person when released.
@@ -31,7 +34,7 @@ WindowManager owns surfaces, action feedback, semantic window commands, native a
 
 ## Commands and visual meanings
 
-**Window menu** is the three-line control on every chat window. Choose **Window settings**, **Match size…**, **Copy size to…** or **Lock position and size**. A filled lock replaces Close on a locked window. Click it to unlock. The menu keeps the same lock state, and offers room-specific actions when available.
+**Window menu** is the three-line control on every chat window. Choose **Window settings**, **Match size…**, **Copy size to…** or **Lock position and size**. A filled lock replaces Close on a locked window. Click it to unlock. The menu keeps the same lock state, and offers room-specific actions when available. A Whisper group that shares a window name appears with a **Whisper group** prefix in the window choices. Your saved names and sizes stay the same.
 
 - **General** shows search, the menu and one chevron. The arrow collapses toward the chosen edge and points back to restore. Choose **Arrange window** to maximize, restore size or collapse toward either edge. Double-click the active General tab to toggle maximize.
 - **Detached tabs** add **Return to General**. Close follows the native tab rules. Combat Log and other built-in tabs cannot be closed here. Native filters and tab menus remain available.
@@ -286,6 +289,8 @@ Detached editor containment (2026-11-17): native detached roots declare contains
 
 WindowManager:RegisterTranscriptKeys owns one event-driven keyboard router shared by native renderers and read-only transcripts. Page Up/Down pages the visible transcript under the pointer (then remembers that target until hidden); input fields and combat retain their keys. Ctrl+F in that context opens Sunder's shared **All history** search. `/sunder search` opens the same view without a transcript target. Search results page separately from the live transcript. No idle OnUpdate driver is installed.
 
+If you change which phrases Sunder hides, an untouched copy of chat or search results closes. Open a fresh copy to use the new filter. Any edits in the copy window stay intact, and the separate web address popup stays open.
+
 SlidingMessageFrameLayout:RevealScrollHistory is the common reveal/fade-cancellation path for wheel and rail pointer navigation. A scrollbar offset change must not leave retained rows hidden by their fade timers. Passive tracks remain noninteractive when all content fits.
 
 Native input bridge (2026-11-17): ConfigureNativeLayout and UIManager refresh disable click, motion and wheel input on the stock ScrollBar, Track, Thumb, stepper arrows and ScrollToBottomButton. Disabling/alpha-hiding the native parent alone does not retire independently interactive children. Combat Log native filters remain active. Native PageUp/PageDown methods post-hook into the same WindowManager:PageActiveTranscript route; pooled release removes both hooks. The keyboard receiver has explicit full-screen bounds/display strata and no mouse capture. Target priority is hovered transcript, visible remembered transcript, then native selected chat. This supplements native binding dispatch without replacing global input functions.
@@ -296,6 +301,8 @@ Main/native minimum-height correction (2026-11-17): RegisterNativeSurface now de
 Rollback note (2026-11-17): the native-Slider/editor-activation revision was withdrawn after a live user report of widespread breakage. Current rails retain the prior Frame-based implementation; no claim is made that Combat Log pointer interaction is resolved. The last deployment was restored from its pre-change backup.
 
 ## Native Combat Log content adapter
+
+Hover over a shortened Combat Log filter label to read its full name.
 
 `NativeCombatLog.lua` hosts supported native ChatFrame2 content; UIManager chooses it before acquiring a SlidingMessageFrame pool. Combat Log has one native history and scroll offset, no Sunder MessageLine pool, paging post-hook or independent pixel offset. Ordinary conversations retain SlidingMessageFrame. Unsupported native implementations retain the established fallback; this is not a claim of additional client compatibility.
 

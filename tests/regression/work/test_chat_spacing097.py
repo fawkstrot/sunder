@@ -1472,8 +1472,18 @@ native.count=80;native:Display();assert(adapter.scrollRail.thumb:IsShown())
 native:Hide();assert(not adapter:IsShown() and not adapter.scrollRail:IsShown())
 native:Show();assert(adapter:IsShown() and native.nativeShows==1,"native OnShow replaced or replayed")
 -- Return to main, then detach again: no ancestor cycle or stale shell visibility.
-native.isDocked=true;ui:RefreshChatFrameLayout(native);native:Display()
+-- FCF_DockFrame sets isDocked and points before UIManager moves the adapter.
+native.isDocked=true
+native:SetPoint("TOPLEFT",UIParent,"TOPLEFT",33,-44)
+assert(native.points.TOPLEFT.relative==UIParent,"native dock hook anchored back to its own dependent shell")
+ui:RefreshChatFrameLayout(native);native:Display()
 assert(not root:IsShown() and adapter:GetParent()==ui.container)
+assert(adapter.points.TOPLEFT.relative==ui.container and native.visibleLines[1].points.BOTTOMLEFT.relative==adapter.viewport)
+local mark=native.MarkLayoutDirty
+function native:MarkLayoutDirty()error("injected layout failure")end
+local ok,err=pcall(adapter.RefreshLayoutGeometry,adapter)
+assert(not ok and err:find("injected layout failure") and not adapter.applyingLayout,"layout error swallowed or guard stranded")
+native.MarkLayoutDirty=mark
 assert(native:GetParent()==UIParent)
 native:SetPoint("TOPLEFT",UIParent,"TOPLEFT",999,-999)
 assert(native.points.TOPLEFT.relative==ui.container,"native dock refresh displaced hosted content")
@@ -1634,6 +1644,49 @@ assert(bar.unread:GetText()=="99+" and bar.unread.role=="windowTitleFont" and se
  "narrow count lost title typography or compact total")
 assert(bar.unread:GetWidth()>=Core.Components.WindowManager:TextWidth(bar.unread,"99+",17))
 assert(unread:GetFontString():GetWidth()+5+bar.unread:GetWidth()<=unread:GetWidth())
+do
+ local function change(n)
+  lines={}
+  W.records[frame].unread=n
+  W:RefreshPeopleFilterCounts()
+ end
+ change(0)
+ unread:GetScript("OnEnter")(unread)
+ assert(lines[2]=="0 unread messages")
+ change(3)
+ assert(lines[2]=="3 unread messages" and bar.unread:GetText()=="3","hovered count lagged behind the filter")
+ change(3);assert(#lines==0,"unchanged filter rebuilt tooltip")
+ change(0);assert(lines[2]=="0 unread messages")
+ GameTooltip:Hide()
+ change(2);assert(#lines==0 and not GameTooltip:IsShown(),"filter reopened hidden tooltip")
+ GameTooltip:SetOwner(bar.buttons[1],"ANCHOR_TOP");GameTooltip:Show()
+ change(4);assert(#lines==0 and GameTooltip:IsOwned(bar.buttons[1]),"filter stole another tooltip")
+ unread:GetScript("OnLeave")(unread)
+ GameTooltip:Hide()
+ change(147);assert(#lines==0)
+end
+do
+ local manager=Core.Components.WindowManager
+ local owner=CreateFrame("Frame",nil,W.hub)
+ local renders=0
+ local function render(b) assert(b==owner); renders=renders+1 end
+ GameTooltip:SetOwner(owner,"ANCHOR_TOP"); GameTooltip:Show()
+ manager:RefreshOwnedTooltip(owner,render)
+ assert(renders==1 and GameTooltip:IsOwned(owner))
+ manager:HideOwnedTooltip(unread)
+ assert(GameTooltip:IsShown() and GameTooltip:IsOwned(owner),"unrelated control hid someone's hint")
+ manager:RefreshOwnedTooltip(unread,render)
+ assert(renders==1,"unrelated control stole the hint")
+ owner:Hide()
+ manager:RefreshOwnedTooltip(owner,render)
+ assert(not GameTooltip:IsShown() and renders==1,"hidden control left a hint behind")
+ owner:Show()
+ manager:RefreshOwnedTooltip(owner,render)
+ assert(renders==1,"resumed content reopened dismissed hint")
+ GameTooltip:SetOwner(owner,"ANCHOR_TOP"); GameTooltip:Show()
+ manager:HideOwnedTooltip(owner)
+ assert(not GameTooltip:IsShown())
+end
 local row=W.hubTabs[frame]
 check(row,"memberListFont",16,member)
 Core.db.char.whisperFavorites={["saved last"]="Saved Last"}
@@ -1646,12 +1699,46 @@ check(row,"windowTitleFont",17,title)
 local label=row:GetFontString()
 local three=label:GetWidth()
 assert(row.unread:GetText()=="99+" and row.unread:IsShown())
+do
+ local reads=0
+ function label:GetUnboundedStringWidth()
+  reads=reads+1
+  return #self:GetText()*(three+2)/#"Fenn Last"
+ end
+ local glow=row.unread.unreadTitleGlow
+ W:UpdateBadges()
+ assert(label:GetText():sub(-3)=="…" and label:GetUnboundedStringWidth()<=three,"strip name clipped before 99+")
+ assert(row.lastLabel=="Fenn Last" and W.records[frame]==row.pinRecord)
+ lines={};row:GetScript("OnEnter")(row);row:GetScript("OnLeave")(row)
+ assert(lines[1]:find("Fenn Last",1,true),"missing full strip name on hover")
+ reads=0;W:UpdateBadges()
+ assert(reads==0 and row.unread.unreadTitleGlow==glow,"unchanged strip was remeasured or replaced its glow")
+end
 W.records[frame].unread=1;W:UpdateBadges()
 local one=label:GetWidth()
 assert(one>three,"single digit still reserved space for 99+")
 W.records[frame].unread=0;W:UpdateBadges()
 assert(not row.unread:IsShown() and label:GetWidth()>one,"read tab did not return badge space to the name")
+assert(label:GetText()=="Fenn Last","read strip did not recover full name")
+W.records[frame].unread=147;W:UpdateBadges()
+assert(label:GetText():sub(-3)=="…" and row.unread:GetText()=="99+","badge return did not refit strip name")
+W.records[frame].unread=0;W:UpdateBadges()
 assert(label.points.LEFT.x+label:GetWidth()<=row:GetWidth()-4)
+do
+ local other=conversation("SecondRoom","Rin")
+ W:OnWindowOpened(other);W:MoveToWorkspace(other,"messages");W:OpenMessages();W:UpdateBadges()
+ local tab=W.hubTabs[other]
+ lines={};tab:GetScript("OnEnter")(tab)
+ assert(lines[1]:find("Rin",1,true) and GameTooltip:IsOwned(tab))
+ lines={}
+ W.whisperNames=W.whisperNames or {}
+ W.whisperNames.rin="Rin Brightflower"
+ W:UpdateBadges()
+ assert(tab.lastLabel=="Rin Brightflower")
+ assert(lines[1] and lines[1]:find(tab.lastLabel,1,true),"open tooltip lost a new surname")
+ lines={};W:UpdateBadges();assert(#lines==0,"stable name rebuilt tooltip")
+ tab:GetScript("OnLeave")(tab)
+end
 W:ShowConversationPicker(false,W.conversationNavigation.all)
 check(W.conversationPicker.rows[1],"memberListFont",16,member)
 profile.memberListFontSize=18;W:RefreshHubStyle()
@@ -1667,4 +1754,109 @@ check(W.previewTabs[1],"memberListFont",16,member)
 check(W.peopleFilters.buttons[1],"windowTitleFont",17,title)
 cfg.conversationLayout="tabs";W:RefreshHubStyle()
 check(W.previewTabs[1],"windowTitleFont",17,title)
+local sample=W.previewTabs[1]
+local previewLabel=sample:GetFontString()
+function previewLabel:GetUnboundedStringWidth()return #self:GetText()*15 end
+local person=sample.previewBound
+local original=person.name
+for _,name in ipairs({"Elowen Summersong","Ren","Tala Whiteriver",original})do
+ person.name=name;W:UpdatePreviewBadges()
+ assert(sample.previewBound==person and sample.lastPreviewLabel==name)
+ assert(previewLabel:GetUnboundedStringWidth()<=previewLabel:GetWidth() and
+   (#name*15>previewLabel:GetWidth() and previewLabel:GetText():sub(-3)=="…" or previewLabel:GetText()==name),
+   "reused preview strip lost its current name")
+end
+do
+ local tab=W.previewTabs[2]
+ lines={};tab:GetScript("OnEnter")(tab)
+ local previous=tab.previewBound
+ assert(lines[1]:find(previous.name,1,true))
+ lines={}
+ W:PreviewAction("Pin",previous)
+ assert(tab.previewBound~=previous and tab:IsVisible() and GameTooltip:IsOwned(tab))
+ assert(lines[1] and lines[1]:find(tab.previewBound.name,1,true),"held tooltip still names the old sample")
+ lines={};W:UpdatePreviewBadges();assert(#lines==0,"unchanged sample repainted help")
+ GameTooltip:Hide()
+ W:PreviewAction("Pin",W.previewTabs[3].previewBound)
+ assert(#lines==0 and not GameTooltip:IsShown(),"reopened a dismissed tip")
+ GameTooltip:SetOwner(row,"ANCHOR_TOP");GameTooltip:Show()
+ W:PreviewAction("Pin",W.previewTabs[4].previewBound)
+ assert(#lines==0 and GameTooltip:IsOwned(row),"refresh took another owner's tooltip")
+ GameTooltip:Hide()
+end
+""")
+
+# Native title hints follow the owning window's position lock.
+lua = create_whispers()
+lua.globals().tabMixin = lua.execute(
+    root.joinpath('Components/ChatTab.lua').read_text(encoding='utf-8') + '\nreturn ChatTabMixin',
+    'Sunder', lua.globals().vars)
+lua.execute("""
+local wm=Core.Components.WindowManager
+Core.db.profile.chatTabTooltips=true
+local dock={windowControls={},UpdateTabOrder=function()end}
+local lines,shows={},0
+function GameTooltip:SetText(title)lines={title};shows=shows+1 end
+function GameTooltip:AddLine(line)lines[#lines+1]=line end
+ChatFrame1=CreateFrame("Frame","ChatFrame1",UIParent)
+ChatFrame2=CreateFrame("Frame","ChatFrame2",UIParent)
+local function check(frame,docked,title,drag)
+ frame.isDocked=docked
+ local tab=CreateFrame("Button",frame:GetName().."Tab",UIParent)
+ for k,v in pairs(tabMixin)do tab[k]=v end
+ tab.sunderHooks={hooks={},IsHooked=function()return true end}
+ tab.Text=tab:CreateFontString();tab.Text:SetText(title)
+ function tab:UpdateTitleDecoration()end
+ function tab:StyleTabText()end
+ function tab:GetLayoutWidth()return 100,80 end
+ tab:Init({chatFrame=frame},dock)
+ local cfg=wm:Settings(docked and "main" or frame:GetName())
+ wm:Settings("main").movementLocked=not docked
+ cfg.movementLocked=true
+ tab:GetScript("OnEnter")(tab)
+ assert(table.concat(lines,"|")==title.."|Click to select|Shift-click to copy|Right-click for chat options",
+    title.." locked hint: "..table.concat(lines,"|"))
+ if docked then
+  cfg.movementLocked=false;tab:UpdateVisualState()
+ else
+  local header={tab=tab,StopWindowDrag=function()end}
+  ui.state.windows[frame:GetName()]={chatFrame=frame,active=true,tab=tab,detachedLayout={dock=header,container=frame}}
+  assert(wm:SetWindowLocked(frame:GetName(),false))
+ end
+ assert(lines[3]==drag,"missing available drag on "..title)
+ local protected=true
+ function frame:IsProtected()return protected end
+ wm:RegisterChatOpacity(frame,frame:GetName())
+ local events=wm.chatOpacityEvents
+ local function fight(active)
+  combat=active
+  events:GetScript("OnEvent")(events,active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+ end
+ fight(true)
+ assert(GameTooltip:IsOwned(tab) and GameTooltip:IsShown() and (lines[3]==drag)==docked,"protected detached drag hint stayed active")
+ fight(false)
+ assert(lines[3]==drag,"available native drag missing after combat")
+ protected=false
+ fight(true)
+ assert(lines[3]==drag,"combat hid available drag")
+ fight(false)
+ tab.Text:SetText("Renamed");tab:UpdateTextLayout()
+ assert(lines[1]=="Renamed","held hint kept previous title")
+ local count=shows
+ tab:UpdateVisualState();tab:UpdateTextLayout()
+ assert(shows==count,"unchanged tab repainted tooltip")
+ GameTooltip:Hide();cfg.movementLocked=true;tab:UpdateVisualState()
+ assert(shows==count and not GameTooltip:IsShown())
+ GameTooltip:SetOwner(UIParent);GameTooltip:Show()
+ tab.Text:SetText("Other");tab:UpdateTextLayout()
+ assert(shows==count and GameTooltip:IsOwned(UIParent))
+ GameTooltip:Hide()
+ Core.db.profile.chatTabTooltips=false
+ tab:GetScript("OnEnter")(tab);tab:UpdateVisualState()
+ assert(shows==count and not GameTooltip:IsShown(),"disabled hints reopened")
+ Core.db.profile.chatTabTooltips=true
+end
+check(ChatFrame1,true,"General","Drag to move this window")
+check(ChatFrame2,true,"Combat Log","Drag to reorder")
+check(ChatFrame2,false,"Detached","Drag to move this window")
 """)

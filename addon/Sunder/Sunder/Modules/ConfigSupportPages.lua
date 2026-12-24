@@ -340,7 +340,7 @@ local function getAboutOptions()
     layout={type="description", fontSize="medium", order=2,
       name="Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."},
     matching={type="description", fontSize="medium", order=3,
-      name="To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."},
+      name="In Window settings, choose Match size and select a source window. Choose Copy once for a single change, or keep the size in sync to follow later changes."},
     practice=link("Try sample chat", "practice", 4),
     troubleshoot=link("Check chat integrations", "compatibility", 5),
     release={type="header", name="About Sunder", order=6},

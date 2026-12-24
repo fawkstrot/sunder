@@ -22,6 +22,106 @@ registerEditShortcut(EllesmereUI)
 eui:RefreshEditElements()
 local link=assert(registry.Sunder_ChatFrame3.elementOptions,"late plugin registration lost options link")
 checkEditShortcut(link,"windows","ChatFrame3")
+-- Edit UI lists all active movers together. Qualify names only for display.
+do
+ local wm=Core.Components.WindowManager
+ local rooms,oldName,oldTab=wm.chatRooms,W:HubSettings().name,ChatFrame3Tab
+ local trade={editKey="Sunder_Trade",roomSettings="trade",CanEditRoom=function()return true end}
+ trade.room={roomController=trade,hub=CreateFrame("Frame",nil,UIParent),WorkspaceName=function()return "Trade"end,
+   HubSettings=function()return {}end}
+ ChatFrame3Tab={Text={GetText=function()return "Trade"end}}
+ local native,primary=registry.Sunder_ChatFrame3,registry.Sunder_Whispers_messages
+ W:RenameWorkspace("Trade")
+ local first,second=W:CreateWorkspace("Trade"),W:CreateWorkspace("trade")
+ wm.chatRooms={trade=trade}
+ local oldInfo,oldExtra=FCF_GetChatWindowInfo,ChatFrame8Tab
+ ui.state.windows.ChatFrame8=slot(8)
+ ChatFrame8Tab=ChatFrame3Tab
+ FCF_GetChatWindowInfo=function(id)
+   if id==8 then return "Trade",12,1,1,1,false,true end
+   return oldInfo(id)
+ end
+ eui:RefreshEditElements()
+ assert(registry.Sunder_Trade.label=="Trade" and native.label=="Detached: Trade" and primary.label=="Whispers: Trade",
+   "Edit UI conflated Trade, renamed Whispers and detached chat")
+ local extra=registry.Sunder_ChatFrame8
+ assert(extra.label=="Detached: Trade (2)" and extra.getFrame()==ui.state.windows.ChatFrame8.chatFrame)
+ local a,b=registry["Sunder_Whispers_"..first.hostId],registry["Sunder_Whispers_"..second.hostId]
+ assert(a.label=="Whisper group: Trade" and b.label=="Whisper group: trade (2)" and a.getFrame()==first.hub and b.getFrame()==second.hub)
+ assert(first:WorkspaceName()=="Trade" and second:WorkspaceName()=="trade" and W:WorkspaceName()=="Trade")
+ wm.chatRooms,W:HubSettings().name,ChatFrame3Tab=rooms,oldName,oldTab
+ ui.state.windows.ChatFrame8,FCF_GetChatWindowInfo,ChatFrame8Tab=nil,oldInfo,oldExtra
+ local preview=W.PreviewSettingsChanged
+ W.PreviewSettingsChanged=preview or function()end
+ W:RemoveWorkspace(first.hostId);W:RemoveWorkspace(second.hostId)
+ W.PreviewSettingsChanged=preview
+ eui:RefreshEditElements()
+ assert(registry.Sunder_ChatFrame3==native and registry.Sunder_Whispers_messages==primary and primary.label==W:WorkspaceName())
+end
+-- A saved group can have no shell after login, or a hidden mover while
+-- docked. Neither state gives its name to a different edit target.
+do
+ local wm,groups=Core.Components.WindowManager,Core.db.char.messageWorkspaces
+ local oldInfo,oldTab=FCF_GetChatWindowInfo,ChatFrame3Tab
+ local title="Mining"
+ ChatFrame3Tab={Text={GetText=function()return title end}}
+ FCF_GetChatWindowInfo=function(id)
+   if id==3 then return title,12,1,1,1,false,true end
+   return oldInfo(id)
+ end
+ for i,name in ipairs({"Ore","ore","Ore (2)"}) do
+   local id="group"..(i+5)
+   assert(not groups[id])
+   groups[id]={name=name,hubWidth=540,hubHeight=340,hubPoint="CENTER",hubX=40*i,hubY=30}
+ end
+ local second=W:GetWorkspace("group7")
+ second:OpenMessages()
+ local native=registry.Sunder_ChatFrame3
+ local mover,conflicts=nil,{}
+ local function checkOwners()
+   eui:RefreshEditElements()
+   mover=mover or assert(registry.Sunder_Whispers_group7)
+   assert(registry.Sunder_Whispers_group7==mover and registry.Sunder_ChatFrame3==native)
+   local windows=wm:SizeWindows()
+   local visible={}
+   for key,element in pairs(registry) do
+     if not element.isHidden() then
+       local caption=element.label:lower()
+       assert(not visible[caption],"Duplicate Edit UI label: "..element.label)
+       visible[caption]=key
+     end
+   end
+   for id,element in pairs({group7=mover,ChatFrame3=native}) do
+     local win=assert(wm:SizeWindow(id,windows))
+     assert(element.getFrame()==win.frame and win.frame and not element.isHidden())
+     for _,other in ipairs(windows) do
+       if other.id~=id and other.name:lower()==element.label:lower() then
+         conflicts[#conflicts+1]="Edit UI "..id.." uses Windows label for "..other.id..": "..element.label.." (tab "..title..")"
+       end
+     end
+   end
+ end
+ checkOwners()
+ assert(not registry.Sunder_Whispers_group6,"enumeration opened a saved sibling")
+ local first=W:GetWorkspace("group6")
+ first:OpenMessages()
+ checkOwners()
+ first.inMain=true
+ for _,alias in ipairs({"Mining","Ore","Ore (2)","Whisper group: Ore","Detached: Ore","General","Chat","Whispers"}) do
+   title=alias
+   checkOwners()
+   assert(registry.Sunder_Whispers_group6.isHidden())
+ end
+ first.inMain=nil
+ checkOwners()
+ local preview=W.PreviewSettingsChanged
+ W.PreviewSettingsChanged=preview or function()end
+ for _,id in ipairs({"group6","group7","group8"}) do W:RemoveWorkspace(id) end
+ W.PreviewSettingsChanged=preview
+ FCF_GetChatWindowInfo,ChatFrame3Tab=oldInfo,oldTab
+ eui:RefreshEditElements()
+ assert(#conflicts==0,table.concat(conflicts,", "))
+end
 assert(not next(EllesmereUI._ELEMENT_SETTINGS_MAP),"private settings map was changed")
 open=false;eui:RefreshEditElements()
 assert(not registry.Sunder_ChatFrame3 and not EllesmereUI._ELEMENT_SETTINGS_MAP.Sunder_ChatFrame3,"closed slot left a mover")
@@ -347,5 +447,24 @@ title, configured, frame.name = "Trade & cities", "Trade", "Old tab name"
 check("Trade & cities", "Trade")
 title, configured = nil, nil
 check("Old tab name")
+local sibling={GetName=function() return "ChatFrame7" end, SetClampedToScreen=function() end}
+modules.UIManager.state.windows[2]={active=true,chatFrame=sibling,detachedLayout={}}
+title,configured="Ore","Ore"
+ChatFrame7Tab={Text={GetText=function() return title end}}
+for _,name in ipairs({"Ore","Detached: Ore","Ore (2)","Mining"}) do
+  if name=="Mining" then ChatFrame7Tab,ChatFrame9Tab=nil,nil end
+  title,configured=name,name
+  modules.Ellesmere:RefreshEditElements()
+  local labels=options.args.chat.args.visibility.args.windows.values()
+  local manager=core.Components.WindowManager
+  for _,target in ipairs({frame,sibling}) do
+    local slot=target:GetName()
+    local mover=movers["Sunder_"..slot]
+    local win=manager:SizeWindow(slot)
+    assert(mover.getFrame()==target and win.frame==target)
+    assert(mover.label==labels[win.opacityID] and mover.label==win.name,mover.label.." vs "..labels[win.opacityID])
+  end
+  assert(movers.Sunder_ChatFrame7.label~=movers.Sunder_ChatFrame9.label)
+end
 """)
 print('Native window labels passed for copy, search, opacity and Edit UI with stable slot keys.')

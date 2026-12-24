@@ -105,7 +105,7 @@ function CreateFrame(kind, name, parent, template)
   return f
 end
 UIParent = CreateFrame("Frame"); UIParent:SetSize(1600, 1000)
-local modules = {Fonts = {ApplyLabel = noop}, StunMeters = {}}
+local modules = {Fonts = {ApplyLabel = function(_, label, size) label.size = size end}, StunMeters = {}}
 local background = {r = .04, g = .04, b = .05, a = .9}
 Core = {Components = {}, db = {profile = {windowFrameStyle = "current"}}, defaults = {profile = {headerBackgroundColor = background}}}
 function Core:GetModule(name) return modules[name] end
@@ -170,6 +170,43 @@ assert(first.fill.color[1] > .6 and first.fill.color[1] > first.fill.color[3], "
 assert(second.fill.color[3] > .6 and second.fill.color[3] > second.fill.color[1], "Other fill should read as blue")
 assert(first.name.point[5] == 0 and first.detail:IsShown() and first.detail.point[5] == 0)
 assert(first.detail.point[1] == "RIGHT" and not first.detail.value:find("Training", 1, true))
+assert(first.detail.size == 12 and first.name.size == 14, "Readable inline caption below the spell size")
+assert(second.detail.value == "Other · Target" and focus.detail.value == "Other · Focus")
+-- Readable live auras can lack both sourceUnit and ownership data.
+local unknown = {aura("Kidney Shot", "target", "unknown", 53), aura("Sap", "focus", "unknown", 53)}
+for _, style in ipairs({"compact", "framed"}) do
+  for _, dimensions in ipairs({{270, 18, 13}, {205, 38, 20}, {380, 18, 13}}) do
+    local width, height, size = unpack(dimensions)
+    view:Render(unknown, {width = width, barHeight = height, barStyle = style, fontSize = size, trackFocus = true}, "live")
+    for i, unit in ipairs({"Target", "Focus"}) do
+      local caption = view.rows[i].detail
+      assert(caption:IsShown() and caption.value:find(unit, 1, true))
+      if width == 380 then assert(caption.value == "Unknown caster · " .. unit) end
+      assert(caption.value == unit or caption.width >= 12 * caption.size,
+        caption.value .. " risks clipping the unit at width " .. caption.width .. " and font " .. caption.size)
+    end
+  end
+end
+for _, style in ipairs({"compact", "framed"}) do
+  settings.barStyle, settings.barHeight = style, 18
+  view:Render(rows, settings, "preview")
+  assert(focus.detail.value == "Other · Focus", "Keep both labels when there is space")
+  settings.width, settings.fontSize = 160, 20
+  view:Render(rows, settings, "preview")
+  assert(first.detail.value == "Target" and focus.detail.value == "Focus")
+  local nameRight = settings.width + first.name.points.RIGHT[4]
+  local detailRight = settings.width + first.detail.point[4]
+  assert(nameRight - first.name.points.LEFT[4] >= 40)
+  assert(nameRight + 4 <= detailRight - first.detail.width and first.detail.width >= first.detail.size * 3.5)
+  assert(detailRight < settings.width + first.clock.point[4] - first.clock.width)
+  assert(first.clock.value == "2.0" and first.clock.width >= first.clock.size * 2.9)
+  settings.showUnit = false
+  view:Render(rows, settings, "preview")
+  assert(first.detail.value == "You" and second.detail.value == "Other")
+  settings.width, settings.fontSize, settings.showUnit = 270, nil, nil
+end
+settings.barStyle, settings.barHeight = nil, nil
+view:Render(rows, settings, "preview")
 assert(first.spark.point[2] == first.bar and first.spark.point[3] == "LEFT")
 assert(math.abs(first.spark.point[4] - first.bar:GetWidth() / 2) < .01, "Preview spark should reach the visible fill edge")
 now = 51
@@ -237,6 +274,8 @@ assert(container.groups.player.filter == "HARMFUL|CROWD_CONTROL|PLAYER")
 assert(container.groups.other.filter == "HARMFUL|CROWD_CONTROL|!PLAYER")
 assert(view.native.focus.container.point[4] == 278)
 local nativeRow = view.native.target.groups.player.rows[1]
+assert(nativeRow.detail.size == 12 and nativeRow.detail.value == "You · Target")
+assert(view.native.focus.groups.other.rows[1].detail.value == "Other · Focus")
 local binding = assert(nativeRow.frame.clockOptions.binding, "Bind a native formatter for the readable countdown")
 local rules = binding.formatter.breakpoints
 assert(binding.updateInterval == .1 and rules[1].threshold == 0 and rules[1].step == .1 and rules[1].format == "%.1f")
@@ -248,11 +287,61 @@ settings.showSpark = false
 view:Render({}, settings, "live", specs)
 assert(view.native.target.groups.player.rows[1] == nativeRow and not nativeRow.spark:IsShown())
 settings.showSpark = true
+local function assertTall(row, unit)
+  local left, right = row.name.points.LEFT[4], settings.width + row.name.points.RIGHT[4]
+  assert(right - left >= row.name.size * 6.2, "reserve room for Kidney Shot")
+  assert(row.clock.width >= row.clock.size * 2.9 and right < settings.width + row.clock.point[4] - row.clock.width)
+  local caption = row.detail
+  assert(caption:IsShown() and caption.size >= 10 and caption.width >= caption.size * 3.6)
+  assert(row.name.size >= caption.size and row.name.size + caption.size + 3 <= settings.barHeight)
+  if caption.value ~= unit then
+    assert(caption.value:match(" · " .. unit .. "$") and caption.width >= caption.size * 7.5)
+  end
+  assert(caption.point[4] + caption.width <= right and caption.point[5] < 0)
+  if row.caster then
+    assert(row.casterFrame:IsShown() and row.caster.points.LEFT[4] >= caption.point[4] + caption.width + 4)
+    assert(right - row.caster.points.LEFT[4] >= 34 and row.caster.points.RIGHT[4] == row.name.points.RIGHT[4])
+  end
+end
+settings.width = 160
+for _, style in ipairs({"framed", "compact"}) do
+  settings.barStyle = style
+  for height = style == "framed" and 30 or 23, 38 do
+    settings.barHeight = height
+    for _, size in ipairs({13, 20}) do
+      settings.fontSize = size
+      view:Render(rows, settings, "preview")
+      assertTall(first, "Target"); assertTall(focus, "Focus")
+      view:Render({}, settings, "live", specs)
+      assertTall(view.native.target.groups.other.rows[1], "Target")
+      assertTall(view.native.focus.groups.player.rows[1], "Focus")
+    end
+  end
+end
+C_AuraContainerUtil = {ProcessCustomAuraButtonCasterNameOptions = function() end}
+settings.barStyle = "framed"
 settings.colorMode = "accent"
 specs.target.serial = 2
 view:Render({}, settings, "live", specs)
 assert(container.groups.all.enabled and not container.groups.player.enabled and not container.groups.other.enabled)
 assert(container.groups.all.filter == "HARMFUL|CROWD_CONTROL" and container.updates == 1)
+local casterRow = view.native.target.groups.all.rows[1]
+assert(casterRow.caster)
+for height = 30, 38 do
+  settings.barHeight = height
+  for _, size in ipairs({13, 20}) do
+    settings.fontSize = size
+    view:Render({}, settings, "live", specs)
+    assertTall(casterRow, "Target"); assertTall(view.native.focus.groups.all.rows[1], "Focus")
+  end
+end
+settings.showSource = false
+view:Render({}, settings, "live", specs)
+assert(not casterRow.casterFrame:IsShown() and casterRow.detail.value == "Target")
+settings.width, settings.fontSize, settings.showSource = 270, nil, nil
+view:Render({}, settings, "live", specs)
+assert(casterRow.casterFrame:IsShown() and casterRow.detail.value == "Target")
+settings.barHeight = 24
 settings.onlyMine = true
 specs.target.filter, specs.focus.filter = "HARMFUL|CROWD_CONTROL|PLAYER", "HARMFUL|CROWD_CONTROL|PLAYER"
 view:Render({}, settings, "live", specs)

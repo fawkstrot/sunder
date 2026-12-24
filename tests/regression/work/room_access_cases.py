@@ -385,7 +385,7 @@ do
   G.room=guild
   G:OnGuildMessage("Test Guild Member")
   local unread=menu().Guild
-  assert(unread.state=="Minimized" and unread.label:find("1 unread messages",1,true))
+  assert(unread.state=="Minimized" and unread.label:match("1 unread message$"),unread.label)
   assert(guild.tabMinimized and G.unread==1,"right-click consumed unread instead of opening the menu")
   unread.click()
   active(guild)
@@ -414,6 +414,34 @@ do
   menu().Whispers.click()
   active(W)
   checkMark(W,"whispers")
+  do
+    local savedName=W:HubSettings().name
+    W:RenameWorkspace("Party")
+    local roster=menu()
+    assert(roster.Party and roster["Whispers: Party"] and roster["Whispers: Party"].state=="In main chat")
+    assert(W:WorkspaceName()=="Party" and W.minimizedTab:GetText()=="Whispers: Party",
+      "renaming the primary room hid the distinction between it and Party")
+    roster.Party.click()
+    active(party)
+    menu()["Whispers: Party"].click()
+    active(W)
+    W:RenameWorkspace("General")
+    assert(menu()["Whispers: General"] and W.minimizedTab:GetText()=="Whispers: General")
+    W:RenameWorkspace("Inbox")
+    assert(menu().Inbox and W.minimizedTab:GetText()=="Inbox")
+    local native=ui.dock.nativeTabOffsets
+    local conflict={GetName=function()return "ChatFrameConflict" end,name="Inbox"}
+    ui.dock.nativeTabOffsets={[conflict]=0}
+    wm:RefreshMinimizedTabs()
+    assert(menu()["Whispers: Inbox"] and W.minimizedTab:GetText()=="Whispers: Inbox")
+    conflict.name="Party"
+    wm:RefreshMinimizedTabs()
+    assert(menu()["Party Chat"] and party.minimizedTab:GetText()=="Party Chat")
+    ui.dock.nativeTabOffsets=native
+    W:HubSettings().name=savedName
+    W:UpdateBadges()
+    assert(menu().Whispers and W.minimizedTab:GetText()=="Whispers")
+  end
   assert(guild.minimizedTab.roomMark:IsVisible() and guild.minimizedTab.roomMark.roomGlyph=="guild",
     "switching tabs hid the background Guild symbol")
   menu().Party.click()
@@ -618,7 +646,27 @@ local hints={}
 function GameTooltip:AddLine(line)hints[line]=true end
 W.minimizedTab:GetScript("OnEnter")(W.minimizedTab)
 assert(hints["Click the bubbles for the next unread room."],"the unread tab did not explain how to cycle")
-W.minimizedTab:GetScript("OnLeave")(W.minimizedTab)
+do
+  local events=assert(wm.chatOpacityEvents)
+  local function toggleCombat(active)
+    hints={}
+    combat=active
+    events:GetScript("OnEvent")(events,active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+  end
+  toggleCombat(true)
+  assert(hints["Click the bubbles for the room list."] and not hints["Click the bubbles for the next unread room."],
+    "an unread tab still suggested cycling during combat")
+  toggleCombat(false)
+  assert(hints["Click the bubbles for the next unread room."])
+  W.minimizedTab:GetScript("OnLeave")(W.minimizedTab)
+  shortcut:GetScript("OnEnter")(shortcut)
+  toggleCombat(true)
+  assert(hints["Click for the room list."] and not hints["Click for the next unread room or the room list."])
+  toggleCombat(false)
+  assert(hints["Click for the next unread room or the room list."])
+  shortcut:GetScript("OnLeave")(shortcut)
+  assert(not wm.combatTooltipOwner,"an exited shortcut retained the tooltip watcher")
+end
 guild.hubTitleButton:GetScript("OnEnter")()
 assert(hints["Drag this title onto General to minimize."],"title did not explain the drop target")
 ChatFrame1Tab,GameTooltip.AddLine=oldTitle,oldLine

@@ -37,6 +37,9 @@ end
 Core.defaults.profile.partyChat={enabled=true,autoOpen=true,followRaid=true,rosterShown=true,remember=true}
 Core.Components.InstallRosterRoom(P,{id="party",frameName="SunderPartyRoom",editKey="Sunder_PartyChat",settings="party",showSearch=function(p)return p.raid end,nativeTitle="Party Chat",info=true,infoActionID="Archive",infoTooltip=L("Previous groups"),infoAction=function(p)p:ToggleHistory()end,infoSelected=function(p)return p.historyMode end,nativeGroups={PARTY=true,PARTY_LEADER=true,RAID=true,RAID_LEADER=true,RAID_WARNING=true,INSTANCE_CHAT=true,INSTANCE_CHAT_LEADER=true},title=title,caption=caption,subtitle=subtitle,
   state=state,profile=cfg,scope=function()return P.sessionKey end,historyKey="partyRoomHistory",inputChannel=function(p)return p.channel end,
+  memberHint=function(person,canWhisper)
+    return canWhisper and L("Right-click for actions. Double-click to whisper.") or L("Right-click to copy the name.")
+  end,
   historyTypes={"PARTY","PARTY_LEADER","RAID","RAID_LEADER","RAID_WARNING","INSTANCE_CHAT","INSTANCE_CHAT_LEADER"}})
 function P:IsRoom(frame)return cfg().enabled and frame~=nil and frame==self.frame end
 function P:CanSend()return self.grouped and not self.historyMode and not self.pendingConfigure and self.configuredType==self.channel end
@@ -62,8 +65,26 @@ function P:ToggleMemberPin(member)
   if not pins[member.key]then local count=0;for _ in pairs(pins)do count=count+1 end;if count>=200 then return self:Report(L("You can pin up to 200 group members."))end end
   pins[member.key]=not pins[member.key] or nil;self:FilterRoster(false)
 end
+local function unitName(unit)
+  return text(GetUnitName and GetUnitName(unit,true) or UnitName and UnitName(unit))
+end
+local function unitOnline(unit)
+  local connected=not UnitIsConnected or UnitIsConnected(unit)
+  return safe(connected) and connected==true
+end
 function P:OpenWhisper(member)
-  if member and member.online and member.guildKey==self.sessionKey and not InCombatLockdown()then theme():OpenSavedFavorite({key=member.key,target=member.name})end
+  if not member or not member.online or member.guildKey~=self.sessionKey or InCombatLockdown() then return end
+  if self.leftSinceRefresh or not grouped() then return end
+  -- Menus outlive roster snapshots, and a unit token can change before the next refresh.
+  for _,current in ipairs(self.members or {}) do
+    if current.key==member.key and current.guid==member.guid and current.guildKey==self.sessionKey then
+      local unit=current.unit
+      if not current.online or not unitOnline(unit) or unitName(unit)~=current.name then return end
+      if UnitGUID and (current.guid=="" or text(UnitGUID(unit))~=current.guid) then return end
+      theme():OpenSavedFavorite({key=current.key,target=current.name})
+      return
+    end
+  end
 end
 function P:ShowMemberCard(member)
   -- Selection stays in this room. Hover/context menu expose member details;
@@ -73,7 +94,7 @@ end
 function P:FilterRoster(reset)
   local list={};local query=(self.query or ""):lower()
   for _,member in ipairs(self.members or {})do
-    if query=="" or (member.name.." "..member.rank.." "..member.class):lower():find(query,1,true)then list[#list+1]=member end
+    if query=="" or (member.name.." "..member.rank..(member.online and "" or " · "..L("Offline")).." "..member.class):lower():find(query,1,true)then list[#list+1]=member end
   end
   table.sort(list,function(a,b)
     local wm=Core.Components.WindowManager
@@ -99,19 +120,18 @@ function P:RefreshRoster()
   count=math.min(raid and 40 or 5,math.max(0,count))
   for i=1,count do
     local unit=raid and "raid"..i or i==1 and "player" or "party"..(i-1)
-    local name=GetUnitName and GetUnitName(unit,true) or UnitName and UnitName(unit)
-    name=text(name)
+    local name=unitName(unit)
     if name~=""then
       local class,token;if UnitClass then class,token=UnitClass(unit)end
       local level=UnitLevel and UnitLevel(unit);if not safe(level) or type(level)~="number"or level<1 then level=nil end
       local role=UnitGroupRolesAssigned and text(UnitGroupRolesAssigned(unit)) or ""
       local isLeader=UnitIsGroupLeader and UnitIsGroupLeader(unit)
-      local connected=not UnitIsConnected or UnitIsConnected(unit);connected=safe(connected) and connected==true
+      local connected=unitOnline(unit)
       local status=GetReadyCheckStatus and text(GetReadyCheckStatus(unit))or ""
       if status=="ready"then ready=ready+1 end
       if readyLabels[status] then status=L(readyLabels[status]) end
       local rank=isLeader and (raid and L("Raid leader") or L("Party leader")) or role=="TANK" and L("Tank") or role=="HEALER" and L("Healer") or role=="DAMAGER" and L("Damage") or L("Member")
-      if not connected then rank=rank.." · "..L("Offline")elseif self.readyCheck and status~=""then rank=rank.." · "..status end
+      if connected and self.readyCheck and status~=""then rank=rank.." · "..status end
       if isLeader then leader=name end
       roles[role]=(roles[role]or 0)+1
       if connected then online=online+1 end
@@ -462,7 +482,7 @@ Core:RegisterFeature("partyChat",{name="Party Chat",order=13,buildOptions=functi
       end
       Core.Components.WindowManager:WindowAvailabilityChanged()
     end},
-    clearHistory={type="execute",name="Clear group history",order=9,
+    clearHistory={type="execute",name="Clear group history",order=9,arg="destructive",
       confirm=true,confirmText="Clear all saved group rooms and their current transcript for this character? The separate conversation log is managed through /sunder history.",
       func=function()
         P.historyGeneration=(P.historyGeneration or 0)+1

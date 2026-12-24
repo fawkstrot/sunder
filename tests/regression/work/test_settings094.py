@@ -1,6 +1,6 @@
 import runpy
 
-from work.settings_fixture import enable_inputs, settings_runtime
+from work.settings_fixture import enable_inputs, root, settings_runtime
 from work.appearance_preview_cases import run as run_appearance_preview
 from work.whisper_options_cases import run as run_whisper_options
 from work.disclosure_cases import run as run_disclosure
@@ -23,6 +23,57 @@ run_profiles()
 run_profile_dialogs()
 run_shortcut()
 run_interface_locales()
+
+# A wide name can be clipped by the menu even when IsTruncated returns false.
+lua = settings_runtime()
+enable_inputs(lua)
+lua.execute("""
+local gui=core.Libs.AceGUI
+gui.WidgetRegistry={Dropdown=function() end}
+function gui:RegisterWidgetType(key,constructor) self.WidgetRegistry[key]=constructor end
+gui.WidgetRegistry["Dropdown-Item-Toggle"]=function()
+  local row=makeFrame()
+  function row:GetWidth() return 190 end
+  row:SetScript("OnEnter",function() row.highlight=true end)
+  row:SetScript("OnLeave",function() row.highlight=false end)
+  local label=row:CreateFontString()
+  function label:IsTruncated() return false end
+  return {frame=row,text=label}
+end
+GameTooltip={}
+function GameTooltip:SetOwner(owner) self.owner=owner end
+function GameTooltip:IsOwned(owner) return self.owner==owner end
+function GameTooltip:SetText(name) self.name=name end
+function GameTooltip:Show() self.visible=true end
+function GameTooltip:Hide() self.visible=false end
+core.Components=core.Components or {}
+core.Components.WindowManager={
+  HideOwnedTooltip=function(_,owner) if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
+  TextWidth=function(_,label) return label:GetStringWidth() end,
+}
+""")
+component = "Sunder/Components/OptionText.lua"
+lua.execute((root / component).read_text(encoding="utf-8"), "Sunder", lua.globals().vars, name=component)
+lua.execute("""
+local item=core.Libs.AceGUI.WidgetRegistry[core.OptionChoice]()
+local row=item.frame
+item.text:SetText(string.rep("W",21).."|A")
+row:fire("OnEnter")
+assert(row.highlight and GameTooltip.visible and GameTooltip:IsOwned(row),"Missing full choice on hover")
+assert(GameTooltip.name==string.rep("W",21).."||A")
+row:fire("OnLeave")
+assert(not row.highlight and not GameTooltip.visible)
+row:fire("OnEnter")
+GameTooltip:SetOwner({})
+row:fire("OnHide")
+assert(GameTooltip.visible,"Dismissed another control's tooltip")
+row:fire("OnEnter")
+row:fire("OnHide")
+assert(not GameTooltip.visible)
+item.text:SetText("Default")
+row:fire("OnEnter")
+assert(row.highlight and not GameTooltip.visible,"Reused row showed a stale name")
+""")
 
 lua = settings_runtime()
 lua.execute("""
@@ -81,6 +132,7 @@ for _,id in ipairs({"itemProtection","auctions","fishing","stunMeters"}) do
   local option=options.args[id]
   local section=id=="stunMeters" and option.args.tracking or option
   local reset=assert(section.args.resetFeature,"Missing standalone reset for "..id)
+  assert(reset.arg=="destructive" and reset.dialogControl=="SunderAction")
   local manage=assert(section.args.manageSettings)
   assert(reset.hidden(),"Reset visible before opening maintenance")
   manage.func(nil,true)
@@ -206,6 +258,7 @@ local imported = assert(profileTransfer:Import(exported, defaults)).stunMeters
 assert(imported.spells["408"] == false and imported.categories.stun == false)
 assert(imported.position.x == -120 and imported.position.y == 45)
 local filterReset=filters.categories.args.reset
+assert(filterReset.arg=="destructive" and filterReset.dialogControl=="SunderAction")
 local accepted={}
 assert(filterReset.confirm(accepted))
 filterReset.func(accepted)
@@ -258,6 +311,159 @@ assert(standard.main.type=="toggle" and standard.messages.type=="toggle")
 assert(standard.guild.type=="toggle" and standard.party.type=="toggle")
 assert(windowOptions["workspace:group7"]=="Whisper group: Fixture group")
 assert(not windowOptions["native:ChatFrame2"],"Combat Log is in the idle picker")
+do
+ local info=FCF_GetChatWindowInfo
+ local titles={[4]="Trade (2)",[5]="Trade",[6]="Trade"}
+ for slot in pairs(titles) do
+   local id="ChatFrame"..slot
+   modules.UIManager.state.windows[id]={active=true,detachedLayout={},chatFrame={GetName=function()return id end}}
+ end
+ function FCF_GetChatWindowInfo(slot) return titles[slot],nil,nil,nil,nil,nil,true end
+ char.messageWorkspaces.group8={name="Fixture group"}
+ local choices=windows.values()
+ assert(choices["native:ChatFrame5"]=="Detached: Trade" and choices["native:ChatFrame6"]=="Detached: Trade (3)")
+ assert(choices["workspace:group7"]=="Whisper group: Fixture group" and
+   choices["workspace:group8"]=="Whisper group: Fixture group (2)")
+ windows.set(nil,"native:ChatFrame6",false)
+ assert(windows.get(nil,"native:ChatFrame5") and not windows.get(nil,"native:ChatFrame6") and standard.trade.get())
+ windows.set(nil,"native:ChatFrame6",true)
+ local manager=core.Components.WindowManager
+ local function checkPair(first,second)
+   local labels=windows.values()
+   local seen={}
+   for _,win in ipairs(manager:SizeWindows()) do
+     if win.kind=="native" then
+       assert(not seen[win.name:lower()])
+       seen[win.name:lower()]=win.opacityID
+       assert(labels[win.opacityID]==win.name or labels[win.opacityID]=="Detached: "..win.name,win.id.." has "..win.name.." vs "..labels[win.opacityID])
+     end
+   end
+   assert(seen[first]=="native:ChatFrame5" and seen[second]=="native:ChatFrame6")
+   for _,name in ipairs({first,second}) do
+     local id=seen[name]
+     windows.set(nil,id,false)
+     local target=manager:SizeWindow(id:match("native:(.*)"))
+     assert(target.name:lower()==name and target.frame==modules.UIManager.state.windows[target.id].chatFrame)
+     assert(not windows.get(nil,target.opacityID) and windows.get(nil,seen[name==first and second or first]))
+     windows.set(nil,target.opacityID,true)
+     assert(windows.get(nil,id) and windows.values()[id]==target.name)
+   end
+ end
+ checkPair("detached: trade","detached: trade (3)")
+ assert(manager:SizeWindow("ChatFrame4").name=="Detached: Trade (2)",
+   "the literal suffix looks like a second Trade board")
+ titles[4],titles[5],titles[6]="Detached: Ore (2)","Ore","ore"
+ checkPair("detached: ore","detached: ore (3)")
+ modules.UIManager.state.windows.ChatFrame4=nil
+ checkPair("detached: ore","detached: ore (2)")
+ titles[5],titles[6]="Ore","Detached: Ore"
+ checkPair("detached: ore","detached: ore (2)")
+ titles[7]="Ore (2)"
+ modules.UIManager.state.windows.ChatFrame7={active=true,detachedLayout={},chatFrame={GetName=function()return "ChatFrame7" end}}
+ checkPair("detached: ore","detached: ore (3)")
+ -- A caption may be shorter in one picker, but it must never select a
+ -- different owner in another. Resolve the inspector's opaque keys by click.
+ local inspector=options.args.chat.args.windows.args.inspector.args
+ local groups=options.args.chat.args.whispers.args.workspaces
+ local saved=char.messageWorkspaces
+ local conflicts={}
+ local function compareChoices(native,names)
+   titles=native
+   modules.UIManager.state.windows={}
+   for slot in pairs(native) do
+     local id="ChatFrame"..slot
+     modules.UIManager.state.windows[id]={active=true,detachedLayout={},chatFrame={GetName=function()return id end}}
+   end
+   char.messageWorkspaces={}
+   for i,name in ipairs(names) do char.messageWorkspaces["group"..(6+i)]={name=name,minimizeEdge="BOTTOM"} end
+   modules.Whispers:WorkspaceSettingsChanged()
+   local owners,targets={},{}
+   local function claim(label,id)
+     local previous=owners[label:lower()]
+     if previous and previous~=id then conflicts[#conflicts+1]=label.." selects both "..previous.." and "..id end
+     owners[label:lower()]=id
+   end
+   for id,toggle in pairs(standard) do claim(toggle.name,id) end
+   for key,label in pairs(inspector.target.values()) do
+     if key~="" then
+       inspector.target.set(nil,key)
+       assert(inspector.target.get()==key)
+       local target=assert(manager:SizeWindow(modules.Config.inspector.id))
+       claim(label,target.opacityID)
+       targets[target.opacityID]=key
+     end
+   end
+   local dim=windows.values()
+   for id,label in pairs(dim) do
+     claim(label,id)
+     inspector.target.set(nil,assert(targets[id]))
+     windows.set(nil,id,false)
+     assert(not inspector.idle.get() and not windows.get(nil,id))
+     for other in pairs(dim) do assert(other==id or windows.get(nil,other)) end
+     inspector.idle.set(nil,true)
+     assert(windows.get(nil,id))
+   end
+   for slot in pairs(native) do assert(dim["native:ChatFrame"..slot]) end
+   for i,name in ipairs(names) do
+     local id="group"..(6+i)
+     local group=assert(char.messageWorkspaces[id])
+     assert(group.name==name and group.minimizeEdge=="BOTTOM")
+     local entry=assert(groups.args["workspace_"..id])
+     assert(dim["workspace:"..id])
+     claim(entry.name,"workspace:"..id)
+     entry.args.collapse.set(nil,"TOP")
+     assert(group.minimizeEdge=="TOP")
+     entry.args.collapse.set(nil,"BOTTOM")
+     for _,other in pairs(char.messageWorkspaces) do assert(other.minimizeEdge=="BOTTOM") end
+   end
+ end
+ compareChoices({[5]="Ore"},{"Detached: Ore","Other"})
+ compareChoices({[5]="Whisper group: Ore"},{"Ore","Other"})
+ compareChoices({[5]="Other"},{"Ore","Whisper group: Ore"})
+ compareChoices({[5]="Ore (2)"},{"Ore","Ore","Whisper group: Ore (2)"})
+ compareChoices({},{"Ore","Ore","Whisper group: Ore (2)"})
+ compareChoices({[5]="Detached whispers (default)"},{"Unnamed group","Chat window 5"})
+ for _,name in ipairs({"Trade","Ore","General","Guild","Whispers","Party & Raid"}) do
+   compareChoices({[4]=name.." (2)",[5]=name,[6]=name:lower()},
+     {name,name:upper(),name.." (2)","Detached: "..name,"Whisper group: "..name.." (2)"})
+ end
+ -- A saved group card survives a native detach and rename. Its caption
+ -- must never acquire a different target in the newly opened picker.
+ compareChoices({},{"Ore","Quartz","Detached: Quartz"})
+ local current=groups.args.workspace_group7
+ modules.UIManager.state.windows.ChatFrame5={
+   active=true,detachedLayout={},chatFrame={GetName=function()return "ChatFrame5" end}}
+ for _,title in ipairs({"Ore","Quartz"}) do
+   titles[5]=title
+   local visible=windows.values()
+   local sizing=manager:SizeWindows()
+   for id,definition in pairs(char.messageWorkspaces) do
+     local entry=groups.args["workspace_"..id]
+     local name=entry.name:lower()
+     for other,caption in pairs(visible) do
+       assert(other=="workspace:"..id or caption:lower()~=name,"dimming reused "..entry.name)
+     end
+     for _,win in ipairs(sizing) do
+       assert(win.id==id or win.name:lower()~=name,"sizing reused "..entry.name)
+     end
+     assert(manager:SizeWindow(id,sizing).name==entry.name)
+     entry.args.collapse.set(nil,"TOP")
+     for other,check in pairs(char.messageWorkspaces) do
+       assert(check.minimizeEdge==(other==id and "TOP" or "BOTTOM"))
+     end
+     entry.args.collapse.set(nil,"BOTTOM")
+     assert(definition.minimizeEdge=="BOTTOM")
+   end
+ end
+ assert(current==groups.args.workspace_group7)
+ char.messageWorkspaces=saved
+ assert(#conflicts==0,table.concat(conflicts,", "))
+ modules.Whispers:WorkspaceSettingsChanged()
+ modules.Config.inspector=nil
+ modules.UIManager.state.windows={}
+ FCF_GetChatWindowInfo=info
+ char.messageWorkspaces.group8=nil
+end
 assert(standard.main.get() and standard.guild.get())
 standard.main.set(nil,false);assert(not standard.main.get() and standard.guild.get())
 standard.main.set(nil,true);assert(standard.main.get(),"idle toggle could not be re-enabled")
@@ -272,6 +478,7 @@ assert(imported.windows["workspace:group7"]==nil,"character-only opacity setting
 local geometry=profile.frameWidth
 local info={}
 assert(opacity.reset.confirm(info))
+assert(opacity.reset.arg=="destructive" and opacity.reset.dialogControl=="SunderAction")
 opacity.reset.func(info)
 assert(combat.combatOpacity.get()==5 and idle.activeOpacity.get()==100 and idle.idleOpacity.get()==35)
 assert(standard.guild.get() and windows.get(nil,"workspace:group7"))
@@ -322,6 +529,9 @@ local function checkPicker(expected,keys,selected)
  local menu=person.sorting()
  assert(person.values()[person.get()]==expected)
  assert(table.concat(menu,",")==keys and person.disabled()==(keys==""))
+ assert(person.hidden and person.hidden()==(keys==""), "Show the saved character picker only when there are names to choose")
+ assert(not access.add.hidden and not access.add.disabled and access.add.type=="input")
+ assert(access.grants.hidden()==(not selected) and access.remove.hidden()==(not selected))
  assert(access.remove.disabled()==(not selected))
  assert(access.acceptInvite.disabled()==(not selected) and access.resetInstances.disabled()==(not selected))
  assert(suggestions.disabled()==(not selected) and suggestions.hidden()==(not selected))
@@ -481,8 +691,10 @@ for _,pair in ipairs({{"group6","after hours"},{"group7","After hours"},{"group5
     {"group1","Whispers 1"},{"group2","Whispers 2"},{"group3","Whispers 3"},{"group4","Whispers 4"}}) do
   local id,expected=unpack(pair)
   local entry=assert(page.args["workspace_"..id])
-  assert(entry.name==expected and choices["workspace:"..id]=="Whisper group: "..expected,
-    "Group and opacity settings disagree about "..id..": "..tostring(entry.name))
+  local groupLabel=expected..(id=="group7" and " (2)" or "")
+  local opacityLabel="Whisper group: "..expected..(id=="group7" and " (2)" or "")
+  assert(entry.name==groupLabel,"Wrong group label for "..id..": "..tostring(entry.name))
+  assert(choices["workspace:"..id]==opacityLabel,"Wrong opacity label for "..id)
   assert(entry.order>previous,"Group settings lost deterministic label order")
   previous=entry.order
   assert(not W.workspaces[id],"Label lookup instantiated "..id)
@@ -491,6 +703,7 @@ for _,id in ipairs({"favorites","guild","party","bad"}) do
   assert(not page.args["workspace_"..id] and not choices["workspace:"..id],"Invalid group offered in settings")
 end
 assert(savedGroups.group1.name=="Messages 1" and not savedGroups.group2.name,"Browsing rewrote saved names")
+assert(savedGroups.group6.name=="after hours" and savedGroups.group7.name=="After hours")
 """)
 
 shortcuts = settings_runtime()

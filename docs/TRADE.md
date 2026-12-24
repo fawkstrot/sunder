@@ -4,13 +4,19 @@ Open the board with `/sunder trade`, right-click the minimap emblem and choose *
 
 ## Find an offer
 
-Each person has one row showing their newest matching post. A repeat updates the age and count without moving the row. A changed price, quantity or item variant can create a separate post. Select a row to read the match and that person’s other recent posts.
+Each person has one row showing their newest matching post. A repeat updates the age and count without moving the row. A changed price, quantity, item variant or web address can create a separate post. Select a row to read the match and that person’s other recent posts.
+
+Ordinary spacing and capitalization changes count as repeats. Web addresses and Discord invites keep their exact capitalization. Select a recognized address in the post to copy it with **Ctrl+C**.
 
 - **Search** looks for every word you type, in any order, in the person’s name and visible post text. Try `ore 20`. An older offer can match even if the person has since advertised something else.
 - **Selling**, **Buying** and **Services** use clues such as WTS, WTB and “your mats”. A post can fit several categories. **Other** holds unrecognized posts. In a narrow or short window, select the current category to open the list of filters. Try **All** if the wording is unusual.
 - **Compare** under a linked item shows offers across categories. You can also paste an item link into search to keep your current category. Both match the exact item ID. Different bonuses or gems can share that ID, so check each link, quantity and price yourself. **Back** restores your search, category and place in the earlier results, even when Compare changes the height of the toolbar.
 
-While you hover over the list, scroll down or read a post, new matches wait so you can keep your place. Choose the **new** count to refresh the list. Expired offers can still disappear.
+While you hover over the list, scroll down or read a post, new matches wait so you can keep your place. Choose the **new** count to refresh the list. It counts people with new matches. Three different offers from one seller update one row. Expired offers can still disappear.
+
+Hover over an offer for its text and current repeat count. The count updates while your pointer stays on the row.
+
+If you also named a custom group Trade, the bubbles menu calls it **Whisper group: Trade**. A second one gets **(2)**. Look for **Whispers: Trade** if you renamed the main Whispers room, or **Detached: Trade** in Windows if you have a separate native tab by that name. These labels help you choose the right window without renaming anything you saved.
 
 ## Contact or hide someone
 

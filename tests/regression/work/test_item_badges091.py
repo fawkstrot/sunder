@@ -47,5 +47,16 @@ assert(not P:IsBagButton(forbidden),"forbidden frame inspected")
 legacy:Show();legacy.IsVisible=function()return false end
 P:AddBadge(legacy);P:Protect(P:ButtonItem(legacy).guid);P:UpdateBadges()
 assert(not P.badges[legacy]:IsShown(),"hidden ancestor left a ghost badge")
+local getOwner=GameTooltip.GetOwner
+GameTooltip.GetOwner=function()return legacy end
+legacy.IsMouseOver=function()return true end
+GameTooltip:Show();P:OnTooltip(GameTooltip,0,1)
+assert(not P:Hovered(),"shortcut accepted a hidden legacy button")
+legacy.IsVisible=function()return true end
+P:OnTooltip(GameTooltip,0,1)
+assert(P:Hovered()==items["0:1"].guid,"shortcut missed the legacy parent bag ID")
+parent.GetID=function()return 1 end
+assert(not P:Hovered(),"shortcut followed a reassigned bag")
+GameTooltip.GetOwner=getOwner;GameTooltip:Hide()
 ''')
 print('Legacy template and hidden-parent checks passed.')

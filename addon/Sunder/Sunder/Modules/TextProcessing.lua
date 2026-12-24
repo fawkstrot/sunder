@@ -237,7 +237,7 @@ local function unmatchedClosers(url, tail)
   return count
 end
 
-local function webWord(word)
+local function webWord(word, addresses)
   if not word:find(".",1,true) then return end
   local prefix, url = word:match("^([%(%[%{<\"']*)(.*)$")
   local last = #url
@@ -254,20 +254,28 @@ local function webWord(word)
   end
   local address = url:sub(1,last)
   if webAddress(address) then
+    if addresses then
+      addresses[#addresses+1] = address
+      return
+    end
     return prefix.."|cff66ccff"..webLink(address).."|r"..url:sub(last+1)
   end
 end
 
 local endings = {H="|h", K="|k", T="|t", A="|a", n="", r="", ["|"]=""}
-function TP:DecorateWebLinks(text)
-  if type(text) ~= "string" or #text > 8192 or not text:find(".",1,true) then return text end
-  if not (text:find("://",1,true) or text:find("[Ww][Ww][Ww]%.") or text:find("[Dd][Ii][Ss][Cc][Oo][Rr][Dd]")) then return text end
+local function webParts(text, addressesOnly)
+  if type(text) ~= "string" or #text > 8192 or not text:find(".",1,true) then return end
+  if not (text:find("://",1,true) or text:find("[Ww][Ww][Ww]%.") or text:find("[Dd][Ii][Ss][Cc][Oo][Rr][Dd]")) then return end
   -- Walk complete escape sequences once. Leave malformed/unknown tails alone.
   local parts, cursor, colored = {}, 1, false
   while cursor <= #text do
     local start = text:find("|",cursor,true)
     local plain = text:sub(cursor, start and start-1 or #text)
-    parts[#parts+1] = colored and plain or plain:gsub("%S+", webWord)
+    if not addressesOnly then
+      parts[#parts+1] = colored and plain or plain:gsub("%S+", webWord)
+    elseif not colored then
+      for word in plain:gmatch("%S+") do webWord(word, parts) end
+    end
     if not start then break end
     local tag = text:sub(start+1,start+1)
     local close = endings[tag]
@@ -275,11 +283,20 @@ function TP:DecorateWebLinks(text)
     if tag == "c" then colored, stop = true, start end
     if tag == "r" then colored = false end
     if stop and tag == "H" then stop = text:find(close,stop+2,true) end
-    if not stop then parts[#parts+1] = text:sub(start); break end
-    parts[#parts+1] = text:sub(start,stop+1)
+    if not addressesOnly then parts[#parts+1] = text:sub(start, stop and stop+1 or -1) end
+    if not stop then break end
     cursor = stop+2
   end
-  return table.concat(parts)
+  return parts
+end
+
+function TP:DecorateWebLinks(text)
+  local parts = webParts(text)
+  return parts and table.concat(parts) or text
+end
+
+function TP:WebAddresses(text)
+  return webParts(text, true)
 end
 
 local cachedTimestampRed

@@ -135,11 +135,15 @@ function Core:GetThemeColor(key)
   assert(key=="tabHighlightTextColor")
   return {r=.92,g=.73,b=.4}
 end
+Core.OptionChoice="SunderChoice"
+Core.OptionInput,Core.OptionDropdown="SunderInput","SunderDropdown"
 local methods = {}
+function methods:SetWidth(width) self.width,self.measured=width,self.text end
+function methods:DoLayout() self.layouts=(self.layouts or 0)+1 end
 function methods:SetColor(r,g,b) self.tint={r,g,b} end
 function methods:SetFontObject(font) self.font=font end
 function methods:SetJustifyH(value) self.justify=value end
-for _, name in ipairs({"SetWidth", "SetHeight", "SetLayout", "SetMaxLetters", "DisableButton", "DoLayout"}) do
+for _, name in ipairs({"SetHeight", "SetLayout", "SetMaxLetters", "DisableButton"}) do
   methods[name] = function() end
 end
 function methods:SetFullWidth(value) self.fills=value end
@@ -149,7 +153,10 @@ function methods:SetText(text) self.text=text end
 function methods:GetText() return self.text end
 function methods:SetValue(value) self.value=value end
 function methods:GetValue() return self.value end
-function methods:SetList(list, order) self.list,self.order=list,order end
+function methods:SetList(list, order, choice)
+  assert(choice==Core.OptionChoice,"Auction dropdown must use the shared choice font")
+  self.list,self.order=list,order
+end
 function methods:SetTabs(tabs) self.tabs=tabs end
 function methods:SetCallback(event, handler) self.callbacks[event]=handler end
 function methods:SetDisabled(disabled) self.disabled=disabled end
@@ -158,9 +165,13 @@ function methods:Fire(event, ...)
   if callback then callback(self,event,...) end
 end
 function methods:SelectTab(key) self:Fire("OnGroupSelected",key) end
+function methods:Press()
+  if self.frame.OnMouseDown then self.frame:OnMouseDown("LeftButton") end
+end
 function methods:Click()
   assert(not self.disabled,"Clicked disabled widget: "..tostring(self.text))
-  self:Fire("OnClick")
+  self:Press()
+  self:Fire("OnClick","LeftButton")
 end
 function methods:AddChild(child) self.children[#self.children+1]=child end
 function methods:ReleaseChildren() self.children={} end
@@ -175,7 +186,9 @@ Core.Libs.AceGUI = {Create=function(_, kind)
   local frame = {shown=false, SetClampedToScreen=function() end}
   function frame:IsShown() return self.shown end
   function frame:Show() self.shown=true end
-  return setmetatable({kind=kind, frame=frame, children={}, callbacks={}}, {__index=methods})
+  function frame:HookScript(event,fn) assert(not self[event]); self[event]=fn end
+  frame.obj=setmetatable({kind=kind, frame=frame, children={}, callbacks={}}, {__index=methods})
+  return frame.obj
 end}
 function findWidget(root, kind, caption)
   if root.kind==kind and (root.label==caption or root.text==caption) then return root end
@@ -186,11 +199,11 @@ function findWidget(root, kind, caption)
 end
 function tabs() return Auctions.window.children[1] end
 function field(caption, value)
-  local widget = assert(findWidget(tabs(), "EditBox", caption), caption)
+  local widget = assert(findWidget(tabs(), Core.OptionInput, caption), caption)
   widget:SetText(value)
 end
 function click(caption)
-  assert(findWidget(tabs(), "Button", caption),caption):Click()
+  assert(findWidget(tabs(), "SunderAction", caption),caption):Click()
 end
 function deliver(levels)
   local request = assert(Reader.request)
@@ -271,6 +284,25 @@ assert(Auctions.watchView.scan.disabled and Reader.starts==0)
 assert(tabs().tabs[1].value=="watch" and tabs().tabs[2].value=="ledger")
 assert(tabs().tabs[1].text=="Scan results" and Auctions.watchView.rows[1].itemID==2592)
 
+do
+  local closed=Auctions.watchView
+  assert(closed.selection.text:find("Wool Cloth",1,true) and closed.detail.text:find("No scan",1,true)
+    and not closed.detail.text:find("Select an item",1,true),"Selected item has no quote while closed")
+  assert(not closed.rows[1].text:find("Waiting",1,true) and closed.rows[1].text:find("|c",1,true))
+  assert(closed.scan.kind=="SunderAction" and closed.scan.width==155 and closed.scan.measured==closed.scan.text)
+  assert(closed.open.disabled and closed.refresh.disabled and closed.recheck.disabled)
+  assert(not closed.overview.text:find("0 deals",1,true),"No scan is not a negative result")
+  tabs():SelectTab("ledger")
+  assert(findWidget(tabs(),"Label","Sunder records verified purchases started with Open in AH and matched auction mail. Check for an existing record before entering a purchase."))
+  click("Enter manually")
+  assert(findWidget(tabs(),"Label","Use g, s or c for money. A number without a unit means gold."))
+  local paid=assert(findWidget(tabs(),Core.OptionInput,"Total paid, such as 97s 60c"))
+  paid:Fire("OnTextChanged","2s")
+  assert(Auctions.ledgerDirty and paid.fills)
+  assert(Auctions.ParseMoney("2")==20000 and Auctions.ParseMoney("2s")==200)
+  click("Hide manual entry")
+  tabs():SelectTab("watch")
+end
 Reader.open = true
 fireAuction("AUCTION_HOUSE_SHOW")
 assert(not Auctions.watchView.scan.disabled)
@@ -310,6 +342,16 @@ assert(Auctions.watchView.detail.text:find("3 earlier price samples",1,true))
 assert(Auctions.watchView.rows[1].itemID==2592 and Auctions.watchView.rows[1].text:find("Relist candidate",1,true))
 assert(Auctions.watchView.paper.text:find("Paper observation",1,true))
 assert(Auctions:CanOpenQuote(2592))
+do
+  local open=Auctions.watchView.open
+  open:Press()
+  Auctions:Scan(nil,true)
+  deliver({{unitPrice=510,quantity=4},{unitPrice=1000,quantity=25}})
+  open:Fire("OnClick","LeftButton")
+  assert(Auctions.watchView.status.text:find("Prices changed",1,true))
+  assert(Reader.handoffs==0 and not Trades.armed and not Auctions.pendingQuote,
+    "a held click handed off a replacement book for the same item")
+end
 clock = clock + 46
 Reader.busy = true
 Auctions:OpenQuote(2592)
@@ -348,6 +390,7 @@ assert(recorded.listing.auctionID==531 and recorded.listing.autoReceipt and reco
 Auctions:ObserveAuctionRemoved(531,"expired")
 assert(recorded.listing.removedAt==clock and recorded.listing.removedKind=="expired" and recorded.state=="listed")
 click("Enter manually")
+assert(findWidget(tabs(),"Label","Use g, s or c for money. A number without a unit means gold."))
 field("Units sold on this listing","3")
 field("Net sale proceeds, excluding deposit","28s 50c")
 field("Deposit returned","15c")
@@ -364,7 +407,7 @@ local summary = Core.AuctionLedger.Summary(market.ledger,2592,clock)
 assert(summary.completed==1 and summary.fastSold==3 and summary.minPrice==1000)
 Auctions:KeepReceiptForReview(market,{kind="sale",name="Wool Cloth",count=1,gross=1000,fee=50,refund=5},clock)
 assert(#market.receiptReview==1 and lot.realized==945)
-assert(findWidget(tabs(),"Dropdown","Collected receipts to review"))
+assert(findWidget(tabs(),Core.OptionDropdown,"Collected receipts to review"))
 click("Mark reviewed")
 assert(market.receiptReview[1].reviewed and lot.realized==945)
 tabs():SelectTab("watch")
@@ -387,6 +430,22 @@ assert(findWidget(tabs(),"Heading","Watchlist").fills,"The heading needs the who
 assert(view.rows[1].font==GameFontHighlight and view.rows[1].justify=="LEFT")
 assert(view.rows[1].text:find("Selected",1,true) and view.rows[1].tint[1]==.92)
 assert(not view.rows[2].text:find("Selected",1,true),"Only mark the active row")
+view.rows[2]:Fire("OnClick","RightButton")
+assert(view.rows[1].selected and not view.rows[2].selected)
+do
+  local handoffs, armed=Reader.handoffs, Trades.armed
+  view.open:Press()
+  local count=C_Item.GetItemCount
+  C_Item.GetItemCount=function(id) return id==2592 and 5 or 0 end
+  Auctions:RefreshView()
+  assert(Auctions.watchItemID==4306)
+  view.open:Fire("OnClick","LeftButton")
+  assert(Reader.handoffs==handoffs and Trades.armed==armed and not Auctions.pendingQuote,
+    "a held click opened a new highest-ranked item")
+  C_Item.GetItemCount=count
+  Auctions:RefreshView()
+end
+local layouts=view.results.layouts
 view.rows[1]:Click()
 local counts={}
 C_Item.GetItemCount=function(id)
@@ -397,13 +456,30 @@ Auctions:RefreshView()
 assert(counts[2592]==1 and counts[4306]==1, "resolve each quoted item once per refresh")
 assert(view.rows[1].itemID==4306 and view.rows[2].itemID==2592 and view.rows[2].selected)
 assert(view.rows[2].text:find("Selected",1,true) and view.rows[2].tint[1]==.92)
+assert(view.results.layouts>layouts and view.rows[1].text:find("|cffffffff",1,true))
 assert(not view.rows[1].text:find("Selected",1,true) and view.rows[1].tint[1]==1,"Reordered selection leaked")
 assert(view.rows[2].text:find("Pass",1,true) and view.detail.text:find("Pass",1,true))
 assert(view.overview.text:find("1 vendor deal",1,true) and not view.overview.text:find("relist",1,true))
+C_Item.GetItemCount=function() return 99 end
+Auctions:RefreshView()
+local sharedReason=Auctions:CurrentResult(2592).reason
+assert(view.detail.text:find(sharedReason,1,true) and view.detail.text:find("All 2",1,true))
+assert(view.rows[1].selected or view.rows[2].selected)
+local chosen=view.rows[1].selected and view.rows[1] or view.rows[2]
+assert(chosen.itemID==2592 and chosen.text:find("4 at 5s each",1,true) and chosen.text:find("Next 25 at 10s each",1,true))
+for _,row in ipairs(view.rows) do
+  assert(view.detail.text:find("Pass",1,true) and not row.text:find("Pass",1,true)
+    and not row.text:find(sharedReason,1,true))
+end
 local region=GetCurrentRegion
 GetCurrentRegion=function() end
 Auctions:RefreshView()
 assert(view.overview.text:find("2 unavailable",1,true) and view.open.disabled)
+local reason=Auctions:CurrentResult(2592).reason
+assert(view.detail.text:find(reason,1,true) and view.detail.text:find("All 2",1,true))
+for _,row in ipairs(view.rows) do
+  assert(row.text:find("Unavailable",1,true) and not row.text:find(reason,1,true))
+end
 assert(not view.rows[1].text:find("Buy",1,true) and not view.detail.text:find("Relist candidate",1,true),
   "losing the current market revived stale guidance")
 GetCurrentRegion=region
@@ -414,8 +490,10 @@ Auctions.watchView.recheck:Click()
 deliver({{unitPrice=40,quantity=3}})
 assert(Auctions:CurrentResult(2592).decision=="vendor")
 assert(Auctions.watchView.rows[1].text:find("Vendor",1,true))
-Auctions.watchView.open:Click()
-assert(Reader.lastQuantity==3)
+Auctions.watchView.open:Press()
+Auctions:RefreshView()
+Auctions.watchView.open:Fire("OnClick","LeftButton")
+assert(Reader.lastQuantity==3,"An unchanged refresh cancelled a valid quote press")
 -- A purchase can arrive while another request waits for the native Buy tab.
 -- Keep the existing reviewed offer until the purchase uses it.
 local handoffs=Reader.handoffs
@@ -430,7 +508,14 @@ assert(Auctions.watchView.rows[1].text:find("Pass",1,true))
 assert(Reader.handoffs==handoffs+1 and not Reader.lastQuantity and not Auctions.reviewedOffer,
   "a pending quote prefilled or reviewed a purchased vendor lot")
 tabs():SelectTab("ledger")
-assert(not findWidget(tabs(),"Button","Prepare in Sell tab"))
+do
+  -- AceGUI clears callbacks on release. The same frame can now belong to a settings action.
+  local open=view.open
+  open.callbacks={}
+  open:Press()
+  assert(not view.openPressed,"A recycled action still captured a trade")
+end
+assert(not findWidget(tabs(),"SunderAction","Prepare in Sell tab"))
 click("Record vendor sale")
 assert(vendor.state=="closed" and vendor.realized==180 and not vendor.firstListing)
 tabs():SelectTab("watch")
@@ -496,6 +581,7 @@ assert(Reader.starts==starts+1)
 advance(1)
 assert(Reader.starts==starts+2 and Auctions.scanning)
 Auctions.watchView.scan:Click()
+assert(Auctions.watchView.scan.measured=="Resume refreshing")
 assert(Auctions.autoPaused and not Auctions.scanning and not Core.AuctionRefresh.timer)
 Auctions.watchView.scan:Click()
 advance(0)
@@ -517,7 +603,11 @@ local function firstResult()
   request.item(2592,{itemID=2592,complete=true,observedAt=clock,levels={{unitPrice=1000,quantity=25}}})
   return request
 end
+fireAuction("AUCTION_HOUSE_DISABLED")
+assert(Auctions.watchView.status.text:find("unavailable",1,true) and Auctions.watchView.scan.disabled)
+fireAuction("AUCTION_HOUSE_SHOW")
 local partial=firstResult()
+assert(Auctions.watchView.rows[2].text:find("Pending",1,true))
 partial.done("Scan timed out.")
 assert(not Auctions:ResultsStatus().scannedAt and not Auctions.watchView.overview.text:find("Last full scan",1,true),
   "first partial scan was presented as a complete watchlist")

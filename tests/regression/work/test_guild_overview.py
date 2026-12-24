@@ -42,6 +42,55 @@ local function fullPage(label)
  wheel(p.scroll,10000)
 end
 fullPage("short")
+do
+ local row=p.dashboardRows[2]
+ local line,addLine=nil,GameTooltip.AddLine
+ function GameTooltip:AddLine(text)line=(line or "")..text end
+ local function search(value)
+  p.search:SetText(value);p.search:GetScript("OnTextChanged")(p.search)
+ end
+ local function hover()
+  row:GetScript("OnEnter")(row)
+  assert(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
+ end
+ hover()
+ search("zzzzzzzz")
+ check(not row:IsVisible() and not row.spec and not GameTooltip:IsShown(),"hidden directory row retained tooltip")
+ search("")
+ hover()
+ local person=row.spec.person
+ local entry=roster[person.rosterIndex]
+ local rank=entry[2]
+ entry[2]="New rank"
+ line=""
+ G:RefreshRoster();drain()
+ check(GameTooltip:IsShown() and line:find("New rank",1,true),"member refresh lost current tooltip")
+ entry[2]=rank;G:RefreshRoster();drain()
+ hover()
+ p.sortButtons[1]:GetScript("OnClick")()
+ check(row.spec.key~=person.key and not GameTooltip:IsShown(),"sort left old identity hovered")
+ p.sortButtons[1]:GetScript("OnClick")()
+ GameTooltip:SetOwner(p.search);GameTooltip:Show()
+ row:GetScript("OnLeave")(row)
+ search("zzzzzzzz")
+ check(GameTooltip:IsShown() and GameTooltip:IsOwned(p.search),"directory dismissed another tooltip")
+ GameTooltip:Hide()
+ search("")
+ local function toggle(button)
+  button:GetScript("OnEnter")(button)
+  line=""
+  button:GetScript("OnClick")(button)
+  check(GameTooltip:IsShown() and line==button.tip,"stale filter tooltip for "..button:GetText())
+  button:GetScript("OnLeave")(button)
+  button:GetScript("OnClick")(button)
+ end
+ toggle(p.sortButtons[1])
+ local zone=G.CurrentZone
+ G.CurrentZone=function()return ""end
+ toggle(p.myZone)
+ G.CurrentZone=zone
+ GameTooltip.AddLine=addLine
+end
 for i,button in ipairs(p.sortButtons)do
  local header=button.points.TOPLEFT.x+button:GetFontString().points.TOPLEFT.x
  local cell=p.viewport.points.TOPLEFT.x+p.dashboardRows[1].labels[i].points.TOPLEFT.x
@@ -123,10 +172,21 @@ end
 local star=bySection("favorites")
 assert(star.labels[2]:GetText()==star.spec.person.zone)
 assert(p.identity.count:GetText()==tostring(G.onlineCount) and p.identity.light:IsShown(),"count must match caption")
+do
+ local line,addLine=nil,GameTooltip.AddLine
+ function GameTooltip:AddLine(text)line=text end
+ p.identity:GetScript("OnEnter")(p.identity)
+ assert(GameTooltip:IsShown() and line==G:GuildCountText())
+ G.totalCount=G.totalCount+1;G.room:LayoutHub()
+ assert(GameTooltip:IsShown() and line==G:GuildCountText(),"dashboard presence missed total change")
+ G.totalCount=G.totalCount-1;G.room:LayoutHub()
+ GameTooltip.AddLine=addLine
+end
 local color=Core.Components.WindowManager:PersonColor(star.spec.person.name,star.spec.person)
 assert(star.star:IsShown() and (not color or star.labels[1].textColor[1]==color.r),"missing favorite cues")
 star:GetScript("OnClick")()
 assert(G.infoMode=="member" and not p.identity:IsShown())
+assert(not GameTooltip:IsShown(),"hidden dashboard presence retained tooltip")
 G:ReturnToMembers()
 assert(G.infoMode=="guild" and G.infoTab=="overview")
 local visit=bySection("visits")

@@ -64,7 +64,7 @@ function DetachedChatDockMixin:StartWindowDrag()
   if not frame or frame.isDocked or not Core.Components.WindowManager:CanMove(self:WindowSettings()) then
     return false
   end
-  if InCombatLockdown() and frame:IsProtected() then
+  if Core.Components.WindowManager:NativeCombatBlocked(frame) then
     return false
   end
   if self.dragFrame then return true end

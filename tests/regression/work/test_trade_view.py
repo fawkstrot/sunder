@@ -108,10 +108,22 @@ assert(v.rows[1].post==anchor,"font change moved the reading anchor")
 Core.db.profile.messageFontSize=13
 T:LayoutTradeBoard()
 local y=v.scroll:GetVerticalScroll()
+local owner,shown,tips
+function GameTooltip:SetOwner(button) owner=button;tips={} end
+function GameTooltip:IsOwned(button) return owner==button end
+function GameTooltip:Show() shown=true end
+function GameTooltip:IsShown() return shown end
+function GameTooltip:Hide() owner=nil;shown=false end
+function GameTooltip:AddLine(text) tips[#tips+1]=text end
 for i=1,100 do send("New Seller","WTS ore 99g") end
 drain()
 assert(v.rows[1].post==anchor and v.new:IsVisible() and v.new:GetText():find("1"))
+v.new:GetScript("OnEnter")(v.new)
+assert(tips[1]=="1 new")
+send("Another Seller","WTS ore 3g");drain()
+assert(v.new:GetText()=="2 new" and shown and owner==v.new and tips[1]=="2 new","stale pending offer tooltip")
 click(row)
+assert(not shown,"pending offer tooltip survived entering a seller")
 assert(v.detail and v.back:IsVisible())
 send("Next Seller","WTS ore 7g")
 drain();click(v.back)
@@ -189,14 +201,19 @@ assert(#v.list==2 and v.scope=="all" and v.back:IsVisible(),"Compare lost exact-
 click(v.back)
 assert(v.itemID==19 and #v.list==1 and v.scope=="sell" and v.search:GetText()=="[Amber]")
 query("amber 3g")
-local tips={}
-function GameTooltip:AddLine(text) tips[#tips+1]=text end
 row:GetScript("OnEnter")(row)
 assert(tips[1]==s.name and tips[2]:find("discord.gg/Example",1,true))
 row:GetScript("OnLeave")(row)
 click(row)
 assert(v.detail==s and v.posts[1].pitch:GetText():find("3g each") and v.posts[2]:IsShown())
 assert(not v.posts[1].meta:GetText():find("posts"))
+v.hide:GetScript("OnEnter")(v.hide)
+assert(tips[1]=="Hide · "..name)
+b:SetHidden(s.key,true);T:LayoutTradeBoard()
+assert(owner==v.hide and shown and tips[1]=="Restore · "..name,"restore tooltip lost its action or seller")
+b:SetHidden(s.key,false);T:LayoutTradeBoard()
+assert(tips[1]=="Hide · "..name)
+v.hide:GetScript("OnLeave")(v.hide)
 local oldSecond=v.posts[2].post
 send(name,"WTS ore 10g")
 drain()
@@ -214,6 +231,16 @@ assert(not opened and not copied)
 activate(r,"item:19","[Amber]","LeftButton")
 activate(r,"sunderweb:discord.gg/Example","discord.gg/Example","LeftButton")
 assert(opened=="item:19" and copied=="discord.gg/Example" and not contact)
+send(name,"WTS "..link.." 3g each discord.gg/ExAmple")
+drain()
+local corrected=v.posts[4]
+assert(corrected and corrected:IsShown() and corrected.pitch:GetText():find("discord.gg/ExAmple",1,true),
+ "missing the corrected invite while reading earlier posts")
+copied=nil
+activate(corrected,"sunderweb:discord.gg/Example","discord.gg/Example","LeftButton")
+assert(not copied,"previous destination remained active on the corrected post")
+activate(corrected,"sunderweb:discord.gg/ExAmple","discord.gg/ExAmple","LeftButton")
+assert(copied=="discord.gg/ExAmple")
 combat=true;click(v.whisper);assert(not contact)
 combat=false;click(v.whisper);assert(contact==name)
 click(v.back)
@@ -248,8 +275,18 @@ function fonts:CreateContextMenu(owner,show)
 end
 click(v.more)
 assert(choices.Selling and choices.Buying and choices.Services)
+v.more:GetScript("OnEnter")(v.more)
+assert(tips[1]=="Selling…")
 choices.Buying()
 assert(v.scope=="buy")
+assert(shown and owner==v.more and tips[1]=="Buying…","compact tooltip missed filter change")
+GameTooltip:SetOwner(v.search)
+choices.Selling()
+v.more:GetScript("OnLeave")(v.more)
+assert(shown and owner==v.search and #tips==0,"filter stole another tooltip")
+GameTooltip:SetOwner(v.more);shown=false
+choices.Buying()
+assert(not shown and #tips==0,"filter reopened dismissed tooltip")
 profile.memberListFontSize,profile.windowTitleFontSize,profile.messageFontSize=0,0,13
 resize(560,245)
 click(v.clear)
@@ -430,6 +467,32 @@ assert(v.ticker and #v.list==1)
 clock=1101;send("Second Smith","WTS gear");drain()
 clock=1901;send("Second Smith","WTS gear");drain()
 assert(#v.list==1 and v.list[1].seller.name=="Second Smith" and v.list[1].post.count==2)
+-- Keep the pointer over gear while the board buffers a different offer.
+v.scroll.hovered=true
+first:GetScript("OnEnter")(first)
+press(first)
+before=layouts
+send("Second Smith","WTS gear");drain()
+assert(layouts==before and tips[3]:find("×3",1,true),"stationary tip missed repeat")
+clock=1962;send("Second Smith","WTS ore");drain()
+assert(first.held==first.post.id and tips[2]=="WTS gear" and tips[3]:find("1m ago") and tips[3]:find("2 posts"),
+ "buffered offer left stale age or post count")
+clock=2000;send("Second Smith","WTS gear");drain()
+clock=2863;T:LayoutTradeBoard()
+assert(shown and owner==first and tips[3]:find("14m ago") and not tips[3]:find("posts"),"expired sibling still counted")
+GameTooltip:SetOwner(v.search)
+send("Second Smith","WTS gear");drain()
+T:LayoutTradeBoard()
+assert(shown and owner==v.search and #tips==0,"board stole another tooltip")
+GameTooltip:SetOwner(first);shown=false
+send("Second Smith","WTS gear");drain()
+T:LayoutTradeBoard()
+assert(not shown and #tips==0,"board reopened a dismissed tooltip")
+first:GetScript("OnEnter")(first)
+clock=3764;send("Third Smith","WTS cloth");drain()
+assert(not shown and first.seller.name=="Third Smith","recycled row kept a stale tooltip")
+click(first)
+assert(not v.detail,"held press transferred to another seller")
 v:Hide()
 assert(not v.ticker and not v:GetScript("OnUpdate"))
 """)

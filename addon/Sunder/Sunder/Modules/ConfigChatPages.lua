@@ -1,4 +1,4 @@
-local Core, Constants, Utils = unpack(select(2, ...))
+local Core, Constants = unpack(select(2, ...))
 local C = Core:GetModule("Config")
 local L = Core.Translate or string.format
 
@@ -20,7 +20,7 @@ function C.CreateFontOption(setting, order)
     name = "Font",
     type = "select",
     order = order,
-    dialogControl = "LSM30_Font",
+    dialogControl = Core.OptionFont or "LSM30_Font",
     values = LSM:HashTable("font"),
     get = function ()
       local selected = Core.db.profile[setting]
@@ -410,27 +410,12 @@ end
 
 local function getOpacityWindows()
   local windows = {}
-  local whispers = Core:GetModule("Whispers", true)
-  for _, group in ipairs(whispers and whispers:WorkspaceGroups() or {}) do
-    windows["workspace:"..group.id] = L("Whisper group: %s", group.name)
+  local groups, native = Core.Components.WindowManager:WindowChoices({visibility=true})
+  for _, item in ipairs(native) do
+    if item.opacityID then windows[item.opacityID] = item.opacityLabel end
   end
-  local manager = Core.Components.WindowManager
-  local ui = Core:GetModule("UIManager", true)
-  for _, window in pairs(ui and ui.state and ui.state.windows or {}) do
-    if manager:IsOpenDetachedWindow(window) then
-      local frame = window.chatFrame
-      local id = manager:NativeChatOpacityID(frame)
-      if id and id ~= "detached-whispers" then
-        local nativeId = tonumber(id:match("^native:ChatFrame(%d+)$"))
-        local name
-        if nativeId then
-          if FCF_GetChatWindowInfo then name = FCF_GetChatWindowInfo(nativeId) end
-        else
-          if whispers then name = whispers:ConversationName(frame) end
-        end
-        windows[id] = L("Detached: %s", Utils.chatWindowLabel(frame, name))
-      end
-    end
+  for _, group in ipairs(groups) do
+    windows["workspace:"..group.id] = group.qualified
   end
   return windows
 end
@@ -481,7 +466,7 @@ local function getOpacityOptions()
       end},
     fallback = {type = "description", order = 5,
       name = "When idle, the whole window dims. Uncheck a window to restore its usual fading or auto-hide settings."},
-    reset = {type = "execute", name = "Reset window opacity settings", order = 6,
+    reset = {type = "execute", name = "Reset window opacity settings", order = 6, arg = "destructive",
       confirm = Core.ConfirmCurrentProfile, confirmText = "Reset the shared opacity controls and every window's idle dimming preference?",
       func = function (info)
         if not Core.AcceptCurrentProfile(info) then return end

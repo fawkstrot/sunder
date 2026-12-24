@@ -3,7 +3,7 @@ from work.guild_fixture import lua, root
 
 lua.execute("""
 T={}
-local modules={TextProcessing={},ChatCopy={}}
+local modules={TextProcessing={},ChatCopy={},Config={SettingsValues={},Pages={}}}
 local get=Core.GetModule
 function Core:GetModule(name,...)
  if name=="TradeChat" then return T end
@@ -17,7 +17,7 @@ function switchProfile()callbacks.OnProfileChanged()end
 local m=getmetatable(UIParent).__index
 function m:SetFocus()self.focus=true end
 """)
-for name in ("Whitelist", "Modules/TradeBoard", "Modules/TradeChannel", "Modules/TradeChat", "Modules/TextProcessing", "Modules/TradeView"):
+for name in ("Whitelist", "Modules/TradeBoard", "Modules/TradeChannel", "Modules/TradeChat", "Modules/TextProcessing", "Modules/TradeView", "Modules/ConfigChatPages"):
     lua.execute(root.joinpath(name+'.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 exec(open('work/edit_settings_fixture.py',encoding='utf-8').read())
 lua.execute("""
@@ -30,7 +30,7 @@ assert(filters.CHAT_MSG_CHANNEL and not T.room and not T:IsTradeOpen() and optio
 do
  local char=Core.db.char
  local group={name="Market",hubWidth=435,hubHeight=240}
- local existing={name="Trade",hubWidth=580,hubHeight=350}
+ local existing={name="Trade",hubWidth=580,hubHeight=350,hubPoint="CENTER",hubX=0,hubY=0}
  char.messageWorkspaces={group1=existing,trade=group}
  local oldState={open=true,minimized=true}
  local order={"synthetic","other"}
@@ -70,22 +70,140 @@ local menu,fonts={},Core:GetModule("Fonts")
 local create=fonts.CreateContextMenu
 function fonts:CreateContextMenu(owner,build)
   build(owner,{CreateButton=function(_,label,click)
-    if label:find("Trade") and not menu.open then menu.open=click end
+    assert(not menu[label],"duplicate room choice: "..label)
+    menu[label]=click
   end})
 end
+local captureMenu=fonts.CreateContextMenu
+local groups=Core.db.char.messageWorkspaces
+do
+ local original,dock=W:HubSettings().name,wm.roomShortcut:GetParent()
+ local offsets=dock.nativeTabOffsets
+ W:HubSettings().name="Ore"
+ groups.group2.name="Whispers: Ore"
+ dock.nativeTabOffsets={[{GetName=function()return "ChatFrame7" end,name="Ore"}]=1}
+ wm:ShowRoomMenu(wm.roomShortcut)
+ local label=wm:SizeWindow("group2").name
+ assert(menu["Whispers: Ore  ·  Floating"] and label~="Whispers: Ore" and menu[label.."  ·  Closed"],
+   "a docked name transferred the group's choice to the primary window")
+ local slots,info=ui.state.windows,FCF_GetChatWindowInfo
+ ui.state.windows={ChatFrame9={active=true,detachedLayout={},chatFrame={GetName=function()return "ChatFrame9" end}}}
+ function FCF_GetChatWindowInfo(slot)
+   if slot==9 then return "Whispers: Ore",nil,nil,nil,nil,nil,true end
+   if info then return info(slot) end
+ end
+ assert(wm:SizeWindow("ChatFrame9").name=="Detached: Whispers: Ore",
+   "a detached tab took the name of the primary Whispers shortcut")
+ ui.state.windows,FCF_GetChatWindowInfo=slots,info
+ menu={}
+ groups.group2.name,W:HubSettings().name,dock.nativeTabOffsets="Market",original,offsets
+end
+do
+ groups.group3={name="Market"}
+ local options=Core.features.whispers.buildOptions().args.workspaces.args
+ local function label(id) return options["workspace_"..id].name end
+ local windows=wm:SizeWindows()
+ assert(label("group2")=="Market" and label("group3")=="Market (2)","the second group could look like the first one from the dimming picker")
+ assert(label("group2")==wm:SizeWindow("group2",windows).name and label("group3")==wm:SizeWindow("group3",windows).name)
+ groups.group3=nil
+end
+groups.group3,groups.group4={name="Whispers"},{name="Trade"}
+wm:ShowRoomMenu(wm.roomShortcut)
+assert(menu["Whisper group: Whispers  ·  Closed"] and menu["Whisper group: Trade (2)  ·  Closed"])
+-- A docked native tab can take an earlier sibling's exact caption. Leave
+-- the second sibling at (2) rather than moving both suffixes by one.
+do
+ local choices=wm:WindowChoices({dock=true,used={["whisper group: trade"]=true}})
+ local labels={}
+ for _,g in ipairs(choices) do labels[g.id]=g.label end
+ assert(labels.group1=="Whisper group: Trade (3)" and labels.group4=="Whisper group: Trade (2)",
+   "docked native caption displaced an unrelated group")
+end
+do
+ local old,info=ui.state.windows,FCF_GetChatWindowInfo
+ ui.state.windows={ChatFrame9={active=true,detachedLayout={},chatFrame={GetName=function()return "ChatFrame9" end}}}
+ local titles={[4]="Detached: Trade (2)",[5]="Trade",[6]="Trade",[7]="General"}
+ for slot in pairs(titles) do
+   local id="ChatFrame"..slot
+   ui.state.windows[id]={active=true,detachedLayout={},chatFrame={GetName=function()return id end}}
+ end
+ function FCF_GetChatWindowInfo(slot)
+   if titles[slot] then return titles[slot],nil,nil,nil,nil,nil,true end
+   if slot==9 then return "MARKET",nil,nil,nil,nil,nil,true end
+   if info then return info(slot) end
+ end
+ groups.group5,groups.group6={name="general"},{name="Whisper group: Trade"}
+ groups.group7={name="tRaDe"}
+ local windows=wm:SizeWindows()
+ local function choice(id) return wm:SizeWindow(id,windows) end
+ assert(choice("trade").name=="Trade" and choice("group1").name=="Whisper group: Trade",
+   "Copy size to offers "..choice("trade").name.." and "..choice("group1").name)
+ assert(choice("group1").token==groups.group1 and groups.group1.name=="Trade")
+ assert(choice("group3").name=="Whisper group: Whispers" and choice("group4").name=="Whisper group: Trade (2)")
+ assert(choice("group5").name=="Whisper group: general" and choice("group7").name=="Whisper group: tRaDe (3)")
+ assert(choice("group6").name=="Whisper group: Trade (4)",choice("group6").name)
+ -- The saved card keeps its name across detach. The arriving tab takes
+ -- the qualified form, including its own original capitalization.
+ assert(choice("group2").name=="Market" and choice("ChatFrame9").name=="Detached: MARKET")
+ assert(choice("group2").token==groups.group2 and groups.group2.name=="Market")
+ assert(Core.features.whispers.buildOptions().args.workspaces.args.workspace_group2.name==choice("group2").name)
+ assert(choice("ChatFrame9").frame==ui.state.windows.ChatFrame9.chatFrame)
+ assert(choice("ChatFrame5").name=="Detached: Trade",choice("ChatFrame5").name)
+ assert(choice("ChatFrame6").name=="Detached: Trade (3)" and choice("ChatFrame7").name=="Detached: General")
+ assert(choice("ChatFrame5").token==wm:SizeWindow("ChatFrame5").token)
+ local used={}
+ for _,win in ipairs(windows) do
+   assert(not used[win.name:lower()],"duplicate window choice: "..win.name)
+   used[win.name:lower()]=true
+ end
+ assert(windows[1].id=="main" and windows[2].id=="messages" and windows[3].id=="group5"
+   and windows[#windows].id=="ChatFrame9")
+ groups.group5,groups.group6,groups.group7=nil,nil,nil
+ Core.db.char.messageWorkspaces={}
+ assert(wm:SizeWindow("ChatFrame6").name=="Detached: Trade (3)")
+ Core.db.char.messageWorkspaces=groups
+ ui.state.windows,FCF_GetChatWindowInfo=old,info
+ assert(wm:SizeWindow("group2").name=="Market")
+end
+groups.group3,groups.group4=nil,nil
+menu={}
 wm:ShowRoomMenu(wm.roomShortcut)
 fonts.CreateContextMenu=create
-assert(menu.open and not T.room and not T.tradeBoard)
+local openTrade=menu["Trade  ·  Closed"]
+local openGroup=menu["Whisper group: Trade  ·  Closed"]
+assert(openTrade and openGroup and menu["Market  ·  Closed"] and not T.room and not T.tradeBoard)
 combat=true
-menu.open()
+openTrade()
 T:CloseRoom()
 combat=false
 wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents)
 assert(not T.room,"cold menu reopened Trade after Close")
+openGroup()
+local custom=W.workspaces.group1
+assert(custom and wm.activeRoomTab==custom and custom:WorkspaceName()=="Trade" and not T.room)
+openTrade()
+assert(T.room and wm.activeRoomTab==T.room)
+T:CloseRoom()
+wm:SelectRoomTab(custom)
+layout()
+assert(custom.minimizedTab.roomLabel=="Trade","a lone group tab needs no qualifier")
+local tab,addLine,tip=custom.minimizedTab,GameTooltip.AddLine
+function GameTooltip:AddLine(line) tip=tip or line end
+tab:GetScript("OnEnter")(tab)
+assert(tip=="Trade")
+tip=nil
 local seller=T:GetBoard():Observe("Ella Lake","a","WTS ore 10g",GetTime())
 layout()
 local shortcut=wm.roomLaunchers.trade
 assert(shortcut and shortcut:IsShown())
+assert(custom.minimizedTab.roomLabel=="Whisper group: Trade")
+assert(tip==tab.roomLabel,"hover stayed on the old group name when Trade appeared")
+tab:GetScript("OnLeave")(tab)
+tip=nil
+tab:GetScript("OnEnter")(tab)
+assert(tip==tab.roomLabel,"truncated group tab lacks its full qualified title")
+tab:GetScript("OnLeave")(tab)
+GameTooltip.AddLine=addLine
 shortcut:GetScript("OnClick")(shortcut,"LeftButton")
 local h=T.room
 assert(h.inMain and wm.activeRoomTab==h and T:IsTradeOpen() and T.tradeView and T.tradeView.rows[1].seller==seller)
@@ -224,6 +342,51 @@ T:GetBoard()
 options.enabled.set(nil,false)
 assert(not T.tradeBoard)
 assert(not T:IsTradeOpen() and not h.hub:IsShown())
+
+-- A literal prefix and ordinal can also be generated for another group.
+-- Open the last sibling first, while its earlier siblings lack visible tabs.
+groups.group1.name="Other"
+local function group(name)
+ return {name=name,hubWidth=580,hubHeight=350,hubPoint="CENTER",hubX=0,hubY=0}
+end
+groups.group3,groups.group4,groups.group5=group("Trade"),group("Trade (2)"),group("Whisper group: Trade")
+options.enabled.set(nil,true)
+T:Open()
+wm:SelectRoomTab(T.room)
+layout()
+fonts.CreateContextMenu=captureMenu
+local whisperOptions=Core.features.whispers.buildOptions().args.workspaces.args
+local visibility=Core:GetModule("Config").Pages.opacity().args.windows.values()
+local windows=wm:SizeWindows()
+local tabNames={}
+for _,id in ipairs({"group5","group4","group3"}) do
+ local name=wm:SizeWindow(id,windows).name
+ assert(name==visibility["workspace:"..id] and name==whisperOptions["workspace_"..id].name,
+   "a Whisper group lost its prefix in another view: "..name.." vs "..visibility["workspace:"..id])
+ menu={}
+ wm:ShowRoomMenu(wm.roomShortcut)
+ local open=assert(menu[name.."  ·  Closed"],"missing bubbles choice "..name)
+ open()
+ layout()
+ local host=W.workspaces[id]
+ assert(host and wm.activeRoomTab==host,"bubbles opened another group for "..name)
+ for _,other in ipairs({"group3","group4","group5"}) do
+  assert(other==id or visibility["workspace:"..other]:lower()~=name:lower(),
+    "Visibility assigns "..name.." to "..other.." but bubbles opens "..id)
+  assert(other==id or whisperOptions["workspace_"..other].name:lower()~=name:lower(),
+    "Whispers assigns "..name.." to "..other.." but bubbles opens "..id)
+ end
+ local active=host.minimizedTab
+ assert(active:IsShown() and active.roomID==id and active.roomLabel)
+ tabNames[id]=active.roomLabel
+end
+for id,caption in pairs(tabNames) do
+ local name=wm:SizeWindow(id,windows).name
+ assert(caption==name,
+   "tab for "..name.." shows "..caption)
+end
+fonts.CreateContextMenu=create
+T:CloseRoom()
 """)
 
 

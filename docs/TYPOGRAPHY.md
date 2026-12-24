@@ -11,6 +11,10 @@ Under **Typography**, **Match chat** follows the font or size your messages actu
 | Chat window titles | **Title bar font** | **Title size** (8–18) |
 | Names in Whispers, custom groups, Guild and Party/Raid | **Member list font** | **Member size** (8–32) |
 
+In Guild, Party, Raid and Whispers lists, an ellipsis means the name has been shortened to fit. Hover over the row to read the full name.
+
+Hover over a clipped settings choice to read its full value. This also works for long profile names and custom font names.
+
 For larger names in the same typeface, leave **Member list font** on **Match chat** and increase **Member size**. Choosing a specific title or member font overrides Ellesmere for that text. Choose **Match chat** again to restore inheritance for just that setting. The size limits in the table also apply when matching chat. Level and class appear smaller than the name. The compact conversation picker limits names to 22 to fit each result. If a saved font is missing, the list shows it as unavailable and uses the message font until it returns.
 
 ## Whispers

@@ -92,6 +92,7 @@ function W:StyleConversationTab(tab)
     if tab.unread then tab.unread:ClearAllPoints();tab.unread:SetPoint("RIGHT",tab,"RIGHT",-5,0)end
     return styleTab(self,tab)
   end
+  tab.stripNameFit=nil
   tab:SetWidth(self:TabWidth())
   self:LayoutPersonDetails(tab)
 end
@@ -367,6 +368,7 @@ function W:LayoutPersonDetails(row,name,person)
     Core.Components.WindowManager:StylePersonName(label,color and color.r or r,color and color.g or g,color and color.b or b,not not online)
   end
   Core.Components.WindowManager:LayoutPersonRow(self,row,{identity=preview or record or row.contact and (row.contact.archiveKey or row.contact.key),person=person,selected=row.rowSelected,unread=row.rowUnread,
+    displayName=row.savedDisplayName or preview and preview.name or row.lastLabel or frame and W:ConversationLabel(frame),
     unreadCount=self:Settings().unreadBadges and ((preview or record or {}).unread or 0) or 0,
     favorite=favorite,pinned=(preview or record or {}).pinned or row.savedPinned,
     onFavorite=row.favoriteAction or row.savedFavoriteAction,onPin=row.pinAction or row.savedPinAction})

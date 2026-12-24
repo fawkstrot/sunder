@@ -394,7 +394,7 @@ function Core:LocalizeOptions(options)
     -- Translate display text only. Keep native names, user-created options,
     -- profile names and media paths with their dynamic values providers.
     if (node.type == "select" or node.type == "multiselect") and type(node.values) == "table"
-      and node.dialogControl ~= "LSM30_Font" then
+      and node.dialogControl ~= "LSM30_Font" and not (Core.OptionFont and node.dialogControl == Core.OptionFont) then
       local labels = {}
       for key, label in pairs(node.values) do labels[key] = Core:Localize(label) end
       node.values = labels

@@ -98,9 +98,13 @@ local function stopClock(self)
   self.lureExpires = nil
 end
 
-local function display(self)
+local warningSeconds = 30
+local function display(self, seconds)
   if not cfg().lureDisplay or not self.lureText then
-    if self.lurePanel then self.lurePanel:Hide() end
+    if self.lurePanel then
+      self.lurePanel.warning:Hide()
+      self.lurePanel:Hide()
+    end
     return
   end
   if not self.lurePanel then
@@ -111,7 +115,12 @@ local function display(self)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0.045, 0.04, 0.035, 0.84)
+    local warning = panel:CreateTexture(nil, "ARTWORK")
+    warning:SetPoint("BOTTOMLEFT")
+    warning:SetColorTexture(1, 0.73, 0.33, 1)
+    panel.warning = warning
     local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    Core:GetModule("Fonts"):ApplyLabel(label, 15)
     label:SetPoint("CENTER")
     label:SetWordWrap(false)
     panel.label = label
@@ -119,7 +128,14 @@ local function display(self)
   end
   local panel = self.lurePanel
   panel.label:SetText(self.lureText)
-  panel:SetWidth(math.ceil(panel.label:GetStringWidth()) + 20)
+  local width = math.ceil(panel.label:GetStringWidth()) + 20
+  panel:SetWidth(width)
+  if seconds and seconds <= warningSeconds then
+    panel.warning:SetSize(width * seconds / warningSeconds, 2)
+    panel.warning:Show()
+  else
+    panel.warning:Hide()
+  end
   panel:Show()
 end
 
@@ -130,9 +146,9 @@ local function tick(self)
     self:UpdateLure()
     return
   end
-  local color = seconds <= 30 and "|cffffba55" or "|cffffffff"
+  local color = seconds <= warningSeconds and "|cffffba55" or "|cffffffff"
   self.lureText = L("Lure  %s%d:%02d|r", color, math.floor(seconds / 60), seconds % 60)
-  display(self)
+  display(self, seconds)
 end
 
 function F:StopLure()
@@ -140,7 +156,7 @@ function F:StopLure()
   self.lureText, self.lureStock, self.waitingLurePole = nil, nil, nil
   if not InCombatLockdown() then arm(self, nil) end
   if self.applied == "Apply lure" then self.applied = "Cast" end
-  if self.lurePanel then self.lurePanel:Hide() end
+  display(self)
 end
 
 function F:LureStatus()

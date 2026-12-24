@@ -171,7 +171,7 @@ local function releasePreviewTab(tab)
   tab.previewBound, tab.previewIndex, tab.pinRecord, tab.personRowOptions = nil, nil, nil, nil
   tab.previewTabX = nil
   tab.pressedConversation, tab.suppressClick, tab.rowSelected, tab.rowUnread = nil, nil, nil, nil
-  tab.lastPreviewLabel = nil
+  tab.lastPreviewLabel,tab.stripNameFit = nil,nil
   tab:SetText(" ") -- Keep the reusable button's FontString initialized.
   -- These callbacks capture the sample directly, even when the row is hidden.
   tab:SetScript("OnEnter", nil)
@@ -306,6 +306,14 @@ function W:RenderPreviewLines()
   self.previewBody:RefreshScrollRail()
 end
 
+local function showPreviewTooltip(tab)
+  local c = tab.previewBound
+  if not c then return end
+  WM:BeginPersonTooltip(tab,"ANCHOR_TOPLEFT",c.name,c)
+  GameTooltip:AddLine(L("Right-click: conversation actions  •  Drag: move to another group"), 0.75, 0.75, 0.75)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+end
+
 function W:UpdatePreviewBadges()
   if not self.previewActive then return end
   self:KeepPinnedFirst(true)
@@ -313,15 +321,17 @@ function W:UpdatePreviewBadges()
   for index, conversation in ipairs(self.previewConversations) do
     conversation.level=conversation.level or (20+index%40)
     conversation.classToken=conversation.classToken or ({"MAGE","WARRIOR","PRIEST","DRUID","ROGUE","HUNTER","PALADIN","WARLOCK","SHAMAN"})[(index-1)%9+1]
-    local label = conversation.name
-    if self.previewTabs[index].lastPreviewLabel ~= label then
-      self.previewTabs[index]:SetText(label); self.previewTabs[index].lastPreviewLabel = label
+    local tab, label = self.previewTabs[index], conversation.name
+    local changed = tab.previewBound ~= conversation or tab.lastPreviewLabel ~= label
+    if tab.lastPreviewLabel ~= label then
+      tab:SetText(label); tab.lastPreviewLabel = label
     end
-    self:SetTabAppearance(self.previewTabs[index], index == self.previewSelected, conversation.unread > 0)
-    self:ConfigurePreviewTab(self.previewTabs[index], conversation, index)
+    self:SetTabAppearance(tab, index == self.previewSelected, conversation.unread > 0)
+    self:ConfigurePreviewTab(tab, conversation, index)
+    if changed then Core.Components.WindowManager:RefreshOwnedTooltip(tab, showPreviewTooltip) end
     -- The unified list shows only the rows in its active filter during layout.
-    if not filtered then self.previewTabs[index]:Show() end
-    self.previewTabs[index]:GetFontString():SetTextColor(self:ConversationLabelColor(index == self.previewSelected, conversation))
+    if not filtered then tab:Show() end
+    tab:GetFontString():SetTextColor(self:ConversationLabelColor(index == self.previewSelected, conversation))
   end
   for i = #self.previewConversations + 1, #self.previewTabs do self.previewTabs[i]:Hide() end
   self.previewTabChild:SetWidth(math.max(1, #self.previewConversations * self:TabStep()))
@@ -413,12 +423,8 @@ function W:ConfigurePreviewTab(tab, c, index)
   end
   tab.previewBound, tab.previewIndex = c, index
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  tab:SetScript("OnEnter", function ()
-    Core.Components.WindowManager:BeginPersonTooltip(tab,"ANCHOR_TOPLEFT",c.name,c)
-    GameTooltip:AddLine(L("Right-click: conversation actions  •  Drag: move to another group"), 0.75, 0.75, 0.75)
-    Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-  end)
-  tab:SetScript("OnLeave", function () GameTooltip:Hide() end)
+  tab:SetScript("OnEnter", showPreviewTooltip)
+  tab:SetScript("OnLeave", function (button) Core.Components.WindowManager:HideOwnedTooltip(button) end)
   tab:SetScript("OnMouseDown",function(button,mouse)
     if mouse=="LeftButton" or mouse=="RightButton" then button.pressedConversation=button.previewBound end
   end)
@@ -545,9 +551,9 @@ function W:PreviewConversationMenu(owner, c, windowMenu)
       add(c.pinned and L("Unpin conversation") or L("Pin conversation"), function () self:PreviewAction("Pin", c) end)
       add(L("Detach sample conversation"), function () self:PreviewAction("Detach", c) end)
       if self~=W then add(L("Move to Whispers"), function () W:MovePreviewConversation(c, W) end) end
-      for _, group in ipairs(W:WorkspaceGroups()) do
+      for _, group in ipairs(W:WorkspaceChoices(W.previewDetachedHosts)) do
         local destination,settings = group.id,group.saved
-        if self.hostId~=destination then add(L("Move to %s", group.name), function ()
+        if self.hostId~=destination then add(L("Move to %s", group.label), function ()
           if Core.db.char.messageWorkspaces[destination]==settings then W:MovePreviewConversation(c, W:GetWorkspace(destination)) end
         end) end
       end

@@ -33,7 +33,9 @@ Select **Preview nameplate bars** or use `/sunder stuns preview` with a nameplat
 
 ## Read the bars
 
-The default **Framed cast bar** style has a beveled edge, textured amber and blue fills, and a separate readout on the right. The default height fits the spell and short source and unit labels on one line. Increase **Bar height** to 30 for a detail line. A small spark marks the draining edge and can be disabled in **Display**. The **Compact** style keeps the original flat bars. Countdowns show tenths below five seconds, whole seconds up to a minute, and minutes and seconds for longer effects when the client supports the duration formatter.
+When a narrow bar has two lines, Sunder fits the public unit caption and reserves the timer before sizing the spell and optional caster text. Increasing the text size can make the caption or spell reach its width limit sooner. Widen the bar to give long names more room.
+
+The default **Framed cast bar** style has a beveled edge, textured amber and blue fills, and a separate readout on the right. When both labels are enabled, a narrow single line keeps **Target** or **Focus** and drops the source label to make room for the spell and timer. Set **Bar height** to at least 30 for a second line on framed bars or 23 on compact bars. A small spark marks the draining edge and can be disabled in **Display**. The **Compact** style keeps the original flat bars. Countdowns show tenths below five seconds, whole seconds from five to just under 60 seconds, and minutes and seconds from one minute onward when the client supports the duration formatter.
 
 Cheap Shot, Kidney Shot, Gouge, Sap and Blind are distinct auras. When you apply Kidney Shot before Cheap Shot ends, their remaining time can be visible together. Hammer of Justice, Polymorph, Fear, and effects from other classes share the same display. Blizzard’s aura widget binds to the current unit in combat. When the client removes an aura early, such as when damage breaks Sap or Polymorph, the row clears on that aura update. When the client refreshes an aura, its updated duration drives the countdown.
 

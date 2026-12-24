@@ -197,7 +197,7 @@ local function buildFilterOptions()
   end
 
   local categories = {
-    reset = {type = "execute", order = 20, name = "Reset filters", func = resetFilters,
+    reset = {type = "execute", order = 20, name = "Reset filters", func = resetFilters, arg = "destructive",
       confirm = Core.ConfirmCurrentProfile, confirmText = "Reset all effect types and spell choices?"},
   }
   for order, group in ipairs(Core.StunMetersSpellGroups) do

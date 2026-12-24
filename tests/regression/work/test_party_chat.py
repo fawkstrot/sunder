@@ -3,7 +3,7 @@ lua.execute("""
 Party={};local previous=Core.GetModule
 function Core:GetModule(name,...)if name=="PartyChat"then return Party end;return previous(self,name,...)end
 partyActive=false;partyRaid=false;instanceParty=false
-units={player={name="Local Hero",guid="LocalGUID",role="DAMAGER",leader=true},party1={name="Party Tank",guid="TankGUID",role="TANK"},party2={name="Offline Mage",guid="OfflineGUID",online=false}}
+units={player={name="Local Hero",guid="LocalGUID",role="DAMAGER",leader=true},party1={name="Party Tank",guid="TankGUID",role="TANK"},party2={name="Frost Mage",guid="OfflineGUID",online=false}}
 LE_PARTY_CATEGORY_INSTANCE=2
 IsInGroup=function(category)if category==2 then return partyActive and instanceParty end;return partyActive end
 IsInRaid=function()return partyRaid end
@@ -98,6 +98,123 @@ Party:CloseRoom();cfg.autoOpen=true
 local selected=SELECTED_CHAT_FRAME
 partyActive=true;Party.events:GetScript("OnEvent")(Party.events,"GROUP_JOINED");Party:RefreshRoster();drain()
 assert(Party.grouped and Party.totalCount==3 and Party.onlineCount==2 and Party:CanSend())
+do
+ assert(Party.countLight and Party.countLight:IsVisible() and Party.countLabel:GetText()=="2","Party needs Guild's online indicator")
+ local old,hint=GameTooltip.AddLine
+ function GameTooltip:AddLine(line)hint=line end
+ Party.countHelp:GetScript("OnEnter")(Party.countHelp)
+ Party.countHelp:GetScript("OnLeave")(Party.countHelp)
+ GameTooltip.AddLine=old
+ assert(hint=="2 Online · 1 Offline","Party tooltip lost presence totals")
+end
+local function watchRoomTooltip()
+ local saved=GameTooltip
+ GameTooltip={}
+ function GameTooltip:SetOwner(owner)self.owner=owner;self.lines={}end
+ function GameTooltip:IsOwned(owner)return self.owner==owner end
+ function GameTooltip:IsShown()return self.shown end
+ function GameTooltip:Show()self.shown=true end
+ function GameTooltip:Hide()self.shown=false;self.owner=nil end
+ function GameTooltip:AddLine(line)self.lines[line]=true end
+ return saved
+end
+local function watchPresence(unit,online,checkMember)
+ local saved=watchRoomTooltip()
+ local before=unit.online
+ Party.countHelp:GetScript("OnEnter")(Party.countHelp)
+ unit.online=online;Party:RefreshRoster();drain()
+ assert(GameTooltip:IsOwned(Party.countHelp) and GameTooltip.lines[Party:PresenceCountText()],"stationary presence hint stale")
+ GameTooltip:SetOwner(UIParent);GameTooltip:AddLine("Other")
+ unit.online=before;Party:RefreshRoster();drain()
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip.lines.Other and GameTooltip:IsShown(),"presence refresh stole another hint")
+ if checkMember then
+  unit.online=true;Party:RefreshRoster();drain()
+  local row=Party.rows[3]
+  row:GetScript("OnEnter")(row)
+  assert(GameTooltip.lines.Online and GameTooltip.lines["Right-click for actions. Double-click to whisper."],"Party has no member card")
+  unit.online=false;Party:RefreshRoster();drain()
+  assert(GameTooltip:IsOwned(row) and GameTooltip.lines.Offline and not GameTooltip.lines.Online
+    and GameTooltip.lines.Member and GameTooltip.lines["Right-click to copy the name."],"stationary member lost their role or action")
+  for line in pairs(GameTooltip.lines)do
+    assert(not line:lower():find("whisper") and line~="Member · Offline" and line~="This member is currently offline.","stale or repeated status")
+  end
+  Party.query="offline";Party:FilterRoster()
+  assert(#Party.filtered==1 and not Party.filtered[1].online,"offline search dropped with the redundant status label")
+  Party.query="";Party:FilterRoster()
+ end
+ GameTooltip=saved
+end
+do
+ local whispers=Core:GetModule("Whispers")
+ local oldOpen,oldMenu=whispers.OpenSavedFavorite,MenuUtil
+ local actions,opened={},{}
+ local menu={CreateTitle=function()end,CreateButton=function(_,name,fn)actions[name]=fn;return {SetEnabled=function()end}end}
+ MenuUtil={CreateContextMenu=function(owner,build)build(owner,menu)end}
+ function whispers:OpenSavedFavorite(record)opened[#opened+1]=record.target end
+ for _,row in ipairs(Party.rows)do
+  if row.member and row.member.name=="Party Tank"then row:GetScript("OnClick")(row,"RightButton")end
+ end
+ local open=assert(actions["Open whisper"])
+ actions["Open whisper"]=nil
+ combat=true
+ for _,row in ipairs(Party.rows)do
+  if row.member and row.member.name=="Party Tank"then row:GetScript("OnClick")(row,"RightButton")end
+ end
+ assert(not actions["Open whisper"] and actions["Copy player name"],"Party combat menu offers a blocked whisper")
+ combat=false
+ local tank=units.party1
+ local oldInspect,oldCan,oldRange=InspectUnit,CanInspect,CheckInteractDistance
+ local inspected
+ InspectUnit=function(unit)inspected=unit end
+ CanInspect=function(unit)return unit=="party1"end
+ CheckInteractDistance=function()return true end
+ actions.Inspect();assert(inspected=="party1");inspected=nil
+ combat=true;actions.Inspect();combat=false
+ CheckInteractDistance=function()return false end;actions.Inspect()
+ CheckInteractDistance=function()return true end
+ tank.name="Party Tank-Other";actions.Inspect();tank.name="Party Tank"
+ assert(not inspected,"Inspect bypassed combat, distance or realm checks")
+ tank.online=false;Party:RefreshRoster();drain();open()
+ assert(#opened==0,"Party menu whispered a disconnected member")
+ tank.online=true;tank.guid="ReplacementGUID";Party:RefreshRoster();open()
+ assert(#opened==0,"Party menu whispered a replacement with the same name")
+ actions.Inspect();assert(not inspected,"Party menu inspected a replacement with the same name")
+ InspectUnit,CanInspect,CheckInteractDistance=oldInspect,oldCan,oldRange
+ tank.guid="TankGUID";tank.name="Party Tank-Other";Party:RefreshRoster();open()
+ assert(#opened==0,"Party menu followed a renamed unit into another realm")
+ tank.name="Party Tank";Party:RefreshRoster()
+ tank.online=false;open();tank.online=true
+ tank.guid="ReplacementGUID";open();tank.guid="TankGUID"
+ combat=true;open();combat=false
+ local session=Party.sessionKey;Party.sessionKey="different";open();Party.sessionKey=session
+ assert(#opened==0,"Party menu bypassed live presence, identity, combat or session checks")
+ open();assert(#opened==1 and opened[1]=="Party Tank","refresh lost the original online target")
+ for _,row in ipairs(Party.rows)do
+  if row.member and row.member.name=="Party Tank"then
+   local function fire(event)row:GetScript(event)(row,"LeftButton")end
+   fire("OnMouseDown");fire("OnClick")
+   units.party1={name="New Healer",guid="NewGUID",role="HEALER"}
+   Party:RefreshRoster();drain()
+   assert(row:IsShown() and row.member.name=="New Healer")
+   fire("OnMouseDown");fire("OnDoubleClick")
+   assert(#opened==1,"Party double-click followed a recycled row")
+   fire("OnMouseDown");fire("OnClick")
+   Party:RefreshRoster();drain()
+   fire("OnMouseDown");fire("OnDoubleClick")
+   assert(#opened==2 and opened[2]=="New Healer","refresh lost a valid double-click")
+   fire("OnMouseDown");fire("OnClick")
+   fire("OnMouseDown")
+   units.party1=tank;Party:RefreshRoster();drain()
+   assert(row:IsShown() and row.member.name=="Party Tank")
+   fire("OnDoubleClick")
+   assert(#opened==2,"double-click changed targets after the second press")
+   break
+  end
+ end
+ assert(#opened==2)
+ whispers.OpenSavedFavorite,MenuUtil=oldOpen,oldMenu
+end
+watchPresence(units.party2,true,true)
 assert(Party.room.hub:IsShown() and partyOpens==1 and SELECTED_CHAT_FRAME==selected,"automatic opening stole editor ownership or created another native slot")
 assert(window.editBox.inputType=="PARTY" and Party.conversationLabel:GetText():find("The Deadmines",1,true))
 do
@@ -202,6 +319,34 @@ do
  GetCursorPosition,IsMouseButtonDown=cursor,pressed
 end
 manager.PulseUnreadIndicator=pulse
+do
+ local saved,badge=watchRoomTooltip(),h.unreadBadge
+ h:SetMinimized(true,true)
+ Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");drain()
+ badge:GetScript("OnEnter")(badge)
+ assert(badge:IsVisible() and GameTooltip.lines["1 unread message"])
+ assert(GameTooltip.lines["Click to expand this window"],"collapsed Party doesn't explain its click action")
+ for i=2,102 do
+  Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");drain()
+  assert(badge:GetText()==(i>99 and "99+" or tostring(i)))
+  assert(GameTooltip:IsOwned(badge) and GameTooltip:IsShown() and GameTooltip.lines[i.." unread messages"],
+    "stationary Party badge missed unread "..i)
+ end
+ GameTooltip:SetOwner(UIParent);GameTooltip:AddLine("Other")
+ Party:OnGroupMessage("CHAT_MSG_PARTY","TankGUID");drain()
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown() and GameTooltip.lines.Other)
+ h:SetMinimized(false,true);drain()
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown() and GameTooltip.lines.Other)
+ badge:GetScript("OnEnter")(badge)
+ assert(GameTooltip.lines["0 unread messages"] and not GameTooltip.lines["Click to expand this window"])
+ assert(not GameTooltip.lines["Click to restore or mark read. No message toasters."])
+ h:SetMinimized(true,true)
+ assert(GameTooltip.lines["Click to expand this window"],"zero-count collapse missed its action")
+ h:SetMinimized(false,true)
+ assert(not GameTooltip.lines["Click to expand this window"],"restored Party still offers expand")
+ badge:GetScript("OnLeave")(badge)
+ GameTooltip=saved
+end
 Party:ToggleMemberFavorite(Party.members[2]);assert(W:IsPersonFavorite("party tank"))
 W:SetPersonFavorite("party tank","Party Tank",false);assert(not Party:IsMemberFavorite(Party.members[2]))
 Party.frame.history={{text="Prior group message",typeID=50}};Party:SaveHistory()
@@ -209,14 +354,80 @@ assert(#Core.db.char.partyRoomHistory.lines==1)
 local retained=Party.frame.history;Party.frame.history={};Party:SaveHistory(true)
 assert(#Core.db.char.partyRoomHistory.lines==1,"empty native slot erased retained transcript")
 Party.frame.history=retained
+do
+ local saved,title=watchRoomTooltip(),h.hubTitleButton
+ local visible=ui.container:IsShown()
+ ui.container:Show()
+ local function fight(active)
+  combat=active
+  local events=manager.chatOpacityEvents
+  events:GetScript("OnEvent")(events,active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+  drain()
+ end
+ local drop="Drag this title onto General to minimize."
+ title:GetScript("OnEnter")(title)
+ assert(manager:CanDropRoom(h) and GameTooltip.lines[drop])
+ fight(true)
+ assert(not manager:CanDropRoom(h) and GameTooltip:IsOwned(title) and GameTooltip:IsShown() and not GameTooltip.lines[drop],"Party title offers a blocked drop")
+ fight(false)
+ assert(GameTooltip.lines[drop],"Party drop hint missing after combat")
+ h:SetMinimized(true,true)
+ local settings=h:HubSettings()
+ local locked=settings.movementLocked
+ settings.movementLocked=true
+ fight(true);fight(false)
+ assert(GameTooltip.lines["Click to expand this window"] and not GameTooltip.lines[drop],"locked collapsed title lost its action")
+ settings.movementLocked=locked
+ title:GetScript("OnLeave")(title)
+ h:SetMinimized(false,true);drain()
+ local row
+ for _,r in ipairs(Party.rows)do if r.member and r.member.name=="Party Tank" then row=r end end
+ local whisper="Right-click for actions. Double-click to whisper."
+ row:GetScript("OnEnter")(row)
+ assert(GameTooltip.lines[whisper])
+ fight(true)
+ assert(GameTooltip:IsOwned(row) and GameTooltip.lines.Online and not GameTooltip.lines[whisper],"Party offers whisper during combat")
+ row:GetScript("OnEnter")(row)
+ assert(not GameTooltip.lines[whisper],"fresh Party hint offers whisper during combat")
+ fight(false)
+ assert(GameTooltip.lines[whisper],"Party whisper missing after combat")
+ GameTooltip.shown=false
+ fight(true);fight(false)
+ assert(not GameTooltip:IsShown(),"combat change revived a dismissed tooltip")
+ row:GetScript("OnEnter")(row)
+ GameTooltip:SetOwner(UIParent);GameTooltip:AddLine("Other")
+ fight(true);fight(false)
+ row:GetScript("OnLeave")(row)
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown() and GameTooltip.lines.Other)
+ ui.container:SetShown(visible)
+ GameTooltip=saved
+end
 local session=Party.sessionKey
-partyRaid=true
-for i=1,40 do units["raid"..i]={name="Raid Member "..i,guid="RaidGUID"..i,role="DAMAGER",leader=i==1}end
-Party:RefreshRoster();drain()
+do
+ local saved,title=watchRoomTooltip(),h.hubTitleButton
+ title:GetScript("OnEnter")(title)
+ assert(title:IsVisible() and GameTooltip.lines["Party Chat"])
+ partyRaid=true
+ for i=1,40 do units["raid"..i]={name="Raid Member "..i,guid="RaidGUID"..i,role="DAMAGER",leader=i==1}end
+ Party:RefreshRoster();drain()
+ assert(title:IsVisible() and GameTooltip:IsOwned(title) and GameTooltip:IsShown()
+  and GameTooltip.lines["Raid Chat"] and not GameTooltip.lines["Party Chat"],"stationary title still describes Party")
+ local settings=h:HubSettings()
+ local locked=settings.movementLocked
+ settings.movementLocked=true
+ title:GetScript("OnEnter")(title)
+ assert(GameTooltip.lines["Raid Chat"])
+ for line in pairs(GameTooltip.lines) do
+  assert(not line:lower():find("drag") and not line:lower():find("maximize"),"locked title offers movement")
+ end
+ settings.movementLocked=locked
+ title:GetScript("OnLeave")(title)
+ GameTooltip=saved
+end
 do
  local sidebar,size,measure=manager.PeopleSidebarWidth,W.InterfaceTextSize,manager.TextWidth
  function manager:TextWidth(label,text,fontSize)
-  if label==Party.countLabel and text:find(" online") then return 132 end
+  if label==Party.guildLabel then return 98 end
   if label==Party.searchPlaceholder then return #text*10 end
   return measure(self,label,text,fontSize)
  end
@@ -225,7 +436,8 @@ do
  Party:LayoutWindow(window)
  assert(not Party.guildLabel:IsShown(),"large Members label overlaps online count")
  assert(Party.searchPlaceholder:GetText()~="Find a member…" and Party.searchPlaceholder:GetText()~="","narrow search prompt clipped")
- assert(Party.countLabel:GetText()==Party.onlineCount.."/"..Party.totalCount,"crowded online count lost totals")
+ assert(Party.countLabel:GetText()==tostring(Party.onlineCount) and Party.countLight:IsVisible(),"crowded raid count lost presence")
+ assert(Party.countHelp:GetWidth()<=114 and Party:PresenceCountText()=="40 Online · 0 Offline","crowded online count lost totals")
  manager.PeopleSidebarWidth,W.InterfaceTextSize,manager.TextWidth=sidebar,size,measure
  Party:LayoutWindow(window)
 end
@@ -233,6 +445,7 @@ assert(Party.sessionKey==session and Party.room:WorkspaceName()=="Raid Chat" and
 assert(Party.room==h and h.hubMark.roomGlyph=="raid","the existing Party header did not convert to crossed swords")
 assertRoomInput("RAID")
 assert(Party.totalCount==40 and #Party.rows<40,"raid roster is not virtualized")
+watchPresence(units.raid1,false)
 do
  local scroll,step=Party.scroll,Party.rowHeight
  local offset=(8-scroll:GetHeight())%step
@@ -697,11 +910,27 @@ local function tooltip(button)
  return table.concat(lines," ")
 end
 local badge=r.room.unreadBadge
+local roomFrame=r.room.hub
+local oldTop,oldControlTop=rawget(roomFrame,"GetTop"),rawget(controls,"GetTop")
+-- The basic fixture ignores SetPoint offsets when resolving screen coordinates.
+function controls:GetTop()return UIParent:GetTop()-16 end
+function roomFrame:GetTop()return controls:GetBottom()-16 end
 while practice.index<#practice.events do
  practice:Step()
  assert(not r.room.peopleDivider or not r.room.peopleDivider:IsShown(),"practice exposed a live roster divider")
  if practice.lastEvent=="message" and r.kind=="Whispers" and practice.index==5 then
    assert(r.selectedMember=="Elowen" and r.records.Mira.unread==1 and r.room.minimizedWhispers[1].person==r.records.Mira)
+   local tray=r.room.minimizedWhisperTray
+   assert(tray:IsShown() and tray.below==roomFrame and tray.pageSize==1,
+     "Mira's sample notification overlaps the practice reply field")
+   assert(editor:IsVisible() and editor:GetText()=="Unsent practice draft")
+   local p=Core.db.profile
+   local previous=p.messageFontSize
+   p.messageFontSize=24
+   for _,update in ipairs(typography)do update("messageFontSize")end
+   assert(tray.below==roomFrame and tray.rows[1]:GetHeight()>=26,"large practice notification covered the draft")
+   p.messageFontSize=previous
+   for _,update in ipairs(typography)do update("messageFontSize")end
    local hint=tooltip(badge)
    assert(badge:GetText()=="1" and hint:find("1 unread") and hint:find("Mira") and not hint:find("No message toasters"),
      "practice badge tooltip contradicts the unread sample")
@@ -717,6 +946,8 @@ while practice.index<#practice.events do
  elseif practice.lastEvent=="message" and practice.index==7 then
    assert(r.room.minimized and r.records.Elowen.unread==1)
    practice:Apply({0,"message","Mira","Pick this sample."})
+   assert(r.room.minimizedWhisperTray.below==roomFrame,"collapsed sample stack covered the controls")
+   roomFrame.GetTop,controls.GetTop=oldTop,oldControlTop
    r.room:OpenMinimizedWhisper(r.room.minimizedWhispers[1])
    assert(not r.room.minimized and r.selectedMember=="Mira" and r.records.Elowen.unread==1,
      "restoring a different sample acknowledged the previous selection")
@@ -798,6 +1029,27 @@ controls:Hide()
 pending.fn()
 assert(pending.cancelled and not practice.active and not r.room.hub:IsShown(),"hidden practice kept playing")
 assert(not controls.moving and not controls.windowMoveTarget,"hidden practice kept dragging")
+-- Leave space for a two-line sample before entering a short practice room.
+do
+ local p=Core.db.profile
+ local saved=p.messageFontSize
+ UIParent:SetSize(440,600)
+ p.messageFontSize=24
+ practice:Start("Whispers")
+ local hub=r.room.hub
+ local old=rawget(hub,"GetTop")
+ function hub:GetTop()return UIParent:GetTop()+select(5,self:GetPoint())end
+ function controls:GetTop()return UIParent:GetTop()+select(5,self:GetPoint())end
+ while practice.index<5 do practice:Step() end
+ local stack=r.room.minimizedWhisperTray
+ local update=stack:GetScript("OnUpdate")
+ if update then update(stack,.2) end
+ assert(stack.below==hub and stack:GetHeight()+stack.anchorInset<=hub:GetBottom()-UIParent:GetBottom(),
+   "wrapped practice notification fell off the short screen")
+ hub.GetTop,controls.GetTop=old,oldControlTop
+ practice:Stop()
+ p.messageFontSize=saved
+end
 -- A narrow custom lower bound and the maximum padding must leave room
 -- for chapter labels. Large dock fonts must not spill outside the row.
 local cfg=Core.db.profile
@@ -1089,6 +1341,23 @@ end
 local savedHints=Core.db.profile.chatTabTooltips
 Core.db.profile.chatTabTooltips=false
 assert(checkTitle(guild.minimizedTab)[G:GuildCountText()] and G:GuildCountText():find("^12 Online · %d+ Offline$"),"Guild tooltip lost presence totals")
+do
+ local button=guild.minimizedTab
+ local prior,hints,online=GameTooltip.AddLine,{},G.onlineCount
+ function GameTooltip:AddLine(line)hints[line]=true end
+ button:GetScript("OnEnter")(button)
+ assert(hints[G:GuildCountText()] and hints["8 unread messages"])
+ hints={}
+ G.onlineCount=online-1
+ wm:RefreshMinimizedTabs()
+ assert(hints[G:GuildCountText()],"stationary Guild tab has old presence")
+ hints={}
+ wm:RefreshMinimizedTabs()
+ assert(not next(hints),"unchanged tab redrew hover content")
+ G.onlineCount=online
+ button:GetScript("OnLeave")(button)
+ GameTooltip.AddLine=prior
+end
 Core.db.profile.chatTabTooltips=savedHints
 assert(guild.minimizedTab:GetFontString().points.RIGHT.x==-(guild.minimizedTab.badge:GetWidth()+wm.MINIMIZED_TAB_PADDING*2),"tab label overlaps its unread badge")
 guild.hub:Show();assert(not guild.hub:IsShown(),"automatic presentation escaped the minimized tab")
@@ -1107,7 +1376,18 @@ Party.grouped=wasGrouped
 assert(#targets==2 and targets[2]==party.minimizedTab.badge,"party arrival missed the visible tab")
 assert(party.minimizedTab.badge:GetText()=="3")
 local partyPulse=checkPulse(party.minimizedTab.badge,party.minimizedTab:GetFontString())
-Party.unread=0;Party:UpdateUnread()
+do
+ local button=party.minimizedTab
+ local prior,hints=GameTooltip.AddLine,{}
+ function GameTooltip:AddLine(line)hints[line]=true end
+ button:GetScript("OnEnter")(button)
+ assert(hints["3 unread messages"])
+ hints={}
+ Party.unread=0;Party:UpdateUnread()
+ assert(next(hints) and not hints["3 unread messages"],"read tab left unread hint under pointer")
+ button:GetScript("OnLeave")(button)
+ GameTooltip.AddLine=prior
+end
 assert(not partyPulse:IsPlaying() and guildPulse:IsPlaying(),"reading Party changed the wrong pulse")
 assert(party.minimizedTab:GetFontString().justifyH=="LEFT" and not party.minimizedTab.badge:IsShown(),"empty badge or label detached from symbol")
 checkRoomWidth(party.minimizedTab)
@@ -1487,3 +1767,6 @@ cfg.autoOpen=false;drain()
 assert(partyOpens==opens+1 and h.hub:IsShown(),"saved grouped room missing its slot was not restored")
 """)
 print("Party startup passed: solo and grouped restore, join and creation ordering, partial rosters, combat and draft preservation.")
+
+from work.practice_tray_cases import verify_practice_tray
+verify_practice_tray(lua)

@@ -47,7 +47,7 @@ local function workspaceOptions()
     help = {type = "description", order = 3,
       name = "To rename, sort or delete a group, open the menu in its title bar. To move a conversation, use its menu or drag it onto another group's title bar."},
   }
-  for index, group in ipairs(W:WorkspaceGroups()) do
+  for index, group in ipairs(W:WorkspaceChoices()) do
     local id, saved = group.id, group.saved
     -- Both hosts can retain controls after deletion. IDs and shells are reused.
     local function currentSettings()
@@ -55,7 +55,7 @@ local function workspaceOptions()
       if groups and groups[id] == saved then return saved end
     end
     local function openDisabled() return not settings().enabled or not currentSettings() end
-    args["workspace_"..id] = {type = "group", name = group.name, nameLocalized = true, inline = true, order = 3 + index, args = {
+    args["workspace_"..id] = {type = "group", name = group.label, nameLocalized = true, inline = true, order = 3 + index, args = {
       open = {type = "execute", name = "Open group", order = 1, width = "full", arg = "openWindow",
         disabled = openDisabled,
         func = function ()
@@ -299,7 +299,8 @@ Core:RegisterFeature("whispers", {name = "Whispers", order = 20,
       historyConversations = field("historyConversations", "range", "Conversations to reopen", 5.5,
         {min = 5, max = 50, step = 1}),
       archiveStatus = {type="description",order=5.8,name="Saved messages stay on this character until you clear them. Reopening limits only change how much loads. Use /sunder history to browse recorded chat by date."},
-      clear = {type = "execute", name = "Forget saved conversation history", order = 6, confirm = Core.ConfirmCurrentProfile,
+      clear = {type = "execute", name = "Forget saved conversation history", order = 6, arg = "destructive",
+        confirm = Core.ConfirmCurrentProfile,
         confirmText = "Delete all saved whispers for this character, clear conversation layouts and tab order, and turn off saving? Open messages remain visible until you close them. This cannot be undone.",
         func = function (info)
           if not Core.AcceptCurrentProfile(info) then return end

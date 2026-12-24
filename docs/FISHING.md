@@ -36,7 +36,7 @@ Once the pole is ready, press the chosen key to cast, wait for the splash, then 
 | +50 | Nightcrawlers, Aquadynamic Fish Lens | 6530, 6811 |
 | +25 | Shiny Bauble | 6529 |
 
-**Show lure timer** displays the next lure or the pole's remaining temporary enchant time below screen center. Time turns amber at 30 seconds. **Low lure warning** sends one chat message at three or fewer and another at zero. Stock counts all six supported types in best mode or only your selected type, including items temporarily unavailable. Restocking above three resets the warning. Both controls can be turned off independently. The indicator and warnings require Auto-apply lures and an equipped pole.
+**Show lure timer** displays the next lure or the pole's remaining temporary enchant time below screen center. During the final 30 seconds, the countdown turns amber and a line beneath it shrinks as time runs out. **Low lure warning** sends one chat message at three or fewer and another at zero. Stock counts all six supported types in best mode or only your selected type, including items temporarily unavailable. Restocking above three resets the warning. Both controls can be turned off independently. The indicator and warnings require Auto-apply lures and an equipped pole.
 
 If you see a replacement prompt, cancel it and check `/sunder fish status`. Sunder never clicks confirmation dialogs. Use `/sunder fish lure off` to continue fishing manually. Existing lures stay on the pole.
 

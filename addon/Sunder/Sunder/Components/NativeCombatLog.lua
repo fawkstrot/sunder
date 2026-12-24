@@ -77,10 +77,7 @@ function Adapter:ApplyCombatLogVisibility(selected)
   self:UpdateScrollRail()
 end
 
-function Adapter:RefreshLayoutGeometry()
-  if self.applyingLayout or not self.layoutReady then return end
-  self.applyingLayout = true
-  local native, root = self.chatFrame, self:GetParent()
+local function applyGeometry(self, native, root)
   local width = self.layoutWidth or Core.db.profile.frameWidth
   local top = Helpers.getMessageTopInset(true)
   local editorTop = WM:ContainedEditorSpace(root, self.layoutEditBox)
@@ -124,7 +121,22 @@ function Adapter:RefreshLayoutGeometry()
   -- Do not resize/re-anchor live restricted FontStrings here during a drag.
   native:MarkLayoutDirty()
   self:UpdateScrollRail()
+end
+
+function Adapter:RefreshLayoutGeometry()
+  if self.applyingLayout or not self.layoutReady then return end
+  local native, root = self.chatFrame, self:GetParent()
+  -- FCF_DockFrame updates isDocked and points before UIManager calls SetLayout.
+  -- The old detached root still follows ChatFrame2 until that handoff.
+  if native.isDocked then
+    if self.detachedContainer then return end
+  elseif root ~= self.detachedContainer then
+    return
+  end
+  self.applyingLayout = true
+  local ok, failure = pcall(applyGeometry, self, native, root)
   self.applyingLayout = false
+  if not ok then error(failure, 0) end
 end
 
 function Adapter:GetLayoutHeight()

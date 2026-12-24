@@ -36,6 +36,11 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
         assertEquals(100, rows[1].post.count)
         assertTrue(send(104, 2, 7, "WTS " .. bar .. " 12g each"))
         assertEquals(2, #rows[1].seller.posts)
+        assertTrue(send(107, 2, 7, "LFW discord.gg/AbC"))
+        assertTrue(send(108, 2, 7, "LFW discord.gg/ABc"))
+        assertTrue(send(109, 2, 7, "lfw  discord.gg/AbC"))
+        assertEquals(4, #rows[1].seller.posts)
+        assertEquals(2, rows[1].seller.posts[2].count)
         settings.moveToTrade = false
         assertFalse(send(105, 2, 7))
         settings.moveToTrade = true
@@ -44,6 +49,37 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
     end)
     C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid = censored, byName, byGuid
     settings.moveToTrade = previous
+    trade:ResetTradeRoom()
+    assert(ok, failure)
+end)
+
+test("Trade keeps a corrected invite selectable on the same seller's card", function()
+    local copy = core:GetModule("ChatCopy")
+    local ok, failure = pcall(function()
+        trade:ResetTradeRoom()
+        local board = trade:GetBoard()
+        local previous, current = "discord.gg/AbC", "discord.gg/ABc"
+        for _, address in ipairs({previous, current, previous}) do
+            assert(board:Observe(sender, "Player-1-00000001", offer .. " " .. address, GetTime()))
+        end
+        assertTrue(trade:Open())
+        trade.room.hub:SetSize(560, 245)
+        trade.room:LayoutHub()
+        local view = trade.tradeView
+        assertEquals(1, #view.list)
+        view.rows[1]:Click()
+        for i, address in ipairs({current, previous}) do
+            local row = view.posts[i]
+            local link, payload = row.pitch:GetText():match("(|H(sunderweb:.-)|h.-|h)")
+            assertEquals("sunderweb:" .. address, payload)
+            row:GetScript("OnHyperlinkClick")(row, payload, link, "LeftButton")
+            local box = copy.webBox.editbox
+            assertTrue(box:IsVisible() and box:HasFocus())
+            assertEquals(address, box:GetText())
+            copy.webFrame:Hide()
+        end
+    end)
+    if copy.webFrame then copy.webFrame:Hide(); copy.webBox:SetText("") end
     trade:ResetTradeRoom()
     assert(ok, failure)
 end)

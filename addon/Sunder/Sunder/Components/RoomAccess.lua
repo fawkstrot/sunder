@@ -1,4 +1,4 @@
-local Core, Constants = unpack(select(2,...))
+local Core, Constants, Utils = unpack(select(2,...))
 local Manager=Core.Components.WindowManager
 local L=Core.Translate or string.format
 
@@ -300,13 +300,12 @@ local function rooms(manager,includeOpen)
   if trade and trade:IsRoomEnabled() and (includeOpen or trade.room and trade.room.tabMinimized or trade:HasRecentOffers()) then
     add("trade",trade.room,trade)
   end
-  if showWhispers then
-    for _,group in ipairs(whispers:WorkspaceGroups()) do
-      local host=whispers.workspaces and whispers.workspaces[group.id]
-      add(group.id,host,nil,group)
-    end
+  local groups=showWhispers and whispers:WorkspaceGroups() or {}
+  for _,group in ipairs(groups) do
+    local host=whispers.workspaces and whispers.workspaces[group.id]
+    add(group.id,host,nil,group)
   end
-  return list
+  return list,groups
 end
 
 local function roomState(room,selecting)
@@ -355,15 +354,191 @@ function Manager:CycleUnreadRooms()
   return false
 end
 
-local function tabLabel(room)
-  if room.group then return room.group.name,room.group.name end
-  if room.id=="trade" then return L("Trade"),L("Open Trade") end
-  if room.id=="guild" then return L("Guild"),L("Open Guild Chat") end
-  if room.id=="party" then
-    if room.controller.raid then return L("Raid"),L("Open Party Chat for your raid") end
-    return L("Party"),L("Open Party Chat")
+-- Include docked tabs in the names reserved on this surface only.
+function Manager:UniqueWindowLabel(name,used)
+  local label,index=name,2
+  while used[label:lower()] do
+    label=name.." ("..index..")"
+    index=index+1
   end
-  return room.host:WorkspaceName(),L("Open Whispers")
+  used[label:lower()]=true
+  return label
+end
+
+-- Native tabs and saved groups can be absent from a particular menu. Assign
+-- the full set before hiding anything. A caption is never a saved ID.
+local GROUP_LABEL="Whisper group: %s"
+local DETACHED_LABEL="Detached: %s"
+local MAIN_LABEL="Whispers: %s"
+
+local function prefixed(pattern,name)
+  local prefix=L(pattern,"")
+  return prefix~="" and name:sub(1,#prefix):lower()==prefix:lower()
+end
+
+local function qualified(pattern,name)
+  return prefixed(pattern,name) and name or L(pattern,name)
+end
+
+-- A group called Trade (2) should be as easy to distinguish from the
+-- board as one called Trade. Keep literal suffixes in the player's name.
+local function reserved(used,name)
+  local key=name:lower()
+  if used[key] then return true end
+  local base=key:match("^(.+) %([1-9]%d*%)$")
+  return base and used[base]
+end
+
+-- Give literal numbered names priority over a generated suffix. Attach the
+-- same suffix to the short and long forms, even if only one will be shown.
+local function numberChoices(items,pattern)
+  local count,taken={},{}
+  for _,item in ipairs(items) do
+    local full=qualified(pattern,item.name)
+    item.qualified=full
+    local key=full:lower()
+    count[key]=(count[key] or 0)+1
+  end
+  for _,item in ipairs(items) do
+    local key=item.qualified:lower()
+    local suffix=""
+    if taken[key] then
+      local i=taken[key]
+      repeat
+        suffix=" ("..i..")"
+        i=i+1
+      until not count[key..suffix]
+      taken[key]=i
+    else
+      taken[key]=2
+    end
+    item.qualified=item.qualified..suffix
+    item.short=item.name..suffix
+    item.duplicate=count[key]>1
+  end
+end
+
+local function detachedChoices(manager,whispers)
+  local ui=Core:GetModule("UIManager",true)
+  local native={}
+  for _,window in pairs(ui and ui.state and ui.state.windows or {}) do
+    if manager:IsOpenDetachedWindow(window) then
+      local frame=window.chatFrame
+      local id=frame:GetName()
+      local tab=_G[id.."Tab"]
+      local record=whispers and whispers.records and whispers.records[frame]
+      local title=record and record.name
+      local slot=tonumber(id:match("^ChatFrame(%d+)$"))
+      if not record and slot and FCF_GetChatWindowInfo then
+        local ok,value=pcall(FCF_GetChatWindowInfo,slot)
+        if ok then title=value end
+      end
+      local configured=Utils.chatWindowLabel(frame,title)
+      local name=not record and tab and tab.Text and Utils.chatWindowLabel(frame) or configured
+      native[#native+1]={id=id,frame=frame,window=window,record=record,name=name,configured=configured}
+    end
+  end
+  table.sort(native,function(a,b)return a.id<b.id end)
+  numberChoices(native,DETACHED_LABEL)
+  return native
+end
+
+-- Saved groups and their open settings cards outlive native tabs. Reserve
+-- both forms of their names first so detaching a tab never changes a card's
+-- target. Keep the prefixes of the other window types unambiguous too.
+function Manager:WindowChoices(options)
+  local whispers=Core:GetModule("Whispers",true)
+  local groups=options and options.groups or whispers and whispers.WorkspaceGroups and whispers:WorkspaceGroups() or {}
+  local used=options and options.used or {}
+  local primary=whispers and whispers.WorkspaceName and whispers:WorkspaceName() or L("Whispers")
+  local default=L("Whispers"):lower()
+  local keepDefault=primary:lower()==default and not used[default]
+  for _,name in ipairs({"Chat","General","Guild","Guild Chat","Party","Raid","Party Chat","Raid Chat","Party & Raid","Trade","Trade board","Whispers","Detached whispers (default)"}) do
+    used[L(name):lower()]=true
+  end
+  for _,host in ipairs(options and options.samples or {}) do
+    if host.sampleGroup and host.previewActive then used[host:WorkspaceName():lower()]=true end
+  end
+  local full=qualified(MAIN_LABEL,primary)
+  if not keepDefault and (reserved(used,primary) or prefixed(GROUP_LABEL,primary) or prefixed(DETACHED_LABEL,primary)) then
+    primary=self:UniqueWindowLabel(full,used)
+  end
+  used[primary:lower()]=true
+  used[full:lower()]=true
+  numberChoices(groups,GROUP_LABEL)
+  for _,group in ipairs(groups) do
+    local key=group.qualified:lower()
+    group.conflict=used[key]
+    used[key]=true
+  end
+  for _,group in ipairs(groups) do
+    if group.conflict then group.qualified=self:UniqueWindowLabel(group.qualified,used) end
+    local name=group.name
+    local busy=reserved(used,name) or used[group.short:lower()] or prefixed(DETACHED_LABEL,name) or prefixed(MAIN_LABEL,name)
+    group.label=busy and group.qualified or group.short
+  end
+  if options and (options.dock or options.groupsOnly) then return groups,nil,primary end
+  for _,group in ipairs(groups) do used[group.label:lower()]=true end
+  local native=detachedChoices(self,whispers)
+  for _,item in ipairs(native) do used[item.qualified:lower()]=true end
+  for _,item in ipairs(native) do
+    item.label=(item.duplicate or reserved(used,item.short)) and item.qualified or item.short
+    used[item.label:lower()]=true
+  end
+  if options and options.visibility then
+    for _,item in ipairs(native) do
+      local id=self:NativeChatOpacityID(item.frame)
+      if id and id~="detached-whispers" then
+        -- A native tab may show a longer live caption than the configured
+        -- name. Keep the existing preference text only if it is unambiguous.
+        local caption=id:match("^whisper:") and Utils.chatWindowLabel(item.frame,whispers:ConversationName(item.frame)) or item.configured
+        local alias=qualified(DETACHED_LABEL,caption)
+        item.opacityID=id
+        item.opacityLabel=not used[alias:lower()] and alias or item.qualified
+        used[item.opacityLabel:lower()]=true
+      end
+    end
+  end
+  return groups,native,primary
+end
+
+local function fixedLabel(room)
+  if room.id=="trade" then return L("Trade"),L("Open Trade"),"Trade board" end
+  if room.id=="guild" then return L("Guild"),L("Open Guild Chat"),"Guild Chat" end
+  if room.controller.raid then return L("Raid"),L("Open Party Chat for your raid"),"Raid Chat" end
+  return L("Party"),L("Open Party Chat"),"Party Chat"
+end
+
+-- Give the native tabs and built-in rooms first choice, even though
+-- Whispers is listed before Party and Trade. Keep a lone tab short.
+local function namedRooms(manager,dock,includeOpen)
+  local list,groups=rooms(manager,includeOpen)
+  local used={[L("General"):lower()]=true}
+  for frame in pairs(dock and dock.nativeTabOffsets or {}) do
+    used[Utils.chatWindowLabel(frame):lower()]=true
+  end
+  for _,room in ipairs(list) do
+    if room.controller then
+      local label,hint,long=fixedLabel(room)
+      room.label=manager:UniqueWindowLabel(used[label:lower()] and L(long) or label,used)
+      room.hint=hint
+    end
+  end
+  -- A lone Trade group can keep its compact tab until the channel earns
+  -- a tab. The bubbles always list the channel and use the qualified name.
+  local trade=L("Trade"):lower()
+  local lone=not includeOpen and not used[trade]
+  local _,_,primary=manager:WindowChoices({groups=groups,used=used,dock=true})
+  for _,room in ipairs(list) do
+    if room.group then
+      local group=room.group
+      room.label=lone and not group.duplicate and group.short:lower()==trade and group.short or group.label
+      room.hint=room.label
+    elseif room.id=="whispers" then
+      room.label,room.hint=primary,L("Open Whispers")
+    end
+  end
+  return list
 end
 
 -- Resolve the owner again at click time. A profile, workspace or room may
@@ -400,7 +575,7 @@ function Manager:ShowRoomMenu(owner)
   local profile=Core.db.profile
   Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
     if menu.CreateTitle then menu:CreateTitle(L("Chat rooms")) end
-    local list=rooms(self,true)
+    local list=namedRooms(self,owner:GetParent(),true)
     local function current()
       return profile==Core.db.profile and owner==self.roomShortcut and owner:IsVisible()
     end
@@ -416,8 +591,8 @@ function Manager:ShowRoomMenu(owner)
       local state=host and host.inMain and L("In main chat") or live and L("Minimized")
         or isOpen(host) and L("Floating") or L("Closed")
       local count=live and select(2,roomState(room)) or 0
-      local suffix=count>0 and ("  ·  "..L("%d unread messages",count)) or ""
-      menu:CreateButton(tabLabel(room).."  ·  "..state..suffix,function()
+      local suffix=count>0 and ("  ·  "..self:UnreadMessageText(count)) or ""
+      menu:CreateButton(room.label.."  ·  "..state..suffix,function()
         if current() then openRoom(id,host,controller,saved) end
       end)
     end
@@ -428,29 +603,43 @@ function Manager:HasRoomShortcut(tab)
   return self.roomShortcut and tab and tab.chatFrame and tab.chatFrame==_G.ChatFrame1 and tab.chatFrame.isDocked
 end
 function Manager:ShowRoomShortcutHint(tab)
-  if self:HasRoomShortcut(tab) then GameTooltip:AddLine(L("Click the bubbles for the next unread room."),.75,.8,.85) end
+  if self:HasRoomShortcut(tab) then
+    local hint=InCombatLockdown() and L("Click the bubbles for the room list.") or L("Click the bubbles for the next unread room.")
+    GameTooltip:AddLine(hint,.75,.8,.85)
+  end
 end
 
 local function tooltip(button)
   local hints=Core.db.profile.chatTabTooltips~=false
-  if button~=Manager.roomShortcut and button.launcher and not hints then return end
+  if button~=Manager.roomShortcut and button.launcher and not hints then Manager:HideOwnedTooltip(button);return end
   local top=button:GetTop()
   local below=top and UIParent:GetTop()-top*button:GetEffectiveScale()/UIParent:GetEffectiveScale()<96
   GameTooltip:SetOwner(button,below and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
   if button==Manager.roomShortcut then
+    Manager:WatchCombatTooltip(button,tooltip)
     GameTooltip:AddLine(L("Chat rooms"),1,1,1)
-    GameTooltip:AddLine(L("Click for the next unread room or the room list."),.85,.82,.76)
-    GameTooltip:AddLine(L("Right-click for the room list."),.75,.8,.85)
+    if InCombatLockdown() then
+      GameTooltip:AddLine(L("Click for the room list."),.85,.82,.76)
+    else
+      GameTooltip:AddLine(L("Click for the next unread room or the room list."),.85,.82,.76)
+      GameTooltip:AddLine(L("Right-click for the room list."),.75,.8,.85)
+    end
   elseif button.launcher then
     GameTooltip:AddLine(button.openLabel,1,1,1)
     GameTooltip:AddLine(L("Closed"),.70,.73,.78)
   else
-    GameTooltip:AddLine(button.host:WorkspaceName(),1,1,1)
-    if button.roomID=="guild" then GameTooltip:AddLine(button.controller:GuildCountText(),.75,.8,.85) end
-    if button.unreadCount>0 then GameTooltip:AddLine(L("%d unread messages",button.unreadCount),1,.8,.4) end
+    GameTooltip:AddLine(button.controller and button.host:WorkspaceName() or button.roomLabel,1,1,1)
+    if button.roomID=="guild" then
+      button.hoverPresence=button.controller:GuildCountText()
+      GameTooltip:AddLine(button.hoverPresence,.75,.8,.85)
+    end
+    if button.unreadCount>0 then GameTooltip:AddLine(Manager:UnreadMessageText(button.unreadCount),1,.8,.4) end
     if hints then
       GameTooltip:AddLine(L("Select room"),.75,.8,.85)
-      if button.unreadCount>0 then Manager:ShowRoomShortcutHint(_G.ChatFrame1Tab) end
+      if button.unreadCount>0 then
+        Manager:WatchCombatTooltip(button,tooltip)
+        Manager:ShowRoomShortcutHint(_G.ChatFrame1Tab)
+      end
     end
   end
   Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
@@ -511,9 +700,11 @@ local function prepareTab(manager,room,parent,size)
     button=host.minimizedTab or newTab(parent,false)
     host.minimizedTab=button
   end
-  local label,openLabel=tabLabel(room)
+  local label,openLabel=room.label,room.hint
   local revision=manager.roomTabFontRevision
-  if button.roomLabel~=label or button.fontRevision~=revision or button.titleSize~=size then
+  local renamed=button.roomLabel~=label
+  local countChanged=button.unreadCount~=unread
+  if renamed or button.fontRevision~=revision or button.titleSize~=size then
     button.roomLabel,button.fontRevision,button.titleSize=label,revision,size
     button:SetText(label)
     local font=button:GetFontString()
@@ -532,6 +723,10 @@ local function prepareTab(manager,room,parent,size)
   end
   button.roomID,button.host,button.controller,button.openLabel=room.id,host,room.controller,openLabel
   button.savedGroup=saved
+  if button.hovered and (renamed or countChanged or
+      not launcher and room.id=="guild" and button.hoverPresence~=room.controller:GuildCountText()) then
+    manager:RefreshOwnedTooltip(button,tooltip)
+  end
   local pad=manager.MINIMIZED_TAB_PADDING
   button.reserve=unread>0 and button.badge:GetWidth()+pad or 0
   button.naturalWidth=math.max(manager.MINIMIZED_TAB_MIN_WIDTH,button.textWidth+pad*2+button.reserve)
@@ -664,7 +859,8 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     or prepared.revision~=self.roomTabFontRevision or prepared.profile~=Core.db.profile
     or prepared.character~=Core.db.char then
     prepared={parent=parent,size=size,revision=self.roomTabFontRevision,profile=Core.db.profile,character=Core.db.char}
-    for _,room in ipairs(rooms(self,false)) do
+    local list=namedRooms(self,dock,false)
+    for _,room in ipairs(list) do
       local button=prepareTab(self,room,parent,size)
       if button then
         prepared[#prepared+1]=button

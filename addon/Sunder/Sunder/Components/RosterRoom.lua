@@ -155,6 +155,9 @@ function G:EnsureRoom()
   function h:PresentCollapsedHeader()
     Core.Components.WindowManager:RefreshRoomActions(self)
     Core.Components.WindowManager:UpdateRoomTitle(self)
+    -- Expanding a caught-up room changes the action even at zero unread.
+    local badge=self.unreadBadge
+    if badge then Core.Components.WindowManager:RefreshOwnedTooltip(badge,badge.ShowPresenceTooltip) end
   end
   function h:UpdateTransitionBounds()self:RefreshWorkspaceClipRects()end
   function h:EnsureHubTabVisible()end
@@ -254,14 +257,19 @@ function G:EnsureRoom()
       elseif h.minimized then h:SetMinimized(false)
       else G:AcknowledgeMessages() end
     end)
-    badge:SetScript("OnEnter",function()
+    function badge:ShowPresenceTooltip()
       local count=G.unread or 0
-      local hint=options.unreadHint and options.unreadHint(G) or L("Click to restore or mark read. No message toasters.")
-      GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(count==1 and L("%d unread message",count) or L("%d unread messages",count),1,.8,.4)
-      GameTooltip:AddLine(G.GuildCountText and G:GuildCountText() or L("%d members online",G.onlineCount or 0),.7,.75,.8)
-      GameTooltip:AddLine(hint,.7,.75,.8);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-    end)
-    badge:SetScript("OnLeave",function()GameTooltip:Hide()end)
+      local hint
+      if options.unreadHint then hint=options.unreadHint(G)
+      elseif h.minimized then hint=L("Click to expand this window")
+      elseif chatCovered() then hint=L("Back to chat")
+      elseif count>0 then hint=L("Click to mark as read") end
+      GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(Core.Components.WindowManager:UnreadMessageText(count),1,.8,.4)
+      GameTooltip:AddLine(G:PresenceCountText(),.7,.75,.8)
+      if hint then GameTooltip:AddLine(hint,.7,.75,.8) end
+      Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    end
+    Core.Components.WindowManager:BindHeaderTooltip(badge,badge.ShowPresenceTooltip)
     self:UpdateUnread()
   end
   W.CreateHubOverlay(h)
@@ -333,19 +341,48 @@ function Core.Components.InstallRosterRoom(G,options)
     for _,kind in ipairs(options.historyTypes)do if ChatTypeInfo and ChatTypeInfo[kind] and ChatTypeInfo[kind].id==id then return true end end
     return false
   end
-  local ROOM_FIELDS={"panel","rows","column","surface","toggle","guildLabel","countLabel","search","searchIcon","scroll","child","empty","conversationLabel","motdLabel","captionHelp"}
+  local ROOM_FIELDS={"panel","rows","column","surface","toggle","guildLabel","countLabel","countHelp","countLight","search","searchIcon","scroll","child","empty","conversationLabel","motdLabel","captionHelp"}
   function G:ApplyInputChannel(input)
     local channel=options.inputChannel and options.inputChannel(self)
     if not input or not channel then return end
     if input.SetChatType then input:SetChatType(channel)else input:SetAttribute("chatType",channel)end
     if input.SetStickyType then input:SetStickyType(channel)else input:SetAttribute("stickyType",channel)end
   end
-function G:RenderRoster()
+function G:PresenceCountText()
+  local online=self.onlineCount or 0
+  return L("%d Online · %d Offline",online,math.max(0,(self.totalCount or 0)-online))
+end
+
+function G:LayoutPresenceCount(available,size)
+  local wm=Core.Components.WindowManager
+  local title,count=self.guildLabel,self.countLabel
+  title:SetText(L("Members"));count:SetText(tostring(self.onlineCount or 0))
+  local titleWidth=wm:TextWidth(title,title:GetText(),size)
+  local countWidth=wm:TextWidth(count,count:GetText(),size)
+  title:SetWidth(titleWidth);title:SetShown(titleWidth+4+14+countWidth<=available)
+  count:SetWidth(countWidth);count:SetJustifyH("RIGHT");count:Show()
+  self.countHelp:SetSize(countWidth+14,size+4);self.countHelp:Show()
+end
+
+function G:RenderRoster(scrollOnly)
   if self.renderingRoster then return end
+  local wm=Core.Components.WindowManager
+  -- Scrolling can recycle a row (LayoutPersonRow retires its hint), but
+  -- only a data or layout refresh changes the text for the same owner.
+  if not scrollOnly then
+    local badge=self.room and self.room.unreadBadge
+    if badge then wm:RefreshOwnedTooltip(badge,badge.ShowPresenceTooltip)end
+    if self.panel then
+      wm:RefreshOwnedTooltip(self.captionHelp,self.captionHelp.ShowPresenceTooltip)
+      wm:RefreshOwnedTooltip(self.panel,self.panel.ShowPresenceTooltip)
+      wm:RefreshOwnedTooltip(self.toggle,self.toggle.ShowActionTooltip)
+      wm:RefreshOwnedTooltip(self.countHelp,self.countHelp.ShowPresenceTooltip)
+    end
+  end
   if not self.panel or not self.panel:IsVisible() then return end
   self.renderingRoster=true
   local pad=theme():BodyPadding()
-  local size=self.LayoutGuildCount and Core.Components.WindowManager:MemberListSize() or theme():InterfaceTextSize()
+  local size=Core.Components.WindowManager:MemberListSize()
   if self.compact then
     if self.countHelp then self.countHelp:Hide()end
     self.scroll:Hide();self.search:Hide();self.guildLabel:Hide();self.countLabel:Hide();self.empty:Hide()
@@ -354,25 +391,8 @@ function G:RenderRoster()
     self.renderingRoster=nil;return
   end
   self.scroll:Show();self.search:SetShown(not options.showSearch or options.showSearch(G))
-  local wm=Core.Components.WindowManager
   local available=math.max(1,self.panel:GetWidth()-2*pad)
-  if self.LayoutGuildCount then
-    self:LayoutGuildCount(available,size)
-  else
-    local count=L("%d online",self.onlineCount or 0)
-    local members=L("Members")
-    self.guildLabel:SetText(members)
-    self.countLabel:SetText(count)
-    local titleWidth=wm:TextWidth(self.guildLabel,members,size)
-    local countWidth=wm:TextWidth(self.countLabel,count,size)
-    local both=titleWidth+4+countWidth<=available
-    if countWidth>available then self.countLabel:SetText((self.onlineCount or 0).."/"..(self.totalCount or 0)) end
-    self.guildLabel:SetWidth(titleWidth)
-    self.guildLabel:SetShown(both)
-    self.countLabel:SetWidth(both and available-titleWidth-4 or available)
-    self.countLabel:SetJustifyH(both and "RIGHT" or "LEFT")
-    self.countLabel:Show()
-  end
+  self:LayoutPresenceCount(available,size)
   local list=self.filtered or {};local rowHeight=wm:PersonRowHeight()
   self.rowHeight=rowHeight
   local height=math.max(1,self.scroll:GetHeight());local maximum=math.max(0,#list*rowHeight-height)
@@ -398,13 +418,19 @@ function G:RenderRoster()
         row.rank=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
         row.note=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
         row.selectedFill=row:CreateTexture(nil,"BACKGROUND");row.selectedFill:SetAllPoints();row.selectedFill:SetColorTexture(r,g,b,.075)
-        row:SetScript("OnMouseDown",function(button)button.pressedMember=button.member and button.member.key end)
+        row:SetScript("OnMouseDown",function(button)
+          button.pressedMember=button.personRowOptions and button.personRowOptions.identity or false
+          -- A second press may land on a new occupant of this pooled button.
+          button.cancelDoubleClick=button.clickedMember~=nil and button.clickedMember~=button.pressedMember
+        end)
         row:SetScript("OnClick",function(button,mouse)
-          if not button.member or button.pressedMember and button.pressedMember~=button.member.key
+          if not button.member or button.pressedMember~=nil and button.pressedMember~=button.personRowOptions.identity
             or self.IsCurrentMember and not self:IsCurrentMember(button.member) then
-            button.pressedMember=nil;button.cancelDoubleClick=true;return
+            button.pressedMember=nil;button.clickedMember=false;return
           end
-          button.cancelDoubleClick=nil;button.pressedMember=nil
+          if button.pressedMember==nil then button.cancelDoubleClick=nil end
+          button.pressedMember=nil
+          button.clickedMember=mouse=="LeftButton" and button.personRowOptions.identity or nil
           if mouse=="RightButton" and MenuUtil and MenuUtil.CreateContextMenu then
             local person=button.member
             Core:GetModule("Fonts"):CreateContextMenu(button,function(_,menu)
@@ -412,9 +438,9 @@ function G:RenderRoster()
               if not options.isolated then
                 Core.Components.WindowManager:AddInspectAction(menu,person.name,self.IsCurrentMember and function()
                   return person.online and self:IsCurrentMember(person)
-                end)
+                end,person.guid)
               end
-              if options.memberAction or person.online then
+              if options.memberAction or (person.online and not InCombatLockdown()) then
                 menu:CreateButton(options.memberAction or L("Open whisper"),function()self:OpenWhisper(person)end)
               end
               menu:CreateButton(L("Copy player name"),function()
@@ -426,39 +452,62 @@ function G:RenderRoster()
             self:ShowMemberCard(button.member);self:RenderRoster()
           end
         end)
-        row:SetScript("OnDoubleClick",function(button,mouse)if mouse=="LeftButton" and not button.cancelDoubleClick then self:OpenWhisper(button.member)end;button.cancelDoubleClick=nil end)
-        row:SetScript("OnEnter",function(button)
-          local person=button.member;if not person or self.IsCurrentMember and not self:IsCurrentMember(person) then return end
-          button.accent:Show();GameTooltip:SetOwner(button,"ANCHOR_LEFT");GameTooltip:AddLine(Core.Components.WindowManager:FormatPersonName(person.name,person),1,1,1)
+        row:SetScript("OnDoubleClick",function(button,mouse)
+          local clicked=button.clickedMember
+          button.clickedMember=nil
+          if mouse=="LeftButton" and not button.cancelDoubleClick and button.member
+            and clicked==button.personRowOptions.identity then self:OpenWhisper(button.member)end
+        end)
+        function row.ShowMemberTooltip(button)
+          local person=button.member
+          if not person or self.IsCurrentMember and not self:IsCurrentMember(person) then wm:HideOwnedTooltip(button);return end
+          GameTooltip:SetOwner(button,"ANCHOR_LEFT");GameTooltip:AddLine(wm:FormatPersonName(person.name,person),1,1,1)
           GameTooltip:AddLine(person.rank,.65,.68,.73)
           if profile().publicNotes and person.note~="" then GameTooltip:AddLine(person.note:gsub("|","||"),.65,.68,.73,true)end
           Core.Components.WindowManager:AddPersonTooltipDetail(person)
           if person.zone~="" then GameTooltip:AddLine(person.zone,.65,.68,.73)end
           local status=person.status
           GameTooltip:AddLine(not person.online and L("Offline") or (status==1 or status=="AFK") and L("Away") or (status==2 or status=="DND") and L("Do not disturb") or L("Online"),.7,.75,.8)
-          local hint=options.memberHint or (person.online and L("Click for details. Use the right-side star/pin to organize. Double-click to whisper.") or L("This member is currently offline."))
+          local hint=options.memberHint
+          if not options.isolated then wm:WatchCombatTooltip(button,button.ShowMemberTooltip)end
+          local canWhisper=person.online and not InCombatLockdown()
+          if type(hint)=="function"then hint=hint(person,canWhisper)end
+          hint=hint or (canWhisper and L("Click for details. Use the right-side star/pin to organize. Double-click to whisper.")
+            or person.online and L("Click for details.") or L("Click for details and alerts."))
           GameTooltip:AddLine(hint,.7,.75,.8,true)
           Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+          return true
+        end
+        row:SetScript("OnEnter",function(button)
+          if button:ShowMemberTooltip()then button.memberHover=true;button.accent:Show()end
         end)
-        row:SetScript("OnLeave",function(button)button.accent:SetShown(button.selected);GameTooltip:Hide()end)
-        row:SetScript("OnHide",function(button)button.pressedMember=nil;button.accent:Hide()end)
+        row:SetScript("OnLeave",function(button)button.memberHover=nil;button.accent:SetShown(button.selected);wm:HideOwnedTooltip(button)end)
+        row:SetScript("OnHide",function(button)
+          if button.pressedMember then button.pressedMember=false end
+          if button.clickedMember then button.clickedMember=false end
+          button.memberHover=nil;button.accent:Hide();wm:HideOwnedTooltip(button)
+        end)
       end
       row.member=member;row:SetSize(math.max(1,self.scroll:GetWidth()-12),rowHeight)
       local rowTop=(first+i-2)*rowHeight
       row:ClearAllPoints();row:SetPoint("TOPLEFT",self.child,"TOPLEFT",0,-rowTop)
       local selected=self.selectedMember==member.key and self.selectedGuild==member.guildKey
       row.selected=selected;row.selectedFill:SetShown(selected);row.accent:SetShown(selected)
-      Core.Components.WindowManager:LayoutPersonRow(theme(),row,{identity=member.guildKey..":"..member.key,label=row.name,person=member,selected=selected,separator=first+i-1<#list,
+      -- A held click belongs to this session's actual character. Never add
+      -- GUIDs to the saved keys used by pins, favorites or visit snapshots.
+      local identity=member.guildKey..":"..member.key..":"..(member.guid or "")
+      wm:LayoutPersonRow(theme(),row,{identity=identity,label=row.name,displayName=member.name,person=member,selected=selected,separator=first+i-1<#list,
         favorite=self:IsMemberFavorite(member),pinned=self:IsMemberPinned(member),
         onFavorite=function()self:ToggleMemberFavorite(row.member)end,onPin=function()self:ToggleMemberPin(row.member)end})
       local color=Core.Components.WindowManager:PersonColor(member.name,member)
-      row.name:SetText(member.name);Core.Components.WindowManager:StylePersonName(row.name,color and color.r or .85,color and color.g or .85,color and color.b or .85,member.online)
+      wm:StylePersonName(row.name,color and color.r or .85,color and color.g or .85,color and color.b or .85,member.online)
       local detail=member.rank
       if profile().publicNotes and member.note~="" then detail=detail=="" and member.note or detail.." · "..member.note end
       row.rank:SetText(detail:gsub("|","||"));row.rank:SetTextColor(.58,.62,.68,member.online and 1 or .5)
       row.rank:Hide()
       row.note:SetText(member.note:gsub("|","||"));row.note:SetTextColor(.46,.51,.57,member.online and 1 or .5);row.note:Hide()
       row:SetShown(rowTop+rowHeight-offset>=minimum and offset+height-rowTop>=minimum)
+      if not scrollOnly and row.memberHover then wm:RefreshOwnedTooltip(row,row.ShowMemberTooltip)end
     elseif row then row:Hide();row.member=nil end
   end
   if self.rosterFilters then self.rosterFilters:SetShown(not self.compact)end
@@ -542,25 +591,43 @@ function G:CreatePanel(window)
   self.motdLabel=layout.container:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   self.motdLabel:SetJustifyH("LEFT");self.motdLabel:SetWordWrap(false);self.motdLabel:SetTextColor(.58,.63,.69)
   self.captionHelp=CreateFrame("Button",nil,layout.container)
-  self.captionHelp:SetScript("OnEnter",function(owner)
+  function self.captionHelp.ShowPresenceTooltip(owner)
     GameTooltip:SetOwner(owner,"ANCHOR_TOP");GameTooltip:AddLine(options.caption(G),1,1,1)
     local motd=options.subtitle(G)
     if motd~=""then GameTooltip:AddLine(motd:gsub("|","||"),.65,.7,.76,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-  end)
-  self.captionHelp:SetScript("OnLeave",function()GameTooltip:Hide()end)
+  end
+  self.captionHelp:SetScript("OnEnter",self.captionHelp.ShowPresenceTooltip)
+  self.captionHelp:SetScript("OnLeave",function(owner)Core.Components.WindowManager:HideOwnedTooltip(owner)end)
   self.captionHelp:SetScript("OnClick",function()self:SelectInput()end)
   self.surface=self.room.hubBackground
   self.toggle=theme():IconButton(panel,"roster",L("Show / hide members"),function()
     self:ToggleRoster()
   end)
-  self.toggle:HookScript("OnEnter",function()
-    GameTooltip:AddLine(self.GuildCountText and self:GuildCountText() or L("%d online",self.onlineCount or 0),.7,.75,.8)
+  local showAction=self.toggle.ShowActionTooltip
+  function self.toggle.ShowActionTooltip(button)
+    showAction(button)
+    GameTooltip:AddLine(self:PresenceCountText(),.7,.75,.8)
     if self.autoCompact then GameTooltip:AddLine(L("Enlarge the window to expand the roster."),.7,.75,.8,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-  end)
+  end
   self.guildLabel=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   self.countLabel=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
+  local help=CreateFrame("Button",nil,self.panel)
+  self.countHelp=help
+  help:SetPoint("RIGHT",self.countLabel,"RIGHT")
+  function help:ShowPresenceTooltip()
+    GameTooltip:SetOwner(help,"ANCHOR_TOP");GameTooltip:AddLine(G:PresenceCountText(),1,1,1)
+    Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+  end
+  help:SetScript("OnEnter",help.ShowPresenceTooltip)
+  help:SetScript("OnLeave",function()Core.Components.WindowManager:HideOwnedTooltip(help)end)
+  help:SetScript("OnHide",function()Core.Components.WindowManager:HideOwnedTooltip(help)end)
+  local light=help:CreateTexture(nil,"ARTWORK")
+  self.countLight=light
+  light:SetTexture("Interface\\FriendsFrame\\StatusIcon-Online")
+  light:SetSize(12,12);light:SetPoint("LEFT")
+
   if self.CreateGuildCaption then self:CreateGuildCaption()end
   self.search=CreateFrame("EditBox",nil,panel);self.search:SetAutoFocus(false);self.search:SetMaxLetters(64)
   self.search:SetFontObject("SunderChatDockFont");self.search:SetTextInsets(6,20,0,0)
@@ -575,7 +642,7 @@ function G:CreatePanel(window)
     GameTooltip:SetOwner(box,"ANCHOR_LEFT");GameTooltip:AddLine(L("Find a member"),1,1,1)
     GameTooltip:AddLine(L("Search member details. Escape clears the search."),.7,.75,.8,true);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
-  self.search:SetScript("OnLeave",function()GameTooltip:Hide()end)
+  self.search:SetScript("OnLeave",function(box)Core.Components.WindowManager:HideOwnedTooltip(box)end)
   self.searchIcon=self.search:CreateTexture(nil,"ARTWORK");self.searchIcon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\search.tga");self.searchIcon:SetSize(11,11);self.searchIcon:SetPoint("RIGHT",-5,0);self.searchIcon:SetVertexColor(.6,.65,.7)
   local scroll=CreateFrame("ScrollFrame",nil,panel);self.scroll=scroll;scroll:SetClipsChildren(true)
   local child=CreateFrame("Frame",nil,scroll);self.child=child;child:SetSize(1,1);scroll:SetScrollChild(child)
@@ -583,20 +650,21 @@ function G:CreatePanel(window)
   scroll:SetScript("OnMouseWheel",function(_,delta)
     local maximum=math.max(0,#(self.filtered or {})*(self.rowHeight or 50)-scroll:GetHeight())
     scroll:SetVerticalScroll(math.max(0,math.min(maximum,scroll:GetVerticalScroll()-delta*(self.rowHeight or 50)*2)))
-    self:RenderRoster()
+    self:RenderRoster(true)
   end)
-  scroll:SetScript("OnVerticalScroll",function()self:RenderRoster()end)
+  scroll:SetScript("OnVerticalScroll",function()self:RenderRoster(true)end)
   self.empty=scroll:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   self.empty:SetPoint("TOPLEFT",0,0);self.empty:SetJustifyH("LEFT");self.empty:SetJustifyV("TOP");self.empty:SetWordWrap(true);self.empty:SetTextColor(.55,.6,.66)
   panel:EnableMouse(true)
-  panel:SetScript("OnEnter",function()
+  function panel.ShowPresenceTooltip()
     GameTooltip:SetOwner(panel,"ANCHOR_LEFT");GameTooltip:AddLine(options.caption(G),1,1,1)
-    GameTooltip:AddLine(self.GuildCountText and self:GuildCountText() or L("%d online · %d members in roster",self.onlineCount or 0,self.totalCount or 0),.7,.75,.8)
+    GameTooltip:AddLine(self:PresenceCountText(),.7,.75,.8)
     local motd=options.subtitle(G)
     if motd~="" then GameTooltip:AddLine(motd:gsub("|","||"),.65,.68,.73,true)end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-  end)
-  panel:SetScript("OnLeave",function()GameTooltip:Hide()end)
+  end
+  panel:SetScript("OnEnter",panel.ShowPresenceTooltip)
+  panel:SetScript("OnLeave",function()Core.Components.WindowManager:HideOwnedTooltip(panel)end)
   panel:SetScript("OnShow",function()self:ScheduleRoster(true)end)
   panel:SetScript("OnHide",function()
     -- The full-width directory still consumes the active roster scan.
@@ -623,18 +691,21 @@ local function layoutRosterPanel(self,h,width,height,header,pad,size)
   end
   local hasRoster=not options.hasRoster or options.hasRoster(G)
   local wm=Core.Components.WindowManager
+  local headingSize=wm:MemberListSize()
+  if self.CreateGuildCaption then size=headingSize end
   local function rosterFont(label)
-    if self.LayoutGuildCount then wm:ApplyMemberFont(label,size) else theme():WorkspaceFont(label,size) end
+    if self.CreateGuildCaption then wm:ApplyMemberFont(label,size) else theme():WorkspaceFont(label,size) end
   end
-  if self.LayoutGuildCount then size=wm:MemberListSize() end
   local panelWidth=hasRoster and (self.compact and 26 or Core.Components.WindowManager:PeopleSidebarWidth(width,h)) or 0
   self.panel:ClearAllPoints();self.panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-header);self.panel:SetPoint("BOTTOMLEFT",h.hubContent,"BOTTOMLEFT");self.panel:SetWidth(math.max(1,panelWidth));self.panel:SetShown(hasRoster)
   self.toggle:ClearAllPoints();self.toggle:SetPoint("TOPLEFT",2,-pad);self.toggle:SetSize(20,20);self.toggle:SetShown(self.compact)
-  self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad);self.guildLabel:SetHeight(size+4)
-  self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPRIGHT",-pad,-pad);self.countLabel:SetHeight(size+4)
-  for _,label in ipairs({self.guildLabel,self.countLabel})do label:SetWordWrap(false);label:SetJustifyH("LEFT");rosterFont(label)end
+  self.guildLabel:ClearAllPoints();self.guildLabel:SetPoint("TOPLEFT",pad,-pad)
+  self.countLabel:ClearAllPoints();self.countLabel:SetPoint("TOPRIGHT",-pad,-pad)
+  for _,label in ipairs({self.guildLabel,self.countLabel})do
+    label:SetHeight(headingSize+4);label:SetWordWrap(false);label:SetJustifyH("LEFT");wm:ApplyMemberFont(label,headingSize)
+  end
   self.countLabel:SetJustifyH("RIGHT");self.guildLabel:SetTextColor(.58,.62,.68);self.countLabel:SetTextColor(theme():InterfaceAccent())
-  local searchTop=pad+size+8
+  local searchTop=pad+headingSize+8
   local showSearch=not options.showSearch or options.showSearch(G)
   self.search:SetShown(showSearch)
   if not showSearch then
@@ -645,7 +716,7 @@ local function layoutRosterPanel(self,h,width,height,header,pad,size)
   if showSearch then
     self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(size+10)
     local hint,hintSize,hintWidth=self.searchPlaceholder,math.max(10,size-1),math.max(1,panelWidth-pad*2-26)
-    if self.LayoutGuildCount then
+    if self.CreateGuildCaption then
       hintSize=size
       rosterFont(hint);rosterFont(self.search)
     else theme():WorkspaceFont(hint,hintSize) end

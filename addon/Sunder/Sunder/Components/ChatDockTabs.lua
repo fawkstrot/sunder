@@ -51,50 +51,83 @@ function ChatDockMixin:FilterOverflowList(list)
   end
 end
 
+local function colorOverflowRow(button)
+  local frame, label = button.chatFrame, button:GetFontString()
+  local tab = frame and frame.isTemporary and _G[frame:GetName().."Tab"]
+  if tab and tab.Text then
+    label:SetTextColor(tab.Text:GetTextColor())
+  else
+    setTextColor(label, button.sunderHovered or isSelected(frame))
+  end
+end
+
+local function readableOffset(value)
+  if (not _G.canaccessvalue or _G.canaccessvalue(value)) and type(value) == "number" then return value end
+end
+
 function ChatDockMixin:StyleOverflowList()
   local list = self.overflowButton.list
+  -- TooltipBackdropTemplate tints a translucent atlas. Make only this
+  -- list's center solid so text stays legible over a fading transcript.
+  if list.SetIgnoreParentAlpha then list:SetIgnoreParentAlpha(true) end
+  local center = list.NineSlice and list.NineSlice.Center
+  if center then center:SetColorTexture(0, 0, 0, 1) end
   if list.SetBackdropColor then
-    list:SetBackdropColor(0, 0, 0, 0.9)
+    list:SetBackdropColor(0, 0, 0, 1)
   end
   if list.SetBackdropBorderColor then
     local color = Constants.COLORS.apache
     list:SetBackdropBorderColor(color.r, color.g, color.b, 0.5)
   end
-  -- Forever measures before we apply the title font. Keep its 19-unit
-  -- minimum inset and linked row anchors, allowing taller text to wrap.
+  -- GeneralDockManager measures the old font once on load. Repeat with
+  -- the live title face and Forever's 24-unit heading margins.
+  local manager = Core.Components.WindowManager
+  local size = manager:WindowTitleSize()
+  local width = 160
   local inset = 19
   if list.numTabs then
     list.numTabs:SetFontObject("SunderWindowTitleFont")
     list.numTabs:SetTextColor(0.65, 0.65, 0.65)
+    width = math.max(width, manager:TextWidth(list.numTabs, "", size) + 48)
+  end
+  for _, button in ipairs(list.buttons or {}) do
+    if button:IsShown() then
+      manager:BindTitleButtonFont(button)
+      local label = button:GetFontString()
+      -- Five units either side of the button, then 20 either side of ButtonText.
+      if label then width = math.max(width, manager:TextWidth(label, "", size) + 50) end
+    end
+  end
+  local scale = UIParent:GetEffectiveScale() / list:GetEffectiveScale()
+  width = math.min(width, UIParent:GetWidth() * scale)
+  list:SetWidth(width)
+  if list.numTabs then
+    list.numTabs:SetWidth(width - 48)
     inset = math.max(inset, 5 + list.numTabs:GetStringHeight() + 3)
   end
 
   local totalHeight = inset + 6
   for index, button in ipairs(list.buttons or {}) do
-    Core.Components.WindowManager:BindTitleButtonFont(button)
     if index == 1 then button:SetPoint("TOPLEFT", list, "TOPLEFT", 5, -inset) end
     if button:IsShown() then
+      button:SetWidth(width - 10)
       button:SetHeight(button:GetTextHeight())
       totalHeight = totalHeight + button:GetHeight() + 3
     end
     local fontString = button:GetFontString()
     if fontString then
-      local tab = button.chatFrame and _G[button.chatFrame:GetName().."Tab"]
-      if button.chatFrame and button.chatFrame.isTemporary and tab and tab.Text then
-        fontString:SetTextColor(tab.Text:GetTextColor())
-      else
-        setTextColor(fontString, button.sunderHovered or isSelected(button.chatFrame))
-        if not button.sunderHoverHooked then
-          button.sunderHoverHooked = true
-          button:HookScript("OnEnter", function ()
-            button.sunderHovered = true
-            setTextColor(button:GetFontString(), true)
-          end)
-          button:HookScript("OnLeave", function ()
-            button.sunderHovered = false
-            self:StyleOverflowList()
-          end)
-        end
+      colorOverflowRow(button)
+      if not button.sunderHoverHooked then
+        button.sunderHoverHooked = true
+        button:HookScript("OnEnter", function ()
+          button.sunderHovered = true
+          colorOverflowRow(button)
+        end)
+        button:HookScript("OnLeave", function ()
+          button.sunderHovered = false
+          colorOverflowRow(button)
+        end)
+        button:HookScript("OnHide", function () button.sunderHovered = false end)
       end
     end
     if button.highlight then
@@ -102,6 +135,18 @@ function ChatDockMixin:StyleOverflowList()
     end
   end
   list:SetHeight(totalHeight)
+  -- Keep the native clamped child attached to its opener, clear of the whole dock.
+  local below = readableOffset(self:GetBottom())
+  local top = readableOffset(self:GetTop())
+  local dockHeight = readableOffset(self:GetHeight()) or Constants.DOCK_HEIGHT
+  local gap = math.max(0, (dockHeight - self.overflowButton:GetHeight()) / 2)
+  list:SetFrameStrata("DIALOG")
+  list:ClearAllPoints()
+  if below and top and below < totalHeight and UIParent:GetHeight() * scale - top > below then
+    list:SetPoint("BOTTOMRIGHT", self.overflowButton, "TOPRIGHT", 0, gap)
+  else
+    list:SetPoint("TOPRIGHT", self.overflowButton, "BOTTOMRIGHT", 0, -gap)
+  end
 end
 
 function ChatDockMixin:UpdateOverflowButtonHighlight()

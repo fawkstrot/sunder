@@ -1,4 +1,5 @@
 local Core = unpack(select(2, ...))
+local TP = Core:GetModule("TextProcessing")
 local Board = {}
 Board.__index = Board
 local MAX_SELLERS, MAX_POSTS, LIFETIME = 250, 8, 900
@@ -66,6 +67,13 @@ local function linkKey(payload)
   return "item:"..table.concat(parts,":"),id
 end
 
+-- Fold ordinary prose, but keep the exact destinations a reader could copy.
+-- Stripping colors can join or split words at the edge of an address.
+local function destinations(text)
+  local addresses=TP:WebAddresses(text)
+  if addresses and #addresses>0 then return table.concat(addresses,"\3") end
+end
+
 -- Only balanced colors, escaped pipes and complete supported links can take
 -- a line out of General. Control bytes are reserved for signature delimiters.
 local function parse(raw)
@@ -109,7 +117,14 @@ local function parse(raw)
   local text=table.concat(visible)
   if colored or not text:find("[^ ]") then return end
   local key=lower(table.concat(signature)):gsub(" +"," "):gsub("^ ",""):gsub(" $","")
-  return {raw=raw,display=table.concat(display),text=text,signature=key,items=items,tags=classify(table.concat(body))}
+  local shown=table.concat(display)
+  local links=destinations(shown)
+  if links then key=key.."\3"..links end
+  if raw~=shown then
+    local original=destinations(raw)
+    if original and original~=links then key=key.."\4"..original end
+  end
+  return {raw=raw,display=shown,text=text,signature=key,items=items,tags=classify(table.concat(body))}
 end
 
 function Board:Remove(key)

@@ -25,6 +25,10 @@ Raid Chat shows your subgroup’s messages, including the party leader’s, with
 | Reload in same group | Recall resumes when the saved roster fingerprint matches. Ambiguous/changed membership starts a separate live session after archiving the previous conversation. Partial startup rosters do not erase the saved transcript. |
 | Combat channel/layout changes | Native editor/geometry changes defer; unavailable party input is not selected and no draft is sent automatically. |
 
+The number beside the green dot in **Members** counts everyone online in the party or raid. Hover over it for online and offline totals, even when a raid search narrows the list.
+
+The count and member tooltips update when a player disconnects or returns. Right-click an offline member to copy their name. Double-click to whisper when they are online. If a roster update replaces the person between clicks, the double-click is canceled. A menu action also checks the current group before opening a whisper. Inspect checks the nearby unit against the selected character’s GUID when available.
+
 Member rows use the shared compact person component: class-colored name, muted smaller level/class, balanced separators, right-side dim inactive favorite/pin actions, selection accent and common scrollbar rail. Favorite changes use the same per-character contact store as Guild and Whispers. Group pins persist per character, capped at 200. Normal order puts the leader first, then available assigned roles and name, after the shared favorite/pin tiers. Missing roles/levels are not guessed.
 
 Connection and ready-check status are passive native observations. Role, leader and ready details appear in hover text. A ready-check summary appears in the caption while active. Search appears in raids only and includes names, class and role/status. Party rosters have no search field or reserved gap. Selection stays in the room. An explicit Whisper action or double-click opens a whisper without sending a message. The roster never sends invites or starts ready checks.

@@ -109,7 +109,7 @@ Core:RegisterCompactTranslations("esMX", values, describe)
 Core:RegisterInterfaceTranslations("esES", {
   ["Sunder's chat foundation is Glassy 1.9.7 by Solessfir, based on Glass by Mitchel Cabuloy (mixxorz). Emote art and adapted features are by Nelson Abrantes. The addon includes original license and bundled-library notices. EllesmereUI integration is optional."] = "El chat de Sunder se basa en Glassy 1.9.7 de Solessfir, derivado de Glass de Mitchel Cabuloy (mixxorz). Nelson Abrantes creó los gestos gráficos y adaptó varias funciones. El accesorio incluye la licencia original y los avisos de las bibliotecas incluidas. La integración con EllesmereUI es opcional.",
   ["Drag a title bar to move a window. Drag the lower-right corner to resize it. If the window is locked, unlock it from the window menu."] = "Arrastra la barra de título para mover la ventana o la esquina inferior derecha para cambiar su tamaño. Si está bloqueada, desbloquéala desde el menú de la ventana.",
-  ["To match another window, open Window settings on the window you want to change. Choose Match size, then select the source. Keep matched follows later changes."] = "Abre los ajustes de la ventana que quieras cambiar. Elige Igualar tamaño y selecciona la ventana de origen. Mantener sincronizado aplica también los cambios posteriores.",
+  ["In Window settings, choose Match size and select a source window. Choose Copy once for a single change, or keep the size in sync to follow later changes."] = "En Ajustes de ventana, elige Igualar tamaño y selecciona la ventana de origen. Elige Copiar una vez o sincroniza el tamaño para aplicar también los cambios posteriores.",
   ["Start here"] = "Primeros pasos",
   ["Try sample chat"] = "Probar el chat de ejemplo",
   ["About Sunder"] = "Acerca de Sunder",
@@ -1086,7 +1086,7 @@ Core:RegisterInterfaceTranslations("esES", {
   ["Clear your cursor before changing item protection."] = "Deja el cursor libre antes de cambiar la protección de objetos.",
   ["Unprotect item"] = "Quitar protección",
   ["Protect item"] = "Proteger objeto",
-  ["Click to remove this copy's lock."] = "Haz clic para desbloquear esta copia.",
+  ["Click to remove protection from this copy."] = "Haz clic para quitar la protección de esta copia.",
   ["Click to lock this copy in your bags."] = "Haz clic para bloquear esta copia en tus bolsas.",
   ["Protection saved; native lock is not active."] = "Protección guardada. El bloqueo del juego no está activo.",
   ["Bank sort paused: an item lock could not be released."] = "Organización del banco en pausa. No se ha podido desbloquear un objeto.",
