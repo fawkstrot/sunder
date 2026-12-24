@@ -1,3 +1,12 @@
+# Regional Guild recovery — 2026-12-24
+
+- **Local branch.** `codex/room-reload` builds on `8fc1b59`. This is the follow-up to the [previous reload work](#guild-and-party-on-reload--2026-12-24). See the [plan](superpowers/plans/2026-12-24-regional-guild.md), [run](../HILLCLIMB_LOG.md) and [interface review](INTERFACE_REVIEW.md#regional-guild-recovery).
+- **Live report.** After the previous install, a guilded Forever player still saw an empty native Guild Chat tab without the roster or Pop out. All 287 installed files matched that build. The live diagnostic showed a readable guild name and a zero-length realm. The Guild overhaul had made a nonempty realm mandatory. The earlier named-realm tests bypassed that failure.
+- **Correction.** [Guild Chat](GUILD_CHAT.md) accepts an explicitly empty realm for a confirmed member on a regional client. It reuses the original `name@` scope and preserves named realms. Activity, history and guild sellers use the same identity. No migration, new native slot, timer or setting.
+- **Automated evidence.** The new regression tests first failed at slot ownership and roster publication. The new simulator case left the native tab docked. After the correction, 176 resources, 23 focused groups, all 49 full groups with the optional source check and all 53 simulator cases passed. Additional probes checked 19 identity inputs and replayed 19 reload and selection cases with an empty realm. The six smoke scenarios matched a fresh no-addon run with the same two Blizzard SocialToast diagnostics. No additional Lua errors appeared.
+- **Visual evidence.** Four before and 28 after views covered standalone and Ellesmere. Both 490 × 257 comparisons changed from a blank bubble tab to the castle, four Guild tabs, roster, transcript and Pop out. A delayed lookup respected a newer General selection. Floating Guild returned at the saved 630 × 310 bounds. Activity showed a new member and two guild sellers. View offers opened those two posts only. Compact names still use ellipses.
+- **Delivery pending review.** Only the earlier build is installed at this point. Live recovery, protected actions and native event timing remain unverified.
+
 # Guild and Party on reload — 2026-12-24
 
 - **Installed on Forever.** `e9acd7f` on `codex/room-reload` builds on `3d5c943`, preserving the previous Guild, Trade and room improvements. See the [plan](superpowers/plans/2026-12-24-room-reload.md), [run](../HILLCLIMB_LOG.md) and [visual review](INTERFACE_REVIEW.md#recovering-chat-rooms-on-reload). Local version remains `0.10.0-alpha.6`.

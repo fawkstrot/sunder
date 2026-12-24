@@ -2,6 +2,14 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Regional Guild recovery
+
+**Evidence.** On December 24 a live Forever character had confirmed membership, a readable guild name and an empty string from `GetRealmName()`. The previous regression and simulator cases used a named realm. On `8fc1b59`, replaying the actual input shape with synthetic data at 490 × 257 left the native **Guild Chat** tab selected with a speech bubble and no content. Guild never reached the receiver lookup.
+
+**Ownership.** The Gethe mirror of [Forever 1.60.1.71619](https://github.com/Gethe/wow-ui-source/blob/forever/version.txt) describes [GetRealmName](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ConnectionDocumentation.lua) as returning a string. The live result establishes that its length can be zero. [RegionalUniqueNamesEnabled](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitDocumentation.lua) is also used by [NameUtil](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_FrameXMLUtil/Camelot/NameUtil.lua). The local mirror is older at 1.60.1.70959. [AceDB on master](https://github.com/WoWUIDev/Ace3/blob/master/AceDB-3.0/AceDB-3.0.lua#L252-L271) scopes regional characters by name and surname. Its [license](https://github.com/WoWUIDev/Ace3/blob/master/LICENSE.txt) and bundled code remain unchanged. Sunder can therefore reuse its regional check and historical per-character `name@` key for confirmed members. Named realms keep their exact suffix. Guild visits and Trade use the room's decision.
+
+**Repeat the comparison.** Restore the selected slot with no room click. Compare the same busy header in standalone and Ellesmere. A single castle tab should lead to Chat, Overview, Members and Activity with the roster and Pop out visible. Keep Whispers unread and select General during a separate delayed restore. Check that the foreground stays where the player put it. Exercise Activity with a matching and unrelated seller and return Guild from its saved floating position. A genuinely missing realm must wait.
+
 ## Recovering chat rooms on reload
 
 **Selected Guild.** The December 24 report showed a bubble beside a selected **Guild Chat** title, an empty body and no Pop out. A synthetic reload on `3d5c943` reproduced that combination when the native dock had already selected a dedicated Guild receiver and its name arrived late. Even with a readable slot, Sunder could park the room and leave General selected. At 490 × 230, check for one castle-marked **Guild** tab, the four navigation choices, roster, chat and Pop out. Select General during the delay and check that it stays selected.

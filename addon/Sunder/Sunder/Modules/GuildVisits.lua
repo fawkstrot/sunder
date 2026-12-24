@@ -58,9 +58,7 @@ end
 local function currentRoster(self)
   local members,guild=self.completeRoster,self.currentGuild
   if not members or members~=self.members then return end
-  local name=GetGuildInfo and GetGuildInfo("player")
-  local realm=GetRealmName and GetRealmName()
-  if validText(name) and validText(realm) and guild==name.."@"..realm then return members end
+  if guild and guild==self:GuildKey() then return members end
 end
 
 local function capture(members,guild)

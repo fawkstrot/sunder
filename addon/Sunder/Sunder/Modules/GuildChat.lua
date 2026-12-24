@@ -12,18 +12,24 @@ local function profile()return Core.db.profile.guildChat end
 local function state()Core.db.char.guildChat=Core.db.char.guildChat or {};return Core.db.char.guildChat end
 local function theme()return Core:GetModule("Whispers")end
 local function guildName()return GetGuildInfo and text(GetGuildInfo("player")) or "" end
-local function guildKey()
-  local name,realm=guildName(),GetRealmName and text(GetRealmName()) or ""
-  if name:find("%S") and realm:find("%S") and not name:find("[%c|]") and not realm:find("[%c|]") then
-    return name.."@"..realm
-  end
-end
-G.GuildKey=guildKey
 local function membership()
   if not IsInGuild then return end
   local joined=IsInGuild()
   if accessible(joined) then return joined end
 end
+local function guildKey()
+  local name=guildName()
+  if #name>256 or not name:find("%S") or name:find("[%c|]") then return end
+  -- Forever can report a real zero-length realm. Preserve the historical
+  -- name@ key, but never turn a missing or restricted realm into one.
+  local realm=GetRealmName and GetRealmName()
+  if not accessible(realm) or type(realm)~="string" then return end
+  if realm=="" then
+    if not Core.Whitelist:IsRegional() or membership()~=true then return end
+  elseif #realm>256 or not realm:find("%S") or realm:find("[%c|]") then return end
+  return name.."@"..realm
+end
+G.GuildKey=guildKey
 local function refreshGuildSellers(event)
   local trade=Core:GetModule("TradeChat",true)
   if trade and trade.RefreshGuildSellers then trade:RefreshGuildSellers(event) end

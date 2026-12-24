@@ -1,6 +1,6 @@
 # Unreleased
 
-- Reloading with Guild selected restores the castle tab, roster, Chat, Overview, Members, Activity and **Pop out room**. Selecting another tab while Guild loads keeps you there.
+- Reloading with Guild selected restores the castle tab, roster, Chat, Overview, Members, Activity and **Pop out room**, even when Forever returns an empty realm name. Selecting another tab while Guild loads keeps you there.
 - The Party icon appears before the first click. It dims with the name while solo and changes to crossed swords in a raid.
 - With Ellesmere, rooms stay aligned inside General after you pop them out and bring them back.
 - Open Trade with `/sunder trade`. Search recent offers, compare linked items and open a whisper from a post. Each person gets one row. Repeats update the count without jumping ahead.

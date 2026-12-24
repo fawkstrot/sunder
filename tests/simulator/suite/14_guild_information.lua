@@ -2,8 +2,10 @@ local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
 local address = "discord.gg/Party"
 local announcement = "Sign up at " .. address .. "\nMeet at the bridge.\nBring your key."
 
-local function withGuild(check, restoreSelected)
+local function withGuild(check, restore)
     local g, copy = core:GetModule("GuildChat"), core:GetModule("ChatCopy")
+    local trade = core:GetModule("TradeChat")
+    local realm, regional, joined, board = GetRealmName, RegionalUniqueNamesEnabled, IsInGuild, trade.tradeBoard
     local size = core:GetModule("Config").options.args.chat.args.appearance.args.typography.args.messageFontSize
     local oldSize, oldUnread, oldGuild = size.get(), g.unread, g.currentGuild
     local saved = core.db.char.guildChat
@@ -33,6 +35,12 @@ local function withGuild(check, restoreSelected)
         end
         GetChatWindowMessages, GetChatWindowChannels = nativeList(groups), nativeList(channels)
         GetGuildInfo = function() return "Embers of Autumn", "Member", 2 end
+        if restore == "regional" then
+            GetGuildInfo = function() return "Ember Company", "Member", 2 end
+            GetRealmName = function() return "" end
+            RegionalUniqueNamesEnabled = function() return true end
+            IsInGuild = function() return true end
+        end
         GetGuildRosterMOTD = function() return notice end
         GetNumGuildMembers = function() return #names end
         GetGuildRosterInfo = function(i)
@@ -42,7 +50,7 @@ local function withGuild(check, restoreSelected)
         core.db.char.guildRoomHistory, core.db.char.guildVisit = nil, nil
         g.guildVisit, g.guildReminders = nil, nil
         size.set(nil, 16)
-        if restoreSelected then
+        if restore then
             -- Seed the native cache, without priming Guild via its Open action.
             local frame = assert(FCF_OpenNewWindow("Guild Chat", true))
             assertTrue(frame:GetID() >= 3)
@@ -71,6 +79,7 @@ local function withGuild(check, restoreSelected)
         end, names)
     end)
     GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo = guild, motd, count, member
+    GetRealmName, RegionalUniqueNamesEnabled, IsInGuild, trade.tradeBoard = realm, regional, joined, board
     GetChatWindowMessages, GetChatWindowChannels = groups, channels
     if C_GuildInfo then C_GuildInfo.GuildRoster = fetch end
     if copy.webFrame then copy.webFrame:Hide(); copy.webBox:SetText("") end
@@ -119,7 +128,28 @@ test("Reload reclaims selected native Guild with members and Pop out before any 
         pop:Click()
         assertTrue(room.hub:IsVisible() and not room.tabMinimized and g.frame == frame)
         checkTabs(g, "chat")
-    end, true)
+    end, "selected")
+end)
+
+test("An empty Forever realm restores the selected Guild, Activity and guild sellers", function()
+    withGuild(function(g, _, _, names)
+        assertEquals("Ember Company@", g.currentGuild)
+        assertTrue(g.room.inMain and g.panel:IsVisible() and g.rows[1]:IsVisible())
+        checkTabs(g, "chat")
+        local trade = core:GetModule("TradeChat")
+        trade.tradeBoard = core.Components.NewTradeBoard()
+        local seller = trade.tradeBoard:Observe(names[1], nil, "WTS ore", GetTime())
+        trade.tradeBoard:Observe("Someone Else", nil, "WTS ore", GetTime())
+        assertTrue(trade:IsGuildSeller(seller))
+        assertEquals(1, trade:GuildOfferCount())
+        g.guildTabs.activity:Click()
+        assertEquals(g.currentGuild, core.db.char.guildVisit.guild)
+        g.guildTabs.chat:Click()
+        local pop = core:GetModule("UIManager").mainControls.hubActionButtons.PopOut
+        assertTrue(pop:IsVisible() and pop:IsEnabled())
+        pop:Click()
+        assertTrue(g.room.hub:IsVisible() and not g.room.tabMinimized)
+    end, "regional")
 end)
 
 -- Find by content, not pool index. Scroll when the required row was virtualized.

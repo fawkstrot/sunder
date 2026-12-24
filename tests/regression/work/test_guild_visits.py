@@ -259,4 +259,31 @@ currentGuildName=nil
 IsInGuild=function()return false end
 update()
 assert(not char.guildVisit,"confirmed departure kept baseline")
+-- Forever can return a readable empty realm. Keep the historical trailing @.
+currentGuildName=guild
+function IsInGuild()return true end
+function GetRealmName()return "" end
+roster[2][4]=19
+update()
+assert(G.completeRoster and G.currentGuild==guild.."@","regional guild roster missing")
+assert(G:Open(),"could not reopen the parked room after rejoining")
+drain()
+G:SelectGuildTab("activity")
+local regional=assert(char.guildVisit,"regional visit missing")
+assert(regional.guild==guild.."@" and regional.count==10 and #G.guildVisit.rows==0)
+G:CloseGuildInfo()
+roster[2][4]=20
+update()
+assert(G:HasGuildChanges() and char.guildVisit==regional)
+G:ShowGuildInfo()
+G.infoTab="activity"
+currentGuildName="Other Guild"
+assert(#G:ObserveGuildVisit()==0 and char.guildVisit==regional,"stale regional roster consumed")
+currentGuildName=guild
+local changes=G:ObserveGuildVisit()
+assert(#changes==1 and changes[1].label=="Reached level 20" and not G:HasGuildChanges())
+-- Even if the guild name lingers, a confirmed leave ends the regional visit.
+IsInGuild=function()return false end
+update()
+assert(not char.guildVisit and not G:IsReceiveRoomOpen(),"regional membership survived departure")
 """)

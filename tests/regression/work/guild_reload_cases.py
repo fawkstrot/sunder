@@ -1,5 +1,5 @@
 """Startup with a native chat cache that completes after Guild's login timer."""
-from work.guild_fixture import create_guild
+from work.guild_fixture import create_guild, root
 
 
 def check_guild_reload():
@@ -125,8 +125,11 @@ assert(not G.frame and not G.room and frame.isDocked and openCalls==1,case.." st
 
 def check_guild_selection():
     for case in ("selected", "mounted", "switched", "parked", "late_selected", "floating",
-                 "redock", "redock_layout", "redock_switched", "redock_mixed", "guild_late"):
+                 "redock", "redock_layout", "redock_switched", "redock_mixed", "guild_late",
+                 "regional", "regional_late"):
         lua = create_guild(open_room=False)
+        if case.startswith("regional"):
+            lua.execute((root / "Whitelist.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
         lua.execute("""
 local case=...
 local wm=Core.Components.WindowManager
@@ -138,7 +141,8 @@ local mounted=case=="mounted" or case=="switched"
 local redock=case:find("^redock")~=nil
 local parked=case=="parked" or redock
 local floating=case=="floating"
-local selected=case=="selected" or case=="late_selected" or case=="guild_late"
+local regional=case=="regional" or case=="regional_late"
+local selected=case=="selected" or case=="late_selected" or case=="guild_late" or regional
 local saved={frameID=3,open=mounted or parked or floating,tabMinimized=mounted or parked,minimized=parked}
 saved.roomGeometry={hubWidth=689,hubHeight=345,hubPoint="TOPLEFT",hubX=11,hubY=-44}
 Core.db.char.guildChat=saved
@@ -168,19 +172,50 @@ local previous={}
 lastInput=previous
 frame.editBox:SetText("Guild draft")
 drain()
+local realm
+if regional then
+  currentGuildName="Example Guild"
+  local joined=true
+  function IsInGuild()return joined end
+  function GetRealmName()return realm end
+  realm=""
+  assert(not G:GuildKey(),"empty realm outside a regional client")
+  if case=="regional" then
+    WOW_PROJECT_CAMELOT,WOW_PROJECT_ID=42,42
+    joined=false
+    assert(not G:GuildKey(),"a stale guild name survived confirmed departure")
+    joined=true
+    Core.db.char.guildRoomHistory={key="Example Guild@",lines={{"Regional recall",1,1,1,typeID=40}}}
+  else
+    function RegionalUniqueNamesEnabled()return true end
+    realm="Forever"
+    assert(G:GuildKey()=="Example Guild@Forever","lost a readable realm on a regional client")
+    function canaccessvalue(value)return value~="Restricted" end
+    function issecretvalue(value)return value=="Secret" end
+    for _,invalid in ipairs({"Restricted","Secret","  ","|Khidden","bad|realm","bad\\nrealm",string.rep("x",257),false,123}) do
+      realm=invalid
+      assert(not G:GuildKey(),"invalid realm became a regional key")
+    end
+    realm=nil
+  end
+end
 G:OnEnable()
 if case=="switched" then wm:CancelRoomSelection() end
 if case=="late_selected" then nativeNames[3]="" end
 if case=="guild_late" then currentGuildName=nil end
 drain()
-if case=="late_selected" or case=="guild_late" then
+if case=="late_selected" or case=="guild_late" or case=="regional_late" then
   assert(not G.frame)
-  currentGuildName="Test Guild"
+  if regional then realm="" else currentGuildName="Test Guild" end
   nativeNames[3]="Guild Chat"
   G.events:GetScript("OnEvent")(G.events,"UPDATE_CHAT_WINDOWS");drain()
 end
 local host=G.room
 assert(host and G.frame==frame and openCalls==1 and not frame.isDocked,case.." did not claim slot")
+if regional then assert(G:GuildKey()=="Example Guild@","changed the historical regional key") end
+if case=="regional" then
+  assert(frame.history[1] and frame.history[1].text=="Regional recall","lost the previous regional room history")
+end
 assert(frame.editBox:GetText()=="Guild draft" and lastInput==previous,"restore selected an editor")
 local pop=controls.popOut
 if redock then
