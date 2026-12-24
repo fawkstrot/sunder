@@ -44,17 +44,17 @@ Start with an assertion or a screen state that distinguishes the defect. Use the
 - [x] **Auctions.** Keep the existing economic model. In `AuctionView` and the ledger presentation, reflect available results truthfully and explain entry units. Recheck selection, stale decisions, disabled controls, reordering and deposit handling through all Auction test roots. Inspect a fresh scan, review and manual entry.
 - [x] **At a glance.** Improve the lure countdown and meter labels in `FishingLures` and `StunMetersView`. Check `fishing`, `stun_meters_view`, `stun_meters` and `stun_meters_nameplates` through compact and live-shaped synthetic examples. Keep input and event lifecycles untouched.
 - [x] **Full sweep.** Inspect Home, all eight Chat pages, Whispers and detached chat, Party and Raid, Guild, Trade, Combat Log and General. Include notifications, search, copy, web links, practice, history, headers, menus, minimap and both Edit UI paths. Inspect Item Protection, Whitelist and Group Access, Fishing, Nameplates, Auctions, Stun Meters, Profiles and Help with their settings, populated, empty and read-only states. Check all three settings entry points. Test instructions and stale-state protection. Address newly confirmed problems before acceptance.
-- [ ] **Review and delivery.** Update durable documentation and the Unreleased notes. On stable sources verify focused tests, the whole suite, named simulator tests, scenario comparisons, separate image evidence, both package inventories, dry run, and independent engineering and design reviews of this increment and the complete diff. Retain the local branch. Install the approved build on Forever with the standard backup and hash check. Separately record evidence and live limitations. Leave external delivery untouched.
+- [x] **Review and delivery.** Update durable documentation and the Unreleased notes. On stable sources verify focused tests, the whole suite, named simulator tests, scenario comparisons, separate image evidence, both package inventories, dry run, and independent engineering and design reviews of this increment and the complete diff. Retain the local branch. Install the approved build on Forever with the standard backup and hash check. Separately record evidence and live limitations. Leave external delivery untouched.
 
 ## Replan after the third reversal
 
 The first three passes fixed individual stale labels. They missed a common transition. A player can keep a pointer still while the owner changes its display, the available action or even the identity behind that action. The prior tests checked the result of a new hover. In the next trial, hold the pointer, change one piece of real input and compare the visible value, current tooltip and eventual action. A mismatch, a redraw through an unrelated owner or acting on a replacement disproves the change. Keep the original 19 measures and all earlier gates.
 
-- [ ] Derive changing action text and its visible tooltip from the same update in WindowManager. Test the Trade queue, Guild return count and reminder, practice and search. Keep full descriptions when compacting labels. Check stable values, hidden owners and another control taking the tooltip.
-- [ ] Bind hover details to the actual person and data presented. Update the same live character's level without renaming them. Revalidate Party menu recipients against the current roster before opening a whisper.
-- [ ] Treat the bag control as a view of a particular copy and action. Update its hint on confirmed, unconfirmed, unsaved and replaced items. Reject stale clicks while keeping lock ownership unchanged.
-- [ ] Resolve duplicate display names once for chat and settings. Test a custom group named Trade alongside the channel and verify distinct choices reference the same saved IDs as before. Do not change sizing policy.
-- [ ] Recheck changed and neighboring user journeys in both styles. Add synthetic captures for stationary pointer changes to the complete visual sweep. Require fresh peer review of the combined build.
+- [x] Derive changing action text and its visible tooltip from the same update in WindowManager. Test the Trade queue, Guild return count and reminder, practice and search. Keep full descriptions when compacting labels. Check stable values, hidden owners and another control taking the tooltip.
+- [x] Bind hover details to the actual person and data presented. Update the same live character's level without renaming them. Revalidate Party menu recipients against the current roster before opening a whisper.
+- [x] Treat the bag control as a view of a particular copy and action. Update its hint on confirmed, unconfirmed, unsaved and replaced items. Reject stale clicks while keeping lock ownership unchanged.
+- [x] Resolve duplicate display names once for chat and settings. Test a custom group named Trade alongside the channel and verify distinct choices reference the same saved IDs as before. Do not change sizing policy.
+- [x] Recheck changed and neighboring user journeys in both styles. Add synthetic captures for stationary pointer changes to the complete visual sweep. Require fresh peer review of the combined build.
 
 ## Follow the intended target across controls
 
@@ -63,7 +63,7 @@ Trial four disproved the assumption that keeping each visible control current al
 - [x] Bind shortcut use to the current item and tooltip owner. Reproduce the failure with two saved copies, then reverse their order and check stale buttons and an occupied cursor. Keep native lock handling and existing bindings intact.
 - [x] Share display-name allocation across related lists. Reserve choices in the same view and distinguish duplicate group siblings in order. Test identical, case-variant and already qualified labels with different targets in menus, headers, Windows, Visibility and Edit UI.
 - [x] Check recipient stability on the first press, second press and eventual action. Exercise a unit with a matching name and different GUID. Verify practice restores the full action name on compact-control hover.
-- [ ] Compare the new examples at the same scale in both styles alongside the full existing sweep. Include the detached Trade tab, renamed primary, duplicate groups, adjacent padlocks and short practice labels in the peer review.
+- [x] Compare the new examples at the same scale in both styles alongside the full existing sweep. Include the detached Trade tab, renamed primary, duplicate groups, adjacent padlocks and short practice labels in the peer review.
 
 ## Keep identity and feedback in sync
 
@@ -72,23 +72,23 @@ The fifth trial fixed the visible label in each list separately. The same detach
 - [x] Reproduce both failures on trial five. Include duplicate native tabs registered in reverse order and custom groups whose names include literal suffixes. Have the shared manager allocate captions by stable slot and use them for sizing, dimming and Ellesmere Edit UI.
 - [x] Refresh the title or count only while its own tooltip is on screen. Include locks, rename, a party that becomes a raid, collapsed rooms, new arrivals above 99 and a change in conversation count with a constant unread total.
 - [x] Check both directions of the original reproductions and run the old fault checks plus ten more. Keep the full suite, the forty-four simulator exercises and the six comparison scenarios.
-- [ ] Inspect the updated headers and picker on the packaged build, alongside the full visual sweep. Review the combined diff and both packages independently before the authorized local install.
+- [x] Inspect the updated headers and picker on the packaged build, alongside the full visual sweep. Review the combined diff and both packages independently before the authorized local install.
 
 ## Replan after the sixth reversal
 
 The same two cases failed with different inputs. Giving each picker its own list of already used names made the labels unique within that picker. A second picker could still give the same caption to another window. This also happened to the second of two groups when the first had no active shell. Treat naming as a property of the complete set of destinations. Allocate literal names and ordinals once in a stable order, then let each view display the short or full caption belonging to that ID. Keep the compact lone room tab. No change to saved names, IDs, sizes or native subscriptions.
 
-- [ ] Reproduce the earlier counterexamples using real callbacks in the settings, room and Edit UI fixtures. Include active and hidden groups, a typed prefix and a literal numbered suffix competing with a generated ordinal. Compare each visible caption with the actual target, including after opening one sibling before another. A single conflicting owner disproves the change.
-- [ ] The held title updated for a new count or lock but missed a change in action availability at combat entry. Test both directions while the pointer stays still. Cover related member actions and keep the UI passive for someone else's tooltip. Preserve every combat restriction.
-- [ ] Include the unknown caster in the compact meter case. Compare narrow and wide labels while preserving source privacy and the timer.
-- [ ] Preserve the original gates and replay all affected comparisons with the new cases. Require fresh review of both frozen diffs, including the restored trial files.
+- [x] Reproduce the earlier counterexamples using real callbacks in the settings, room and Edit UI fixtures. Include active and hidden groups, a typed prefix and a literal numbered suffix competing with a generated ordinal. Compare each visible caption with the actual target, including after opening one sibling before another. A single conflicting owner disproves the change.
+- [x] The held title updated for a new count or lock but missed a change in action availability at combat entry. Test both directions while the pointer stays still. Cover related member actions and keep the UI passive for someone else's tooltip. Preserve every combat restriction.
+- [x] Include the unknown caster in the compact meter case. Compare narrow and wide labels while preserving source privacy and the timer.
+- [x] Preserve the original gates and replay all affected comparisons with the new cases. Require fresh review of both frozen diffs, including the restored trial files.
 
 ## After the numbered Trade comparison
 
 The saved card must keep its name when a native tab detaches. Give the newly detached window the qualified caption, leaving the saved name, group key and existing card intact. The seventh trial did this but a group literally named Trade (2) still looked like a second board. Reserve a built-in name’s numbered forms on both native and group choices.
 
-- [ ] Verify the identity and the printed prefix on all three groups. Check the detached and docked cases, a reserved primary alias and the earlier group being hidden. Keep and repeat all previously injected faults.
-- [ ] Inspect the original scroll position and one showing all three cards together in each visual style. Repeat the wide Stun Meters view away from the objective tracker. Finish the whole-system review and local delivery gates.
+- [x] Verify the identity and the printed prefix on all three groups. Check the detached and docked cases, a reserved primary alias and the earlier group being hidden. Keep and repeat all previously injected faults.
+- [x] Inspect the original scroll position and one showing all three cards together in each visual style. Repeat the wide Stun Meters view away from the objective tracker. Finish the whole-system review and local delivery gates.
 
 ## Retained Trade and Guild checks after trial eight
 
