@@ -565,3 +565,19 @@ Start from codex/room-reload at 4125e08, the verified regional Guild repair. Exe
 | --- | --- | --- | --- | --- | --- |
 | 0 | 2 / 7 | PASS | - | BASELINE | Cases 1 and 2. All 287 installed files matched the prior build. 176 resources, 23 focused and 49 full groups passed before adding cases. The two new focused probes reproduced skipping and missing overflow. The simulator failed the new Whispers picker check. Six captures confirmed quiet omissions and a native-only list. Budget a combined menu before fitting consecutive tabs. |
 | 1 | 7 / 7 | PASS | PASS | KEPT | Measure the eligible ordered row and reserve selection, More and hidden unread digits together. 176 resources, 23 focused and all 49 regression groups passed. All 54 simulator cases and six smoke comparisons passed with only the two control diagnostics. Across both styles, 1,140 width measurements, six prior views and 34 reviewed final views verified order, selection and complete titles or a deliberate ellipsis. Independent visual checks passed. ZIP contents and dry run matched. Full independent review passed on the 19-file patch d8de94bc against 4125e08. A further 504 layouts preserved all six permutations of three native tabs, including when Combat Log was disabled. |
+
+## 2026-12-24 · Release the combined Forever Alpha 7
+
+The [release plan](docs/superpowers/plans/2026-12-24-alpha-7.md) starts from combined master `b6cbe85` on `codex/release-alpha-7`. GitHub master was `10479c7` and the last remote tag and draft were Alpha 6. Preserve that history and the earlier rejected Guild trial. One point per verified release requirement, with no gameplay changes allowed.
+
+1. Both addon versions, the manifest and the selected channel agree on Alpha 7 for Forever 1.60.1.
+2. The changelog and version history lead with Alpha 7, retain earlier entries and open in both styles.
+3. Player guides, listing draft and context describe the combined build with valid documentation links.
+4. Both archives match their source inventories and only the upgrade includes the metadata loader. The Forever dry run targets the expected previous installation.
+
+Require focused and full regressions, simulator comparison, visual inspection, packaging and independent review. A missing file, lost earlier entry or divergent gameplay blocks delivery. Record the installation, remote checks, rehearsal, upload and signed-out file status separately in the [release history](docs/RELEASING.md#upload-history) and [context](docs/CONTEXT.md).
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 / 4 | PASS | - | BASELINE | All 49 regression groups passed on the merged tree. Preparation correctly rejected Alpha 7 against the old TOC. The new first-entry assertion failed on Alpha 6 news. Both guides and archives still targeted Alpha 6. |
+| 1 | 4 / 4 | PASS | PASS | KEPT | Candidate 91a0f44e on b6cbe85 preserved the combined gameplay and earlier news. The release check verified both manifests, 286 and 287 ZIP entries, extracted notes, 372 links and the Forever dry run. Ten focused and all 49 groups passed. All 54 simulator cases and six scenario comparisons passed. A cold Windows control timed out, then the longer Windows control and startup comparison completed with no new diagnostics. The coordinator and independent reviewer inspected eight packaged views in both styles. Independent whole-change review passed. |

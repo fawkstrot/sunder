@@ -4,12 +4,14 @@ Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, se
 
 Sunder uses the game language for its settings, window menus, and feedback. Character names, chat titles you create, and profile names keep their original spelling. Type slash commands as shown, even when the surrounding help is translated.
 
+See [what’s new in 0.10.0-alpha.7](LATEST.md) for WoW Forever 1.60.1.
+
 ## Find a setting
 
 In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. Ellesmere closes and the same Sunder window opens. Use `/sunder` to go straight there. Ellesmere Edit UI, fonts and the optional skin still work.
 
 - **Home** shows your current profile. Open a room or search history, then use **Window settings** or **Chat appearance** for setup.
-- **Chat** has seven pages. Use **Windows** for size matching, **Appearance** for the live sample and styling, **Messages** for timestamps and phrase filters, and **Visibility** for dimming and motion. **Whispers**, **Guild** and **Party & Raid** cover room behavior. Try samples in **Help & about → Practice**.
+- **Chat** has eight pages. Use **Windows** for size matching, **Appearance** for the live sample and styling, **Messages** for timestamps and phrase filters, and **Visibility** for dimming and motion. **Whispers**, **Guild**, **Party & Raid** and **Trade** cover room behavior. Try samples in **Help & about → Practice**.
 - In **Appearance**, **Automatic** follows Ellesmere’s Forever look when available and uses Sunder neutral otherwise. The page also shows the current frame.
 - To hide a phrase, open **Messages → Phrase filters and recent messages…** and turn on **Hide messages by phrase**. Enter one phrase per line. Active filters stay visible. Turning the filter off keeps the list for later.
 - Open the three-line window menu for **Window settings**, **Arrange window** and the position lock. **Window settings** shows normal width and height. Choose **Match size…** on the window you want to change. Select a source and the dimensions to copy. Choose **Copy once** or turn on sync and use **Link width**, **Link height** or **Link size**. A lock pauses matching. Matches with detached native slots last until docking, closing or ending the session.
@@ -22,9 +24,13 @@ You can reset Item Protection, Fishing or Auctions on its settings page. For Stu
 
 ## Chat shortcuts
 
-Click the bubbles beside **Whispers** to open the conversation picker. If the window is collapsed, the first click expands it. Unread counts glow gold and disappear from the title when you catch up. The **Unread** filter still shows its total.
+Choose **Minimize to General** or drag a room title onto General’s header. Click the room name to read it there, or choose **Pop out room** to float it again. **More** lists tabs that don’t fit. Click the bubbles in main chat for the next unread room or right-click for the room list. The bubbles beside **Whispers** open the conversation picker.
 
-While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the matching message. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**.
+Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Click a whisper notification to find the matching message.
+
+In Guild, use **Overview** to explore classes and locations, **Members** to filter the roster and **Activity** to see changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
+
+Trade groups offers by player. Click a row to read that player’s recent posts. Star a linked item and choose **Watched** to find matching offers on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
 
 | Command | Action |
 | --- | --- |
@@ -32,6 +38,7 @@ While you read older messages, **Jump to latest** counts new arrivals. Click a w
 | `/sunder favorites` | Show favorite contacts in the people list. |
 | `/sunder guild` | Open Guild Chat. |
 | `/sunder party`, `/sunder raid` | Open the same group room. In a raid, **[Party]** marks subgroup messages. |
+| `/sunder trade` | Search recent posts by name or item link. |
 | `/sunder search`, `/sunder history` | Search across sources or browse this character's conversation log. |
 | `/sunder appearance`, `/sunder opacity` | Open fonts and colors or adjust motion and dimming. |
 | `/sunder lock` | Start or finish editing the chat layout. Ellesmere Edit UI is optional. |

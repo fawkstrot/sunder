@@ -1,9 +1,11 @@
 # What's new in Sunder
 
-## [0.10.0-alpha.6](CHANGELOG.md#0100-alpha6-2026-12-22) · WoW Forever 1.60.1
+## [0.10.0-alpha.7](CHANGELOG.md#0100-alpha7-2026-12-24) · WoW Forever 1.60.1
 
-- Gold unread counts pulse twice as messages arrive. For a steady glow, open `/sunder opacity` and choose **Reduced** or **Off** under **Motion**.
-- **Jump to latest** counts new arrivals while you read back. Click a whisper notification to return to the matching message.
-- Whispers, Guild and Party/Raid titles line up with General. The bubbles stay clickable when the count disappears.
+- Open `/sunder trade` to compare offers from the last 15 minutes. Star an item link to watch it. To keep posts in General too, turn off **Move Trade messages to the board** under **Chat → Trade**.
+- Choose **Minimize to General** to keep a room beside General. **More** lists hidden tabs in order. Click the bubbles in main chat for the next unread room.
+- In Guild, explore classes and locations in **Overview**, filter **Members** by level or zone and check **Activity** for roster changes and guildmates’ offers.
+- Unread tab names and counts pulse together until you catch up. Choose **First new** to resume reading or **Jump to latest** to skip ahead. In search, **Show context** reveals nearby messages.
+- Item Protection distinguishes identical copies. **Needs attention** shows which saved copies need review.
 
 Open `/sunder news` for version history or `/sunder` for chat, search and settings. See [the player guide](README.md) for installation and controls.

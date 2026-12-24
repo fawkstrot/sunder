@@ -1,16 +1,20 @@
 # Sunder
 
-Sunder brings smooth chat, unified Whispers, Guild and Party rooms, saved conversations and per-copy item protection to WoW Forever. The unreleased build adds a [Trade board](docs/TRADE.md). Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Open settings with `/sunder` or click the minimap emblem.
+Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trade board](docs/TRADE.md), saved conversations and per-copy item protection to WoW Forever. Optional tools cover Fishing, Nameplates, Auctions, Stun Meters and character permissions. Open settings with `/sunder` or click the minimap emblem.
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[Download Alpha 6 for WoW Forever 1.60.1](https://www.curseforge.com/wow/addons/sunder-forever/files/10532397)** · [Release notes for 0.10.0-alpha.6](addon/Sunder/CHANGELOG.md#0100-alpha6-2026-12-22) · [Upload history](docs/RELEASING.md#upload-history)
+**[0.10.0-alpha.7 release notes](addon/Sunder/CHANGELOG.md#0100-alpha7-2026-12-24)** · [Download information](docs/CURSEFORGE.md) · [Upload history](docs/RELEASING.md#upload-history)
 
-The CurseForge project is unlisted. Share the direct download page above. Other clients still require testing.
+Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted and its default Files view hides Alpha builds. Other clients still require testing.
 
-Unread counts now glow gold. While you read older messages, **Jump to latest** counts new arrivals. Click a whisper notification to find the message that prompted it. For a steady glow, open **Chat → Visibility** and set **Motion** to **Reduced** or **Off**.
+## What’s new in Alpha 7
 
-In the [unreleased build](addon/Sunder/CHANGELOG.md#unreleased), tab and room names pulse gold with their counts while unread in **Normal** motion. Choose **First new** to resume reading at the first new message still in chat, or **Jump to latest** to catch up immediately. In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
+Put rooms beside General with **Minimize to General**. Your tab order stays the same as you resize the window. **More (3)** lists the three tabs that don’t fit. Pick one to bring it into view.
+
+Unread tab names and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. Choose **First new** to resume at the first new message still available or **Jump to latest** to go straight to the bottom.
+
+In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
 
 In [Guild Chat](docs/GUILD_CHAT.md), open **Overview** to see who's online. Pick a location to see the class mix there, then a class to meet those members. **Members** filters by level, zone and favorites. **Activity** shows online favorites, offers from guildmates and changes since your last visit. **Chat** counts waiting messages. On an offline member’s card, **Notify when online** sets a one-time alert for this session.
 

@@ -87,3 +87,13 @@ table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.6 (2026-12-22)", 
 - Room titles now line up with General. The zero hides when you’re caught up. Click the bubbles to expand a collapsed room or open the Whispers picker and see unread counts.
 - Pins and stars light up on hover. Appearance previews the title icon and underline. Hover over a disabled Home shortcut to see why it’s unavailable.
 ]]}})
+
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.7 (2026-12-24)", items = {[[
+- Open /sunder trade to browse offers. Repeats stay in place. Compare linked items or star one to watch for new offers.
+- Guild keeps Chat, Overview, Members and Activity together. Filter the charts by class and location, or check Activity for online favorites and roster changes.
+- Minimize rooms beside General. Choose More to see tabs that don’t fit, or use Pop out room to restore a separate window.
+]], [[
+- Guild restores its roster on reload even when Forever returns a blank realm name. The Party icon appears before you open the room.
+- Unread names and counts pulse together until read. Choose First new to resume reading or Jump to latest to catch up.
+- Use Show context in search. Click a web or Discord link in chat to select the address for Ctrl+C.
+]]}})

@@ -1,58 +1,40 @@
 # Unreleased
 
-- Main chat respects your tab order as you resize it. **More (3)** lists the three tabs that don’t fit, with their names and unread counts. Selecting one brings it into view. New messages no longer move a later room ahead of an earlier one.
-- Reloading with Guild selected restores the castle tab, roster, Chat, Overview, Members, Activity and **Pop out room**, even when Forever returns an empty realm name. Selecting another tab while Guild loads keeps you there.
-- The Party icon appears before the first click. It dims with the name while solo and changes to crossed swords in a raid.
-- With Ellesmere, rooms stay aligned inside General after you pop them out and bring them back.
-- Open Trade with `/sunder trade`. Search recent offers, compare linked items and open a whisper from a post. Each person gets one row. Repeats update the count without jumping ahead.
-- **All** puts offers first and conversation below. A reply leaves a player’s active offer in place. Find conversation and unrecognized posts under **Other**.
-- While Trade is open, accepted posts move out of General by default. Turn off **Move Trade messages to the board** in **Chat → Trade** to keep them in both places.
-- Trade lists new offers and changed terms at the top automatically. A gold edge and **New** mark fresh arrivals briefly. Scroll down to keep your place. Hover for repeat counts and click for a player’s other posts.
-- See class colors when available and a crest beside guildmates. Right-click an offer to whisper, invite when available, copy a name or hide the player from Trade.
-- Star an item link to watch it on this character. Choose **Watched** for matching offers. The room menu can narrow the list to five minutes while keeping 15 minutes on the seller’s page.
-- Trade recognizes more crafted item links in regional channels. Inactive shortcuts are dimmer and still open with one click.
-- Use **Minimize to General** to put away Guild and main Whispers. Both keep receiving messages beside General. Individual conversations and custom groups can still close.
-- Closing Party or Raid lasts for that group. The next automatic join restores its tab or floating window. A Party tab dims while solo and brightens when the group returns. Guild and Party respect the enabled setting when you switch profiles.
-- A corrected Discord invite or web link stays separate on Trade even when only one letter’s capitalization changes.
-- Menus and settings distinguish rooms, detached tabs and custom groups with matching names. Duplicate groups get a number without changing their saved names. Detaching a tab keeps existing group names in place.
-- Open **Activity** in Guild to see online favorites, Trade offers from guildmates and roster changes since your last visit. A steady dot marks new changes. Member cards include recent Guild messages and offers. Choose **Notify when online** for a one-time alert this session.
-- Fixed blank detached Whispers and Combat Log messages appearing outside the window after docking. The tab menu keeps its labels readable over chat.
-- Long names now end with an ellipsis before the row controls or unread badge. Hover to see the full name. The Whispers tooltip updates as messages arrive. In Party and Raid, hover over the online count to see both online and offline totals.
-- Party, Raid and Guild check the character again before opening a whisper or inspecting someone when a roster changes under the pointer.
-- Switching or closing a Guild member card cancels a held click on its actions.
-- Hover hints for room titles, chat shortcuts and members update when combat starts or ends. You can keep the pointer still.
-- Search controls follow larger chat text. Changing a profile’s active phrase filter refreshes search and closes an untouched message copy. Edited text stays open.
-- Practice notifications leave the reply field clear, including after moving the practice controls.
-- Increased the size of nested settings labels, dropdown values and instructions. Hover over a shortened choice to see its full name. Settings actions that remove or overwrite data use a distinct color.
-- Whitelist opens on the name field until you add someone. A pending removal expires if you change their permissions.
-- Item Protection distinguishes identical saved copies and refreshes the padlock action if the bag slot changes under your pointer. An incomplete scan shows **Checking item location**.
-- Fixed an item protection shortcut that could act on the previous item after moving to another padlock.
-- Friendly nameplates show which display rule applies in your current area.
-- Auctions highlights the selected item, groups repeated explanations and clarifies coin amounts. If the selected quote changes during a click, review it before opening the Auction House listing.
-- Fishing shows a shrinking amber line in the last 30 seconds of a lure. Stun Meters keeps the unit and countdown readable on compact bars.
-- Whisper notifications use the chat font and frame. Short replies fit on one line and longer previews wrap once.
-- A Battle.net notification shows your character favorite when Sunder can verify who sent it. Account favorites, histories and reply destinations stay separate.
-- Whispers filters, counts and conversation tabs follow title settings when matching chat. Names follow the member settings. Hovering or clicking keeps each font steady. Read tabs give the count space back to the name.
-- In **Normal** motion, unread names and counts pulse gold together on tabs and floating room headers until you catch up. **Reduced** and **Off** keep the glow steady.
-- Guild now keeps **Chat**, **Overview**, **Members** and **Activity** in one row. **Chat** shows unread messages. Return to the latest with **First new** available or keep your place if you were scrolled up.
-- **Overview** leads with the guild totals, announcement, class bars and locations. Select a class or location to narrow the other chart. Select both for a list of matching members.
-- In **Members**, combine **My zone** with **Near my level**, which becomes **Max level** at the cap. Select a member for details and return to your place in the list.
+# 0.10.0-alpha.7 (2026-12-24)
 
-- While reading older messages, choose **First new** to start at the divider beside the first new message still available, or **Jump to latest** to go straight to the bottom.
-- Choose **Show context** beside a search result to read up to two messages on either side in the same conversation. **Back to results** keeps your place. Clicking the result still selects its text for copying.
-- Click a web address or Discord invite in chat to select it for **Ctrl+C**. You choose whether to copy it. No browser opens.
-- General keeps its double bubbles. Whispers, Guild, Party and Raid have distinct icons in floating titles, on Home and on minimized tabs, even while you read another room. Combat Log has a page and Unread has a dot. **Pop out room** and conversation detach share the same corner arrow. Look for updated navigation arrows, Reply, Settings, All whispers, Pin, Favorite and Return to General icons.
-- The room list shows **In main chat**, **Floating**, **Minimized** or **Closed** alongside unread counts. Resizing reuses room details when only the width changes.
-- Hover over a shortened name to see the full name and available character details. Moving off a favorite star leaves the rest of the Whispers list alone, including in practice.
-- In Item Protection, **Needs attention** appears only when a saved copy needs review. Check the reason there and use **All copies** to change protection.
+For WoW Forever 1.60.1.
 
-- Party Chat stays hidden when you log in or reload solo. In a group, Sunder restores your last window state. Joining or forming a group still opens the room unless you chose manual opening.
-- Click a room name beside General or Combat Log to show it in the main window. Gray names without icons open closed rooms. Choose **Pop out room** to float the selected room. The minus button or a title drag onto General’s header puts it back on the row.
-- Empty Whispers and custom groups stay off the tab row. Right-click the bubbles to open them. Guild appears when you belong to one. Party remains available while solo.
-- Each room remembers separate list widths in the main window and its floating window.
-- Room names keep the same title font and size through hover, minimize and restore. Gold numbers show unread messages. Hover over a minimized Guild tab for online and offline totals.
-- Click the bubbles for the next unread room. With nothing unread, you get the room list. Right-click to open the list any time. When space runs out, the bubbles show the unread total for the rooms that don’t fit.
-- The selected chat tab now sits on the header divider, with a soft highlight just above it. Whispers, Guild and Party/Raid use the same treatment. The line stays visible at smaller UI scales.
+## Keep your place in chat
+
+- Minimize a room to put it beside General and Combat Log. Select its tab to read it there. **Pop out room** restores its floating window. Each room remembers a separate list width in each layout.
+- Tabs keep their order as you resize. **More (3)** lists three hidden tabs by name, with unread counts. Select one to bring it into view. New messages no longer push a later room ahead of an earlier one.
+- The gold number by General’s bubbles counts unread messages in hidden rooms. Click to jump to unread chat, or right-click for the full room list and each room’s status. Empty Whispers groups stay off the row.
+- Guild and main Whispers minimize to General. Closing Party or Raid lasts for that group. With automatic opening enabled, the next group restores the previous placement. The Party icon is visible before the first click, dims while solo and becomes crossed swords in a raid.
+- In **Normal** motion, unread names and counts pulse gold together until read. **Reduced** and **Off** keep a steady glow. Choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom.
+- In search, **Show context** includes up to two messages on either side of a match. **Back to results** keeps your place. Click a web or Discord link in chat to select the address for **Ctrl+C**.
+
+## Browse Trade without the scroll
+
+- Open `/sunder trade`. **All** puts offers above other conversation, with one row per person. New offers and changed terms rise to the top and briefly show **New**. Repeats update in place. A reply leaves a seller’s offer intact. Use **Other** for chatter or unrecognized posts.
+- Select a row for that person’s recent posts. Hover for repeat counts. Right-click to whisper, invite when available, copy a name or hide someone from Trade. Known classes use their colors. A crest marks guildmates.
+- Compare linked items across sellers. Star a single item on its row or pick one from the seller’s posts. **Watched** shows matching offers. Your character remembers the item IDs between sessions.
+- The board keeps up to eight posts per player for 15 minutes from the last appearance. Use **Last 5 minutes** for a shorter view. Reloading clears the board. Separate conversation history can last longer.
+- While the board is open, including behind another tab, it takes accepted Trade posts out of General by default. Close Trade to restore ordinary delivery or turn off **Move Trade messages to the board** in **Chat → Trade** to see them in both. Regional Trade channels and crafted links are supported when the game identifies them.
+
+## Find your guildmates
+
+- **Chat**, **Overview**, **Members** and **Activity** stay together. Guild restores its castle tab, roster and pop-out action after reload even when Forever returns a blank realm name.
+- **Overview** shows totals, the announcement, class bars and locations. Pick a class or location to narrow the other chart. Choose both to see matching members.
+- In **Members**, combine **My zone** with **Near my level** or **Max level** at the cap. Open a member card to see recent Guild messages and Trade offers. **Notify when online** gives a one-time alert this session.
+- **Activity** brings together online favorites and guildmates’ offers. Your first visit with a complete roster establishes a starting point. Later visits show new members, promotions and level milestones. A steady dot marks changes.
+
+## Other improvements
+
+- Whisper previews use your chat font and wrap once. Verified Battle.net senders can show their character’s favorite star while keeping the account reply destination. Tab text stays the same size on hover. Hover over shortened names for full details.
+- Room icons, tab highlights and action labels are clearer. Fixed blank detached Whispers, Combat Log overflow and room alignment after docking with Ellesmere. Hovering a favorite star and resizing chat do less work.
+- **Needs attention** in Item Protection identifies saved copies without a confirmed lock. Padlocks and member actions recheck their targets when a list or bag changes during a click.
+- Settings and search handle larger text. Whitelist cancels pending removal when you change permissions. Friendly nameplates show which rule applies in your area.
+- Auctions asks you to review a changed quote. Fishing marks the last 30 seconds of a lure. Compact Stun Meters keep the unit and countdown readable.
 
 # 0.10.0-alpha.6 (2026-12-22)
 

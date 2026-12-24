@@ -1,8 +1,8 @@
 # Sunder
 
-> **Listing draft for 0.10.0-alpha.6.** Remove this note before updating the listing.
+> **Listing draft for 0.10.0-alpha.7.** Remove this note before updating the listing.
 
-Sunder brings Whispers, Guild and Party/Raid chat together with searchable history and tools for WoW Forever 1.60.1.
+Sunder brings Whispers, Guild, Party/Raid and Trade together with searchable history and tools for WoW Forever 1.60.1.
 
 Sunder includes the Ace3 libraries it uses. Install Sunder on its own. EllesmereUI integration is optional.
 
@@ -10,9 +10,11 @@ Sunder includes the Ace3 libraries it uses. Install Sunder on its own. Ellesmere
 
 Drag the title to move a window or the corner to resize it. Use **Match size** to copy another window’s dimensions or keep them in sync. Drag the divider beside a list of names to make more room for long names. Double-click the divider to reset it.
 
-Unread counts glow gold and pulse twice as messages arrive. For a steady glow, open `/sunder opacity` and set **Motion** to **Reduced** or **Off**. While you scroll back, **Jump to latest** counts new arrivals.
+Choose **Minimize to General** to keep a room beside General. Use **More** to find tabs that don’t fit or **Pop out room** to float the selected room. Click the bubbles in main chat for the next unread room or right-click for the room list.
 
-Use `/sunder search` to find a saved message across conversations. The title-bar magnifier searches the selected chat. In General or Whispers with no selection it opens **All history**. Try `/sunder practice` to rehearse with local sample messages.
+Unread tab names and counts pulse gold together until you catch up. For a steady glow, open `/sunder opacity` and set **Motion** to **Reduced** or **Off**. While reading older messages, choose **First new** to resume where new messages start or **Jump to latest** to catch up immediately.
+
+Use `/sunder search` to find a saved message across conversations. Choose **Show context** to read nearby messages. The title-bar magnifier searches recent posts in Trade and the selected chat elsewhere. In General or Whispers with no selection it opens **All history**. Try `/sunder practice` to rehearse with local sample messages.
 
 Open `/sunder history` for a dated, per-character conversation log, including General and Trade. Combat events are excluded. At about 4 MiB, Sunder offers a storage review and continues recording. Clearing the log requires confirmation.
 
@@ -22,11 +24,17 @@ Use **All**, **Unread** and **Favorites** in one Whispers window. Pin conversati
 
 ## Guild and Party/Raid rooms
 
-See class, level and online counts, mark favorites across rooms and check the Guild message of the day. Party Chat opens automatically by default and follows your group into raids. Raid Chat labels subgroup messages **[Party]**. Sending with `/party` still reaches only your subgroup. Choose **Show previous groups** in the room menu to browse saved conversations on this character.
+Explore classes and locations in Guild **Overview**. Filter **Members** by level, zone or favorites. Open **Activity** for roster changes since your last visit and offers from guildmates. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
+
+Party Chat opens automatically by default and follows your group into raids. Raid Chat labels subgroup messages **[Party]**. Sending with `/party` still reaches only your subgroup. Choose **Show previous groups** in the room menu to browse saved conversations on this character.
+
+## Trade
+
+Open `/sunder trade` to compare offers from the last 15 minutes. Repeated posts stay in one row per player. Click a row for recent posts or right-click to whisper. Star a linked item to watch it on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
 
 ## Item protection
 
-Mark individual bag items with visible lock badges and quick bag controls. Sunder stores the selected physical item copy and applies a native item lock. This first implementation is strict: remove protection before moving or using that copy. Ordinary pickup blocking has been tested on the development client; protection against every sale/trade/destruction route is still under validation.
+Mark individual bag items with visible lock badges and quick bag controls. Sunder stores the selected physical item copy and applies a native item lock. Check **Needs attention** for saved copies that need review. Remove protection before moving or using a copy. Ordinary pickup blocking has been tested on the development client. Verify before selling, trading or destroying items. These actions still need in-game testing.
 
 ## Activities and permissions
 

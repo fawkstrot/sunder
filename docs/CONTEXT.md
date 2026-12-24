@@ -1,3 +1,11 @@
+# Combined Forever Alpha 7 — 2026-12-24
+
+Local master advanced from `10479c7` to `b6cbe85` with all 25 commits, including the regional Guild repair, Trade board, room changes and ordered **More** menu. The [release plan](superpowers/plans/2026-12-24-alpha-7.md) and [run log](../HILLCLIMB_LOG.md) cover preparation of `0.10.0-alpha.7` from that tree. Gameplay, the database schema and the loader’s saved variable are unchanged by the release step. See the [player notes](../addon/Sunder/CHANGELOG.md#0100-alpha7-2026-12-24).
+
+- **Local checks.** Both TOCs, news history and release metadata agree on Alpha 7. All 176 manifest resources, ten focused groups, all 49 regression groups including the optional source check, and 54 named simulator checks passed. Local ZIPs matched 286 Sunder files and 287 upgrade files. Only the upgrade includes the data loader. The dry run targeted Forever. The previous installation matched all 287 files from the regional Guild fix.
+- **Visual inspection.** The packaged addon opened version history twice in each style. In both standalone and Ellesmere, the six Alpha 7 news lines fit above the older entries. At 460 units in General and 490 in Guild, **More (3)** sat before Search and listed Whispers, Party and Trade in order. Both styles showed the single hidden unread message. Selecting Whispers closed the list, brought the room into the main window and cleared the count. These eight views used synthetic data.
+- **Delivery and live checks.** The following dated entries describe earlier builds. See [release history](RELEASING.md#upload-history) for distribution records. Installation, remote checks and upload need separate confirmation. No live game input was used. Real pointer selection, native fonts, protected actions and channel delivery still need observation on Forever.
+
 # Main chat tab overflow — 2026-12-24
 
 - **Branch and scope.** `codex/room-reload` starts this change at `4125e08`, including the [regional Guild repair](#regional-guild-recovery--2026-12-24). See the [plan](superpowers/plans/2026-12-24-main-tab-overflow.md), [run](../HILLCLIMB_LOG.md) and [interface review](INTERFACE_REVIEW.md#main-chat-tab-overflow).
