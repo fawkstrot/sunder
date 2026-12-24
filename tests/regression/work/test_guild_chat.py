@@ -2324,3 +2324,8 @@ check_roster_costs(lua)
 from work.guild_transition_cases import check_guild_transition, check_roster_actions
 check_guild_transition(lua)
 check_roster_actions(lua)
+
+from work.guild_reload_cases import check_guild_ownership, check_guild_reload, check_guild_selection
+check_guild_ownership()
+check_guild_selection()
+check_guild_reload()

@@ -37,9 +37,21 @@ local function titleRed(tab)
   return label.textColor[1]*label:GetAlpha()
 end
 local function checkShortcutColors()
-  local grouped=Party.grouped
-  Party.grouped=false
+  local grouped,raid=Party.grouped,Party.raid
+  -- Simulate a fresh dock with no reusable marks and no room hosts.
+  buttons.party:Hide();buttons.guild:Hide()
+  buttons.party,buttons.guild=nil,nil
+  G.room,Party.room=nil,nil
+  Party.grouped,Party.raid=false,false
   wm:RefreshMinimizedTabs()
+  local mark=assert(buttons.party.roomMark,"missing Party mark before room creation")
+  local castle=assert(buttons.guild.roomMark,"missing Guild mark before room creation")
+  assert(mark:IsVisible() and mark.roomGlyph=="party" and castle:IsVisible() and castle.roomGlyph=="guild")
+  for _,button in ipairs({buttons.guild,buttons.party}) do
+    assert(button:GetWidth()==button.naturalWidth+wm:TitleIconSize()+wm:HeaderIconGap(false))
+    assert(button:GetFontString():GetWidth()>=button.textWidth)
+  end
+  assert(mark:GetAlpha()<castle:GetAlpha(),"solo launcher icon stayed bright")
   local dim=titleRed(buttons.party)
   assert(dim<.42 and dim>.37,"the inactive room needs a quieter, legible label")
   Party.grouped=true
@@ -47,7 +59,13 @@ local function checkShortcutColors()
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
   assert(titleRed(buttons.party)==(accent and accent.r or 1),"a grouped Party shortcut looked solo after Close or a manual-only join")
   assert(titleRed(buttons.guild)==titleRed(buttons.party),"a Guild shortcut during membership looked inactive")
-  Party.grouped=grouped
+  assert(mark:GetAlpha()==castle:GetAlpha(),"grouped launcher icon stayed dim")
+  Party.raid=true
+  wm:RefreshMinimizedTabs()
+  assert(mark.roomGlyph=="raid" and buttons.party:GetText()=="Raid")
+  assert(not G.room and not Party.room and not buttons.party.host and not buttons.guild.host)
+  G.room,Party.room=guild,party
+  Party.grouped,Party.raid=grouped,raid
   wm:RefreshMinimizedTabs()
   return dim
 end

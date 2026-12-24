@@ -26,11 +26,23 @@ end
 
 -- A real click supersedes a selection waiting for combat or a roster.
 -- Passive startup, automatic join and saved window restore are independent.
-function Manager:CancelRoomSelection()
+function Manager:CancelRoomSelection(nativeFrame)
+  self.lastTabChoice=nativeFrame or true
   self.pendingRoomAction=nil
   for _,controller in pairs(self.chatRooms or {}) do
     if controller.pendingOpenInMain then controller:CancelRoomOpen() end
   end
+end
+
+-- A native slot can be selected before its owner is ready. Capture that
+-- intent before undocking, when Blizzard will select a different frame.
+function Manager:ShouldRestoreRoomTab(frame,wasSelected)
+  if self.activeRoomTab or self.pendingRoomAction or self.lastTabChoice and self.lastTabChoice~=frame then return false end
+  local ui=Core:GetModule("UIManager")
+  if ui.mainControls and ui.mainControls.minimized then return false end
+  local dock=_G.GENERAL_CHAT_DOCK
+  local selected=dock and (FCFDock_GetSelectedWindow and FCFDock_GetSelectedWindow(dock) or dock.selected)
+  return frame.isDocked and selected==frame or wasSelected and not self.lastTabChoice
 end
 
 local function refreshDock(manager)
@@ -656,7 +668,6 @@ local function styleTab(button)
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
   local active=button.host and button.host.inMain and not button.launcher
   -- For membership rooms the color answers "am I in this group?".
-  -- The icon independently marks a live receiver, including solo history.
   local quiet=button.launcher
   if button.roomID=="party" and button.controller then
     quiet=not button.controller.grouped and not active and button.unreadCount==0
@@ -767,7 +778,7 @@ local function placeTab(manager,button,x,parent,markWidth)
       button.roomMark:SetPoint("LEFT",manager.MINIMIZED_TAB_PADDING,0)
     end
     local size=manager:TitleIconSize()
-    manager:ApplyRoomIcon(button.roomMark,button.host)
+    manager:ApplyRoomIcon(button.roomMark,button.host,button.roomID,button.controller)
     if button.roomMark:GetWidth()~=size then button.roomMark:SetSize(size,size) end
     button.roomMark:Show()
   elseif button.roomMark then button.roomMark:Hide() end
@@ -895,11 +906,13 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     dock.preparedRoomTabs=prepared
   end
   local list=prepared
-  -- Admit a minimized room as a complete icon, label and count. Quiet
-  -- shortcuts are text only and compete for space after all live rooms.
+  -- Membership shortcuts keep their marks even before a room exists.
+  -- Reserve the entire label, icon and count before admitting any tab.
   local mark=Core.db.profile.chatTitleIcons~=false and self:TitleIconSize()+self:HeaderIconGap(false) or 0
   for _,button in ipairs(list) do
-    button.tabWidth=button.naturalWidth+(button.launcher and 0 or mark)
+    local membership=button.controller and (button.roomID=="party" or button.roomID=="guild")
+    button.markWidth=(membership or not button.launcher) and mark or 0
+    button.tabWidth=button.naturalWidth+button.markWidth
   end
   local visible,badgeWidth=fitTabs(self,list,available-nativeWidth-lead,size)
   lead=lead+badgeWidth
@@ -913,7 +926,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   for _,button in ipairs(list) do
     if visible[button] then
       button.compactPadding=nil
-      local markWidth=button.launcher and 0 or mark
+      local markWidth=button.markWidth
       if button.priority==0 and x+gap+button.tabWidth>available-lead then
         -- Keep the active room at the end of the scrolling row, leaving
         -- the native overflow control free to select General or Combat Log.

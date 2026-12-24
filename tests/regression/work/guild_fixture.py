@@ -1,6 +1,9 @@
 """Open the Guild room against native slot 3 for Guild and Party scenarios."""
-from work.room_fixture import lua, root
-lua.execute("""
+from work.room_fixture import create_room, lua, root
+
+
+def install_guild(lua, open_room=True):
+    lua.execute("""
 G={};local oldGet=Core.GetModule
 function Core:GetModule(name,...)if name=="GuildChat" then return G end return oldGet(self,name,...)end
 local m=getmetatable(UIParent).__index
@@ -91,14 +94,24 @@ function GuildRoster()rosterRequests=(rosterRequests or 0)+1 end
 ChatTypeInfo.GUILD={id=40};ChatTypeInfo.OFFICER={id=41}
 RAID_CLASS_COLORS={MAGE={r=.3,g=.7,b=.9},PRIEST={r=1,g=1,b=1},WARRIOR={r=.8,g=.6,b=.4}}
 """)
-lua.execute(root.joinpath('Components/RosterRoom.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildChat.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildNavigation.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildCaption.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildInfo.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute(root.joinpath('Modules/GuildDashboard.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
-lua.execute("""
+    lua.execute(root.joinpath('Components/RosterRoom.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    lua.execute(root.joinpath('Modules/GuildChat.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    lua.execute(root.joinpath('Modules/GuildNavigation.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    lua.execute(root.joinpath('Modules/GuildCaption.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    lua.execute(root.joinpath('Modules/GuildInfo.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    lua.execute(root.joinpath('Modules/GuildDashboard.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    lua.execute("""
 Core.db.profile.guildChat=clone(Core.defaults.profile.guildChat);gp=Core.db.profile.guildChat
 Core.db.char.guildChat={};W:ClearPreviewData();combat=false
-G:Open();drain()
 """)
+    if open_room:
+        lua.execute("G:Open();drain()")
+
+
+def create_guild(open_room=True):
+    runtime = create_room()
+    install_guild(runtime, open_room)
+    return runtime
+
+
+install_guild(lua)

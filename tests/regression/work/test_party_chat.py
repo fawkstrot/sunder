@@ -1326,13 +1326,14 @@ assert(#targets==1 and targets[1]==guild.minimizedTab.badge,"guild arrival misse
 assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=="Guild")
 local guildPulse=checkPulse(guild.minimizedTab.badge,guild.minimizedTab:GetFontString())
 local function checkRoomWidth(button)
- local marked=not button.launcher and Core.db.profile.chatTitleIcons~=false
+ local marked=Core.db.profile.chatTitleIcons~=false
+   and (not button.launcher or button.roomID=="party" or button.roomID=="guild")
  local mark=button.roomMark
  if marked then
   assert(mark and mark:IsShown() and mark:GetWidth()==wm:TitleIconSize(),"visible minimized room lost its symbol")
   assert(mark.roomGlyph==wm:RoomGlyph(button.roomID,button.controller),"incorrect minimized room symbol")
  else
-  assert(not mark or not mark:IsShown(),"closed shortcut or icons-off tab displayed a symbol")
+  assert(not mark or not mark:IsShown(),"text-only tab displayed a symbol")
  end
  local advance=marked and wm:TitleIconSize()+wm:HeaderIconGap(false) or 0
  local pad=wm.MINIMIZED_TAB_PADDING
@@ -1573,6 +1574,10 @@ do
  layout(520)
  assert(b:IsVisible() and label.textColor[1]*label:GetAlpha()==idle,"reused shortcut retained hover styling")
  checkRoomWidth(b)
+ local icons=Core.db.profile.chatTitleIcons
+ Core.db.profile.chatTitleIcons=false;layout(520)
+ checkRoomWidth(b)
+ Core.db.profile.chatTitleIcons=icons
  Party.grouped=true;layout(520)
  local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
  assert(b:IsVisible() and label:GetAlpha()==1 and label.textColor[1]==(accent and accent.r or 1),

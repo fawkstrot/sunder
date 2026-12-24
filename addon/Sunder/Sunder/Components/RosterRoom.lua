@@ -959,19 +959,33 @@ function G:RestoreHistory()
   end
   if index>0 then chunk()else self.restoringHistory=nil end
 end
-function G:SavedFrame()
+local function openSlot(frame)
+  if frame:IsShown() or frame.isDocked then return true end
+  -- Sunder parks the native frame behind its replacement renderer.
+  local window=Core:GetModule("UIManager"):GetChatWindow(frame)
+  local renderer=window and window.slidingMessageFrame
+  return renderer and renderer:IsVisible()
+end
+function G:SavedFrame(candidates)
   local info=FCF_GetChatWindowInfo or GetChatWindowInfo
   if not info then return end
-  local function namedFrame(id)
-    local frame=_G["ChatFrame"..id]
-    if not frame or self.closedSlots and self.closedSlots[frame]then return end
-    local ok,name=pcall(info,id)
-    if ok and text(name)==options.nativeTitle then return frame end
-  end
   local id=tonumber(state().frameID)
+  local function namedFrame(slot)
+    local frame=_G["ChatFrame"..slot]
+    if not frame or self.closedSlots and self.closedSlots[frame]then return end
+    local ok,name=pcall(info,slot)
+    local title=ok and text(name) or ""
+    if title~="" and title~=options.nativeTitle then return end
+    -- A late cache refresh can identify a slot already present at login.
+    -- Do not leave recovery armed for windows a player creates later.
+    if candidates and (slot==id or openSlot(frame)) then candidates[frame]=true end
+    if title==options.nativeTitle and (not options.canReuseSavedFrame or options.canReuseSavedFrame(frame)) then
+      return frame
+    end
+  end
   if id and id>=3 and id<=(NUM_CHAT_WINDOWS or 10)then
     local frame=namedFrame(id)
-    if frame and (not options.canReuseSavedFrame or options.canReuseSavedFrame(frame)) then return frame end
+    if frame then return frame end
   end
   -- Native chat-cache survives character renames/profile loss. Recover only a
   -- unique, open, dedicated room slot; initialized/closed/unrelated slots stay alone.
@@ -979,11 +993,7 @@ function G:SavedFrame()
   local candidate
   for slot=3,(NUM_CHAT_WINDOWS or 10)do
     local frame=namedFrame(slot)
-    local window=frame and Core:GetModule("UIManager"):GetChatWindow(frame)
-    local renderer=window and window.slidingMessageFrame
-    -- Sunder hides native frames while its replacement renderer is visible.
-    local open=frame and (frame:IsShown() or frame.isDocked or renderer and renderer:IsVisible())
-    if open then
+    if frame and openSlot(frame) then
       local groups={pcall(GetChatWindowMessages,slot)}
       local dedicated=groups[1] and #groups>1
       for i=2,#groups do if not options.nativeGroups[groups[i]]then dedicated=false end end
@@ -995,10 +1005,11 @@ function G:SavedFrame()
   end
   if candidate then return candidate,true end
 end
-function G:RestoreWindow(requestedOpen)
+function G:RestoreWindow(requestedOpen,frame,recovered)
   if not profile().enabled then return end
   if self.room and self.room.inMain then return end
-  local wasOpen=state().open;local wasMinimized=state().minimized;local wasTabbed=state().tabMinimized;local frame,recovered=self:SavedFrame()
+  local wasOpen,wasMinimized,wasTabbed=state().open,state().minimized,state().tabMinimized
+  if not frame then frame,recovered=self:SavedFrame() end
   if requestedOpen~=nil then wasOpen=requestedOpen elseif recovered then wasOpen=true end
   if not frame then return end
   if InCombatLockdown() and frame:IsProtected() then self.pendingRestore=true;return end

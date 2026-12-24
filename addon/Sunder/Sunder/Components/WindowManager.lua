@@ -179,8 +179,9 @@ function Manager:RoomGlyph(id,owner)
   return "whispers"
 end
 
-function Manager:ApplyRoomIcon(texture,host)
-  local glyph=self:RoomGlyph(host.hostId,host.roomController)
+function Manager:ApplyRoomIcon(texture,host,id,controller)
+  if host then id,controller=host.hostId,host.roomController end
+  local glyph=self:RoomGlyph(id,controller)
   if texture.roomGlyph~=glyph then
     texture:SetTexture(ICONS..glyph..".tga")
     texture.roomGlyph=glyph

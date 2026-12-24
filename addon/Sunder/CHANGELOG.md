@@ -1,5 +1,8 @@
 # Unreleased
 
+- Reloading with Guild selected restores the castle tab, roster, Chat, Overview, Members, Activity and **Pop out room**. Selecting another tab while Guild loads keeps you there.
+- The Party icon appears before the first click. It dims with the name while solo and changes to crossed swords in a raid.
+- With Ellesmere, rooms stay aligned inside General after you pop them out and bring them back.
 - Open Trade with `/sunder trade`. Search recent offers, compare linked items and open a whisper from a post. Each person gets one row. Repeats update the count without jumping ahead.
 - **All** puts offers first and conversation below. A reply leaves a player’s active offer in place. Find conversation and unrecognized posts under **Other**.
 - While Trade is open, accepted posts move out of General by default. Turn off **Move Trade messages to the board** in **Chat → Trade** to keep them in both places.

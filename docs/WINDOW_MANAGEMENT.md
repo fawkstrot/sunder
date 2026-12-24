@@ -263,17 +263,20 @@ Click the minus button on Whispers, a custom Whispers group, Guild, Party/Raid o
 
 | What you see beside General | What clicking does |
 | --- | --- |
-| A dim gray name that brightens on hover | Opens the inactive room inside the main window. Disabled rooms have no shortcut. |
-| A bright Guild, Party or Raid name without an icon | You’re a member and can open the room. Messages still go to General. Guild requires membership. |
-| Dim Party with an icon | Opens the last group for reading while solo. The title and icon brighten when selected and when a live group returns. |
-| A bright name with the room icon | Shows the live room inside the main window. The icon stays when you switch tabs unless you turn off title icons. Gold digits count unread messages. Hover over Guild for online and offline totals. |
+| A dim Whispers, custom group or Trade name | Opens the closed room inside the main window. Disabled rooms have no shortcut. |
+| The castle beside Guild | Opens Guild in the main window. Guild appears only during membership. |
+| The dim pair beside Party | Opens Party while solo, including any available group history. The icon and name brighten on selection. |
+| A bright pair beside Party or crossed swords beside Raid | Opens the current group in the main window. If you closed the room, messages continue in General until you reopen it. |
+| A room with a gold count | Opens the live room with unread messages. |
 | No entry for a floating room | Use its floating title. The arrow expands a room collapsed in place. |
+
+Guild, Party and Raid show their icons before the first click. A minimized room keeps its icon when you switch tabs. Turning off title icons hides these marks. Right-click the bubbles to check whether a room is closed, minimized, floating or in the main window.
 
 Empty Whispers and custom groups stay off the row. Main Whispers includes saved conversations shown in **All**. A favorite alone won’t add a tab. Right-click the bubbles to open an empty room. If you leave it empty and switch away, the tab disappears.
 
 The closed [Trade board](TRADE.md) gets a shortcut when it has recent offers. Right-click the bubbles to open Trade even when empty. A small star marks fresh matches for watched items when space permits. Open **Watched** to review matches. The floating and docked room menus offer **Last 5 minutes** or **Last 15 minutes** and **Stop watching** for saved items, even after their offers expire. A collapsed or tabbed board still counts as open for **Move Trade messages to the board**, even while you read General. Close the room or turn that option off under **Chat → Trade** to keep future offers in General.
 
-Click **General**, **Combat Log** or another room to switch views. If the selection indicator is on, the underline follows the selected tab. The room keeps its drafts and history. Choose **Close room** in the window menu for Party, Raid, Trade or a custom Whispers group. Outside combat, choose **Pop out room** to return the selected room to its saved floating position. Moving or resizing the main window leaves that position and size alone.
+Click **General**, **Combat Log** or another room to switch views. If the selection indicator is on, the underline follows the selected tab. The room keeps its drafts and history. Choose **Close room** in the window menu for Party, Raid, Trade or a custom Whispers group. Outside combat, click **Pop out room** at the right end of the main header to return the selected room to its saved floating position. Moving or resizing the main window leaves that position and size alone.
 
 Click the **bubbles** at the left edge to visit the next room with unread messages. With no reachable unread messages, this opens the room list. Right-click for the list at any time. Each entry shows **In main chat**, **Floating**, **Minimized** or **Closed** and any unread count. When no rooms are available, it offers **Window settings**. The bubbles stay accessible while native tabs scroll and when decorative icons are off.
 

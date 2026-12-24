@@ -1,9 +1,10 @@
 """A clean, expanded Whispers room for shared layout and roster checks."""
 from work.whisper_fixture import create_whispers, install_preview_widgets, root
 
-lua = create_whispers()
-install_preview_widgets(lua)
-lua.execute("""
+def create_room():
+    lua = create_whispers()
+    install_preview_widgets(lua)
+    lua.execute("""
 local m=getmetatable(UIParent).__index
 function m:SetFontObject(font) self.usedFont=font end
 function m:SetWordWrap(value) self.wrap=value end
@@ -23,8 +24,12 @@ Core.db.profile.headerBackgroundColor={r=.2,g=.3,b=.4,a=.35}
 Core.db.profile.chatTitleIconOpacity=.4
 secret={};cfg.singleRowHeader=true;cfg.hubMatchChat=true;cfg.conversationLayout="list";cfg.mode="hub"
 """)
-for name in ["WhisperPreview","WhisperPeople","WhisperFeedback","WhisperReply","WhisperUnified"]:
-    lua.execute(root.joinpath('Modules', name+'.lua').read_text(encoding='utf-8'), 'Sunder',lua.globals().vars)
-lua.execute("W:OpenMessages();W:RefreshHubStyle()")
-lua.execute("Core.Components.SlidingMessageFrameMixin={};Core.Components.SlidingMessageFrameHelpers={}")
-lua.execute(root.joinpath('Components/SlidingMessageFrameLayout.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    for name in ["WhisperPreview","WhisperPeople","WhisperFeedback","WhisperReply","WhisperUnified"]:
+        lua.execute(root.joinpath('Modules', name+'.lua').read_text(encoding='utf-8'), 'Sunder',lua.globals().vars)
+    lua.execute("W:OpenMessages();W:RefreshHubStyle()")
+    lua.execute("Core.Components.SlidingMessageFrameMixin={};Core.Components.SlidingMessageFrameHelpers={}")
+    lua.execute(root.joinpath('Components/SlidingMessageFrameLayout.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+    return lua
+
+
+lua = create_room()

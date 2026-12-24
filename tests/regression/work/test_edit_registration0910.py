@@ -174,19 +174,41 @@ assert(registry.Sunder_Whispers_messages==room and not room.isHidden())
 do
  local wm=Core.Components.WindowManager
  local w,h=W.hub:GetWidth(),W.hub:GetHeight()
+ local saved,originalPoint=cfg.hubPoint,{W.hub:GetPoint(1)}
+ local root=CreateFrame("Frame",nil,UIParent)
+ cfg.hubPoint="CENTER"
+ local function resizeNotification()
+  -- Ellesmere can replay a saved CENTER after the hidden element has docked.
+  local p=room.loadPosition(room.key)
+  if p and p.point=="CENTER" and p.relPoint=="CENTER" then
+   W.hub:ClearAllPoints()
+   W.hub:SetPoint("CENTER",UIParent,"CENTER",p.x,p.y)
+  end
+  local point,relative=W.hub:GetPoint(1)
+  assert(point=="TOPLEFT" and relative==root,"Ellesmere moved a mounted room back to its floating position")
+ end
  W.minimized=nil
  for _,mode in ipairs({"dockTransition","inMain"})do
   W[mode]=true
+  W.hub:ClearAllPoints()
+  W.hub:SetPoint("TOPLEFT",root,"TOPLEFT",0,0)
+  resizeNotification()
   eui:RefreshEditElements()
   assert(registry.Sunder_Whispers_messages==room and room.isHidden() and not main.isHidden())
   assert(not eui:WindowMatchKey(W.hub) and not wm:CanPositionWindow("messages"))
   assert(wm:SetWindowLocked("messages",true) and wm:SetWindowLocked("messages",false))
   blocked(room);room.applyPosition()
+  resizeNotification()
   local fw,fh=room.getSize()
   assert(fw==870 and fh==530 and cfg.hubX==rx,"mover sampled or edited General's rectangle")
   assert(W.hub:GetWidth()==w and W.hub:GetHeight()==h,"stale mover changed the docked frame")
   W[mode]=nil
  end
+ local released=room.loadPosition(room.key)
+ assert(released and released.point=="CENTER" and released.x==rx,"lost floating position on Pop out")
+ cfg.hubPoint=saved
+ W.hub:ClearAllPoints()
+ W.hub:SetPoint(unpack(originalPoint))
  W.minimized=true
  eui:RefreshEditElements()
  assert(registry.Sunder_Whispers_messages==room and not room.isHidden())

@@ -149,10 +149,12 @@ function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,a
       if not canEdit() then return end
       place(frame,{point=point,relPoint=relPoint,x=x,y=y});save(canonical(frame));geometryChanged(frame)
     end,
-    -- Ellesmere's normal-mode OnSizeChanged hook re-applies saved CENTER
-    -- positions even for ownsPosition elements. During a grip drag the live
-    -- TOPLEFT anchor is authoritative; saved geometry is committed on release.
-    loadPosition=function()return frame.sunderResizeState and position(frame) or copy(load())end,
+    -- Ellesmere can reapply CENTER from a delayed resize even for hidden
+    -- movers. A mounted room has no screen position until it pops out.
+    loadPosition=function()
+      if manager:UsesMainGeometry(frame.sunderWindowHost) then return nil end
+      return frame.sunderResizeState and position(frame) or copy(load())
+    end,
     clearPosition=function()if not canEdit()then return end;place(frame,{point="CENTER",x=0,y=0});save(canonical(frame));geometryChanged(frame)end,
     applyPosition=function()if not frame.sunderResizeState and canEdit() then apply();geometryChanged(frame)end end,
     onLiveMove=function()if live then live()end end,

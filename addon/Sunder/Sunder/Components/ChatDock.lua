@@ -40,7 +40,7 @@ function ChatDockMixin:SelectNativeTab(frame)
   local wm = Core.Components.WindowManager
   if frame.isDocked then
     if not (IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()) then
-      wm:CancelRoomSelection()
+      wm:CancelRoomSelection(frame)
       if wm.activeRoomTab and InCombatLockdown() then
         wm:LeaveRoomTab(Core:GetModule("UIManager"):DeferredNativeInput(frame))
         return

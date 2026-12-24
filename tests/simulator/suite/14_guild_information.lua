@@ -2,7 +2,7 @@ local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
 local address = "discord.gg/Party"
 local announcement = "Sign up at " .. address .. "\nMeet at the bridge.\nBring your key."
 
-local function withGuild(check)
+local function withGuild(check, restoreSelected)
     local g, copy = core:GetModule("GuildChat"), core:GetModule("ChatCopy")
     local size = core:GetModule("Config").options.args.chat.args.appearance.args.typography.args.messageFontSize
     local oldSize, oldUnread, oldGuild = size.get(), g.unread, g.currentGuild
@@ -13,19 +13,25 @@ local function withGuild(check)
     local visit, reminders, signal = g.guildVisit, g.guildReminders, g.guildChangeSignal
     local level, cap, zone = UnitLevel, GetMaxPlayerLevel, GetRealZoneText
     local guild, motd, count, member = GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo
-    local groups, fetch = GetChatWindowMessages, C_GuildInfo and C_GuildInfo.GuildRoster
+    local groups, channels, fetch = GetChatWindowMessages, GetChatWindowChannels, C_GuildInfo and C_GuildInfo.GuildRoster
     local slot = FCF_GetNextOpenChatWindowIndex()
+    local wm = core.Components.WindowManager
+    local previousChoice, previousTab = wm.lastTabChoice, core.db.profile.selectedTab
     local names = {"Tala Whiteriver", "Mira Emberforge"}
     local notice = announcement
     assertNil(g.frame, "Expected an unused Guild room")
     local ok, failure = pcall(function()
         -- Forever v0.1.41 may offer Combat Log and return a table instead of varargs.
         if slot == 2 then SetChatWindowShown(2, true) end
-        GetChatWindowMessages = function(id)
-            local result = {groups(id)}
-            if #result == 1 and type(result[1]) == "table" then return unpack(result[1]) end
-            return unpack(result)
+        local function nativeList(read)
+            if not read then return end
+            return function(id)
+                local result = {read(id)}
+                if #result == 1 and type(result[1]) == "table" then return unpack(result[1]) end
+                return unpack(result)
+            end
         end
+        GetChatWindowMessages, GetChatWindowChannels = nativeList(groups), nativeList(channels)
         GetGuildInfo = function() return "Embers of Autumn", "Member", 2 end
         GetGuildRosterMOTD = function() return notice end
         GetNumGuildMembers = function() return #names end
@@ -36,7 +42,23 @@ local function withGuild(check)
         core.db.char.guildRoomHistory, core.db.char.guildVisit = nil, nil
         g.guildVisit, g.guildReminders = nil, nil
         size.set(nil, 16)
-        g:Open(true)
+        if restoreSelected then
+            -- Seed the native cache, without priming Guild via its Open action.
+            local frame = assert(FCF_OpenNewWindow("Guild Chat", true))
+            assertTrue(frame:GetID() >= 3)
+            frame:RemoveAllMessageGroups()
+            frame:RemoveAllChannels()
+            frame:AddMessageGroup("GUILD")
+            if not frame.isDocked then FCF_DockFrame(frame) end
+            FCF_SelectDockFrame(frame)
+            wm.lastTabChoice = nil
+            if g.closedSlots then g.closedSlots[frame] = nil end
+            core.db.char.guildChat = {frameID=frame:GetID(), open=false}
+            g:RestoreWindow()
+            assert(g.frame == frame and not frame.isDocked, "Guild left its native tab in the dock")
+        else
+            g:Open(true)
+        end
         assertNotNil(g.frame, "Guild did not open")
         -- The simulator can start in another guild. Publish our own roster
         -- only once the corresponding client event has identified it.
@@ -49,7 +71,7 @@ local function withGuild(check)
         end, names)
     end)
     GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo = guild, motd, count, member
-    GetChatWindowMessages = groups
+    GetChatWindowMessages, GetChatWindowChannels = groups, channels
     if C_GuildInfo then C_GuildInfo.GuildRoster = fetch end
     if copy.webFrame then copy.webFrame:Hide(); copy.webBox:SetText("") end
     if g.infoMode then g:CloseGuildInfo() end
@@ -64,6 +86,7 @@ local function withGuild(check)
     g.guildVisit, g.guildReminders, g.guildChangeSignal = visit, reminders, signal
     UnitLevel, GetMaxPlayerLevel, GetRealZoneText = level, cap, zone
     if slot == 2 then SetChatWindowShown(2, false) end
+    wm.lastTabChoice, core.db.profile.selectedTab = previousChoice, previousTab
     g.unread, g.currentGuild = oldUnread, oldGuild
     g.lastKnownGuild, g.awaitingGuildRoster = previousGuild, awaiting
     size.set(nil, oldSize)
@@ -81,6 +104,23 @@ local function checkTabs(g, active)
     end
     assertTrue(math.abs(x - g.room.hub:GetRight()) < 1, "Tabs should fill the room")
 end
+
+test("Reload reclaims selected native Guild with members and Pop out before any room click", function()
+    withGuild(function(g)
+        local wm, ui = core.Components.WindowManager, core:GetModule("UIManager")
+        local room, frame = g.room, g.frame
+        assert(room.inMain and wm.activeRoomTab == room)
+        checkTabs(g, "chat")
+        assertTrue(g.panel:IsVisible() and g.rows[1]:IsVisible(), "Missing roster after reload")
+        local mark = room.minimizedTab.roomMark
+        assertTrue(mark:IsVisible() and mark.roomGlyph == "guild", "Wrong Guild mark")
+        local pop = ui.mainControls.hubActionButtons.PopOut
+        assertTrue(pop:IsVisible() and pop:IsEnabled(), "Pop out was unavailable")
+        pop:Click()
+        assertTrue(room.hub:IsVisible() and not room.tabMinimized and g.frame == frame)
+        checkTabs(g, "chat")
+    end, true)
+end)
 
 -- Find by content, not pool index. Scroll when the required row was virtualized.
 local function dashboardRow(g, kind, key)

@@ -33,13 +33,20 @@ local function native(frame,method,global,...)
   if _G[global] then _G[global](frame,...);return true end
 end
 local function savedSubscription(frame)
+  -- Custom channels are stored separately from the message groups.
+  if GetChatWindowChannels then
+    local ok,channel=pcall(GetChatWindowChannels,frame:GetID())
+    if not ok or not accessible(channel) or channel~=nil then return nil end
+  end
   if not GetChatWindowMessages then
     if frame.ContainsMessageGroup then return frame:ContainsMessageGroup("GUILD") end
     return not not (frame.IsEventRegistered and frame:IsEventRegistered("CHAT_MSG_GUILD"))
   end
   local found=false
-  for _,group in ipairs({GetChatWindowMessages(frame:GetID())}) do
-    if group~="GUILD" then return nil end -- A mixed slot is not ours to repair.
+  local groups={pcall(GetChatWindowMessages,frame:GetID())}
+  if not groups[1] then return nil end
+  for i=2,#groups do
+    if not accessible(groups[i]) or groups[i]~="GUILD" then return nil end
     found=true
   end
   return found
@@ -513,14 +520,35 @@ function G:IsReceiveRoomOpen()
   return profile().enabled and self.frame and h and (h.hub:IsShown() or h.tabMinimized)
 end
 function G:ScheduleReceiverRepair()
-  if self.receiverRepairScheduled or not self:IsReceiveRoomOpen() then return end
-  local frame=self.frame
-  self.receiverRepairScheduled=true
-  -- Native UPDATE_CHAT_WINDOWS reloads subscriptions from cache. Run after it.
+  if self.receiverRepairScheduled or not (self.waitingForFrame or self.waitingForGuild and guildKey()
+    or self:IsReceiveRoomOpen()) then return end
+  -- Both native updates can run before the cache and dock have settled.
+  -- Coalesce the burst, and discard this callback if the owner changes.
+  local ticket,frame={},self.frame
+  self.receiverRepairScheduled=ticket
   C_Timer.After(0,function()
+    if self.receiverRepairScheduled~=ticket then return end
     self.receiverRepairScheduled=nil
-    if self.frame==frame and self:IsReceiveRoomOpen() then self:EnsureGuildReceiver(frame) end
+    if self.waitingForFrame or self.waitingForGuild then self:RestoreWindow();return end
+    if self.frame~=frame or not self:IsReceiveRoomOpen() or self:SavedFrame()~=frame then return end
+    if self:EnsureGuildReceiver(frame) and frame.isDocked then
+      Core:GetModule("UIManager"):RefreshChatFrameLayout(frame)
+    end
   end)
+end
+-- The dock hook can schedule layout before the cache repair runs. In
+-- either order inspect the native selection before the shared undock.
+local layoutRoom=G.LayoutWindow
+function G:LayoutWindow(window)
+  local frame=window.chatFrame
+  if not frame.isDocked or frame~=self.roomFrame or not self:IsRoom(frame) then return layoutRoom(self,window) end
+  if InCombatLockdown() then self.pendingLayout=true;return true end
+  if self:SavedFrame()~=frame then return true end
+  local manager=Core.Components.WindowManager
+  local selectTab=self.room.tabMinimized and manager:ShouldRestoreRoomTab(frame)
+  local handled=layoutRoom(self,window)
+  if selectTab and not frame.isDocked then manager:SelectRoomTab(self.room,true) end
+  return handled
 end
 function G:FilterMessage(frame,event)
   local source=self.frame
@@ -576,6 +604,7 @@ function G:CanOpenRoom()
 end
 local function cancelRestore(self)
   self.startingRestore,self.pendingRestore,self.waitingForGuild=nil,nil,nil
+  self.waitingForFrame,self.receiverRepairScheduled=nil,nil
 end
 function G:Open(passive)
   local inMain=self.openInMain or not passive and self.room and self.room.tabMinimized
@@ -641,24 +670,34 @@ end
 function G:IsStartupNotice(value)return startupNotice(text(value))end
 local restoreRoom=G.RestoreWindow
 function G:RestoreWindow()
+  local pending=self.waitingForFrame
   cancelRestore(self)
   if not profile().enabled or self.room and self.room.inMain and self.room.tabMinimized then return end
   if not guildKey() then self.waitingForGuild=true;return end
-  if InCombatLockdown() then self.pendingRestore=true;return end
+  if InCombatLockdown() then self.pendingRestore=true;self.waitingForFrame=pending;return end
   -- A combat disable can leave a retired body attached until the dock's
   -- regen callback. If we run first, finish that same teardown here.
   local manager=Core.Components.WindowManager
   if self.room and self.room.inMain and manager.activeRoomTab==self.room then manager:LeaveRoomTab() end
-  -- An old Close hid the shell while retaining its dedicated native slot.
-  -- Only migrate that explicit mapping. Leave ordinary recovery to RosterRoom.
-  if state().open==false and state().frameID then
-    local frame,recovered=self:SavedFrame()
-    if not frame or recovered or not self:ConfigureFrame(frame,false) then return end
-    frame:Show()
-    Core.Components.WindowManager:SetTabMinimized(self:EnsureRoom(),true)
+  -- A previous Close can have left the dedicated slot behind. For that
+  -- migration only accept the explicit mapping. A late cache update must
+  -- still pass all the normal identity and subscription checks.
+  local saved=state()
+  local legacy=saved.open==false and saved.frameID
+  local candidates=pending or {}
+  local frame,recovered=self:SavedFrame(not pending and candidates or nil)
+  if not frame or legacy and recovered or pending and not pending[frame] then
+    if next(candidates) then self.waitingForFrame=candidates end
     return
   end
-  restoreRoom(self)
+  local mounted=saved.open and saved.tabMinimized and saved.minimized==false
+  local selectTab=manager:ShouldRestoreRoomTab(frame,mounted)
+  if not legacy and not selectTab then return restoreRoom(self,nil,frame,recovered) end
+  if not self:ConfigureFrame(frame,false) then return end
+  frame:Show()
+  local host=self:EnsureRoom()
+  if selectTab and manager:SelectRoomTab(host,true) then return end
+  manager:SetTabMinimized(host,true)
 end
 function G:OnDisable()
   self.events=nil
@@ -680,7 +719,7 @@ end
 function G:OnEnable()
   self.roomEnabled=profile().enabled
   local events=CreateFrame("Frame");self.events=events
-  for _,event in ipairs({"CHAT_MSG_GUILD","IGNORELIST_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","UPDATE_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
+  for _,event in ipairs({"CHAT_MSG_GUILD","IGNORELIST_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","SETTINGS_LOADED","UPDATE_CHAT_WINDOWS","UPDATE_FLOATING_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
   if events.RegisterUnitEvent then events:RegisterUnitEvent("UNIT_LEVEL","player")
   else events:RegisterEvent("UNIT_LEVEL") end
   events:SetScript("OnEvent",function(_,event,unit,...)
@@ -704,7 +743,9 @@ function G:OnEnable()
       if self.MemberActivityChanged then self:MemberActivityChanged() end
       return
     end
-    if event=="UPDATE_CHAT_WINDOWS" then self:ScheduleReceiverRepair();return end
+    if event=="SETTINGS_LOADED" or event=="UPDATE_CHAT_WINDOWS" or event=="UPDATE_FLOATING_CHAT_WINDOWS" then
+      self:ScheduleReceiverRepair();return
+    end
     if event=="PLAYER_ENTERING_WORLD" then self:ScheduleReceiverRepair()end
     if event=="PLAYER_LOGOUT" then cancelRestore(self);self.guildReminders=nil;self.returnScan=nil;self:SaveHistory();return end
     if event=="PLAYER_REGEN_DISABLED"then if self.RefreshGuildInfo then self:RefreshGuildInfo()end;return end
@@ -727,6 +768,7 @@ function G:OnEnable()
     local membershipEvent=event=="PLAYER_GUILD_UPDATE" or event=="PLAYER_ENTERING_WORLD" or event=="GUILD_ROSTER_UPDATE"
     if membershipEvent then
       if self.currentGuild and self.waitingForGuild then self:RestoreWindow()
+      elseif self.currentGuild and self.waitingForFrame then self:ScheduleReceiverRepair()
       elseif self.lastKnownGuild==false and self:IsReceiveRoomOpen() then
         self:CloseRoom()
         self.waitingForGuild=true
