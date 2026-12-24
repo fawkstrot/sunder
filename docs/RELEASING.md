@@ -77,3 +77,16 @@ The [curated notes](../addon/Sunder/CHANGELOG.md#0100-alpha6-2026-12-22) matched
 | `Sunder-0.10.0-alpha.6-upgrade.zip` | 266 | `50408e97f1a363cc0f4509d01a542bba09a6c87885d24536b0791e55b145490c` |
 
 After an initial 404, the signed-out file page offered **Download** for `Sunder-0.10.0-alpha.6.zip` at 19:05 UTC and showed the correct channel, game version and notes. See [CurseForge status](CURSEFORGE.md) for listing details and [context](CONTEXT.md) for the installed copy and outstanding client checks.
+
+### 0.10.0-alpha.7 · 2026-12-24
+
+CurseForge accepted [file 10588959](https://www.curseforge.com/wow/addons/sunder-forever/files/10588959) for WoW Forever **1.60.1** on the **Alpha** channel at 23:33 UTC. [Tag v0.10.0-alpha.7](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.7) points to `76377bd`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/51686730486) and [tag check](https://github.com/fawkstrot/sunder/actions/runs/51686728960) passed. The [rehearsal](https://github.com/fawkstrot/sunder/actions/runs/51686850757) skipped the upload. The [publication run](https://github.com/fawkstrot/sunder/actions/runs/51687004780) uploaded the clean ZIP once. Keep the GitHub prerelease in draft and the tag fixed.
+
+Both sets of assets matched the tagged files byte for byte. The [release notes](../addon/Sunder/CHANGELOG.md#0100-alpha7-2026-12-24) matched the draft. Archive hashes matched the rehearsal, and the upload log confirmed the same clean ZIP hash.
+
+| Archive | Files | SHA-256 |
+| --- | ---: | --- |
+| `Sunder-0.10.0-alpha.7.zip` | 286 | `f87b959759b9cf909984ece82064e5b7b920a915a0f37d79d2d7fb3fce65665c` |
+| `Sunder-0.10.0-alpha.7-upgrade.zip` | 287 | `8f3cd743a176d6ec8b9c53d1e7619a48331fb2e7ab13219599337d800dddff4e` |
+
+The signed-out file page first returned 404. At 23:37 UTC it offered **Download** and **Install Via App** for Alpha 7 and showed the correct version and notes. See [CurseForge status](CURSEFORGE.md) and [context](CONTEXT.md) for the installation and remaining in-game checks.
