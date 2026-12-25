@@ -569,20 +569,25 @@ function W:RefreshConversationEmptyState()
     local label=self.hubEmpty
     label:SetWidth(math.max(1,self.hub:GetWidth()-sidebar-2*padding))
     label:SetWordWrap(true)
-    label:SetText(frame and L("No messages yet.\n\nPress Enter to start a conversation.") or EMPTY_CONVERSATION)
+    local prompt,above,below
+    if frame and W.TradePrompt then prompt,above,below=W:TradePrompt(frame) end
+    label:SetText(prompt or frame and L("No messages yet.\n\nPress Enter to start a conversation.") or EMPTY_CONVERSATION)
     -- Keep the icon and its gap clear of the filter rule. A compact viewport
     -- needs the full message area for the prompt, especially after wrapping.
     -- The list renderer extends behind the title bar. Center the prompt
     -- only in the space below its filters, even before anchors settle.
     local covered=(list or self:SingleRowHeader()) and self:HeaderHeight() or 0
-    local height=math.min(self.hubContent:GetHeight(),self.hub:GetHeight()-self:ContentTop())-covered
+    covered=covered+(above or 0)
+    local height=math.min(self.hubContent:GetHeight(),self.hub:GetHeight()-self:ContentTop())-covered-(below or 0)
     local textHeight=label.GetStringHeight and label:GetStringHeight() or label:GetHeight()
     mark=height>=math.max(148,textHeight+32+2*math.max(6,padding))
-    if height>0 and textHeight>height-2*padding then
+    if prompt and textHeight>height-2 then
+      visible,mark=false,false
+    elseif not prompt and height>0 and textHeight>height-2*padding then
       label:SetText(frame and L("Press Enter to start a conversation.") or L("Select a conversation to view its messages."))
     end
     label:ClearAllPoints()
-    label:SetPoint("CENTER",0,-covered/2-(mark and 16 or 0))
+    label:SetPoint("CENTER",0,((below or 0)-covered)/2-(mark and 16 or 0))
   end
   self.hubEmpty:SetShown(visible)
   self.hubEmptyIcon:SetShown(mark)
@@ -662,13 +667,14 @@ end
 
 function W:RefreshHubSelection()
   if not self.hub then return end
+  local ui=Core:GetModule("UIManager")
   for _, frame in ipairs(self.hubOrder) do
-    local window = Core:GetModule("UIManager"):GetChatWindow(frame)
+    local window = ui:GetChatWindow(frame)
     if window then
       local selected = self.selected == frame
+      if not selected then ui:ParkWindowEditor(window) end
       frame:SetShown(selected)
       window.slidingMessageFrame:SetShown(selected)
-      if not selected and window.editBox then window.editBox:Hide() end
       self:SetTabAppearance(self.hubTabs[frame], selected, W.records[frame].unread > 0)
     end
   end

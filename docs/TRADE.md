@@ -20,21 +20,21 @@ If the tab is hidden, select the three dots on the header. The number beside the
 
 ## Find an offer
 
-**All** shows one row per person. Recognized offers come first. Conversation and unclear posts appear below them, labeled **Other** when there’s room. If a seller replies “thanks” after listing a bag, the bag stays in place. Open their row to read both messages, or choose **Other** to see the latest matching replies.
+**All** shows one row per person. Recognized offers come first. Conversation and unclear posts appear below them, labeled **Other** when there’s room. If a seller replies “thanks” after listing a bag, the bag stays in place. Click the post count to read both messages, or choose **Other** to see the latest matching replies.
 
 A new matching offer moves that person to the top automatically, even while you hover. Look for **New** and a gold edge for up to three seconds. With Normal motion, the text slides in and the edge pulses. With Reduced or Off the cue stays steady and expires on the same schedule. If you scroll down, the board keeps your place while new offers arrive above you.
 
-The offer comes first, followed by the player’s name in their class color when known. A crest marks a confirmed guildmate. The post count beside a name includes all their distinct retained posts. A repeat updates the age and the repeat count in the tooltip without moving the row. A changed price, quantity, item variant or web address can create a separate post. Select a row to read the match and that person’s other recent posts.
+The offer comes first, followed by the player’s name in their class color when known. A crest marks a confirmed guildmate. Look beside a name for a down arrow. If there are several posts, the count includes all the seller’s distinct retained posts. A repeat updates the age and the repeat count in the tooltip without moving the row. A changed price, quantity, item variant or web address can create a separate post. Click the arrow or count to expand the player’s recent posts right in the list. Click the heading to collapse them.
 
 Ordinary spacing and capitalization changes count as repeats. Web addresses and Discord invites keep their exact capitalization. Inside a seller’s posts, hover over a linked item, spell, enchantment or address. Sunder underlines the target when the client supplies its bounds, even with hover tooltips off. Select a recognized address and press **Ctrl+C** to copy it.
 
 - **Search** looks for every word you type, in any order, in the person’s name and visible post text. Try `ore 20`. An older offer can match even if the person has since advertised something else.
 - **Selling**, **Buying** and **Services** use clues such as WTS, WTB and “your mats”. A post can fit several categories. WTT, LF and item prices such as `[Ore] 15g` also count as offers in **All**, even when the direction is uncertain. A bare `[Ore] 15g?` or `Price check` question goes below offers. An explicit `WTB [Ore] 15g?` still counts as a request to buy. In a narrow or short window, select the current category to open the list of filters. These clues can miss unusual wording or mistake ordinary conversation for an offer. You can search **All** for either.
-- **Compare** shows offers across categories. The number counts different players with recognized offers for that item in the selected time range, excluding hidden players. A question quoting the item stays in search without adding a competing offer. Open a post to compare individual items when several are linked. You can also paste an item link into search to keep your current category. Both match the exact item ID. Different bonuses or gems can share that ID, so check each link, quantity and price yourself. **Back** restores your search, category and place in the earlier results, even when Compare changes the height of the toolbar.
+- **Compare** shows offers across categories. The number counts different players with recognized offers for that item in the selected time range, excluding hidden players. A question quoting the item stays in search without adding a competing offer. Expand the posts to compare individual items when several are linked. You can also paste an item link into search to keep your current category. Both match the exact item ID. Different bonuses or gems can share that ID, so check each link, quantity and price yourself. **Back** restores your search, category and place in the earlier results, even when Compare changes the height of the toolbar.
 
 ## Watch an item
 
-Click the star on a single-item row or open a post and click the star beside the item you want. A filled star means you’re watching that item. Sunder saves the item ID on this character. Click the star again to stop, or use **Stop watching** in the Trade window menu even after the posts expire.
+Click the star on a single-item row or expand the posts and click the star beside the item you want. A filled star means you’re watching that item. Sunder saves the item ID on this character. Click the star again to stop, or use **Stop watching** in the Trade window menu even after the posts expire.
 
 A star on Trade signals a fresh linked offer. Repeats and messages classified as **Other** leave it quiet. After you star an item, select **Watched** in the filters to see matching offers. As you scroll, visible results clear their part of the signal. Check your search and time range if the star remains.
 
@@ -42,16 +42,28 @@ A star on Trade signals a fresh linked offer. Repeats and messages classified as
 
 In [Guild → Activity](GUILD_CHAT.md#activity), **View offers** opens Trade outside combat with just your guildmates’ offers. The count includes each confirmed advertiser with an active offer once and excludes hidden players and chatter. This shortcut clears your search and restores the full 15 minutes. Choose **All** to see other players again.
 
-## Contact or hide someone
+## Reply to an offer
+
+Outside combat, click an offer to open the seller’s character conversation in [Whispers](WHISPER_HISTORY.md). If you’ve talked before, you’ll see your existing chat. Sunder pins one private line above the messages with the terms you clicked. It sends nothing, adds no message to your history and leaves your draft alone.
+
+If the seller’s window is folded, Sunder expands it. If you’re typing in a search box or another conversation, finish there first. Click the seller’s conversation before pressing Enter to reply.
+
+For example, if you clicked a listing for 15g and the seller posts a new price of 20g, the pin still shows 15g. To switch offers, click the seller’s post count in Trade and choose **Whisper** on the listing you want. The pin disappears when the offer expires or you hide the seller.
+
+- Hover over the shop icon to read the full offer and its age if the line is too short.
+- Click **Trade** on the pinned line to return to the board. In a narrow window, look for the shop icon with the **Back to Trade** tooltip.
+- Click the **×** at the right of the line to hide the offer without hiding the seller. The gold shop icon beside the seller’s name can hide or show the line. In a detached conversation, or when a filter hides the seller, look for the shop icon at the top of the conversation.
+
+## Player actions
 
 Right-click an offer for player actions. Selecting an offer or opening this menu sends nothing.
 
-- **Whisper** opens a conversation outside combat without inserting the offer or replacing your draft. Check the recipient and text before you send.
+- Outside combat, **Whisper** opens the same conversation and pins the offer. Check the recipient and text before you send.
 - **Invite** appears when you can invite that player. Choosing it sends a group invitation.
 - **Copy player name** opens the name for **Ctrl+C**.
-- **Hide from Trade** and **Restore** also appear in the offer details as **Hide** and **Restore**.
+- **Hide from Trade** removes that player’s listings from ordinary results and from recent Trade offers on Guild member cards.
 
-**Hide** removes that person from ordinary results and from recent Trade offers on Guild member cards. Choose **Hidden**, open a current post and select **Restore** to undo it. A hide can outlast the person’s posts for this session. It leaves WoW’s ignore list unchanged.
+You can also use **Hide** or **Restore** on the first expanded post. To undo a hide, choose **Hidden**, right-click a current post and select **Restore**. A hide can outlast the person’s posts for this session. It leaves WoW’s ignore list unchanged.
 
 ## What happens to General
 
@@ -67,7 +79,7 @@ If a regional line stayed in General, `/sunder debug` shows the current session�
 
 ## How long posts stay
 
-Choose **Last 5 minutes** in the window menu to narrow the list and Compare results. Click **5m** or choose **Last 15 minutes** to restore the full range. The shorter view keeps older posts available in player details.
+Choose **Last 5 minutes** in the window menu to narrow the list and Compare results. Click **5m** or choose **Last 15 minutes** to restore the full range. The shorter view keeps older posts available when you expand a player’s posts.
 
 The board keeps up to **250 people** and **eight distinct posts per person**. Each post expires **15 minutes after its last appearance** and may leave sooner at capacity. Reloading, logging out, disabling Trade or changing profiles clears the board and its hidden list. Your window can reopen with an empty board.
 

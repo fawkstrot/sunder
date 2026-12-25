@@ -680,11 +680,101 @@ local function isPointerOver(region, cursorX, cursorY)
   return region.IsMouseOver and region:IsMouseOver()
 end
 
+-- One finite driver for all visible roots. Reversals begin at the last
+-- displayed alpha. The hover sampler can repeat without resetting elapsed.
+local fading = {}
+local function writeOpacity(state, alpha)
+  if state.appliedAlpha ~= alpha then
+    state.root:SetAlpha(alpha)
+    state.appliedAlpha = alpha
+  end
+end
+
+local function stopOpacity(state)
+  if not fading[state] then return end
+  fading[state] = nil
+  if state.accent then state.accent:Hide(); state.accent = nil end
+  if not next(fading) then
+    local events = Manager.chatOpacityEvents
+    events:SetScript("OnUpdate", nil)
+    if Core.chatTransitions then Core.chatTransitions[events] = nil end
+  end
+end
+
+local function wakeStroke(surface)
+  local rule = surface and surface.headerRule
+  if not rule or not rule:IsShown() then return end
+  if not surface.wakeRule then
+    local line = surface.frame:CreateTexture(nil, "BORDER", nil, 1)
+    line:SetPoint("BOTTOM", rule, "BOTTOM")
+    SizeHeaderStroke(line)
+    line:SetColorTexture(1, .72, .32, 1)
+    line:Hide()
+    surface.wakeRule = line
+  end
+  return surface.wakeRule
+end
+
+local function advanceOpacity(_, elapsed)
+  for state in pairs(fading) do
+    state.elapsed = state.elapsed + elapsed
+    local t = math.min(1, state.elapsed / state.duration)
+    local progress = t * t * (3 - 2 * t)
+    local target = state.targetAlpha
+    writeOpacity(state, t == 1 and target or state.startAlpha + (target - state.startAlpha) * progress)
+    if state.accent then
+      local rule = state.root.windowSurface.headerRule
+      local phase = state.elapsed / .24
+      if phase >= 1 or not rule:IsShown() then
+        state.accent:Hide()
+        state.accent = nil
+      else
+        local width = rule:GetWidth() * (1 - (1 - phase)^2)
+        state.accent:SetWidth(math.max(1, width))
+        state.accent:SetAlpha(.78 * math.min(1, phase * 5) * (1 - phase * phase))
+        state.accent:Show()
+      end
+    end
+    if t == 1 and not state.accent then stopOpacity(state) end
+  end
+end
+
+local function settleOpacity()
+  for state in pairs(fading) do
+    stopOpacity(state)
+    writeOpacity(state, state.targetAlpha)
+  end
+end
+
+local function presentOpacity(state, alpha, mode, wake, timed)
+  local owner = state.id == "main" and (mountedRoom() or (GENERAL_CHAT_DOCK and GENERAL_CHAT_DOCK.selected))
+  local instant = not mode or not state.mode or state.owner ~= owner
+  local unchanged = state.mode == mode and state.targetAlpha == alpha
+  state.owner, state.mode = owner, mode
+  if not instant and unchanged then return end
+  stopOpacity(state)
+  state.targetAlpha = alpha
+  if state.appliedAlpha == alpha then return end
+  local seconds = mode == "combat" and .14 or mode == "idle" and .18 or .12
+  local duration = not instant and not timed and Core.ChatDuration and Core:ChatDuration(seconds, true) or 0
+  if duration <= 0 then return writeOpacity(state, alpha) end
+  if wake and alpha > state.appliedAlpha and Core:GetChatMotion() == "normal" then
+    state.accent = wakeStroke(state.root.windowSurface)
+  end
+  state.startAlpha, state.duration, state.elapsed = state.appliedAlpha, duration, 0
+  if not next(fading) then
+    local events = Manager.chatOpacityEvents
+    events:SetScript("OnUpdate", advanceOpacity)
+    if Core.chatTransitions then Core.chatTransitions[events] = settleOpacity end
+  end
+  fading[state] = true
+end
+
 function Manager:ApplyChatWindowOpacity(state, settings, keyboardWindow, pointerWindow, cursorX, cursorY)
   local root = state.root
   local keyboardActive = state == keyboardWindow
   if keyboardActive then state.attention = nil end
-  local alpha = state.baseAlpha
+  local alpha, mode, wake, timed = state.baseAlpha
   if not opacityExempt(state) then
     local active = clampOpacity(settings.activeOpacity, 1, .01, 1)
     local hovered
@@ -700,20 +790,26 @@ function Manager:ApplyChatWindowOpacity(state, settings, keyboardWindow, pointer
     end
     local idle = self:GetChatIdleDim(state.id, settings)
     local multiplier = active
+    mode = "active"
     if keyboardActive or hovered or root.windowMoveStop or root.sunderResizeState
       or Core.sunderMoverUnlocked or Core.sunderEllesmereEditing then
       alpha = 1
+      wake = keyboardActive or hovered
     elseif self.chatOpacityInCombat and settings.combatEnabled ~= false then
+      mode = "combat"
       multiplier = clampOpacity(settings.combatOpacity, .05, 0, active)
     elseif idle and (not state.attention or settings.wakeOnMessage == false) then
-      multiplier = clampOpacity(settings.idleOpacity, .35, 0, active)
+      mode = "idle"
+      multiplier = clampOpacity(settings.idleOpacity, .85, 0, active)
+    elseif state.attention and state.mode == "idle" then
+      wake = true
     end
+    -- Timed Whispers already supplies its own fade samples. Interpolating
+    -- them a second time would lag the native hide deadline.
+    timed = not idle and mode == "active" and alpha < 1
     alpha = (idle and 1 or alpha) * multiplier
   end
-  if state.appliedAlpha ~= alpha then
-    root:SetAlpha(alpha)
-    state.appliedAlpha = alpha
-  end
+  presentOpacity(state, alpha, self.visibleChatOpacityWindows[state] and mode, wake, timed)
 end
 
 function Manager:SampleChatOpacity()
@@ -731,6 +827,7 @@ end
 function Manager:RefreshChatOpacity()
   local settings = self:GetChatOpacitySettings()
   for state in pairs(self.visibleChatOpacityWindows or {}) do
+    state.mode = nil
     if settings.wakeOnMessage == false or not self:GetChatIdleDim(state.id, settings) then state.attention = nil end
   end
   self:SampleChatOpacity()
@@ -754,7 +851,7 @@ function Manager:RegisterChatOpacity(root, id, exempt)
   if state and state.id == id then return end
   self.visibleChatOpacityWindows = self.visibleChatOpacityWindows or {}
   local visible = self.visibleChatOpacityWindows
-  if state then visible[state] = nil end
+  if state then stopOpacity(state); visible[state] = nil end
   if not id then
     if state then root.chatOpacityState = nil; root:SetAlpha(1) end
     return
@@ -790,7 +887,8 @@ function Manager:RegisterChatOpacity(root, id, exempt)
       local current = frame.chatOpacityState
       if not current then return end
       visible[current] = nil
-      current.attention = nil
+      stopOpacity(current)
+      current.mode, current.attention = nil, nil
     end)
   end
   if root:IsVisible() then visible[state] = true end
@@ -2845,9 +2943,17 @@ function Manager:LayoutPersonRow(host,row,options)
   -- Native font glyphs sit below their line-box center. Raise the identity block
   -- two pixels so the separator has balanced visible breathing room.
   local nameWidth=math.max(1,row:GetWidth()-right-9)
+  local action=options.nameAction
+  if action then nameWidth=math.max(1,nameWidth-action:GetWidth()-2) end
   label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(nameWidth,size+2)
   label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE");label:SetWordWrap(false)
   self:FitPersonName(label,options.displayName,nameWidth)
+  if action then
+    local used=math.min(nameWidth,self:TextWidth(label,options.displayName or "",size))
+    action:ClearAllPoints()
+    action:SetPoint("LEFT",label,"LEFT",used+2,0)
+    action:Show()
+  end
   secondary:ClearAllPoints();secondary:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-1);secondary:SetSize(detailWidth,detail+2)
   if not shown and not stacked then label:ClearAllPoints();label:SetPoint("LEFT",row,"LEFT",4,2)end
 end

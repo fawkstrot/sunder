@@ -98,7 +98,7 @@ end
 function SlidingMessageFrameMixin:GetMessageFrameHeight()
   local dockInset = self.whisperDock and math.max(0, self.whisperDock:GetHeight() - Constants.DOCK_HEIGHT) or 0
   local top,bottom=Core.Components.WindowManager:ContainedEditorSpace(self:GetParent(),self.layoutEditBox)
-  return math.max(1, getMessageFrameHeight(self.state.isCombatLog, self:GetLayoutHeight(), self.layoutEditBox) - dockInset-top-bottom)
+  return math.max(1, getMessageFrameHeight(self.state.isCombatLog, self:GetLayoutHeight(), self.layoutEditBox) - dockInset-top-bottom-(self.transcriptInset or 0))
 end
 
 function SlidingMessageFrameMixin:SetSunderShown(shown)
@@ -180,7 +180,7 @@ function SlidingMessageFrameMixin:UpdateViewportHeight(unreadRowHeight)
   if self.SetHitRectInsets then self:SetHitRectInsets(0,0,0,overflow) end
   if self.windowSurface and self:IsShown()then
     local dockInset=self.whisperDock and math.max(0,self.whisperDock:GetHeight()-Constants.DOCK_HEIGHT)or 0
-    Core.Components.WindowManager:UpdateContentExtent(self:GetParent(),self.config.height,getMessageTopInset(self.state.isCombatLog)+dockInset)
+    Core.Components.WindowManager:UpdateContentExtent(self:GetParent(),self.config.height,getMessageTopInset(self.state.isCombatLog)+dockInset+(self.transcriptInset or 0))
   end
   if self.slider then
     local padding=Core.Components.WindowManager:BodyPadding()
@@ -286,13 +286,16 @@ end
 function SlidingMessageFrameMixin:RefreshLayoutGeometry()
   if not self.state or not self.slider then return end
   self:CancelDynamicEditBoxLayout(false)
-  self.config.height = self:GetMessageFrameHeight()
   self.config.width = self:GetLayoutWidth()
+  -- A local reference occupies real space above the scroll rail, never a
+  -- message in history. Recompute it on dock, editor and width changes.
+  self.transcriptInset = self.transcriptHeader and self.transcriptHeader:Layout(self.config.width) or 0
+  self.config.height = self:GetMessageFrameHeight()
 
   self:ClearAllPoints()
   local dockInset = self.whisperDock and math.max(0, self.whisperDock:GetHeight() - Constants.DOCK_HEIGHT) or 0
   local editorTop=Core.Components.WindowManager:ContainedEditorSpace(self:GetParent(),self.layoutEditBox)
-  self:SetPoint("TOPLEFT", 0, -getMessageTopInset(self.state.isCombatLog) - dockInset-editorTop)
+  self:SetPoint("TOPLEFT", 0, -getMessageTopInset(self.state.isCombatLog) - dockInset-editorTop-self.transcriptInset)
   self:SetWidth(self.config.width)
 
   self.slider:SetWidth(self.config.width)

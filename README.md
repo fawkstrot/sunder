@@ -8,7 +8,7 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted and its default Files view hides Alpha builds. Other clients still require testing.
 
-The [Unreleased notes](addon/Sunder/CHANGELOG.md#unreleased) cover the new Guild Overview, chat feedback, settings and auction navigation.
+The [Unreleased notes](addon/Sunder/CHANGELOG.md#unreleased) cover the new Guild Overview, Trade replies, window dimming, chat feedback, settings and auction navigation.
 
 ## [What’s new in Alpha 8](addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25)
 
@@ -26,7 +26,7 @@ In search, choose **Show context** to read nearby messages without opening the c
 
 In [Guild Chat](docs/GUILD_CHAT.md), open **Overview** to see who's online by class, level or rank. Choose a location and a bar to meet those players. Switch **Locations** to **Favorites** to whisper a starred guildmate. **Members** filters by level, zone and favorites. **Activity** shows online favorites, offers from guildmates and changes since your last visit. **Chat** counts waiting messages. On an offline member’s card, **Notify when online** sets a one-time alert for this session.
 
-Open [Trade](docs/TRADE.md) with `/sunder trade`. New offers appear at the top, repeats stay in place and chatter sits below offers. **Other** shows conversations and unrecognized posts. Click an offer to see the player’s recent posts or right-click for actions. Star a linked item to watch it on this character. The board keeps 15 minutes of activity. Choose **Last 5 minutes** from its menu for a shorter list.
+Open [Trade](docs/TRADE.md) with `/sunder trade`. New offers appear at the top, repeats stay in place and chatter sits below offers. **Other** shows conversations and unrecognized posts. Click an offer to open the seller’s Whispers conversation with the terms pinned above it. Only you see the pin. Click the post count to read more listings in Trade or right-click the offer for player actions. Star a linked item to watch it on this character. The board keeps 15 minutes of activity. Choose **Last 5 minutes** from its menu for a shorter list.
 
 ## Get started
 
@@ -48,7 +48,7 @@ Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **
 | Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. In Trade it searches recent offers. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |
-| Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` opens motion and dimming controls. Combat Log is exempt from dimming. |
+| Adjust readability | `/sunder appearance` opens [fonts and colors](docs/TYPOGRAPHY.md). `/sunder opacity` opens motion and dimming controls. Chat defaults to 100% opacity when active, 85% when idle and 5% in combat. Combat Log is exempt from dimming. |
 | See what changed | `/sunder news` opens version history. See [the latest changes](addon/Sunder/LATEST.md) for a quick overview. |
 | Protect a copy of an item | `/sunder items` opens [Item Protection](docs/ITEM_PROTECTION.md). Unprotect the copy before using or moving it. Verify before selling, trading or destroying it. |
 | Choose who can suggest new party members or request a reset | Open [Whitelist](docs/WHITELIST.md), type a few letters and press Tab to complete the full character name. Direct invites, invite suggestions and resets have separate permissions. Each starts off. |

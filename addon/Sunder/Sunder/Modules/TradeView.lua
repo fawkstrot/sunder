@@ -56,40 +56,60 @@ end
 local function dismiss(row)
   wm:HideOwnedTooltip(row)
 end
-local unavailable={}
 local function valid(s,p)
-  return s and s~=unavailable and T:ValidTradeSeller(s,p)
+  return s and T:ValidTradeSeller(s,p)
+end
+local function whisper(row)
+  if row.count and row.count.expanded then return row:TogglePosts() end
+  if T:CanWhisperTradeSeller(row.seller,row.post) then
+    dismiss(row)
+    T:WhisperTradeSeller(row.seller,row.post)
+  end
+end
+local function release(b)
+  if b.held~=nil then b.held=false end
+  if b.rightHeld~=nil then b.rightHeld=false end
+  b.check,b.rightCheck,b.linkPress=nil,nil,nil
 end
 
--- All three targets on a result share one right-click destination. Blank
--- space, link comparisons and stars still have distinct left-click actions.
-local function guard(button,row,run,context)
-  if context then button:RegisterForClicks("LeftButtonUp","RightButtonUp") end
+-- Keep the separate left and right presses tied to the live owner, even
+-- when a profile or board switch can reuse both button and post number.
+local function guard(button,row,run)
+  button:RegisterForClicks("LeftButtonUp","RightButtonUp")
+  button:HookScript("OnHide",release)
   button:HookScript("OnMouseDown",function(b,mouse)
-    local id=row.post and (row.post.id or row.post) or false
-    if mouse=="RightButton" then b.rightHeld,b.rightItem=id,b.itemID
-    elseif not mouse or mouse=="LeftButton" then b.held,b.heldItem=id,b.itemID end
+    local s,p,board,profile=row.seller,row.post,T:GetBoard(),Core.db.profile
+    local id=p and (p.id or p) or false
+    local hidden,item=s and s.hidden,b.itemID
+    local expanded=row.count and row.count.expanded
+    local confirm=mouse~="RightButton" and not b.tradeLink and run==whisper and s and T:TradeWhisperGuard(s)
+    local function check()
+      return T:GetBoard()==board and Core.db.profile==profile and row.seller==s and row.post==p
+        and (row.count and row.count.expanded)==expanded and s.hidden==hidden and b.itemID==item and (not confirm or confirm())
+    end
+    if mouse=="RightButton" then b.rightHeld,b.rightCheck=id,check
+    elseif not mouse or mouse=="LeftButton" then
+      b.held,b.check,b.linkPress=id,check,row==b and row.tradeLink~=nil
+    end
   end)
   button:SetScript("OnClick",function(b,mouse)
-    local held,item
+    local held,check
     if mouse=="RightButton" then
-      held,item=b.rightHeld,b.rightItem
-      b.rightHeld,b.rightItem=nil,nil
-    elseif run then
-      held,item=b.held,b.heldItem
-      b.held,b.heldItem=nil,nil
-    else
-      -- A detail row leaves its left press to OnHyperlinkClick.
-      return
-    end
-    if not b:IsVisible() or not row.post or not valid(row.seller,row.post) then return end
-    if held~=nil and (held~=(row.post.id or row.post) or item~=b.itemID) then return end
-    if context and mouse=="RightButton" then
-      wm:HideOwnedTooltip(b)
-      T:TradePlayerMenu(row,row.seller,row.post)
+      held,check=b.rightHeld,b.rightCheck
+      b.rightHeld,b.rightCheck=nil,nil
     elseif not mouse or mouse=="LeftButton" then
-      run(row)
-    end
+      -- Native hyperlink dispatch owns this press regardless of whether
+      -- the client delivers the button script before or after the link.
+      if b.linkPress or b.tradeLink then return end
+      held,check=b.held,b.check
+      b.held,b.check=nil,nil
+    else return end
+    if not b:IsVisible() or not b:IsEnabled() or not row.post or not valid(row.seller,row.post) then return end
+    if held~=nil and (held~=(row.post.id or row.post) or not check or not check()) then return end
+    if mouse=="RightButton" then
+      dismiss(b)
+      T:TradePlayerMenu(row,row.seller,row.post)
+    else run(row) end
   end)
 end
 local function watchButton(row)
@@ -102,7 +122,7 @@ local function watchButton(row)
   b.plate:Hide()
   guard(b,row,function()
     if b.itemID then T:ToggleWatchedItem(b.itemID) end
-  end,true)
+  end)
   return b
 end
 local function showWatch(b,item)
@@ -115,10 +135,6 @@ local function showWatch(b,item)
     wm:HideOwnedTooltip(b)
   end
 end
-local function release(b)
-  if b.held~=nil then b.held=false end
-  if b.rightHeld~=nil then b.rightHeld=false end
-end
 local function retireItem(b)
   b:Hide()
   release(b)
@@ -126,17 +142,34 @@ local function retireItem(b)
   if b.watch then showWatch(b.watch,nil);release(b.watch) end
   b:SetText("")
 end
+local function releasePresses(r)
+  release(r)
+  if r.name then
+    release(r.watch);release(r.compare);release(r.count)
+    wm:ClearTextFeedback(r.compare)
+    wm:ClearTextFeedback(r.count)
+  else
+    release(r.whisper)
+    wm:ClearTextFeedback(r.whisper)
+    if r.hide then release(r.hide);wm:ClearTextFeedback(r.hide) end
+    for _,b in ipairs(r.items) do
+      release(b);release(b.watch)
+      wm:ClearTextFeedback(b)
+    end
+  end
+end
 local function retire(r)
   if not r.post then return end
   r:Hide()
-  release(r)
+  releasePresses(r)
   r.seller,r.post=nil,nil
   r.pitch:SetText("");r.meta:SetText("")
   if r.name then
     T:StopTradeArrival(r,true)
     r.name:SetText("");r.count:SetText("")
-    showWatch(r.watch,nil);release(r.watch);release(r.compare)
+    showWatch(r.watch,nil)
   end
+  if r.whisper then r.whisper:Disable() end
   if r.items then
     for _,b in ipairs(r.items) do retireItem(b) end
   end
@@ -149,6 +182,7 @@ local function age(p)
   local seconds=math.max(0,GetTime()-p.last)
   return seconds<60 and L("Now") or L("%dm ago",math.floor(seconds/60))
 end
+T.TradePitch,T.TradeAge=pitch,age
 local function info(s,p,detail)
   local hint=age(p)
   if p.count>1 then hint=hint.."  ·  "..L("Posted %d times",p.count) end
@@ -165,18 +199,35 @@ end
 local function showOffer(r)
   if not valid(r.seller,r.post) then return dismiss(r) end
   GameTooltip:SetOwner(r,"ANCHOR_RIGHT")
+  if r.count and r.count.expanded then
+    GameTooltip:AddLine(L("Hide recent posts").." · "..r.seller.name,1,1,1,true)
+    Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+    GameTooltip:Show()
+    return
+  end
   local c=T:TradeSenderColor(r.seller)
   GameTooltip:AddLine(r.seller.name,c and c.r or .85,c and c.g or .87,c and c.b or .91,true)
   -- Measure only visible text here. The full links are interactive in seller detail.
   GameTooltip:AddLine(((r.post.text or r.post.display):gsub("|","||")),.94,.95,.97,true)
   GameTooltip:AddLine(info(r.seller,r.post),.72,.76,.85,true)
-  GameTooltip:AddLine(L("Click for recent posts. Right-click for player actions."),.68,.72,.78,true)
+  if InCombatLockdown() then GameTooltip:AddLine(L("Whisper is unavailable in combat."),.94,.74,.46,true) end
+  local hint=T:CanWhisperTradeSeller(r.seller,r.post) and "Click to whisper. Right-click for player actions."
+    or "Right-click for player actions."
+  GameTooltip:AddLine(L(hint),.68,.72,.78,true)
   Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
   GameTooltip:Show()
 end
 local function tint(label,seller)
   local c=T:TradeSenderColor(seller)
   if c then label:SetTextColor(c.r,c.g,c.b) else label:SetTextColor(.81,.84,.89) end
+end
+local function disclosureTip(b)
+  local r=b:GetParent()
+  if not valid(r.seller,r.post) then return dismiss(b) end
+  GameTooltip:SetOwner(b,"ANCHOR_TOP")
+  GameTooltip:AddLine(L(b.expanded and "Hide recent posts" or "Show recent posts").." · "..r.seller.name,1,1,1,true)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+  GameTooltip:Show()
 end
 local rowLabels
 local function result(v,i)
@@ -185,8 +236,18 @@ local function result(v,i)
   r=CreateFrame("Button",nil,v.child)
   v.rows[i]=r
   r.name,r.meta,r.pitch=label(r),label(r,"RIGHT"),label(r)
-  r.count=label(r)
-  r.count:SetTextColor(.66,.71,.78)
+  r.count=accentLink(r,"1 post",nil,disclosureTip)
+  local chevron=r.count:CreateTexture(nil,"ARTWORK")
+  chevron:SetSize(10,10);chevron:SetPoint("RIGHT",r.count,"RIGHT",-5,0)
+  r.count.chevron=chevron
+  local text=r.count:GetFontString()
+  text:ClearAllPoints();text:SetPoint("LEFT",r.count,"LEFT",3,0)
+  text:SetJustifyH("LEFT");text:SetWordWrap(false)
+  r.count:HookScript("OnEnter",function() chevron:SetAlpha(1) end)
+  local function rest() chevron:SetAlpha(r.count.expanded and 1 or .73) end
+  r.count:HookScript("OnLeave",rest);r.count:HookScript("OnHide",rest)
+  r.selectedFill=r:CreateTexture(nil,"BACKGROUND")
+  r.selectedFill:SetAllPoints();r.selectedFill:SetColorTexture(.79,.48,.12,.14)
   r.crest=r:CreateTexture(nil,"ARTWORK")
   r.crest:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\guild.tga")
   r.crest:SetVertexColor(.98,.78,.41)
@@ -205,14 +266,19 @@ local function result(v,i)
   r:SetScript("OnLeave",dismiss)
   r:SetScript("OnHide",dismiss)
   r.compare=accentLink(r,"Compare")
-  guard(r.compare,r,function(row)compare(v,row.post.items[1])end,true)
-  guard(r,r,function(row)
-    v.detail,v.match,v.saved=row.seller,row.post,v.scroll:GetVerticalScroll()
-    v.order={row.post}
-    v.search:ClearFocus()
-    offset(v,0)
+  guard(r.compare,r,function(row)compare(v,row.post.items[1])end)
+  guard(r,r,whisper)
+  function r.TogglePosts(row)
+    if v.detail==row.seller then
+      v.detail,v.match,v.order=nil,nil,nil
+    else
+      v.detail,v.match,v.order=row.seller,row.post,{row.post}
+      v.reveal=true
+    end
     T:LayoutTradeBoard()
-  end,true)
+    v.reveal=nil
+  end
+  guard(r.count,r,r.TogglePosts)
   return r
 end
 
@@ -221,6 +287,10 @@ end
 rowLabels=function(r,v,fresh)
   local s,p=r.seller,r.post
   local x,y=5,r.inset+1
+  local expanded=v.detail==s
+  r.selectedFill:SetShown(expanded)
+  r.pitch:SetShown(not expanded)
+  r.meta:SetShown(not expanded)
   local new=fresh or r.arrivalID~=nil and r.arrivalID==p.id
   if new then r.meta:SetTextColor(1,.79,.36) else r.meta:SetTextColor(.68,.74,.81) end
   local stamp=new and L("New") or age(p)
@@ -235,7 +305,7 @@ rowLabels=function(r,v,fresh)
   r.pitch:SetTextColor(other and .71 or .93,other and .76 or .94,other and .83 or .96)
   r.pitch:SetText(pitch(p,true))
   if p.text and measure(r.pitch)>pitchWidth then wm:FitPlainLabel(r.pitch,p.text,pitchWidth) end
-  y=y+v.size+3
+  y=expanded and math.floor((r:GetHeight()-v.member-3)/2) or y+v.size+3
   local guild=r.crest:IsShown()
   if guild then
     box(r.crest,r,x,y+math.floor((v.member+3-12)/2),12,12)
@@ -244,14 +314,29 @@ rowLabels=function(r,v,fresh)
   local available=math.max(1,r.content-x-9)
   r.name:SetText(s.name)
   local count=r.count
-  count:SetText(#s.posts>1 and L("·  %d posts",#s.posts) or "")
-  local cw=measure(count)+2
-  local show=#s.posts>1 and cw+math.min(measure(r.name),math.max(98,v.member*7))+16<=available
-  local w=math.max(1,available-(show and cw+10 or 0))
+  count.expanded=expanded
+  count:SetText(#s.posts==1 and L("1 post") or L("%d posts",#s.posts))
+  local text=count:GetFontString()
+  local multi=#s.posts>1
+  local named=multi or expanded
+  text:SetShown(named)
+  local arrow=count.chevron
+  arrow:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\"..(expanded and "collapse-up" or "collapse-down")..".tga")
+  if named then arrow:SetVertexColor(1,.78,.42) else arrow:SetVertexColor(.68,.74,.81) end
+  arrow:SetAlpha((expanded or count.actionHoverLabel) and 1 or .73)
+  local cw=named and measure(text)+23 or 24
+  if named and cw>available-34 then
+    count:SetText(tostring(#s.posts))
+    cw=math.max(24,measure(text)+23)
+  end
+  text:SetTextColor(1,count.expanded and .84 or .74,count.expanded and .46 or .56)
+  wm:RefreshTextFeedback(count)
+  local w=math.max(1,available-cw-6)
   box(r.name,r,x,y,w,v.member+3)
   wm:FitPlainLabel(r.name,s.name,w)
-  count:SetShown(show)
-  if show then box(count,r,x+math.min(w,measure(r.name))+9,y,cw,v.member+3) end
+  local height=math.max(21,v.member+5)
+  box(count,r,x+math.min(w,measure(r.name))+(named and 6 or 1),math.floor(y+(v.member+3-height)/2),cw,height)
+  wm:RefreshOwnedTooltip(count,disclosureTip)
   wm:RefreshOwnedTooltip(r,showOffer)
 end
 
@@ -262,80 +347,95 @@ local function singleItem(post)
     return first
   end
 end
+-- Keep the fixed-height result pool. One bounded, variable-height block
+-- between results has its own controls and does not consume pool slots.
+local function listY(v,y)
+  local gap=v.gap
+  if not gap or y<=gap.top then return y end
+  return math.max(gap.top,y-gap.height)
+end
+-- An explicit disclosure may have to bring the new actions into view.
+-- Until the user scrolls, collapse and Compare go back to the original row.
+local function readingY(v)
+  local y=v.scroll:GetVerticalScroll()
+  local gap=v.gap
+  if gap and gap.adjusted==y then return gap.before end
+  if gap and y>=gap.top and y<gap.top+gap.height then return gap.top-v.rowHeight end
+  return listY(v,y)
+end
 local function render(v)
   local y=v.scroll:GetVerticalScroll()
   local h=v.rowHeight
-  local first=math.floor(y/h)+1
-  local last=math.min(#v.list,math.ceil((y+v.scroll:GetHeight())/h))
+  local first=math.floor(listY(v,y)/h)+1
+  local last=math.min(#v.list,math.ceil(listY(v,y+v.scroll:GetHeight())/h))
   local width=v.child:GetWidth()
   local used=0
-  if not v.detail then
-    -- Consecutive batches can move a still-visible offer to a different
-    -- pooled button. Carry its elapsed time, never restart its slide.
-    local elapsed,acknowledged
-    for _,row in ipairs(v.rows) do
-      if row.arrivalID then
-        elapsed=elapsed or {}
-        elapsed[row.arrivalID]=T:TradeArrivalAge(row)
-      end
+  -- Consecutive batches can move a still-visible offer to a different
+  -- pooled button. Carry its elapsed time, never restart its slide.
+  local elapsed,acknowledged
+  for _,row in ipairs(v.rows) do
+    if row.arrivalID then
+      elapsed=elapsed or {}
+      elapsed[row.arrivalID]=T:TradeArrivalAge(row)
     end
-    for index=first,last do
-      used=used+1
-      local row=v.list[index]
-      local r=result(v,used)
-      local s,p=row.seller,row.post
-      if r.post~=p then
-        T:StopTradeArrival(r,true)
-        wm:ClearTextFeedback(r.compare)
-        dismiss(r)
-      end
-      r.seller,r.post=s,p
-      box(r,v.child,0,(index-1)*h,width,h)
-      wm:ApplyMemberFont(r.name)
-      wm:ApplyMemberFont(r.meta,v.metaSize)
-      wm:ApplyMemberFont(r.count,v.metaSize)
-      font(r.pitch,v.size)
-      tint(r.name,s)
-      r.crest:SetShown(T.IsGuildSeller and T:IsGuildSeller(s) or false)
-      local item=singleItem(p)
-      local count=item and v.counts[item.id] or 0
-      local show=item and width>=136
-      showWatch(r.watch,show and item or nil)
-      local reserve=show and 24 or 0
-      local control=math.max(21,v.member+5)
-      local bottom=h-control-1
-      if show then box(r.watch,r,width-reserve,bottom,reserve,control) end
-      local direct=p.offer and count>1 and item.id~=v.itemID
-      if direct then r.compare:SetText(L("Compare %d",count)) end
-      local link=direct and linkWidth(r.compare) or 0
-      direct=direct and width-link-reserve>=math.max(174,v.member*12)
-      r.compare:SetShown(not not direct)
-      if direct then
-        box(r.compare,r,width-link-reserve-1,bottom,link,control)
-        reserve=reserve+link+5
-      end
-      r.width,r.content,r.inset=width,width-reserve,v.rowInset
-      box(r.rule,r,3,h-1,width-6,1)
-      r:Show()
-      -- An advertiser occupies one slot even after several matched posts.
-      -- Scrolling can rebind this slot before the next batch. Newer posts
-      -- are not represented by the displayed offer yet.
-      if v.scope=="watched" and T.watchSignal then
-        for _,offer in ipairs(s.posts) do
-          if offer.pendingWatches and offer.id<=p.id and GetTime()-offer.last<T:TradeAgeLimit()
-            and T:GetBoard():MatchesSearch(offer,v.query,v.itemID) then
-            T:AcknowledgeTradeMatches(offer,true)
-            acknowledged=true
-          end
+  end
+  for index=first,last do
+    used=used+1
+    local row=v.list[index]
+    local r=result(v,used)
+    local s,p=row.seller,row.post
+    if r.post~=p then
+      T:StopTradeArrival(r,true)
+      releasePresses(r)
+      dismiss(r)
+    end
+    r.seller,r.post=s,p
+    local extra=v.gap and index>v.gap.index and v.gap.height or 0
+    box(r,v.child,0,(index-1)*h+extra,width,h)
+    wm:ApplyMemberFont(r.name)
+    wm:ApplyMemberFont(r.meta,v.metaSize)
+    wm:ApplyMemberFont(r.count:GetFontString(),v.metaSize,r.count)
+    font(r.pitch,v.size)
+    tint(r.name,s)
+    r.crest:SetShown(T.IsGuildSeller and T:IsGuildSeller(s) or false)
+    local item=singleItem(p)
+    local count=item and v.counts[item.id] or 0
+    local show=v.detail~=s and item and width>=136
+    showWatch(r.watch,show and item or nil)
+    local reserve=show and 24 or 0
+    local control=math.max(21,v.member+5)
+    local bottom=h-control-1
+    if show then box(r.watch,r,width-reserve,bottom,reserve,control) end
+    local direct=v.detail~=s and p.offer and count>1 and item.id~=v.itemID
+    if direct then r.compare:SetText(L("Compare %d",count)) end
+    local link=direct and linkWidth(r.compare) or 0
+    direct=direct and width-link-reserve>=math.max(174,v.member*12)
+    r.compare:SetShown(not not direct)
+    if direct then
+      box(r.compare,r,width-link-reserve-1,bottom,link,control)
+      reserve=reserve+link+5
+    end
+    r.width,r.content,r.inset=width,width-reserve,v.rowInset
+    box(r.rule,r,3,h-1,width-6,1)
+    r:Show()
+    -- An advertiser occupies one slot even after several matched posts.
+    -- Scrolling can rebind this slot before the next batch. Newer posts
+    -- are not represented by the displayed offer yet.
+    if v.scope=="watched" and T.watchSignal then
+      for _,offer in ipairs(s.posts) do
+        if offer.pendingWatches and offer.id<=p.id and GetTime()-offer.last<T:TradeAgeLimit()
+          and T:GetBoard():MatchesSearch(offer,v.query,v.itemID) then
+          T:AcknowledgeTradeMatches(offer,true)
+          acknowledged=true
         end
       end
-      local age=elapsed and elapsed[p.id]
-      local fresh=age or v.arrivals and v.arrivals[p.id]
-      rowLabels(r,v,fresh)
-      if fresh then T:StartTradeArrival(r,p.id,age) end
     end
-    if acknowledged then T:RefreshTradeSignal() end
+    local age=elapsed and elapsed[p.id]
+    local fresh=age or v.arrivals and v.arrivals[p.id]
+    rowLabels(r,v,fresh)
+    if fresh then T:StartTradeArrival(r,p.id,age) end
   end
+  if acknowledged then T:RefreshTradeSignal() end
   for i=used+1,#v.rows do
     retire(v.rows[i])
   end
@@ -349,7 +449,7 @@ end
 local function change(v,query,scope,itemID)
   if v.pending then v.pending.arrivals=nil end
   for _,row in ipairs(v.rows) do T:StopTradeArrival(row,true) end
-  v.detail,v.match,v.saved,v.order=nil,nil,nil,nil
+  v.detail,v.match,v.order=nil,nil,nil
   v.scope,v.query,v.itemID=scope,query,itemID
   v.reset=true
   offset(v,0)
@@ -388,31 +488,24 @@ local function recall(v,ids,selection)
 end
 compare=function(v,item)
   if not v.origin then
-    v.origin={scope=v.scope,query=v.query,offset=v.saved or v.scroll:GetVerticalScroll(),
+    v.origin={scope=v.scope,query=v.query,offset=readingY(v),
       itemID=v.itemID,text=v.programmatic or v.query,ids=remember(v.list),step=v.rowHeight}
   end
   setSearch(v,item.label)
   change(v,"","all",item.id)
 end
 local function back(v)
-  if not v.detail and v.origin then
-    local from=v.origin
-    v.scope,v.query,v.restore,v.rowHeight=from.scope,from.query,from.offset,from.step
-    recall(v,from.ids)
-    v.origin,v.itemID=nil,from.itemID
-    setSearch(v,from.text)
-    T:LayoutTradeBoard()
-    return
-  end
-  v.detail,v.match,v.order=nil,nil,nil
-  v.restore=v.saved
-  v.saved=nil
+  local from=v.origin
+  if not from then return end
+  v.detail,v.match,v.order,v.gap=nil,nil,nil,nil
+  v.scope,v.query,v.restore,v.rowHeight=from.scope,from.query,from.offset,from.step
+  recall(v,from.ids)
+  v.origin,v.itemID=nil,from.itemID
+  setSearch(v,from.text)
   T:LayoutTradeBoard()
 end
-function T:AfterTradeHide(seller)
-  local v=self.tradeView
-  if not v or not v:IsVisible() then return end
-  if v.detail==seller then back(v) else self:LayoutTradeBoard() end
+function T:AfterTradeHide()
+  if self.tradeView and self.tradeView:IsVisible() then self:LayoutTradeBoard() end
 end
 function T:ShowGuildTradeFilter()
   local v=self.tradeView
@@ -489,48 +582,29 @@ local function controls(v)
     end)
   end)
   v.back=accentLink(v,"Back",function()back(v)end)
-  v.who=label(v,"CENTER")
-  v.who:SetTextColor(1,.83,.54)
-  v.hide=action(v,"Hide")
-  v.whisper=action(v,"Whisper")
-  v.whisper:RegisterEvent("PLAYER_REGEN_DISABLED")
-  v.whisper:RegisterEvent("PLAYER_REGEN_ENABLED")
-  v.whisper:SetScript("OnEvent",function(button)
-    if button:IsVisible() then button:SetEnabled(not InCombatLockdown() and valid(v.detail,v.match)) end
+  v:RegisterEvent("PLAYER_REGEN_DISABLED")
+  v:RegisterEvent("PLAYER_REGEN_ENABLED")
+  v:SetScript("OnEvent",function()
+    if not v:IsVisible() then return end
+    for _,r in ipairs(v.rows) do wm:RefreshOwnedTooltip(r,showOffer) end
+    for _,r in ipairs(v.posts) do
+      if r.post then r.whisper:SetEnabled(T:CanWhisperTradeSeller(r.seller,r.post)) end
+    end
   end)
-  function v.contactTip(b)
-    if not valid(v.detail,v.match) then return end
-    GameTooltip:SetOwner(b,"ANCHOR_TOP")
-    GameTooltip:AddLine(b:GetText().." · "..v.detail.name,1,1,1,true)
-    Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
-    GameTooltip:Show()
-  end
-  v.whisper.actionTooltip=v.contactTip
-  v.hide.actionTooltip=v.contactTip
-  guard(v.hide,v,function()T:HideTradeSeller(v.detail,v.match)end)
-  guard(v.whisper,v,function()T:WhisperTradeSeller(v.detail,v.match)end)
 end
 
 local function toolbar(v,pad,w,hidden,roomForBar)
-  local s=v.detail
   local width=w-pad*2
-  local reading=s~=nil
-  v.seller,v.post=s,v.match
-  v.back:SetShown(reading or v.origin~=nil)
-  v.hide:SetShown(reading and s~=unavailable)
-  v.whisper:SetShown(reading and s~=unavailable)
-  v.search:SetShown(not reading)
-  v.short:SetShown(not reading and T.shortTradeAge==true)
-  v.clear:SetShown(not reading and (v.itemID~=nil or v.query~="" or v.scope~="all"))
-  v.who:SetShown(reading and s~=unavailable)
-  if not reading or s==unavailable then v.who:SetText("") end
-  local bar=math.max(24,wm:WindowTitleSize()+6,not reading and v.size+6 or 0)
+  v.back:SetShown(v.origin~=nil)
+  v.short:SetShown(T.shortTradeAge==true)
+  v.clear:SetShown(v.itemID~=nil or v.query~="" or v.scope~="all")
+  local bar=math.max(24,wm:WindowTitleSize()+6,v.size+6)
   v.control=bar
   local filters=0
   for _,entry in ipairs(scopes) do
     local key=entry[1]
     local b=v.filters[key]
-    b.available=not reading and (v.scope==key or
+    b.available=(v.scope==key or
       (key~="hidden" or hidden>0) and (key~="watched" or Core.db.char.tradeWatchedItems~=nil) and key~="guild")
     b:SetShown(b.available)
     if b.available then
@@ -542,28 +616,6 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   if v.back:IsShown() then
     left=linkWidth(v.back)+4
     box(v.back,v,pad,0,left-4,bar)
-  end
-  if reading then
-    v.more:Hide()
-    if s==unavailable then return bar+5 end
-    wm:SetTextActionLabel(v.hide,s.hidden and L("Restore") or L("Hide"),v.contactTip)
-    v.whisper:SetEnabled(not InCombatLockdown())
-    wm:ApplyMemberFont(v.who)
-    tint(v.who,s)
-    v.who:SetText(s.name)
-    local hide=actionWidth(v.hide)
-    local whisper=actionWidth(v.whisper)
-    local right=hide+whisper+8
-    local line=math.max(bar,v.member+4)
-    local narrow=width-left-right<math.max(128,measure(v.who)+10)
-      and (bar+line+5<=roomForBar or width-left-right<80)
-    local shift=narrow and 0 or math.floor((line-bar)/2)
-    box(v.back,v,pad,shift,left-4,bar)
-    box(v.hide,v,w-pad-hide,shift,hide,bar)
-    box(v.whisper,v,w-pad-right+4,shift,whisper,bar)
-    box(v.who,v,narrow and pad or pad+left,narrow and bar or 0,narrow and width or width-left-right,line)
-    wm:FitPlainLabel(v.who,s.name,v.who:GetWidth())
-    return (narrow and bar+line or line)+5
   end
   font(v.search,v.size)
   font(v.search.hint,v.size)
@@ -626,8 +678,9 @@ end
 local function activate(row,link,text,button)
   if not readable(button) or button~="LeftButton" then return end
   local held=row.held
-  row.held=nil
-  if held~=nil and (not row.post or held~=row.post.id) then return end
+  local check=row.check
+  row.held,row.check,row.linkPress=nil,nil,true
+  if held~=nil and (not row.post or held~=row.post.id or not check or not check()) then return end
   local target,web=detailLink(row,link,text)
   if not target then return end
   if web then Core:GetModule("ChatCopy"):ShowWebAddress(target)
@@ -635,12 +688,15 @@ local function activate(row,link,text,button)
 end
 
 local function leaveLink(row,link)
+  if readable(link) and (not link or link==row.tradeLink) then row.tradeLink=nil end
   if row.hotLink then Core:GetModule("Hyperlinks"):HideLinkHint(row,link) end
 end
 
 local function enterLink(row,link,text,...)
   leaveLink(row)
   if detailLink(row,link,text) then
+    -- A native link still owns the click when hint geometry is unavailable.
+    row.tradeLink=link
     Core:GetModule("Hyperlinks"):ShowLinkHint(row,link,text,row.pitch,...)
   end
 end
@@ -657,14 +713,43 @@ local function detailPost(v,i,p,width,y)
   local r=v.posts[i]
   if not r then
     r=CreateFrame("Button",nil,v.child)
-    guard(r,r,nil,true)
+    guard(r,r,whisper)
+    local function tip(b)
+      if not valid(r.seller,r.post) then return dismiss(b) end
+      GameTooltip:SetOwner(b,"ANCHOR_TOP")
+      GameTooltip:AddLine(b:GetText().." · "..r.seller.name,1,1,1,true)
+      if b==r.whisper and InCombatLockdown() then
+        GameTooltip:AddLine(L("Whisper is unavailable in combat."),.94,.74,.46,true)
+      end
+      Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+      GameTooltip:Show()
+    end
+    r.whisper=accentLink(r,"Whisper",nil,tip)
+    r.whisper:SetScript("OnEnable",function(b)b:SetAlpha(1)end)
+    r.whisper:SetScript("OnDisable",function(b)b:SetAlpha(.35)end)
+    r.whisper.actionTooltip=tip
+    guard(r.whisper,r,whisper)
+    if i==1 then
+      r.hide=accentLink(r,"Hide",nil,tip)
+      v.hide=r.hide
+      r.hide.actionTooltip=tip
+      guard(r.hide,r,function(row)T:HideTradeSeller(row.seller,row.post)end)
+    end
     v.posts[i]=r
     r.items={}
     r.meta,r.pitch=label(r),label(r)
     r.pitch:SetWordWrap(true)
     r.pitch:SetJustifyV("TOP")
     if r.pitch.SetNonSpaceWrap then r.pitch:SetNonSpaceWrap(true) end
-    r.meta:SetTextColor(.97,.79,.52)
+    r.meta:SetTextColor(.68,.74,.81)
+    local line=r:CreateTexture(nil,"BORDER")
+    line:SetPoint("BOTTOMLEFT",8,0);line:SetPoint("BOTTOMRIGHT",-5,0)
+    line:SetHeight(1);line:SetColorTexture(.8,.83,.9,.13)
+    local edge=r:CreateTexture(nil,"BORDER")
+    edge:SetPoint("TOPLEFT");edge:SetPoint("BOTTOMLEFT")
+    edge:SetWidth(1);edge:SetColorTexture(.97,.65,.3,.63)
+    local wash=r:CreateTexture(nil,"BACKGROUND")
+    wash:SetAllPoints();wash:SetColorTexture(.55,.34,.08,.055)
     wm:BindTextFeedback(r,r.meta)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
     r:GetHighlightTexture():SetVertexColor(1,.77,.41,.07)
@@ -678,21 +763,39 @@ local function detailPost(v,i,p,width,y)
       r:HookScript("OnDisable",leaveLink)
     end
   end
-  if r.post~=p or r.pitch:GetWidth()~=width-4 then leaveLink(r) end
+  if r.post~=p or r.pitch:GetWidth()~=width-10 then leaveLink(r) end
   if r.post~=p then
     wm:ClearTextFeedback(r)
-    for _,b in ipairs(r.items) do wm:ClearTextFeedback(b) end
+    releasePresses(r)
   end
   r.seller,r.post=v.detail,p
   wm:ApplyMemberFont(r.meta,v.metaSize)
   font(r.pitch,v.size)
   if r.hotLink then Core:GetModule("Hyperlinks"):RefreshLinkHint(r) end
-  local top=v.metaSize+11
-  box(r.meta,r,2,2,width-4,top-5)
+  r.whisper:SetEnabled(T:CanWhisperTradeSeller(r.seller,p))
+  local w=math.min(width-11,linkWidth(r.whisper))
+  local x=width-3
+  if r.hide then
+    wm:SetTextActionLabel(r.hide,r.seller.hidden and L("Restore") or L("Hide"),r.hide.actionTooltip)
+    local hide=math.min(width-11,actionWidth(r.hide))
+    r.hide:GetFontString():SetTextColor(.7,.75,.81);wm:RefreshTextFeedback(r.hide)
+    x=x-hide
+    box(r.hide,r,x,1,hide,v.control)
+    x=x-4
+  end
+  local top=math.max(v.metaSize+11,v.control+4)
+  r.meta:SetText(age(p))
+  local stacked=x-w-14<measure(r.meta)
+  local extra=r.hide and x-w<8 and v.control+3 or 0
+  box(r.whisper,r,stacked and 8 or x-w,1+extra,w,v.control)
+  top=top+extra
+  box(r.meta,r,8,stacked and top or 1,stacked and width-12 or x-w-14,top-extra-3)
+  if stacked then top=top+v.metaSize+7 end
   detailMeta(r)
   r.pitch:ClearAllPoints()
-  r.pitch:SetPoint("TOPLEFT",r,"TOPLEFT",2,-top)
-  r.pitch:SetWidth(width-4)
+  r.pitchTop=top
+  r.pitch:SetPoint("TOPLEFT",r,"TOPLEFT",8,-top)
+  r.pitch:SetWidth(width-10)
   r.pitch:SetHeight(0)
   r.pitch:SetText(Core:GetModule("TextProcessing"):DecorateWebLinks(pitch(p)))
   local height=math.max(v.size+4,math.ceil(r.pitch:GetStringHeight())+3)
@@ -708,17 +811,17 @@ local function detailPost(v,i,p,width,y)
         b=accentLink(r,"Compare",nil,compareHint)
         r.items[used]=b
         b.watch=watchButton(r)
-        guard(b,r,function()compare(v,b.item)end,true)
+        guard(b,r,function()compare(v,b.item)end)
       end
       b.item,b.itemID=item,item.id
       local title=L("Compare %s",item.label)
       b:SetText(title)
       local wanted=linkWidth(b)
-      local w=math.min(width-30,wanted)
-      box(b,r,2,bottom,w,v.control)
+      local w=math.min(width-36,wanted)
+      box(b,r,8,bottom,w,v.control)
       b.longLabel=wanted>w and title or nil
       if b.longLabel then wm:FitPlainLabel(b:GetFontString(),title,math.max(1,w-7)) end
-      box(b.watch,r,w+5,bottom,24,v.control)
+      box(b.watch,r,w+11,bottom,24,v.control)
       showWatch(b.watch,item)
       b:Show()
       wm:RefreshOwnedTooltip(b,compareHint)
@@ -726,9 +829,9 @@ local function detailPost(v,i,p,width,y)
     end
   end
   for j=used+1,#r.items do retireItem(r.items[j]) end
-  box(r,v.child,0,y,width,bottom+9)
+  box(r,v.child,0,y,width,bottom+4)
   r:Show()
-  return y+bottom+9
+  return y+bottom+4
 end
 
 local function refresh(v,board,now,oldHeight)
@@ -749,8 +852,27 @@ local function refresh(v,board,now,oldHeight)
   local rows=board:Rows(v.query,custom and "all" or scope,v.itemID,now,hidden,accepts)
   -- Stay pinned to the top at rest, including during hover. Once the user
   -- scrolls away, preserve the top post and the fraction already scrolled.
-  local y=v.saved or v.restore or v.scroll:GetVerticalScroll()
-  if not v.reset and y>0 and #v.list>0 and #rows>0 then
+  local y=v.restore or v.scroll:GetVerticalScroll()
+  local gap=v.gap
+  local adjusted=not v.reset and gap and gap.adjusted==y
+  if adjusted then y=gap.before end
+  local inside=gap and y>=gap.top and y<gap.top+gap.height
+  local depth=inside and y-gap.top
+  y=listY(v,y)
+  if inside then y=gap.top-oldHeight end
+  v.restore=y
+  local selected
+  if v.detail and valid(v.detail,v.match) then
+    for i,row in ipairs(rows) do
+      if row.seller==v.detail then selected=i;break end
+    end
+  end
+  if not selected then v.detail,v.match,v.order=nil,nil,nil end
+  v.gap=selected and {index=selected,reveal=v.reveal or adjusted}
+  if inside and selected then
+    if not v.reveal then v.gap.depth=depth end
+    v.restore=(selected-1)*oldHeight
+  elseif not v.reset and y>0 and #v.list>0 and #rows>0 then
     local first=math.min(#v.list,math.floor(y/oldHeight)+1)
     local positions={}
     for i,row in ipairs(rows) do positions[row.post]=i end
@@ -765,10 +887,7 @@ local function refresh(v,board,now,oldHeight)
         if index then break end
       end
     end
-    if index then
-      local adjust=(index-1)*oldHeight+y%oldHeight
-      if v.detail then v.saved=adjust else v.restore=adjust end
-    end
+    if index then v.restore=(index-1)*oldHeight+y%oldHeight end
   end
   v.list,v.reset=rows,nil
 end
@@ -777,14 +896,13 @@ local function releaseView(v)
   if v.pending then v.pending.changed,v.pending.arrivals=nil,nil end
   if v.ticker and v.ticker.Cancel then v.ticker:Cancel() end
   v.pending,v.ticker,v.detail,v.match,v.order=nil,nil,nil,nil,nil
-  v.list,v.seller,v.post,v.nextExpiry,v.counts={},nil,nil,nil,{}
-  v.who:SetText("")
-  release(v.whisper);release(v.hide)
+  v.list,v.nextExpiry,v.counts={},nil,{}
   for _,r in ipairs(v.rows) do retire(r) end
   for _,r in ipairs(v.posts) do retire(r) end
 end
 local function suspend(v)
   if v.wake then return end
+  v.suspendGeneration=(v.suspendGeneration or 0)+1
   v.wake=true
   v.search:ClearFocus()
   if v.detail or v.scroll:GetVerticalScroll()>0 then
@@ -805,7 +923,7 @@ local function resume(v)
   local r=recall(v,mark.ids,mark.selection)
   v.restore=mark.offset
   if mark.selection~=nil then
-    v.detail,v.match=r and r.seller or unavailable,r and r.post
+    v.detail,v.match=r and r.seller,r and r.post
     if v.match then
       v.order={}
       local byID={}
@@ -866,9 +984,6 @@ function T:LayoutTradeBoard()
   v.metaSize=math.max(wm:MemberDetailSize(),math.ceil(math.min(v.member,v.size)*.90))
   local now,board=GetTime(),self:GetBoard()
   refresh(v,board,now,v.rowHeight)
-  if v.detail and not valid(v.detail,v.match) then
-    v.detail,v.match,v.order=unavailable,nil,nil
-  end
   -- Count distinct advertisers for each item across all categories once per
   -- layout. Wheel and rail movement only bind visible rows.
   local lastSeller={}
@@ -895,7 +1010,7 @@ function T:LayoutTradeBoard()
   -- Only the exceptional short view borrows from the lower margin. Keep
   -- the full text inset on both sides and the room's actual size intact.
   local inset=math.min(pad,wm:HeaderTitleInset())
-  local firstLine=v.detail and v.metaSize+v.size+15 or minimum
+  local firstLine=v.detail and math.max(minimum,v.metaSize+v.size+15) or minimum
   local upper=math.max(0,pad-3)
   local lower=math.max(0,pad-5)
   local strip=toolbar(v,inset,w,board:HiddenCount(),h+upper+lower-firstLine)
@@ -908,24 +1023,17 @@ function T:LayoutTradeBoard()
     box(v,parent,0,top,w,h)
   end
   local available=h-strip
-  if not v.detail then
-    -- Fit whole offers at rest. Share spare pixels between rows instead
-    -- of leaving the beginning of a name against the lower border.
-    local slots=math.floor(available/minimum)
-    local step=slots>0 and math.min(minimum+8,math.floor(available/slots)) or minimum
-    if slots>0 and available-slots*step<=12 then available=slots*step end
-    if v.restore and step~=v.rowHeight then v.restore=v.restore/v.rowHeight*step end
-    v.rowHeight,v.rowInset=step,math.floor((step-minimum)/2)
-  end
+  -- Fit whole offers at rest. Share spare pixels between rows instead
+  -- of leaving the beginning of a name against the lower border.
+  local slots=math.floor(available/minimum)
+  local step=slots>0 and math.min(minimum+8,math.floor(available/slots)) or minimum
+  if slots>0 and available-slots*step<=12 then available=slots*step end
+  if v.restore and step~=v.rowHeight then v.restore=v.restore/v.rowHeight*step end
+  v.rowHeight,v.rowInset=step,math.floor((step-minimum)/2)
   box(v.scroll,v,pad,strip,w-pad,available)
   local width=math.max(1,w-pad-wm:ScrollRightInset(pad))
-  local total,used=0,0
-  if v.detail==unavailable then
-    v.hide:Disable()
-    v.whisper:Disable()
-    v.empty:SetText(L("This offer is no longer available."))
-  elseif v.detail then
-    v.hide:Enable()
+  local total,used=#v.list*v.rowHeight,0
+  if v.detail then
     -- Keep the selected pitch first. Append later offers below the text
     -- being read instead of inserting them under the pointer.
     local remaining,order={},{}
@@ -935,10 +1043,24 @@ function T:LayoutTradeBoard()
     end
     for _,p in ipairs(v.detail.posts) do if remaining[p] then order[#order+1]=p end end
     v.order=order
-    for i,p in ipairs(order) do total=detailPost(v,i,p,width,total) end
+    local gap=v.gap
+    gap.top=gap.index*v.rowHeight
+    local bottom=gap.top
+    for i,p in ipairs(order) do bottom=detailPost(v,i,p,width,bottom) end
+    gap.height=bottom-gap.top
+    total=total+gap.height
+    if gap.depth then v.restore=gap.top+math.min(gap.depth,gap.height-1)
+    elseif v.restore>=gap.top then v.restore=v.restore+gap.height
+    elseif gap.reveal then
+      local show=math.min(v.posts[1].pitchTop+v.size+4,available-18)
+      local adjust=gap.top+show-available
+      if adjust>v.restore then
+        gap.before,gap.adjusted=v.restore,adjust
+        v.restore=adjust
+      end
+    end
     used=#order
   else
-    total=#v.list*v.rowHeight
     if total==0 then
       local status=self:TradeChannelStatus()
       if v.query~="" or v.itemID or v.scope~="all" then v.empty:SetText(L("No offers match these filters."))
@@ -969,7 +1091,6 @@ end
 function T:FocusTradeSearch()
   local v=self.tradeView
   if not v or not v:IsVisible() then return end
-  if v.detail then back(v) end
   v.search:SetFocus()
 end
 function T:TradeBoardChanged(seller,post,kind,previous)
@@ -984,7 +1105,7 @@ function T:TradeBoardChanged(seller,post,kind,previous)
   if not repeatPost then token.changed=nil
   elseif token.changed then token.changed[post]=true end
   if (kind=="new" or kind=="distinct") and post and post.offer and post.id and not seller.hidden
-    and not v.detail and v.scroll:GetVerticalScroll()==0 then
+    and v.scroll:GetVerticalScroll()==0 then
     token.arrivals=token.arrivals or {}
     token.arrivals[post.id]=true
   end
@@ -995,16 +1116,16 @@ function T:TradeBoardChanged(seller,post,kind,previous)
     v.pending=nil
     if not v:IsVisible() then return end
     if not token.changed or not v.nextExpiry or GetTime()>=v.nextExpiry then
-      v.arrivals=not v.detail and v.scroll:GetVerticalScroll()==0 and token.arrivals or nil
+      v.arrivals=v.scroll:GetVerticalScroll()==0 and token.arrivals or nil
       T:LayoutTradeBoard()
       v.arrivals=nil
       return
     end
-    for _,r in ipairs(v.detail and v.posts or v.rows) do
-      if r:IsShown() and token.changed[r.post] then
-        if v.detail then detailMeta(r)
-        else rowLabels(r,v) end
-      end
+    for _,r in ipairs(v.rows) do
+      if r:IsShown() and token.changed[r.post] then rowLabels(r,v) end
+    end
+    for _,r in ipairs(v.posts) do
+      if r:IsShown() and token.changed[r.post] then detailMeta(r) end
     end
   end)
 end
@@ -1016,7 +1137,7 @@ function T:ResetTradeView()
   v.search:ClearFocus()
   setSearch(v,"")
   releaseView(v)
-  v.itemID,v.saved,v.restore=nil,nil,nil
+  v.itemID,v.gap,v.restore=nil,nil,nil
   v.query,v.scope,v.reset="","all",nil
   v.origin,v.bookmark,v.wake=nil,nil,nil
   offset(v,0)

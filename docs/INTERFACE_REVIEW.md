@@ -2,6 +2,22 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Trade replies and chat visibility
+
+The December 25 pass used the [Trade replies plan](superpowers/plans/2026-12-25-trade-replies.md) based on `fddfb94`. Use the same synthetic offers and ordinary Whispers windows in standalone and Ellesmere.
+
+| Player task | What to check |
+| --- | --- |
+| Scan offers | Repeated **1 post** labels competed with names. A single listing now shows a muted arrow. The first seller shows **3 posts** with a distinct disclosure. Recheck enlarged type with Compare and watch still visible. |
+| Pick an older offer | The initial expansion repeated the first listing and introduced boxed buttons. The revised heading contains the seller and count. Each offer appears once with its Whisper action. Choosing the 12g crystal keeps those terms above the conversation. **Trade** reopens the same three offers in order. |
+| Read and reply | A compact line keeps the item and unit price when they fit. Hover exposes the full message. The line ends above both the transcript and the rail. Collapsing it gives the space back, leaving the shop mark next to the seller. Filtering that row away moves the restore control to the conversation. |
+| Start a new conversation | At 316 × 211 the generic prompt touched the gold line. The shorter prompt now identifies the recipient and sits in the remaining space. Verify the editor above and below chat, an existing draft and a different conversation. |
+| Reopen a folded seller | The first capture showed only the detached title after clicking an offer. The second kept Trade on top of the selected native whisper. After restoring the actual shell and leaving the covering room, both show the 16g listing and previous replies. Size General through its normal settings so the saved and visible widths agree. |
+| Reply to a friend while viewing an offer | The first layout hid a borrowed editor before the reply was finished. After the fix, the friend’s name on the selected row matches the visible Tell label. Choosing the seller’s shop icon shows the offer above its own transcript and puts the friend’s draft away with its recipient intact. |
+| Read at rest or in combat | Check **Visibility** at 100% reading, 85% idle and 5% combat. A 684-unit window showed a centered stroke about 160 units wide at 30 ms and 401 at 86 ms. The title, transcript and targets stayed put. Compare Reduced with no stroke and a combat sample midway through dimming. |
+
+The [test map](TESTING.md#trade-replies-and-window-opacity) covers interruption, placement, protected actions and release of the last update. A sampled frame shows geometry and contrast. Timing on a live client, protected behavior and physical mouse dispatch need in-game checks.
+
 ## Floating chat tabs and whisper alerts
 
 The December 25 review used synthetic rooms in the Forever simulator at 1× in standalone and Ellesmere. The player’s examples showed General’s bubbles stranded before Combat Log and a local Trade line beside similar posts in other channels. The routing decision is covered by [event tests](TESTING.md#floating-chat-tabs-and-whisper-alerts).

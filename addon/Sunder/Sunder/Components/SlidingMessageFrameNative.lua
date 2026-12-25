@@ -95,6 +95,8 @@ end
 
 
 function SlidingMessageFrameMixin:ResetForChatFrame(chatFrame)
+  if self.transcriptHeader then self.transcriptHeader:Release() end
+  self.transcriptHeader,self.transcriptInset=nil,nil
   if self.roomGapUpdate and self.gapBackground then self.gapBackground:SetScript("OnUpdate",self.roomGapUpdate)end
   self.roomGapUpdate=nil;self.sharedFullSurface=nil;self.keepRoomMessages=nil
   local isCombatLog = chatFrame == _G.ChatFrame2

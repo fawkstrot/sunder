@@ -138,6 +138,7 @@ local function expireShortcut()
   local board,now = T.tradeBoard,GetTime()
   if not board or T.disabled then return end
   board:Prune(now)
+  if T.RecheckTradeOffers then T:RecheckTradeOffers() end
   local oldest
   for _,seller in pairs(board.sellers) do
     for _,post in ipairs(seller.posts) do
@@ -173,6 +174,7 @@ local reported,reportOrder = {},{}
 local deliveries = {}
 function T:ResetTradeChannel()
   self.tradeBoard,self.lastTradeStatus = nil,nil
+  if self.RecheckTradeOffers then self:RecheckTradeOffers() end
   deliveries = {}
   if self.ClearTradeMatches then self:ClearTradeMatches() end
   pcall(activityChanged)
@@ -206,6 +208,7 @@ local function receive(frame,event,text,name,_,_,_,_,zone,id,base,_,line,guid)
     local hadOffers = board.size>0 and ((wakeAt and now<wakeAt) or board:HasOffers(now))
     local seller,post,kind,previous = board:Observe(name,guid,text,now)
     if not seller or not post or not kind then return false,"rejected" end
+    if T.RecheckTradeOffers then T:RecheckTradeOffers(kind=="repeat" and post) end
     if T.ObserveTradeWatch then T:ObserveTradeWatch(seller,post,kind) end
     pcall(activityChanged,seller.key)
     if not wakeAt and C_Timer and C_Timer.After then
@@ -239,6 +242,7 @@ end
 
 local function offersRemoved()
   deliveries = {}
+  if T.RecheckTradeOffers then T:RecheckTradeOffers() end
   if T.watchSignal then T:RefreshTradeSignal() end
   pcall(activityChanged)
   refreshTrade()

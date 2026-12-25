@@ -108,7 +108,7 @@ Core.defaults = {
     bodyPadding = 8,
     windowFrameStyle = "inherit",
     chatOpacity = {
-      combatEnabled = true, combatOpacity = .05, activeOpacity = 1, idleOpacity = .35,
+      combatEnabled = true, combatOpacity = .05, activeOpacity = 1, idleOpacity = .85,
       wakeOnMessage = true, wakeOnHover = true, windows = {["*"] = true},
     },
     tabFontSize = 13,

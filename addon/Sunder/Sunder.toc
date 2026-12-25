@@ -161,6 +161,7 @@ Sunder\Modules\TradeGuild.lua
 Sunder\Modules\TradeArrival.lua
 Sunder\Modules\TradeActions.lua
 Sunder\Modules\TradeView.lua
+Sunder\Modules\WhisperTrade.lua
 Sunder\Modules\ChatPractice.lua
 
 Sunder\Modules\ItemProtection.lua

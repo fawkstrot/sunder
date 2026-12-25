@@ -68,7 +68,7 @@ manager:RefreshChatFrameLayout(guild)
 assert(mainWindow.slidingMessageFrame.input == mainBox)
 assert(guildWindow.slidingMessageFrame.input == guildBox)
 assert(guildBox.sunderParent == guildWindow.detachedLayout.container and guildBox.ownWidth)
-assert(guildWindow.detachedLayout.container.alpha == .35, "detached shell did not apply the idle default")
+assert(guildWindow.detachedLayout.container.alpha == .85, "detached shell did not apply the idle default")
 guild.isDocked = true
 manager:RefreshChatFrameLayout(guild)
 assert(guildWindow.slidingMessageFrame.input == guildBox, 'docked tab lost its own input')

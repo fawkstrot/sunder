@@ -88,6 +88,7 @@ end
 local styleTab, tabAppearance = W.StyleConversationTab, W.SetTabAppearance
 function W:StyleConversationTab(tab)
   if not self:IsConversationList()then
+    if tab.tradeMark then tab.tradeMark:Hide() end
     if tab.personDetails then tab.personDetails:Hide()end;if tab.separator then tab.separator:Hide()end
     if tab.unread then tab.unread:ClearAllPoints();tab.unread:SetPoint("RIGHT",tab,"RIGHT",-5,0)end
     return styleTab(self,tab)
@@ -368,6 +369,7 @@ function W:LayoutPersonDetails(row,name,person)
     Core.Components.WindowManager:StylePersonName(label,color and color.r or r,color and color.g or g,color and color.b or b,not not online)
   end
   Core.Components.WindowManager:LayoutPersonRow(self,row,{identity=preview or record or row.contact and (row.contact.archiveKey or row.contact.key),person=person,selected=row.rowSelected,unread=row.rowUnread,
+    nameAction=W.TradeMarker and W:TradeMarker(row,not preview and frame),
     displayName=row.savedDisplayName or preview and preview.name or row.lastLabel or frame and W:ConversationLabel(frame),
     unreadCount=self:Settings().unreadBadges and ((preview or record or {}).unread or 0) or 0,
     favorite=favorite,pinned=(preview or record or {}).pinned or row.savedPinned,

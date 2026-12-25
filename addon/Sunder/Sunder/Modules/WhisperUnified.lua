@@ -166,17 +166,116 @@ function W:ToggleSavedFavorite(contact)
   if entry then entry.favorite=favorite end
   W:RefreshPersonFavorites()
 end
-function W:OpenSavedFavorite(contact)
+-- An explicit contact action can target a native tab that is already
+-- selected under a room, or a shown renderer inside a clipped window.
+-- Incoming whispers and passive placement must not unfold either window.
+local function uncoverContact(ui,window,record,frame)
+  if record.placement=="hub" then return true end
+  local wm=Core.Components.WindowManager
+  local root
+  if frame.isDocked then
+    root=ui.container
+    wm:CancelRoomSelection(frame)
+    if wm.activeRoomTab then wm:LeaveRoomTab() end
+    if wm.activeRoomTab then return false end
+    if root.mainBodyClipped or ui.mainControls and ui.mainControls.minimized then
+      ui:SetMainMinimized(false,true)
+    end
+  elseif record.placement=="detached" and window.detachedLayout then
+    local layout=window.detachedLayout
+    root=layout.container
+    if root.mainBodyClipped then layout.dock:ResetDetachedCollapse() end
+  end
+  return root and not root.mainBodyHidden and not root.mainBodyClipped
+end
+
+-- A native box can be on loan to a /w reply, even in the seller's own
+-- window. Check the real boxes before hiding a tab can release focus.
+function W:CanClaimContactInput(window,sourceInput)
+  if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return false end
+  if sourceInput and sourceInput:HasFocus() then return false end
+  local box=window and window.editBox
+  if not box or window.replyEditBox or W.replyEditors and W.replyEditors[box] then return false end
+  for _,other in pairs(Core:GetModule("UIManager").state.windows) do
+    if other.active and other.editBox and other.editBox:HasFocus() then return false end
+  end
+  -- A parked draft can outlast both focus and the reply layout.
+  local text=box:GetText()
+  if canaccessvalue and not canaccessvalue(text) then return false end
+  if text and text~="" then
+    local kind=box.GetChatType and box:GetChatType()
+    if canaccessvalue and not canaccessvalue(kind) or kind and kind~="WHISPER" then return false end
+    local target=box.GetTellTarget and box:GetTellTarget()
+    if canaccessvalue and not canaccessvalue(target) then return false end
+    if target and target~="" then
+      local person=Core.Whitelist:Identity(target)
+      return person~=nil and person==Core.Whitelist:Identity(window.chatFrame.chatTarget)
+    end
+  end
+  return true
+end
+
+-- A caller attaching live context needs confirmation after native placement.
+-- Never transfer that context (or Enter) to a different use of the slot.
+local selectionRevision=0
+local function confirmContact(frame,pending,selected,defer,sourceInput)
+  if not frame.inUse or frame.chatType~="WHISPER" or not W:Key(frame) then return false end
+  local record=W:Record(frame)
+  local current=W:ConversationGuard(frame)
+  local ui=Core:GetModule("UIManager")
+  local revision,input=selectionRevision,ui.inputFrame
+  local function choose()
+    if revision~=selectionRevision or ui.inputFrame and ui.inputFrame~=input and ui.inputFrame~=frame then return false end
+    if not current() or not pending(frame,true) or not W:Settings().enabled then return false end
+    local window=ui:GetChatWindow(frame)
+    if not window or window.chatFrame~=frame then return false end
+    local function bound()
+      return current() and window.chatFrame==frame and ui:GetChatWindow(frame)==window
+    end
+    local claim=W:CanClaimContactInput(window,sourceInput)
+    if not record.placement then
+      record.workspace="messages"
+      W:Place(frame,"hub",false)
+    end
+    if not bound() or not pending(frame,true) then return false end
+    -- Uncovering a native conversation can itself suspend the board.
+    -- After that point validate the live request, not board visibility.
+    if not uncoverContact(ui,window,record,frame) or not bound() or not pending(frame) then return false end
+    local restore=frame.isDocked and ui:PreserveNativeDraft(frame)
+    W:SelectConversation(frame,false,true)
+    if restore then restore() end
+    if not bound() or not pending(frame) or not W:IsConversationDisplayed(frame,true) then return false end
+    if claim and W:CanClaimContactInput(window,sourceInput) then
+      ui:ClaimMessageInput(frame)
+    end
+    selected(frame,bound)
+    return true
+  end
+  if not defer then return choose() end
+  C_Timer.After(0,choose)
+  return true
+end
+
+function W:OpenSavedFavorite(contact,pending,selected)
   if contact.archiveKey then
     local history=Core:GetModule("WhisperTabs",true)
     if history then history:OpenArchive(contact.archiveKey) end
     return
   end
+  if pending and (not W.ready or not W:Settings().enabled or not pending()) then return false end
   for frame,r in pairs(W.records or {}) do
-    if frame.inUse and r.key==contact.key then W:SelectConversation(frame,false);return end
+    if frame.inUse and r.key==contact.key then
+      if pending then return confirmContact(frame,pending,selected,r.openScheduled,contact.sourceInput) end
+      W:SelectConversation(frame,false)
+      return
+    end
   end
-  if InCombatLockdown() or not FCF_OpenTemporaryWindow then return end
+  if InCombatLockdown() or not FCF_OpenTemporaryWindow then return false end
   local ok,frame=pcall(FCF_OpenTemporaryWindow,"WHISPER",contact.target,nil,false)
+  if pending then
+    if not ok or not frame or Core.Whitelist:Identity(W:Key(frame))~=Core.Whitelist:Identity(contact.target) then return false end
+    return confirmContact(frame,pending,selected,true,contact.sourceInput)
+  end
   if ok and frame then C_Timer.After(0,function()
     if frame.inUse and W:Key(frame)==contact.key then
       W:MoveToWorkspace(frame,"messages")
@@ -450,6 +549,7 @@ function W:LayoutPeopleRows(preview,reflow)
   empty:SetShown(#rows==0)
   self:LayoutEmptyPeople()
   self:UpdatePeopleScrollIndicator(scroll,child)
+  if not preview and self.selected and W.SyncTradeMarker then W:SyncTradeMarker(self.selected) end
 end
 local reveal=W.RevealPerson
 function W:RevealPerson(preview,index)
@@ -664,6 +764,8 @@ function W:SelectPreviewConversation(index)
 end
 local chooseConversation=W.SelectConversation
 function W:SelectConversation(frame,reply,skipInput)
+  -- Automatic placement and incoming text do not supersede a user's choice.
+  if not skipInput then selectionRevision=selectionRevision+1 end
   local host=W:HubFor(frame)
   host.explicitPeopleNavigation=true
   host.hubOpenedAt=GetTime();host.lastUserInteraction=GetTime()

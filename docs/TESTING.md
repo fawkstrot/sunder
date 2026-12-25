@@ -1,5 +1,14 @@
 # Testing Sunder
 
+## Trade replies and window opacity
+
+Run `python tools/sunder.py test --focus trade_board trade_view trade_channel trade_room trade_actions trade_entry trade_arrival trade_guild trade_tools favorites095 archive chat_spacing097 chat_input chat_window_opacity settings094 global_appearance guild_chat party_chat` and then the full suite. Include `tests/simulator/suite/15_trade_board.lua`, `19_trade_whispers.lua` and `20_window_wake.lua` in the isolated Forever tests. Run the `chat_opacity` smoke scenario against the no-addon baseline.
+
+- Start on a scrolled board. Open a seller, preserve the draft, collapse and restore the offer, change filters, detach, then return to the same results. Try two prices, a new recipient, a changed destination, a recycled slot and an expired listing. Link, watch and menu actions must stay independent of Whisper.
+- Open a seller with the separate conversation folded in either direction. Repeat with General folded, then put Trade over the selected and unselected native seller tab. Verify the exact conversation and pin become visible without changing the draft. Repeat while search owns focus and after input moves elsewhere. Route a reply to a friend through the seller’s native box. The reply should stay visible until you switch. Verify the draft and destination survive a Trade row click and a shop icon click. Include unavailable global keyboard focus and a parked party draft.
+- Check the private line and the shop icon at normal and compact widths, enlarged fonts and both editor positions. Check the visible scroll rail and latest message against the same bounds.
+- Inspect Normal, Reduced and Off. Reverse wakes during combat, switch owners at equal alpha, then confirm the highlight and the shared transition update have stopped. Preserve saved overrides and the independent Combat Log exemption.
+
 ## Floating chat tabs and whisper alerts
 
 Run the following from the checkout using the repository environment. Repeat the full command after changes.

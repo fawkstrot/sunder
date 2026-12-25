@@ -11,6 +11,8 @@ function Core:GetModule(name,...) return modules[name] or previous(self,name,...
 function T:GetBoard() return self.board end
 function T:IsTradeOpen()return true end
 function T:TradeChannelStatus() return self.status or "joined" end
+function UnitGUID(unit) if unit=="player" then return "Player-1-99" end end
+function GetUnitName(unit) if unit=="player" then return "Other Hero" end end
 function RegionalUniqueNamesEnabled()return true end
 local m=getmetatable(UIParent).__index
 function m:SetFocus() self.focus=true end
@@ -62,10 +64,13 @@ wm:FitPlainLabel(sample,"WTS |Hfake",400)
 assert(sample:GetText()=="WTS ||Hfake","literal pipe became markup")
 wm:FitPlainLabel(sample,"WTS ore 123456g",98)
 assert(sample:GetText()=="WTS ore…","truncated price looks like a different price")
+local original=T.WhisperTradeSeller
+function T:WhisperTradeSeller() error("redirected a held press") end
 press(row)
 b[row.seller.key]=nil;table.remove(b.list,1)
 T:TradeBoardChanged(b:add("Another Seller"))
 drain();click(row)
+T.WhisperTradeSeller=original
 assert(not v.detail,"recycled press opened a different seller")
 resize(680,430)
 assert(v.scroll:GetHeight()>=8*row:GetHeight())
@@ -129,12 +134,52 @@ assert(tips[1]==row.seller.name)
 send("Another Seller","WTS ore 3g");drain()
 assert(v.list[1].seller.name=="Another Seller" and shown and owner==row and tips[1]==row.seller.name,
  "inserting above a hovered row changed the tooltip")
+local whisper=T.WhisperTradeSeller
+local replies={}
+function T:WhisperTradeSeller(seller,post) replies[#replies+1]={seller,post} end
+press(row);click(row)
+assert(#replies==1 and replies[1][1]==row.seller and replies[1][2]==anchor and not v.detail,
+ "a primary click must whisper exactly the displayed offer once")
+assert(not shown and row.count:IsVisible() and row.count:GetText()=="1 post")
+assert(row.count.chevron:IsShown() and not row.count:GetFontString():IsShown(),"single post should be a quiet disclosure")
+press(row.count);click(row.count)
+assert(v.detail==row.seller and v.posts[1].post==anchor and #replies==1 and not v.back:IsVisible())
+assert(not row.pitch:IsShown() and not row.meta:IsShown() and row.name:IsShown(),"expanded listing duplicated the selected offer")
+assert(row.count.expanded and row.count.chevron:IsShown() and row.count:GetFontString():IsShown())
+row.count:GetScript("OnEnter")(row.count)
+assert(shown and tips[1]:find("Hide recent posts",1,true))
+row.count:GetScript("OnLeave")(row.count)
+assert(v.search:IsVisible() and row:IsVisible() and v.rows[2]:IsVisible() and v.scroll:GetVerticalScroll()==y+2*v.rowHeight)
+assert(select(5,v.rows[2]:GetPoint())<select(5,v.posts[1]:GetPoint()),"seller history overlapped the next result")
+press(row)
+local priorProfile=Core.db.profile
+Core.db.profile={}
 click(row)
-assert(not shown,"hovered offer tooltip survived entering a seller")
-assert(v.detail and v.back:IsVisible())
+Core.db.profile=priorProfile
+assert(#replies==1,"profile change redirected a held offer")
+press(row)
+press(row.count)
+v.scroll:GetScript("OnMouseWheel")(v.scroll,-1)
+click(row.count)
+assert(v.match==anchor and #replies==1,"held post count opened another seller")
+v.scroll:GetScript("OnMouseWheel")(v.scroll,1)
+click(row)
+assert(#replies==1,"recycled and rebound result accepted a stale press")
+T.WhisperTradeSeller=whisper
 send("Next Seller","WTS ore 7g")
-drain();click(v.back)
+drain();click(row.count)
 assert(v.scroll:GetVerticalScroll()==y+3*v.rowHeight and v.rows[1].post==anchor)
+do
+ local place=v.scroll:GetVerticalScroll()
+ local last=v.rows[math.floor(v.scroll:GetHeight()/v.rowHeight)]
+ local target=last.post
+ click(last.count)
+ assert(v.match==target and -select(5,v.posts[1]:GetPoint())+v.control+v.size+4<=v.scroll:GetVerticalScroll()+v.scroll:GetHeight(),
+   "expansion at the bottom did not reveal any text")
+ T:LayoutTradeBoard()
+ for _,r in ipairs(v.rows) do if r.post==target then click(r.count);break end end
+ assert(not v.detail and v.scroll:GetVerticalScroll()==place and row.post==anchor,"collapsing a bottom result lost the original position")
+end
 v.scroll:GetScript("OnMouseWheel")(v.scroll,100)
 assert(v.scroll:GetVerticalScroll()==0 and v.rows[1].seller.name=="Next Seller")
 v.scroll.hovered=true
@@ -166,12 +211,25 @@ do
   assert(v.search:GetWidth()>=70)
   local prev=p.count
   p.count=123456789
-  click(row)
+  assert(row.count:IsVisible() and row.count:GetText()=="2 posts" and row.count:GetFontString():GetStringWidth()<=row.count:GetWidth())
+  click(row.count)
   local meta=v.posts[1].meta
   assert(meta:GetStringWidth()<=meta:GetWidth() and meta:GetText():find("Now",1,true),
     "the repeat count clipped the detail timestamp")
   p.count=prev
   assert(v.scroll:GetHeight()>=v.metaSize+11+v.size+4,"detail must show first message line")
+  assert(v.scroll:GetVerticalScroll()>0 and row.count:IsVisible(),"minimum-height disclosure did not reveal any controls")
+  v.scroll:GetScript("OnMouseWheel")(v.scroll,-1)
+  assert(v.scroll:GetVerticalScroll()>=v.rowHeight and v.posts[1].whisper:IsVisible(),"full offer unreachable")
+  local whisper=v.posts[1].whisper
+  local text=whisper:GetText()
+  whisper:SetText("Open a conversation now")
+  T:LayoutTradeBoard()
+  assert(select(5,whisper:GetPoint())~=select(5,v.hide:GetPoint()) or
+    select(4,whisper:GetPoint())+whisper:GetWidth()<=select(4,v.hide:GetPoint()),"long actions overlapped")
+  whisper:SetText(text)
+  T:LayoutTradeBoard()
+  v.scroll:GetScript("OnMouseWheel")(v.scroll,100)
   if member==24 then
    local item=p.items[1]
    local label=item.label
@@ -188,14 +246,14 @@ do
    assert(not shown and text:GetText()=="Compare [Amber]","stale truncated label after rebind")
    compare:GetScript("OnLeave")(compare)
   end
-  assert(v.who:GetWidth()>=v.who:GetStringWidth() and v.hide:IsVisible() and v.whisper:IsVisible())
-  assert(v.whisper:IsEventRegistered("PLAYER_REGEN_DISABLED") and v.whisper:IsEventRegistered("PLAYER_REGEN_ENABLED"))
+  assert(row.name:GetWidth()>=row.name:GetStringWidth() and v.hide:IsVisible() and v.posts[1].whisper:IsVisible())
+  assert(v:IsEventRegistered("PLAYER_REGEN_DISABLED") and v:IsEventRegistered("PLAYER_REGEN_ENABLED"))
   combat=true
-  v.whisper:GetScript("OnEvent")(v.whisper,"PLAYER_REGEN_DISABLED")
-  assert(v.whisper.disabled)
+  v:GetScript("OnEvent")(v,"PLAYER_REGEN_DISABLED")
+  assert(v.posts[1].whisper.disabled)
   combat=false
-  v.whisper:GetScript("OnEvent")(v.whisper,"PLAYER_REGEN_ENABLED")
-  assert(not v.whisper.disabled,"Whisper did not recover after combat")
+  v:GetScript("OnEvent")(v,"PLAYER_REGEN_ENABLED")
+  assert(not v.posts[1].whisper.disabled,"Whisper did not recover after combat")
   click(v.posts[1].items[1])
   assert(v.back:IsVisible() and v.search:GetWidth()>=70)
   v.scroll.hovered=true
@@ -217,12 +275,14 @@ do
   profile.messageFontSize=size
   resize(size*14+16,math.max(160,size*4+44))
   assert(v.scroll:GetHeight()>=v.rowHeight)
-  click(row)
+  click(row.count)
   assert(v.scroll:GetHeight()>=v.metaSize+11+v.size+4,"long name squeezed the pitch")
-  assert(v.who:GetStringWidth()<=v.who:GetWidth())
+  assert(row.name:GetStringWidth()<=row.name:GetWidth())
+  local start=v.scroll:GetVerticalScroll()
   v.scroll:GetScript("OnMouseWheel")(v.scroll,-1)
-  assert(v.scroll:GetVerticalScroll()<=v.scroll:GetHeight()-v.size-4,"scroll skipped text")
-  click(v.back)
+  assert(v.scroll:GetVerticalScroll()-start<=v.scroll:GetHeight()-v.size-4,"scroll skipped text")
+  v.scroll:GetScript("OnMouseWheel")(v.scroll,100)
+  click(row.count)
  end
  s.name=original;profile.messageFontSize=13
  profile.bodyPadding,profile.windowTitleFontSize,profile.memberListFontSize=oldPad,oldTitle,oldMember
@@ -261,7 +321,7 @@ assert(not T:IsWatchedItem(19) and not row.watch.actionSelected and not v.filter
 -- The same item in a different scope is a distinct comparison, too.
 query(link)
 assert(v.itemID==19 and #v.list==1 and v.scope=="sell")
-click(row);click(v.posts[1].items[1])
+click(row.count);click(v.posts[1].items[1])
 assert(#v.list==2 and v.scope=="all" and v.back:IsVisible(),"Compare lost exact-search origin")
 click(v.back)
 assert(v.itemID==19 and #v.list==1 and v.scope=="sell" and v.search:GetText()=="[Amber]")
@@ -271,16 +331,21 @@ assert(tips[1]==s.name and tips[2]:find("discord.gg/Example",1,true))
 assert(tips[2]=="WTS [Amber] 3g each discord.gg/Example",
   "the noninteractive tooltip should not measure the hidden link payload")
 row:GetScript("OnLeave")(row)
-click(row)
+click(row.count)
 assert(v.detail==s and v.posts[1].pitch:GetText():find("3g each") and v.posts[2]:IsShown())
 assert(v.posts[1].items[1].watch:IsVisible(),"missing individual watch action")
 assert(not v.posts[1].meta:GetText():find("posts"))
 assert(not v.posts[1].meta:GetText():find("WTS"),"the ad already says WTS")
 v.hide:GetScript("OnEnter")(v.hide)
 assert(tips[1]=="Hide · "..name)
-b:SetHidden(s.key,true);T:LayoutTradeBoard()
+click(v.hide)
+assert(not v.detail and not v.posts[1].post and not shown)
+click(v.filters.hidden);click(row.count)
+v.hide:GetScript("OnEnter")(v.hide)
 assert(owner==v.hide and shown and tips[1]=="Restore · "..name,"restore tooltip lost its action or seller")
-b:SetHidden(s.key,false);T:LayoutTradeBoard()
+click(v.hide)
+click(v.filters.sell);query("amber 3g");click(row.count)
+v.hide:GetScript("OnEnter")(v.hide)
 assert(tips[1]=="Hide · "..name)
 v.hide:GetScript("OnLeave")(v.hide)
 local oldSecond=v.posts[2].post
@@ -291,7 +356,10 @@ local opened,copied,contact
 function SetItemRef(link)opened=link end
 
 Core:GetModule("ChatCopy").ShowWebAddress=function(_,url)copied=url end
-W.OpenSavedFavorite=function(_,c)contact=c.target end
+function T:WhisperTradeSeller(seller,post)
+ assert(seller==s)
+ contact=post
+end
 local r=v.posts[1]
 local function metaColor() return table.concat({r.meta:GetTextColor()},",",1,3) end
 local idleColor,face=metaColor(),table.concat({r.meta:GetFont()},",")
@@ -316,6 +384,13 @@ do
  assert(enter and leave,"detail links have no hover feedback")
  local preference=Core.db.profile.mouseOverTooltips
  Core.db.profile.mouseOverTooltips=false
+ enter(r,"item:19","[Amber]")
+ press(r);click(r)
+ assert(not contact,"a hyperlink without hover geometry also opened Whispers")
+ r:GetScript("OnHyperlinkClick")(r,"item:19","[Amber]","LeftButton")
+ assert(opened=="item:19" and not contact)
+ opened=nil
+ leave(r,"item:19")
  enter(r,"item:21","[Amber]",r.pitch,15,3,42,14)
  assert(not r.hotLink)
  enter(r,"item:19","[Amber]",r.pitch,15,3,42,14)
@@ -383,16 +458,20 @@ do
  activate(skillRow,skill,"[Enchanting]","LeftButton")
  assert(opened==skill,"the profession link should reach the native handler")
 end
-combat=true;click(v.whisper);assert(not contact)
-combat=false;click(v.whisper);assert(contact==name)
-click(v.back)
+combat=true;click(v.posts[1].whisper);assert(not contact)
+combat=false;click(v.posts[1].whisper);assert(contact==p)
+press(v.posts[2]);click(v.posts[2]);assert(contact==oldSecond)
+contact=nil
+press(v.posts[2].whisper);click(v.posts[2].whisper);assert(contact==oldSecond)
+function T:WhisperTradeSeller(seller,post) contact=post end
+click(row.count)
 assert(v.query=="amber 3g" and v.scope=="sell" and #v.list==1)
-click(row);click(r.items[1])
+click(row.count);click(r.items[1])
 assert(v.itemID==19 and #v.list==2)
 -- A programmatic SetText callback can arrive after the click has returned.
 v.search:GetScript("OnTextChanged")(v.search,false)
 assert(v.itemID==19 and v.back:IsVisible() and not row.compare:IsShown(),"deferred edit lost exact item and Back")
-click(row);click(v.back);click(v.back)
+click(row.count);click(v.back)
 assert(not v.itemID and v.scope=="sell" and v.query=="amber 3g" and v.search:GetText()==v.query)
 local profile=Core.db.profile
 profile.memberListFontSize,profile.windowTitleFontSize,profile.messageFontSize=24,18,20
@@ -443,7 +522,7 @@ local readAt=v.scroll:GetVerticalScroll()
 assert(readAt>0)
 local selected
 for _,r in ipairs(v.rows) do if r:IsShown() and r.seller==s then selected=r end end
-assert(selected); click(selected);click(v.posts[1].items[1])
+assert(selected); click(selected.count);click(v.posts[1].items[1])
 assert(v.itemID==19 and v.back:IsVisible())
 click(v.back)
 assert(v.scope=="sell" and v.query=="amber" and v.scroll:GetVerticalScroll()==readAt)
@@ -451,7 +530,7 @@ click(v.clear);query("|cff11aa11"..link.."|r")
 assert(v.itemID==19 and #v.list==2)
 send("Amber Forge","WTS "..link.." or |Hitem:31|h[Rock]|h")
 drain()
-click(v.rows[1]);click(v.posts[1].items[2])
+click(v.rows[1].count);click(v.posts[1].items[2])
 assert(v.itemID==31 and v.back:IsVisible())
 click(v.back)
 assert(v.itemID==19 and v.search:GetText()=="[Amber]")
@@ -459,34 +538,34 @@ b:Remove("amber forge")
 T:LayoutTradeBoard()
 local changes=0
 function G:MemberActivityChanged()changes=changes+1 end
-click(row);click(v.hide)
+click(row.count);click(v.hide)
 assert(changes==1)
 assert(s.hidden and #v.list==1)
 click(v.filters.hidden)
 assert(#v.list==1 and row.seller==s)
-click(row);click(v.hide)
+click(row.count);click(v.hide)
 assert(changes==2 and not s.hidden)
 click(v.clear);query("Elle")
 send(name,"WTS "..string.rep("long ad ",120))
-drain();click(row)
+drain();click(row.count)
 assert(v.posts[1].pitch:GetHeight()>v.scroll:GetHeight())
 -- A blacklist edit can remove just the selected post from a live seller.
 local selectedPost=table.remove(s.posts,1)
 assert(selectedPost==v.match)
 contact=nil
-click(v.whisper)
+click(v.posts[1].whisper)
 assert(not contact)
 T:TradeBoardChanged();drain()
-assert(v.empty:IsVisible() and not v.posts[1]:IsVisible() and v.whisper.disabled)
-v.whisper:GetScript("OnEvent")(v.whisper,"PLAYER_REGEN_ENABLED")
-assert(v.whisper.disabled and not v.whisper:IsVisible(),"withdrawn ad regained a Whisper action")
+assert(row:IsVisible() and not v.posts[1]:IsVisible() and v.posts[1].whisper.disabled)
+v:GetScript("OnEvent")(v,"PLAYER_REGEN_ENABLED")
+assert(v.posts[1].whisper.disabled and not v.posts[1].whisper:IsVisible(),"withdrawn ad regained a Whisper action")
 assert(not v.match and not v.order and not v.posts[1].post and v.posts[1].pitch:GetText()=="",
  "withdrawn terms survived in detail controls")
-click(v.back);click(row)
+click(row.count)
 resize(280,160)
-assert(v.whisper:GetWidth()>46 and v.back:GetWidth()>32 and v.scroll:GetHeight()>50)
+assert(v.posts[1].whisper:GetWidth()>46 and row.count:GetWidth()>32 and v.scroll:GetHeight()>50)
 contact=nil
-clock=1001;click(v.whisper);assert(not contact)
+clock=1001;click(v.posts[1].whisper);assert(not contact)
 T:LayoutTradeBoard()
 assert(v.empty:IsVisible())
 T:FocusTradeSearch()
@@ -517,11 +596,11 @@ first:GetScript("OnEnter")(first)
 assert(tips[3]:find("101",1,true) and not first.meta:GetText():find("101",1,true) and layouts==before,
  "repeats belong in the tooltip, without rebuilding")
 first:GetScript("OnLeave")(first)
-click(first)
+click(first.count)
 before=layouts
 send(advertiser.name,offer.raw);drain()
 assert(layouts==before and v.posts[1].meta:GetText():find("102",1,true),"detail repeat was stale")
-click(v.back)
+click(first.count)
 before=layouts
 send(advertiser.name,offer.raw)
 send(advertiser.name,"WTS "..link.." 9g")
@@ -542,17 +621,22 @@ resize(430,430)
 v.scroll:GetScript("OnMouseWheel")(v.scroll,100)
 v.scroll:GetScript("OnMouseWheel")(v.scroll,-10)
 local initial,place,step=first.post,v.scroll:GetVerticalScroll(),v.rowHeight
-click(first);click(v.posts[1].items[1])
+click(first.count)
+v.scroll:GetScript("OnMouseWheel")(v.scroll,-3)
+assert(v.scroll:GetVerticalScroll()>place+v.rowHeight and v.posts[2].items[1]:IsVisible())
+click(v.posts[2].items[1])
 assert(step~=v.rowHeight and v.back:IsVisible(),"fixture should cross a toolbar wrap")
 click(v.back)
 assert(first.post==initial and v.scroll:GetVerticalScroll()==place,"Compare returned to another seller")
 -- UIParent visibility can change without a close or a room layout.
 function T:IsTradeOpen()return true end
-click(first);click(v.posts[1].items[1]);click(first)
+click(first.count);click(v.posts[1].items[1]);click(first.count)
 local reading=v.match
 local function sleep()
+ local generation=v.suspendGeneration or 0
  T.room.hubContent:Hide()
  v:GetScript("OnHide")(v)
+ assert(v.suspendGeneration==generation+1,"suspended board retained pending recipient")
 end
 local function wake()
  T.room.hubContent:Show()
@@ -562,17 +646,17 @@ sleep()
 assert(not v.ticker and #v.list==0 and not v.detail and not v.match and not v.order,
  "hidden board retained seller records")
 assert(not v.origin.list and not v.posts[1].post and not v.posts[1].items[1].item and
- v.posts[1].pitch:GetText()=="" and first.pitch:GetText()=="" and v.who:GetText()=="",
+ v.posts[1].pitch:GetText()=="" and first.pitch:GetText()=="" and first.name:GetText()=="",
  "hidden comparison retained offers in widgets or origin")
 -- A hidden layout from a config change must leave the view suspended.
 T:LayoutTradeBoard()
 assert(#v.list==0 and not v.ticker and not v.posts[1].post)
 wake()
 assert(v.match==reading and v.posts[1].post==reading and v.back:IsVisible())
-click(v.back);click(v.back)
+click(v.back)
 assert(first.post==initial and v.scroll:GetVerticalScroll()==place,"hidden Compare lost its reading position")
-click(first);click(v.posts[1].items[1]);click(first)
-press(v.whisper)
+click(first.count);click(v.posts[1].items[1]);click(first.count)
+press(v.posts[1].whisper)
 local probes=setmetatable({},{__mode="v"})
 for _,entry in ipairs(v.list)do
  for _,offer in ipairs(entry.seller.posts)do probes[offer.id]=offer end
@@ -590,8 +674,8 @@ assert(not next(probes),"hidden board retained evicted offers")
 assert(layouts==calls and not v.ticker)
 wake()
 assert(v.empty:IsVisible() and not v.match and not v.posts[1].post)
-contact=nil;click(v.whisper);assert(not contact,"stale whisper press targeted another seller")
-click(v.back);click(v.back)
+contact=nil;click(v.posts[1].whisper);assert(not contact,"stale whisper press targeted another seller")
+click(v.back)
 assert(#v.list==250 and not v.origin)
 T.room.hubContent:Hide()
 v:GetScript("OnHide")(v)
@@ -664,9 +748,9 @@ v.short:GetScript("OnLeave")(v.short)
 local busy=layouts
 for i=1,100 do send("Third Smith",newest.posts[1].raw);drain() end
 assert(layouts==busy and newest.posts[1].count==101,"busy view re-sorted every identical post")
-click(row)
+click(row.count)
 assert(#v.order==2 and v.posts[2].pitch:GetText()=="WTS cloth","short view lost seller history")
-click(v.back)
+click(row.count)
 query("cloth")
 assert(#v.list==0)
 send("Third Smith","WTS cloth");drain()
@@ -718,7 +802,7 @@ T:ToggleWatchedItem(21)
 local ss=receive("Three Merchant","WTS "..rock)
 receive("Three Merchant","WTS "..link)
 receive("Three Merchant","Looking for work")
-click(row)
+click(row.count)
 local second=v.posts[2]
 assert(second.post.items[1].id==19)
 press(second)
@@ -740,13 +824,13 @@ assert(not opened,"held hyperlink activated terms the user did not press")
 press(second)
 activate(second,"item:21","[Rock]","LeftButton")
 assert(opened=="item:21")
-click(v.back)
+click(row.count)
 local seller=b:Observe("Color Test","Player-1-42","WTB gear",clock)
 T:LayoutTradeBoard()
 assert(row.seller==seller and row.name.textColor[1]==RAID_CLASS_COLORS.MAGE.r)
-click(row)
-assert(v.who.textColor[1]==RAID_CLASS_COLORS.MAGE.r)
-click(v.back)
+click(row.count)
+assert(row.name.textColor[1]==RAID_CLASS_COLORS.MAGE.r and v.posts[1].seller==seller)
+click(row.count)
 send("Blank Color","WTB gear");drain()
 assert(row.name.textColor[1]~=RAID_CLASS_COLORS.MAGE.r,"unknown player borrowed the last class")
 -- Trade keeps chatter accessible after all eligible offers. An unrelated
@@ -770,9 +854,9 @@ do
   click(row.compare)
   assert(#v.list==2 and v.itemID==21 and v.origin)
   click(v.back)
-  click(v.rows[2])
+  click(v.rows[2].count)
   assert(v.posts[1].post==ad and v.posts[2].post==thanks,"seller lost their other messages")
-  click(v.back)
+  click(v.rows[2].count)
   click(v.filters.other)
   assert(#v.list==2 and row.post==question and v.rows[2].post==thanks)
   click(v.filters.all)
@@ -796,12 +880,12 @@ do
   row:GetScript("OnEnter")(row)
   assert(tips[2]=="WTS [Rock] type ||Texample||t","typed pipes became game markup on hover")
   row:GetScript("OnLeave")(row)
-  click(row)
+  click(row.count)
   assert(v.posts[1].pitch:GetText():find(rock,1,true),"clickable item link lost its payload in detail")
 end
 -- A wheel event can rebind old rows before a new price reaches the list.
 do
-  click(v.back)
+  click(row.count)
   clock=6500
   resize(560,245)
   for i=1,12 do send("Trader "..string.char(64+i),"WTS "..rock.." 1g") end
@@ -819,6 +903,18 @@ do
   assert(price.pendingWatches and T.watchSignal,"scrolling the old price acknowledged an unseen replacement")
   wheel(v.scroll,100)
   assert(row.post==price and not T.watchSignal,"viewing the replacement did not clear its signal")
+end
+do
+  click(v.clear)
+  local own,post=send("Other Hero","WTS "..rock.." 2g")
+  drain()
+  function T:WhisperTradeSeller() error("opened a whisper to self") end
+  assert(row.post==post)
+  press(row);click(row)
+  click(row.count)
+  assert(v.detail==own and v.posts[1].post==post and v.posts[1].whisper.disabled)
+  click(v.posts[1])
+  click(row.count)
 end
 v:Hide()
 assert(not v.ticker and not v:GetScript("OnUpdate"))

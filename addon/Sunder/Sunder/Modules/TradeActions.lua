@@ -22,22 +22,138 @@ local function active(seller,post)
     and T:ValidTradeSeller(seller,post) and Core.Whitelist:Identity(seller.name)==seller.key
 end
 
-function T:WhisperTradeSeller(seller,post)
-  if InCombatLockdown() or not active(seller,post) then return false end
+local function canContact(seller)
+  local cfg=Core.db.profile.whispers
+  if InCombatLockdown() or not cfg or not cfg.enabled or seller.hidden then return false end
+  local guid=UnitGUID("player")
+  return readable(guid) and type(guid)=="string" and guid~="" and guid~=seller.guid
+    and Core.Whitelist:UnitIdentity("player")~=seller.key
+end
+
+function T:CanWhisperTradeSeller(seller,post)
+  return self:ValidTradeSeller(seller,post) and Core.Whitelist:Identity(seller.name)==seller.key and canContact(seller)
+end
+
+-- Match either spelling of a regional character, but never a display name
+-- from a Battle.net account. A stale or ambiguous binding fails closed.
+local function recipient(seller)
   local whispers=Core:GetModule("Whispers")
-  local key=seller.name:lower()
-  -- OpenSavedFavorite also rechecks the native target on its deferred move.
-  -- Reject a pooled native frame whose old record still points at this name.
+  local found
   for frame,record in pairs(whispers.records or {}) do
-    if frame.inUse and record.key==key and whispers:Key(frame)~=key then return false end
+    if frame.inUse then
+      local key=whispers:Key(frame)
+      if Core.Whitelist:Identity(record.key)==seller.key or Core.Whitelist:Identity(key)==seller.key then
+        if found or not key or key~=record.key or frame.chatType~="WHISPER" then return false end
+        found=record
+      end
+    end
   end
-  whispers:OpenSavedFavorite({key=key,target=seller.name})
+  return found
+end
+
+function T:TradeWhisperGuard(seller)
+  local record=recipient(seller)
+  return function() return record~=false and recipient(seller)==record end
+end
+
+-- Keep the post itself, never a copy of its text or a pointer to the newest
+-- offer. The record guard distinguishes successive uses of one native slot.
+local offers={}
+local function changed(frame)
+  local whispers=Core:GetModule("Whispers")
+  if whispers.RefreshTradeOffer then whispers:RefreshTradeOffer(frame) end
+end
+
+function T:ForgetTradeOffer(frame)
+  if not offers[frame] then return end
+  offers[frame]=nil
+  changed(frame)
+end
+
+local function validOffer(offer)
+  return not offer.stale and offer.current() and offer.bound()
+end
+
+-- A people row can notice expiry before the board wake. Do not relayout
+-- the transcript from inside that row's layout, or lose the notification.
+local recheckQueued
+local function recheck()
+  recheckQueued=nil
+  T:RecheckTradeOffers()
+end
+
+function T:TradeOfferFor(frame)
+  local offer=offers[frame]
+  if not offer then return end
+  if not validOffer(offer) then
+    offer.stale=true
+    if not recheckQueued then recheckQueued=true;C_Timer.After(0,recheck) end
+    return
+  end
+  return offer.seller,offer.post,offer.collapsed
+end
+
+function T:RecheckTradeOffers(repeated)
+  for frame,offer in pairs(offers) do
+    if not validOffer(offer) then self:ForgetTradeOffer(frame)
+    elseif repeated==offer.post then
+      local whispers=Core:GetModule("Whispers")
+      if whispers.RefreshTradeAge then whispers:RefreshTradeAge(frame,repeated) end
+    end
+  end
+end
+
+local function selectedOffer(frame,post)
+  local _,current=T:TradeOfferFor(frame)
+  return post and current==post
+    and Core:GetModule("Whispers"):IsConversationDisplayed(frame,true)
+end
+
+function T:ToggleTradeOffer(frame,post)
+  if not selectedOffer(frame,post) or InCombatLockdown() and frame:IsProtected() then return false end
+  offers[frame].collapsed=not offers[frame].collapsed
+  changed(frame)
   return true
+end
+
+function T:ReturnToTrade(frame,post)
+  if InCombatLockdown() or not selectedOffer(frame,post) then return false end
+  return self:Open()
+end
+
+local latestRequest=0
+function T:WhisperTradeSeller(seller,post)
+  if not active(seller,post) or not canContact(seller) then return false end
+  local whispers=Core:GetModule("Whispers")
+  local record=recipient(seller)
+  if record==false then return false end
+  local profile,board,guid=Core.db.profile,self:GetBoard(),seller.guid
+  local room,view,generation=self.room,self.tradeView,self.tradeView.suspendGeneration
+  local function current()
+    return Core.db.profile==profile and not self.disabled and profile.tradeChat and profile.tradeChat.enabled
+      and profile.whispers and profile.whispers.enabled and self.tradeBoard==board and not seller.hidden
+      and self:ValidTradeSeller(seller,post) and seller.guid==guid and Core.Whitelist:Identity(seller.name)==seller.key
+  end
+  latestRequest=latestRequest+1
+  local request=latestRequest
+  local function pending(frame,beforeSelection)
+    if beforeSelection and (self.room~=room or self.tradeView~=view or view.suspendGeneration~=generation
+      or not active(seller,post)) then return false end
+    if frame and recipient(seller)~=whispers.records[frame] then return false end
+    return latestRequest==request and current() and canContact(seller)
+  end
+  local function selected(frame,bound)
+    offers[frame]={seller=seller,post=post,current=current,bound=bound,collapsed=false}
+    changed(frame)
+  end
+  local contact={key=record and record.key or seller.name:lower(),target=seller.name,sourceInput=view.search}
+  return whispers:OpenSavedFavorite(contact,pending,selected)
 end
 
 function T:HideTradeSeller(seller,post)
   if not active(seller,post) or not self:GetBoard():SetHidden(seller.key,not seller.hidden) then return false end
   if seller.hidden then
+    self:RecheckTradeOffers()
     for _,offer in ipairs(seller.posts) do self:AcknowledgeTradeMatches(offer,true) end
     self:RefreshTradeSignal()
   end
@@ -76,6 +192,7 @@ function T:TradePlayerMenu(owner,seller,post)
   local name,guid,hidden=seller.name,seller.guid,seller.hidden
   local detail,scope,query,item=v.detail,v.scope,v.query,v.itemID
   local age,match=self.shortTradeAge,v.match
+  local canWhisper=self:TradeWhisperGuard(seller)
   local function current()
     return self.room==room and self.tradeView==v and Core.db.profile==profile
       and owner:IsVisible() and owner.seller==seller and owner.post==post
@@ -88,9 +205,11 @@ function T:TradePlayerMenu(owner,seller,post)
   Core:GetModule("Fonts"):CreateContextMenu(owner,function(_,menu)
     if not current() then return end
     menu:CreateTitle(name)
-    menu:CreateButton(L("Whisper"),function()
-      if current() then self:WhisperTradeSeller(seller,post) end
-    end)
+    if self:CanWhisperTradeSeller(seller,post) and canWhisper() then
+      menu:CreateButton(L("Whisper"),function()
+        if current() and canWhisper() then self:WhisperTradeSeller(seller,post) end
+      end)
+    end
     if canInvite(seller) then
       menu:CreateButton(L("Invite"),function()
         if current() and canInvite(seller) then C_PartyInfo.InviteUnit(name) end

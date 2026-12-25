@@ -441,7 +441,7 @@ local function getOpacityOptions()
       activeOpacity = opacityOption("activeOpacity", "Normal opacity (%)", 1,
         "Whole-window opacity while reading or typing. Default: 100%.", 1),
       idleOpacity = opacityOption("idleOpacity", "Idle opacity (%)", 2,
-        "Whole-window opacity after the pointer leaves. Default: 35%. A dimmed window never exceeds normal opacity.", 0),
+        "Whole-window opacity after the pointer leaves. Default: 85%. A dimmed window never exceeds normal opacity.", 0),
       wakeOnHover = opacityOption("wakeOnHover", "Restore normal opacity on hover", 3,
         "Reveal the window while the pointer is over it, including in combat. Its active text editor also restores normal opacity."),
       wakeOnMessage = opacityOption("wakeOnMessage", "Restore normal opacity on new messages", 4,

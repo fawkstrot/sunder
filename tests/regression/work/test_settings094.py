@@ -295,7 +295,7 @@ local combat, idle, windows=opacity.combat.args, opacity.idle.args, opacity.wind
 local standard=opacity.standardWindows.args
 local profile, char=core.db.profile, core.db.char
 assert(combat.combatEnabled.get() and combat.combatOpacity.get()==5)
-assert(idle.activeOpacity.get()==100 and idle.idleOpacity.get()==35)
+assert(idle.activeOpacity.get()==100 and idle.idleOpacity.get()==85)
 assert(idle.wakeOnHover.get() and idle.wakeOnMessage.get())
 combat.combatEnabled.set(nil,false);assert(combat.combatOpacity.disabled())
 combat.combatEnabled.set(nil,true);assert(not combat.combatOpacity.disabled())
@@ -480,7 +480,7 @@ local info={}
 assert(opacity.reset.confirm(info))
 assert(opacity.reset.arg=="destructive" and opacity.reset.dialogControl=="SunderAction")
 opacity.reset.func(info)
-assert(combat.combatOpacity.get()==5 and idle.activeOpacity.get()==100 and idle.idleOpacity.get()==35)
+assert(combat.combatOpacity.get()==5 and idle.activeOpacity.get()==100 and idle.idleOpacity.get()==85)
 assert(standard.guild.get() and windows.get(nil,"workspace:group7"))
 assert(profile.frameWidth==geometry and char.messageWorkspaces.group7.name=="Fixture group")
 ''')

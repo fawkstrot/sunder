@@ -31,6 +31,12 @@ A Battle.net conversation may show the friend's current WoW character. Hover the
 
 When Sunder can verify the character at delivery, the Battle.net notification also shows that character’s favorite star. This leaves the account favorite unchanged. A later switch to an alt does not change which character sent the message.
 
+### Reply to a Trade offer
+
+Open `/sunder trade` outside combat and click an offer to read your conversation with that character. The offer stays on one private line above your messages, even if the seller posts a new price. Nothing is sent, added to your draft or saved in your whispers.
+
+Click the gold shop icon beside the seller’s name to hide or show the offer. You can also hide it with **×**. If a filter hides the seller or the conversation is detached, use the shop icon at the top of the conversation to reopen it. To return to the board, click **Trade** on the offer line or its shop icon in a narrow window. The arrow or post count beside a name on the board expands that seller’s listings.
+
 ## Organize conversations
 
 Use the star and pin beside a name. Filled icons show active choices. Pinned favorites appear first, followed by favorites, pinned people and everyone else. Pins also prevent automatic hiding on the inactivity timer. Pinning and starring work on saved rows before reopening a conversation.
@@ -85,7 +91,7 @@ An already displayed conversation gets no pop-up, even while you scroll back. Th
 
 ### Window opacity
 
-Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior → Idle timer…**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
+Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 85% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior → Idle timer…**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
 
 ### Sounds
 

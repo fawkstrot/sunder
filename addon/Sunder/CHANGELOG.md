@@ -1,5 +1,11 @@
 # Unreleased
 
+## Trade replies and chat visibility
+
+- Click an offer to open the seller in Whispers. The exact terms stay above the conversation, visible only to you. Collapse the line to the shop icon, or use **Trade** to return to your place on the board. Your draft stays untouched.
+- The arrow beside a name opens that seller’s recent posts in place. **3 posts** means three different listings or messages. Choose **Whisper** on an older listing to pin those terms.
+- Idle opacity now defaults to 85%. Your saved choices stay in effect. Chat fades smoothly when you hover, type, enter combat or return to idle. A gold highlight spreads along the header as chat wakes. Reduced motion shortens the fades and skips the highlight. Off makes changes immediate.
+
 ## Floating chat windows and Trade
 
 - Drag tabs or titles together to share a floating window with other rooms, Combat Log or secondary chat tabs. The gold line shows where a tab will land. Each character remembers the layout for each profile.

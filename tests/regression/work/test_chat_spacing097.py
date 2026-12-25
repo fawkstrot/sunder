@@ -298,6 +298,30 @@ for _,padding in ipairs({0,8,19})do
 end
 Core.db.profile.editBoxAnchor={position="ABOVE",yOfs=2};renderer:RefreshLayoutGeometry()
 assert(root.windowSurface.bottomExtent==0,"above editor expanded visible bounds")
+-- The clicked Trade offer lives above the actual message viewport. Neither
+-- the editor nor a changing reference may move the saved reading position.
+local strip={height=29}
+function strip:Layout(width)
+ assert(width==renderer:GetLayoutWidth(),"offer used another window's width")
+ return self.height
+end
+for _,edge in ipairs({"ABOVE","BELOW"})do
+ Core.db.profile.editBoxAnchor={position=edge,yOfs=edge=="ABOVE" and 2 or -2}
+ editor.shown=true
+ renderer:RefreshLayoutGeometry()
+ local top,available,rail=renderer.points.TOPLEFT.y,renderer.config.height,renderer.scrollRail:GetHeight()
+ renderer.transcriptHeader=strip
+ renderer:RefreshLayoutGeometry()
+ assert(renderer.config.height==available-29 and renderer.points.TOPLEFT.y==top-29,
+   "pinned offer must reserve space above native text and the editor")
+ assert(renderer.scrollRail:GetHeight()==rail-29 and root.windowSurface.bottomExtent==0,
+   "pinned offer changed the exterior or covered the rail")
+ renderer.transcriptHeader=nil
+ renderer:RefreshLayoutGeometry()
+ assert(renderer.config.height==available and renderer.points.TOPLEFT.y==top and renderer.state.messageOffset==8,
+   "removing an offer disturbed readback")
+end
+editor.shown=false
 Core.db.profile.editBoxAnchor=oldAnchor;Core.db.profile.bodyPadding=0
 renderer:Show()
 renderer:RefreshLayoutGeometry()

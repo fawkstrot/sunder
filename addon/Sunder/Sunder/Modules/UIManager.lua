@@ -95,10 +95,13 @@ end
 
 -- The focused editor may be a borrowed native reply box. Retire it while
 -- its current owner is still visible, before IM's OnHide can erase text.
+function UIManager:ParkWindowEditor(window)
+  local input=window and self:GetLayoutEditBox(window)
+  if input and (input:IsShown() or input:HasFocus()) then parkEditor(input) end
+end
+
 function UIManager:ParkGroupMessageInput(frame)
-  local window = self:GetChatWindow(frame)
-  local input = window and self:GetLayoutEditBox(window)
-  if input then parkEditor(input) end
+  self:ParkWindowEditor(self:GetChatWindow(frame))
   self:ReleaseMessageInput(frame)
 end
 
@@ -455,6 +458,7 @@ function UIManager:ReleaseChatWindow(chatFrame)
   self.pendingFrames[slidingMessageFrame] = nil
   local layout=window.detachedLayout
   if layout and layout.container.mainBodyClipped then layout.dock:ResetDetachedCollapse() end
+  if slidingMessageFrame.transcriptHeader then slidingMessageFrame.transcriptHeader:Release() end
   self.slidingMessageFramePool:Release(slidingMessageFrame)
   if layout then
     layout.container:Hide()

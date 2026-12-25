@@ -2,6 +2,8 @@
 
 ## Behavior
 
+Clicking a [Trade offer](TRADE.md#reply-to-an-offer) opens the seller’s character conversation, including any existing messages. The pinned offer is private and lasts only while the listing is available in this session. It adds nothing to your draft or whisper history. The original Trade channel message can still appear in the conversation log.
+
 **Unread** filters the list. The conversation you were reading stays open. When you start a reply from that conversation, Sunder returns to **All** and shows the recipient in the editor. Other conversations keep their unread counts.
 
 Whisper previews share a single frame, use message text and wrap once. A gold star in a Battle.net preview can reflect a favorite character verified at delivery. The account keeps its own favorite setting. Switching characters later cannot move the star to another sender. If the game cannot identify the character with confidence, the preview uses only the account favorite.

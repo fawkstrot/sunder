@@ -593,9 +593,13 @@ function W:OnWindowOpened(frame)
   local r = self:Record(frame)
   if r.openScheduled then return end
   r.openScheduled = true
+  local kind=frame.chatType
   C_Timer.After(0, function ()
     r.openScheduled = nil
     if not frame.inUse or self.records[frame] ~= r or not self:Settings().enabled then return end
+    -- Native slots can be reassigned before the first layout. Do not
+    -- select or replay the previous character into the replacement.
+    if frame.chatType~=kind or kind=="WHISPER" and self:Key(frame)~=r.key then return end
     local destination = r.saved and r.saved.placement or (self:Settings().mode == "hub" and "hub" or "main")
     if self:Settings().mode == "inline" then destination = "main" end
     r.workspace = r.saved and r.saved.workspace or "messages"
@@ -700,6 +704,8 @@ function W:Place(frame, destination, selectIt)
 end
 
 function W:OnWindowClosed(frame)
+  local trade=Core:GetModule("TradeChat",true)
+  if trade and trade.ForgetTradeOffer then trade:ForgetTradeOffer(frame) end
   local history=Core:GetModule("WhisperTabs",true)
   if history and history.ScheduleSave then history:ScheduleSave() end
   if not self.records or not self.records[frame] then return end
@@ -860,6 +866,10 @@ end
 
 function W:ApplySettings(relocate, changedKey)
   local cfg = self:Settings()
+  if not cfg.enabled then
+    local trade=Core:GetModule("TradeChat",true)
+    if trade and trade.RecheckTradeOffers then trade:RecheckTradeOffers() end
+  end
   if not cfg.enabled or cfg.mode=="inline" then
     for _,host in pairs(self.workspaces or {}) do
       if host.tabGroup then WM:RemoveGroupMember(host) end

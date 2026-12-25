@@ -12,6 +12,7 @@ end
 function FCF_OpenNewWindow()error("Trade allocated a native chat slot")end
 function RegionalUniqueNamesEnabled()return true end
 function UnitGUID(unit) if unit=="player" then return "Player-1-10" end end
+function GetUnitName(unit) if unit=="player" then return "Other Hero" end end
 local callbacks={}
 function Core.db.RegisterCallback(owner,name,fn)callbacks[name]=function()fn(owner)end end
 function switchProfile()callbacks.OnProfileChanged()end
@@ -379,7 +380,7 @@ checkTradeHeader()
 local function leaveCombat()
  combat=false
  wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents,"PLAYER_REGEN_ENABLED")
- local button=T.tradeView.whisper
+ local button=T.tradeView
  if button:IsEventRegistered("PLAYER_REGEN_ENABLED") then button:GetScript("OnEvent")(button,"PLAYER_REGEN_ENABLED")end
 end
 do
@@ -393,11 +394,11 @@ do
  local v=T.tradeView
  assert(v.scroll:GetHeight()>=v.rowHeight and v.rows[1].seller.name=="Ella Lake")
  combat=true
- v.rows[1]:GetScript("OnClick")(v.rows[1],"LeftButton")
- assert(v.whisper.disabled and v.scroll:GetHeight()>=v.size+v.metaSize+15)
+ v.rows[1].count:GetScript("OnClick")(v.rows[1].count,"LeftButton")
+ assert(v.posts[1].whisper.disabled and v.scroll:GetHeight()>=v.size+v.metaSize+15)
  leaveCombat()
- assert(not v.whisper.disabled,"Whisper still unavailable after leaving combat on a seller card")
- v.back:GetScript("OnClick")(v.back)
+ assert(not v.posts[1].whisper.disabled,"Whisper still unavailable after leaving combat on an expanded offer")
+ v.rows[1].count:GetScript("OnClick")(v.rows[1].count,"LeftButton")
  T:GetBoard():Remove(seller.key)
  for key,value in pairs(old) do profile[key]=value or nil end
  h.hub:SetSize(width,height);h:LayoutHub()

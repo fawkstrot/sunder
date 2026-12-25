@@ -32,7 +32,7 @@ Party Chat opens automatically by default and follows your group into raids. Rai
 
 ## Trade
 
-Open `/sunder trade` to compare offers from the last 15 minutes. The Trade tab counts new offers and changed terms while you read another room. Repeated posts stay in one row per player. Click a row for recent posts or right-click to whisper. Star a linked item to watch it on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
+Open `/sunder trade` to compare offers from the last 15 minutes. The Trade tab counts new offers and changed terms while you read another room. Repeated posts stay in one row per player. Click an offer to open the seller’s Whispers conversation. Only you see the terms pinned above the chat. Click the post count to see more listings in Trade. Star a linked item to watch it on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
 
 ## Item protection
 
@@ -48,7 +48,7 @@ Mark individual bag items with visible lock badges and quick bag controls. Sunde
 
 ## Your interface
 
-Titles and member names follow your chat font and size by default. Customize them separately under **Chat → Appearance**. Use `/sunder opacity` to adjust idle and combat dimming. Combat Log stays exempt. In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. You can still use Edit UI, fonts and skins.
+Titles and member names follow your chat font and size by default. Customize them separately under **Chat → Appearance**. Chat defaults to 85% opacity when idle and 5% in combat. Use `/sunder opacity` to adjust dimming. Combat Log stays exempt. In Ellesmere, choose **Sunder → Settings → Quick access → Open Sunder settings**. You can still use Edit UI, fonts and skins.
 
 Open settings with `/sunder` or click the minimap emblem. Right-click it for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. `/sun` is available when no other addon owns it.
 

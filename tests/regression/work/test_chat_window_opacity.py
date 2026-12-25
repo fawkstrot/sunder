@@ -12,7 +12,21 @@ Constants = {ACTIONS={UpdateConfig=function(key)return key end}}
 function Core:GetModule(name) return self.modules[name] end
 function Core:Dispatch(key) self.updated=key end
 
+Core.chatTransitions={}
+function Core:GetChatMotion() return self.db.profile.chatMotion or "normal" end
+function Core:ChatDuration(seconds,fade)
+  if self:GetChatMotion()=="off" then return 0 end
+  if self:GetChatMotion()=="reduced" then return fade and math.min(.1,seconds) or 0 end
+  return seconds
+end
 local methods = {}
+function methods:CreateTexture() return CreateFrame(nil,nil,self) end
+function methods:SetColorTexture(r,g,b,a) self.rgba={r,g,b,a} end
+function methods:SetPoint(...) self.point={...} end
+function methods:SetHeight(v) self.height=v end
+function methods:SetWidth(v) self.width=v end
+function methods:GetWidth() return self.width or 100 end
+function methods:IsShown() return self.visible end
 function methods:SetScript(event, callback) self.scripts[event]=callback end
 function methods:RegisterEvent(event) self.events[event]=true end
 function methods:HookScript(event, callback)
@@ -94,17 +108,98 @@ ChatTypeInfo={WHISPER_INFORM={id=9}}
 assert(wm:GetChatOpacityRoot(native)==main and wm:GetChatOpacityRoot(nativeDetached)==detached)
 assert(wm:GetChatOpacityRoot(nativeParty)==party and wm:GetChatOpacityRoot(nativeGuild)==guild)
 assert(wm:GetChatOpacityRoot(nativeWhisper)==hub and not wm:GetChatOpacityRoot(ChatFrame2))
-for _,root in ipairs({main,party,guild,hub,detached}) do alpha(root,.35) end
+main.windowSurface={frame=main,headerRule=main:CreateTexture()}
+local function tick(seconds) assert(events.scripts.OnUpdate,"missing opacity driver")(events,seconds) end
+local function settled()
+  assert(not events.scripts.OnUpdate and not next(Core.chatTransitions),"opacity update remained active")
+end
+local function motion(mode)
+  Core.db.profile.chatMotion=mode
+  for owner,finish in pairs(Core.chatTransitions) do
+    Core.chatTransitions[owner]=nil
+    finish(owner)
+  end
+end
+local idle=main:GetAlpha()
+setCursor(10)
+assert(main:GetAlpha()==idle,"hover jumped to full alpha")
+tick(.03)
+local first=main:GetAlpha()
+assert(idle<first and first<1 and idle==.85,"wrong idle default or no wake fade")
+local gold=assert(main.windowSurface.wakeRule)
+assert(gold:IsShown() and gold.point[2]==main.windowSurface.headerRule and gold.rgba[1]>gold.rgba[2])
+local width=gold:GetWidth()
+sample();wm:OnLiveChatMessage(native);tick(.03)
+assert(gold:GetWidth()>width and gold:GetWidth()<100 and gold:GetAlpha()>0)
+assert(main:GetAlpha()>first and main:GetAlpha()<1)
+tick(.06);alpha(main,1)
+tick(.2);settled();assert(not gold:IsShown())
+wm:OnLiveChatMessage(native);settled()
+wm:AcknowledgeChatOpacity(main)
+setCursor(1000);tick(.09);alpha(main,.925)
+local halfway=main:GetAlpha()
+setCursor(10);alpha(main,halfway);tick(.06)
+assert(main:GetAlpha()>halfway and gold:IsShown())
+setCursor(1000);assert(not gold:IsShown())
+tick(.18);settled();alpha(main,.85)
+enterCombat();tick(.07);alpha(main,.45)
+setCursor(10);alpha(main,.45);tick(.06);alpha(main,.725)
+setCursor(1000);tick(.14);alpha(main,.05);settled()
+leaveCombat();tick(.18);alpha(main,.85);settled()
+assert(not gold:IsShown())
+-- Entering a different mode also cancels the shine when both alpha targets match.
+wm:GetChatOpacitySettings().combatOpacity=1
+wm:OnLiveChatMessage(native);tick(.05);assert(gold:IsShown())
+local mid=main:GetAlpha()
+enterCombat();alpha(main,mid);assert(not gold:IsShown(),"combat kept the message glow")
+tick(.14);settled();alpha(main,1)
+wm:AcknowledgeChatOpacity(main);leaveCombat();tick(.18);settled()
+wm:GetChatOpacitySettings().combatOpacity=nil
+-- The legacy timed visibility curve supplies its own intermediate steps.
+wm:SetChatIdleDim("messages",false)
+wm:SetChatWindowBaseAlpha(hub,.67);alpha(hub,.67);settled()
+wm:SetChatWindowBaseAlpha(hub,.33);alpha(hub,.33);settled()
+wm:SetChatWindowBaseAlpha(hub,0);alpha(hub,0);settled()
+wm:SetChatWindowBaseAlpha(hub,1);tick(.12);alpha(hub,1);settled()
+wm:SetChatIdleDim("messages",true)
+wm:OnLiveChatMessage(native);tick(.04);assert(gold:IsShown())
+main:Hide();settled();assert(not gold:IsShown())
+main:Show();alpha(main,.85);settled()
+setCursor(10);tick(.03);dockCombatSelected=true;sample()
+settled();alpha(main,1);assert(not gold:IsShown())
+dockCombatSelected=false;setCursor(1000);settled()
+-- Even a transfer to another non-exempt owner at equal alpha cancels the old divider.
+setCursor(10);tick(.03)
+wm.activeRoomTab=partyHost;partyHost.inMain=true;sample()
+settled();alpha(main,1);assert(not gold:IsShown())
+wm.activeRoomTab=nil;partyHost.inMain=nil;setCursor(1000)
+settled();alpha(main,.85)
+setCursor(10);tick(.03);wm:RegisterChatOpacity(main,"replacement")
+settled();assert(not gold:IsShown())
+setCursor(1000);wm:RegisterChatOpacity(main,"main",function()return dockCombatSelected end)
+wm:OnLiveChatMessage(native);tick(.04);motion("reduced")
+settled();alpha(main,1);assert(not gold:IsShown())
+wm:AcknowledgeChatOpacity(main);tick(.05);alpha(main,.925);tick(.05);settled()
+setCursor(10);tick(.05);alpha(main,.925);assert(not gold:IsShown())
+motion("off");settled();alpha(main,1)
+setCursor(1000);alpha(main,.85);settled()
+motion("normal")
+setCursor(10);tick(.02)
+Core.db.profile={chatOpacity={activeOpacity=.66,idleOpacity=.35}}
+wm:RefreshChatOpacity();settled();alpha(main,.66);assert(not gold:IsShown())
+setCursor(1000);tick(.18);alpha(main,.35)
+Core.db.profile={chatMotion="off"};wm:RefreshChatOpacity();settled()
+for _,root in ipairs({main,party,guild,hub,detached}) do alpha(root,.85) end
 alpha(combatLog,1)
-setCursor(10);alpha(main,1);alpha(party,.35)
-setCursor(1000);alpha(main,.35)
+setCursor(10);alpha(main,1);alpha(party,.85)
+setCursor(1000);alpha(main,.85)
 wm:OnLiveChatMessage(native)
-alpha(main,1);alpha(party,.35)
+alpha(main,1);alpha(party,.85)
 setCursor(10);setCursor(1000);alpha(main,1)
 mouseFocus=CreateFrame(nil,nil,main)
 events.scripts.OnEvent(events,"GLOBAL_MOUSE_DOWN")
-mouseFocus=nil;sample();alpha(main,.35)
-wm:OnLiveChatMessage(native,9);wm:OnLiveChatMessage(native,1,22);alpha(main,.35)
+mouseFocus=nil;sample();alpha(main,.85)
+wm:OnLiveChatMessage(native,9);wm:OnLiveChatMessage(native,1,22);alpha(main,.85)
 
 wm:OnLiveChatMessage(nativeGuild);alpha(guild,1)
 enterCombat()
@@ -118,15 +213,15 @@ alpha(detached,1);alpha(party,.05)
 keyboardFocus=nil;sample();alpha(detached,.05)
 dockCombatSelected=true;sample();alpha(main,1)
 dockCombatSelected=false;sample();alpha(main,.05)
-leaveCombat();alpha(party,.35);alpha(guild,1)
-wm:AcknowledgeChatOpacity(CreateFrame(nil,nil,guild));alpha(guild,.35)
+leaveCombat();alpha(party,.85);alpha(guild,1)
+wm:AcknowledgeChatOpacity(CreateFrame(nil,nil,guild));alpha(guild,.85)
 
 wm:SetChatIdleDim("main",false)
 assert(wm:GetChatOpacitySettings().windows.main==false)
-alpha(main,1);alpha(party,.35)
+alpha(main,1);alpha(party,.85)
 enterCombat();alpha(main,.05)
 leaveCombat()
-wm:SetChatIdleDim("main",true);alpha(main,.35)
+wm:SetChatIdleDim("main",true);alpha(main,.85)
 local options=wm:GetChatOpacitySettings()
 options.activeOpacity=.8;options.idleOpacity=.6;options.combatOpacity=.12
 wm:RefreshChatOpacity()

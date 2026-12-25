@@ -2,11 +2,12 @@
 import os
 from pathlib import Path
 from lupa.lua51 import LuaRuntime
+from work.trade_contact_cases import exercise_contacts
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 root = Path(os.environ["SUNDER_ADDON_ROOT"]) / "Sunder"
 lua.execute("""
-Core={Components={},db={char={},profile={tradeChat={enabled=true}}},RegisterFeature=function()end}
+Core={Components={},db={char={},profile={tradeChat={enabled=true},whispers={enabled=true}}},RegisterFeature=function()end}
 local function visible(self)return not self.hidden end
 T={room={},tradeView={IsVisible=visible}}
 function T:IsTradeOpen()return Core.db.profile.tradeChat.enabled end
@@ -90,10 +91,13 @@ assert(not restricted.Invite and restricted.Whisper and restricted["Copy player 
 GetDisplayedInviteType=nil
 local profile=Core.db.profile;Core.db.profile={tradeChat=profile.tradeChat};inert();Core.db.profile=profile
 s.guid="Player-3";inert();s.guid="Player-2"
-s.guid="Player-1";assert(not show().Invite);s.guid="Player-2"
+s.guid="Player-1";assert(not show().Invite and not show().Whisper)
+assert(not T:WhisperTradeSeller(s,p) and not opened,"contacted the local player")
+s.guid="Player-2"
 p.pendingWatches,other.pendingWatches={},{}
 show()["Hide from Trade"]()
 assert(s.hidden and not p.pendingWatches and not other.pendingWatches and changes==1 and updates==1)
+assert(not show().Whisper and show().Restore)
 m["Hide from Trade"]()
 assert(s.hidden and changes==1)
 show().Restore()
@@ -109,25 +113,4 @@ m.Invite();m.Whisper()
 assert(not invited and not opened and not T:HideTradeSeller(s,p))
 """)
 
-# Exercise the actual deferred whisper handoff against a recycled native frame.
-lua.execute('Core.defaults={profile={whispers={}}}')
-lua.execute((root / "Modules/WhisperUnified.lua").read_text(encoding="utf-8"), "Sunder", lua.eval("{Core}"))
-lua.execute("""
-local s,p=T.tradeBoard:Observe("Seller Person","Player-3","WTB herbs",now)
-local frame={inUse=true,draft="keep"}
-function FCF_OpenTemporaryWindow(kind,target,text,focus)
- assert(kind=="WHISPER" and target==s.name and text==nil and focus==false)
- frame.chatTarget=target
- return frame
-end
-local pending,moved
-C_Timer={After=function(delay,run)pending=run end}
-function W:MoveToWorkspace(target,host)assert(host=="messages");moved=target end
-assert(T:WhisperTradeSeller(s,p))
-frame.chatTarget="Other Person"
-pending()
-assert(not moved and frame.draft=="keep")
-assert(T:WhisperTradeSeller(s,p))
-pending()
-assert(moved==frame and frame.draft=="keep")
-""")
+exercise_contacts()
