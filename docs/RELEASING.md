@@ -90,3 +90,16 @@ Both sets of assets matched the tagged files byte for byte. The [release notes](
 | `Sunder-0.10.0-alpha.7-upgrade.zip` | 287 | `8f3cd743a176d6ec8b9c53d1e7619a48331fb2e7ab13219599337d800dddff4e` |
 
 The signed-out file page first returned 404. At 23:37 UTC it offered **Download** and **Install Via App** for Alpha 7 and showed the correct version and notes. See [CurseForge status](CURSEFORGE.md) and [context](CONTEXT.md) for the installation and remaining in-game checks.
+
+### 0.10.0-alpha.8 · 2026-12-25
+
+CurseForge accepted [file 10594672](https://www.curseforge.com/wow/addons/sunder-forever/files/10594672) for WoW Forever **1.60.1** on the **Alpha** channel at 06:53 UTC. [Tag v0.10.0-alpha.8](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.8) points to `31f3d41`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/51742547061) and [tag check](https://github.com/fawkstrot/sunder/actions/runs/51742547164) passed. The [rehearsal](https://github.com/fawkstrot/sunder/actions/runs/51742652862) skipped the upload. The [publication run](https://github.com/fawkstrot/sunder/actions/runs/51742809047) uploaded the clean ZIP once. The GitHub prerelease remains a draft.
+
+Both archives matched the tagged files byte for byte. The [release notes](../addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25) matched the draft. The rehearsal and publication produced identical archives and manifests. The upload log confirmed the clean ZIP hash.
+
+| Archive | Files | SHA-256 |
+| --- | ---: | --- |
+| `Sunder-0.10.0-alpha.8.zip` | 286 | `ce674ed083fdc905a1b0c8204ccd996608de3e0cfef18b5befb589f0916bcd88` |
+| `Sunder-0.10.0-alpha.8-upgrade.zip` | 287 | `3fd6806126d6978393f7e3dfe9666eef286c26893744298062d52b036c353f63` |
+
+The signed-out browser initially showed 404. At 06:57 UTC the file page offered **Download** and **Install Via App** for Alpha 8 and showed the correct version and notes. See [CurseForge status](CURSEFORGE.md) and [context](CONTEXT.md) for the local installation and remaining in-game checks.

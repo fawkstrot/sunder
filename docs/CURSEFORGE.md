@@ -1,8 +1,8 @@
 # CurseForge project setup
 
-[Download Sunder 0.10.0-alpha.7 for WoW Forever 1.60.1](https://www.curseforge.com/wow/addons/sunder-forever/files/10588959). CurseForge file **10588959** comes from commit `76377bd`. The [project](https://www.curseforge.com/wow/addons/sunder-forever) is **Unlisted**. In **Files**, enable **Show alpha files** to include prereleases. See [release history](RELEASING.md#upload-history) for checksums and workflow runs.
+[Download Sunder 0.10.0-alpha.8 for WoW Forever 1.60.1](https://www.curseforge.com/wow/addons/sunder-forever/files/10594672). CurseForge file **10594672** comes from commit `31f3d41`. The [project](https://www.curseforge.com/wow/addons/sunder-forever) is **Unlisted**. In **Files**, enable **Show alpha files** to include prereleases. See [release history](RELEASING.md#upload-history) for checksums and workflow runs.
 
-Share the direct file link above. On December 24, 2026, the signed-out page returned 404 shortly after upload. At 23:37 UTC it showed **Download**, **Install Via App**, the Alpha channel, Forever 1.60.1 and the release notes for `Sunder-0.10.0-alpha.7.zip`.
+Share the direct file link above. On December 25, 2026, the signed-out page returned 404 shortly after upload. At 06:57 UTC it showed **Download**, **Install Via App**, the Alpha channel, Forever 1.60.1 and the release notes for `Sunder-0.10.0-alpha.8.zip`.
 
 ## Project checklist
 
