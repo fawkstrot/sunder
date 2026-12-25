@@ -88,11 +88,8 @@ local function resultRow(view, index)
     row.contextPress = nil
     if pressed and pressed == row.result then view:ShowContext(pressed) end
   end)
-  row.showContext:SetScript("OnMouseDown", function() row.contextPress = row.result end)
-  row.showContext:HookScript("OnHide", function(button)
-    row.contextPress = nil
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-  end)
+  row.showContext:HookScript("OnMouseDown", function() row.contextPress = row.result end)
+  row.showContext:HookScript("OnHide", function() row.contextPress = nil end)
   row.source = row:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
   row.source:SetWordWrap(false)
   row.stamp = row:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
@@ -112,16 +109,16 @@ local function resultRow(view, index)
     if button.result and button.result == button.pressedResult then copyResults({button.result}) end
     button.pressedResult = nil
   end)
-  row:SetScript("OnEnter", function(button)
+  row:SetScript("OnHide", function(button)
+    button.pressedResult, button.contextPress = nil, nil
+  end)
+  WM:BindTextFeedback(row, row.source, function(button)
+    if not button.result then return end
     GameTooltip:SetOwner(button, "ANCHOR_CURSOR")
-    if button.result then GameTooltip:AddLine(escape(button.result.label), .76, .80, .87) end
+    GameTooltip:AddLine(escape(button.result.label), .76, .80, .87)
     GameTooltip:AddLine("Click to copy this message.", 1, 1, 1)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
     GameTooltip:Show()
-  end)
-  row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  row:SetScript("OnHide", function(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
   end)
   return row
 end
@@ -142,6 +139,7 @@ local function layoutNavigation(action, back, size, height, available)
   local r, g, b = theme():InterfaceAccent()
   action.arrow:SetVertexColor(r, g, b)
   label:SetTextColor(r, g, b)
+  WM:RefreshTextFeedback(action)
   action:SetSize(math.min(available, WM:TextWidth(label, action:GetText(), size) + 28), height)
 end
 
@@ -153,6 +151,11 @@ local function showRows(view, reset)
   child:SetWidth(math.max(1, scroll:GetWidth()))
   for index, result in ipairs(view.results) do
     local row = resultRow(view, index)
+    if row.result ~= result then
+      row.pressedResult, row.contextPress = nil, nil
+      WM:ClearTextFeedback(row)
+      WM:ClearTextFeedback(row.showContext)
+    end
     row.result = result
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -top)
@@ -178,6 +181,7 @@ local function showRows(view, reset)
     row.source:SetWidth(stacked and available or available - stampWidth - 6)
     row.source:SetText(escape(result.label))
     row.source:SetTextColor(.76, .80, .87)
+    WM:RefreshTextFeedback(row)
     row.body:ClearAllPoints()
     row.body:SetPoint("TOPLEFT", row, "TOPLEFT", inset, -vertical - metadataHeight)
     row.body:SetWidth(math.max(1, width - inset * 2))
@@ -393,20 +397,11 @@ end
 local function createScopeButton(view, scope, text)
   local button = WM:CreateTextAction(view.scopes, text, function()
     if view.context then setScope(view, scope == "local" and view.context.scope or scope) end
-  end, true)
+  end, "filter")
   function button:Refresh()
     local active = scope == view.scope or scope == "local" and view.scope ~= "all"
     WM:StyleFilterButton(self, active, self.hovered, theme():InterfaceAccent())
   end
-  button:HookScript("OnEnter", function()
-    button.hovered = true
-    button:Refresh()
-  end)
-  button:HookScript("OnLeave", function() button.hovered = nil; button:Refresh() end)
-  button:HookScript("OnHide", function()
-    button.hovered = nil
-    button:Refresh()
-  end)
   return button
 end
 

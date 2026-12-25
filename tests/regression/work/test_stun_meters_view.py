@@ -155,6 +155,10 @@ local view = Core.StunMetersView
 local function aura(name, unit, source, expiration)
   return {name = name, icon = 1, unit = unit, unitName = "Training target", source = source, duration = 4, expirationTime = expiration}
 end
+local function checkSpark(row)
+  assert(row.spark:IsShown() and row.spark.height <= 2 and row.spark.point[5] == 2 - row.frame.height / 2,
+    "Keep the spark on the lower rim below the label")
+end
 local settings = {width = 270, maxBars = 1, showHeader = true, colorMode = "source", trackFocus = true, position = {x = 200, y = 120}}
 local rows = {aura("Steady", "target", "other", 53), aura("Opening", "target", "player", 52),
   aura("Overflow", "target", "player", 54), aura("Focus", "focus", "other", 53)}
@@ -193,10 +197,26 @@ for _, style in ipairs({"compact", "framed"}) do
   assert(focus.detail.value == "Other · Focus", "Keep both labels when there is space")
   settings.width, settings.fontSize = 160, 20
   view:Render(rows, settings, "preview")
+  assert(view.title.value == "Stun preview" and view.close:IsShown() and view.close.width == Core.Components.WindowManager:HeaderButtonSize(),
+    "Compact preview title must fit beside the full close target")
+  if style == "framed" then
+    checkSpark(first)
+    checkSpark(focus)
+    settings.showIcon, settings.showTimer = false, false
+    view:Render(rows, settings, "preview")
+    local offset = first.spark.point[4]
+    settings.barHeight = 19
+    view:Render(rows, settings, "preview")
+    assert(first.spark.point[4] == offset)
+    checkSpark(first)
+    settings.barHeight, settings.showIcon, settings.showTimer = 18, nil, nil
+    view:Render(rows, settings, "preview")
+  end
   assert(first.detail.value == "Target" and focus.detail.value == "Focus")
   local nameRight = settings.width + first.name.points.RIGHT[4]
   local detailRight = settings.width + first.detail.point[4]
   assert(nameRight - first.name.points.LEFT[4] >= 40)
+  assert(nameRight - first.name.points.LEFT[4] >= first.name.size * 5.6, "Reserve a short two-word spell")
   assert(nameRight + 4 <= detailRight - first.detail.width and first.detail.width >= first.detail.size * 3.5)
   assert(detailRight < settings.width + first.clock.point[4] - first.clock.width)
   assert(first.clock.value == "2.0" and first.clock.width >= first.clock.size * 2.9)
@@ -207,6 +227,9 @@ for _, style in ipairs({"compact", "framed"}) do
 end
 settings.barStyle, settings.barHeight = nil, nil
 view:Render(rows, settings, "preview")
+checkSpark(first)
+checkSpark(focus)
+assert(view.title.value == "Stun Meters · Preview", "Restore full title on wider bars")
 assert(first.spark.point[2] == first.bar and first.spark.point[3] == "LEFT")
 assert(math.abs(first.spark.point[4] - first.bar:GetWidth() / 2) < .01, "Preview spark should reach the visible fill edge")
 now = 51
@@ -283,6 +306,7 @@ assert(rules[2].threshold == 5 and rules[2].step == 1 and rules[2].format == "%.
 assert(rules[1].rounding == Enum.NumericRuleFormatRounding.Up and rules[2].rounding == Enum.NumericRuleFormatRounding.Up)
 assert(nativeRow.frame.timerBar == nativeRow.bar and nativeRow.frame.timerBarOptions.direction == Enum.StatusBarTimerDirection.RemainingTime)
 assert(nativeRow.frame.clock == nativeRow.clock and nativeRow.spark.point[2] == nativeRow.fill and nativeRow.spark.point[3] == "RIGHT")
+checkSpark(nativeRow)
 settings.showSpark = false
 view:Render({}, settings, "live", specs)
 assert(view.native.target.groups.player.rows[1] == nativeRow and not nativeRow.spark:IsShown())

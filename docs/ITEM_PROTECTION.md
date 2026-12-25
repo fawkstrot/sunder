@@ -2,6 +2,8 @@
 
 Open **Item Protection** or use `/sunder items`. The summary separates saved copies from active native locks. **Protect a bag item** identifies a copy by bag and slot. Check **Saved copies** for its status. Uncheck a copy to remove its protection.
 
+If you see **Enable item protection (Unavailable)**, the checkmark shows your saved preference. This client lacks the native controls Sunder needs to lock items. **Protect a bag item** is disabled. You can still review saved copies and remove them from the list outside combat.
+
 When protection is enabled and a saved copy lacks a confirmed active lock, choose **Needs attention** to see the reason for each affected copy. This view is read-only. Choose **All copies** to manage protection. The filter disappears when the last issue clears.
 
 Saved copies with the same name get numbers such as **#1** and **#2** in both views. These numbers can change when you add or remove a copy. Check the bag and slot when available before unchecking an item. Protection follows the individual item even if its number changes.

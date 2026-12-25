@@ -13,7 +13,12 @@ local function paint(row)
     g,b = .90,.67
   end
   row.label:SetTextColor(1,g,b)
-  row.icon:SetVertexColor(1,g,b)
+  if row.pressed or row.hover then
+    local color=Core:GetThemeColor("tabHighlightTextColor")
+    row.icon:SetVertexColor(.4+.6*color.r,.4+.6*color.g,.4+.6*color.b)
+  else
+    row.icon:SetVertexColor(1,g,b)
+  end
 end
 
 local function reset(row)
@@ -27,13 +32,11 @@ local function fit(row,width)
   if row:GetHeight()~=height then row:SetHeight(height) end
 end
 
-local function setDisabled(row,disabled)
-  row.disabled=disabled
-  row:SetEnabled(not disabled)
-  reset(row)
-end
-
 local function direction(row,option)
+  if row.option~=option then
+    row.option=option
+    reset(row)
+  end
   local open=Core.disclosureExpanded[option]
   if type(open)=="function" then open=open() end
   row.icon:SetTexture(icons..(open and "collapse-up" or "collapse-down")..".tga")
@@ -42,7 +45,7 @@ end
 local function bind(row,name,option,disabled,width)
   row.label:SetText(name)
   direction(row,option)
-  setDisabled(row,disabled)
+  row:SetOptionDisabled(disabled)
   fit(row,width)
 end
 
@@ -60,23 +63,8 @@ function Core.Components.CreateOptionDisclosure(parent)
   row.label:SetPoint("LEFT",row,"LEFT",23,0)
   row.label:SetWordWrap(true)
   if row.label.SetNonSpaceWrap then row.label:SetNonSpaceWrap(true) end
-  row:SetScript("OnEnter",function(self)
-    self.hover=true
-    paint(self)
-    if self.obj then self.obj:Fire("OnEnter") end
-  end)
-  row:SetScript("OnLeave",function(self)
-    reset(self)
-    if self.obj then self.obj:Fire("OnLeave") end
-  end)
-  row:SetScript("OnMouseDown",function(self,button)
-    self.pressed=button=="LeftButton"
-    paint(self)
-  end)
-  row:SetScript("OnMouseUp",function(self) self.pressed=nil; paint(self) end)
-  row:SetScript("OnHide",reset)
-  row:SetScript("OnClick",function(self)
-    if not self.disabled and self.activate then self.activate() end
+  Core.Components.BindOptionFeedback(row,paint,reset,function(self)
+    if self.activate then self.activate() end
   end)
   return row
 end
@@ -91,12 +79,12 @@ if gui and gui.RegisterWidgetType then
       self:SetDisabled(false)
     end
     function widget:OnRelease()
-      row.activate=nil
+      row.activate,row.option=nil,nil
       row:Hide()
       row.label:SetText("")
     end
     function widget:SetText(name) row.label:SetText(name) end
-    function widget:SetDisabled(value) setDisabled(row,value) end
+    function widget:SetDisabled(value) row:SetOptionDisabled(value) end
     -- AceConfigDialog injects the option after setting text and disabled state.
     function widget:SetCustomData()
       direction(row,self:GetUserData("option"))

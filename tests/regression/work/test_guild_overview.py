@@ -5,6 +5,21 @@ lua.execute("""
 local profile=Core.db.profile
 profile.messageFontSize,profile.memberListFontSize,profile.windowTitleFontSize=13,13,13
 G.room.hub:SetSize(560,245)
+do
+ local first=G.firstNewButton
+ local renderer=first.renderer
+ local shown=first:IsShown()
+ first.renderer={FirstNewReceipt=function()return 917 end}
+ first:Show()
+ first:GetScript("OnEnter")(first)
+ local before=table.concat(first:GetFontString().textColor,",")
+ first:GetScript("OnMouseDown")(first,"LeftButton")
+ local held=table.concat(first:GetFontString().textColor,",")
+ assert(first.pressedReceipt==917 and held~=before,"First new lost shared press feedback or its intended message")
+ first:GetScript("OnMouseUp")(first,"LeftButton")
+ assert(table.concat(first:GetFontString().textColor,",")==before,"First new retained pressed style")
+ first:GetScript("OnLeave")(first);first:Hide();first.renderer=renderer;first:SetShown(shown)
+end
 local favorite=G.filtered[1]
 G:ToggleMemberFavorite(favorite)
 G:FilterRoster()
@@ -289,15 +304,26 @@ G:SetGuildDashboardTab("activity")
 assert(not online:IsVisible() and not GameTooltip:IsShown(),"hidden presence retained tooltip")
 local star=bySection("favorites")
 assert(star.labels[2]:GetText()==star.spec.person.zone)
+assert(star.rule:IsShown(),"long Activity row has no separator to connect member and location")
 local color=Core.Components.WindowManager:PersonColor(star.spec.person.name,star.spec.person)
 assert(star.star:IsShown() and (not color or star.labels[1].textColor[1]==color.r),"missing favorite cues")
 star:GetScript("OnClick")()
 assert(G.infoMode=="member" and not online:IsVisible())
+local old=Core.db.profile.memberListFontSize
+for _,pair in ipairs({{13,15},{17,18},{20,20}})do
+ Core.db.profile.memberListFontSize=pair[1];G.room:LayoutHub()
+ local heading=select(2,p.title:GetFont())
+ assert(heading==pair[2] and p.title.role=="memberListFont","member card lost the member typeface or title emphasis")
+ assert(p.title:GetHeight()>=heading+4 and p.detail.points.TOPLEFT.y<=p.title.points.TOPLEFT.y-p.title:GetHeight(),
+        "member heading crowds secondary detail")
+end
+Core.db.profile.memberListFontSize=old;G.room:LayoutHub()
 assert(not GameTooltip:IsShown(),"hidden dashboard presence retained tooltip")
 G:ReturnToMembers()
 assert(G.infoMode=="guild" and G.infoTab=="activity")
 local visit=bySection("visits")
 assert(not visit.star:IsShown(),"favorite star leaked onto visit row")
+assert(visit.rule:IsShown(),"roster change separated from the member")
 visit:GetScript("OnClick")()
 assert(G.infoMode=="member" and G.directoryAnchor.section=="visits")
 G:ReturnToMembers()

@@ -1,6 +1,10 @@
 # Nameplates and visibility
 
-Open `/sunder nameplates` for **Friendly display**. Use **Plate overrides** for distance, visibility, fade and scale. **World and camera** has its own tab. Both share **Enable advanced overrides** in Plate overrides. When the switch is off, World and camera shows each inherited value beside its name. Use **Open plate overrides** to go to the switch. The shortcut never changes a preference. Review any saved world settings before accepting the confirmation to apply them. Turning the switch off keeps your preferences. Turn on an individual numeric override to reveal its bounded slider. While an override is off, the source line shows the inherited value. If a saved setting becomes unavailable, use its **Clear saved override** button to remove the preference. Visibility controls offer **Inherit**, **Force off**, and **Force on**. The line beneath each setting shows the live value and its source. While Sunder holds an override, it also shows the inherited value that will be restored on release. Preferences are stored in the Sunder profile. The game retains its own account or character scope for each setting.
+Open `/sunder nameplates` for **Friendly display**. Use **Plate overrides** for distance, visibility, fade and scale. The **Enable advanced overrides** switch on that tab also controls **World and camera**.
+
+With the switch off, look under **Matches Blizzard default** on **World and camera** to see which inherited values match the game defaults. Each line shows the setting and its current value. Other available values keep their source details. Saved overrides remain visible for review even while disabled. **Open plate overrides** takes you to the switch without changing a preference. Review saved world and camera settings before confirming that you want to apply them.
+
+Turning the switch off keeps your preferences. With advanced overrides enabled, turn on an individual numeric override to reveal its bounded slider. While an individual override is off, its source line shows the inherited value. If a saved setting becomes unavailable, use its **Clear saved override** button to remove the preference. Visibility controls offer **Inherit**, **Force off**, and **Force on**. The line beneath each setting shows the live value and its source. While Sunder holds an override, it also shows the inherited value that will be restored on release. Preferences are stored in the Sunder profile. The game retains its own account or character scope for each setting.
 
 | Section | Settings |
 | --- | --- |
@@ -36,7 +40,9 @@ New profiles start with **Party and raid bars** enabled. Existing disabled profi
 | Blizzard bars for everyone | Ask WoW to draw native bars for all friendly players. No subgroup filter or Sunder sizing. |
 | Names only / Hidden | Compare the native names-only view or hide friendly player plates. |
 
-**Bar width** (50–220) and **Bar height** (4–20) adjust Sunder bars independently. They start at 110 × 8 UI units. **Health-bar color** uses class colors, friendly green or the native class-color preference. Missing class data falls back to green. **Friendly and enemy size** requests a global Blizzard preset. Leave it on **Keep game setting** to avoid changing enemy plates. Native names-only mode also affects native cast bars and auras.
+Enable **Set friendly nameplates** and choose **Party and raid bars** or **My subgroup bars** for either the default or dungeon and raid display to see **Sunder group bars**. The separate **Bar width** (50–220) and **Bar height** (4–20) sliders size only Sunder's friendly health bars. They start at 110 × 8 UI units. **Health-bar color** uses class colors, friendly green or the native class-color preference. Missing class data falls back to green.
+
+**Friendly and enemy size** requests a global Blizzard preset. Leave it on **Keep game setting** to avoid changing enemy plates. Native names-only mode also affects native cast bars and auras.
 
 For a dungeon comparison, stand near a teammate out of combat, choose **Party and raid bars**, then click **Check bars**. The count is attached Sunder bars at the last refresh, not proof of visibility. Zero can mean missing public plates, no eligible teammates in range or another renderer. Test with Ellesmere’s friendly player display off. Change width, height and color, then switch to **Blizzard bars for everyone** and compare. Try **My subgroup bars** across two raid groups. Restricted plates stay native. Sunder never automatically broadens the filter to everyone.
 

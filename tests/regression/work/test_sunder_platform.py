@@ -287,6 +287,31 @@ lua.execute('''
 local launcher = modules.Minimap
 launcher:OnEnable()
 local b = launcher.button
+local unavailable,owner,hints
+local whispers=modules.Whispers
+whispers.ready,whispers.records=true,{{unread=3},{unread=1}}
+function modules.Config:CommandAction(key)
+  assert(key=="messages")
+  return {unavailable=function()return unavailable end}
+end
+function modules.Fonts:StyleTooltip()end
+function GameTooltip:SetOwner(target)owner,hints=target,{} end
+function GameTooltip:AddLine(text)hints[#hints+1]=text end
+function GameTooltip:Hide()owner=nil end
+core.Components.WindowManager={HideOwnedTooltip=function(_,button)
+  if owner==button then GameTooltip:Hide()end
+end}
+b.scripts.OnEnter(b)
+assert(owner==b and table.concat(hints):find("Shift%-left%-click"))
+assert(table.concat(hints):find("Unread whispers: 4"),"Enabled whisper count")
+owner=Minimap; b.scripts.OnLeave(b)
+assert(owner==Minimap,"Launcher hid another tooltip")
+unavailable="Whispers disabled"
+b.scripts.OnEnter(b)
+assert(not table.concat(hints):find("Shift%-left%-click"),"Disabled Whispers shortcut")
+assert(not table.concat(hints):find("Unread whispers"),"Disabled Whispers count")
+b.scripts.OnHide(b)
+assert(not owner,"Hiding launcher left the owned tooltip up")
 b.scripts.OnClick(b,"LeftButton")
 b.scripts.OnClick(b,"RightButton")
 assert(configClicks == 2 and not lastCommand, "missing menu API should open settings without changing layout")

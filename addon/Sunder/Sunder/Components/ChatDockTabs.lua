@@ -369,14 +369,7 @@ function ChatDockMixin:StyleOverflowButton()
     normalTexture:SetTexture(nil)
   end
   if button.sunderText == nil then
-    button.sunderDots = {}
-    for i = 1, 3 do
-      local dot = button:CreateTexture(nil, "ARTWORK")
-      dot:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\unread.tga")
-      dot:SetSize(4, 4)
-      dot:SetPoint("LEFT", button, "LEFT", 4, (2-i)*4)
-      button.sunderDots[i] = dot
-    end
+    button.sunderDots = Core.Components.WindowManager:CreateOverflowDots(button, "LEFT", 4)
     button.sunderText = button:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
     button.sunderText:SetPoint("LEFT", button, "LEFT", 11, 0)
     Core.Components.WindowManager:CenterHeaderLabel(button.sunderText)

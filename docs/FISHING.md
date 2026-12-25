@@ -4,7 +4,9 @@ Sunder Fishing is available through `/sunder fish options`. The feature uses `Fi
 
 ## Controls and saved settings
 
-**Fishing mode** requests fishing for this session. The line below it tells you what your key currently does, including when the request is suspended. **Fishing key** rejects invalid bindings without replacing the saved choice. A bad value from an older profile stays available for correction and cannot take over a reserved shortcut.
+**Fishing mode** requests fishing for this session. The line above the checkbox tells you what your key currently does. If your character still needs to learn Fishing, the line explains why the fishing key is inactive. You can clear the request at any time.
+
+**Fishing key** rejects invalid bindings without replacing the saved choice. A bad value from an older profile stays available for correction and cannot take over a reserved shortcut.
 
 Turn on **Auto-apply lures** to choose the lure, timer and warnings. Turning it off keeps those choices. Open **Set up gear and macro** for equipment sets and **Sunder Fish**.
 
@@ -36,7 +38,7 @@ Once the pole is ready, press the chosen key to cast, wait for the splash, then 
 | +50 | Nightcrawlers, Aquadynamic Fish Lens | 6530, 6811 |
 | +25 | Shiny Bauble | 6529 |
 
-**Show lure timer** displays the next lure or the pole's remaining temporary enchant time below screen center. During the final 30 seconds, the countdown turns amber and a line beneath it shrinks as time runs out. **Low lure warning** sends one chat message at three or fewer and another at zero. Stock counts all six supported types in best mode or only your selected type, including items temporarily unavailable. Restocking above three resets the warning. Both controls can be turned off independently. The indicator and warnings require Auto-apply lures and an equipped pole.
+**Show lure timer** displays the next lure or the pole's remaining temporary enchant time below screen center. The timer sits closer to the center on short screens to leave room for the default General chat header. During the final 30 seconds, the countdown turns amber and a line beneath it shrinks as time runs out. **Low lure warning** sends one chat message at three or fewer and another at zero. Stock counts all six supported types in best mode or only your selected type, including items temporarily unavailable. Restocking above three resets the warning. Both controls can be turned off independently. The indicator and warnings require Auto-apply lures and an equipped pole.
 
 If you see a replacement prompt, cancel it and check `/sunder fish status`. Sunder never clicks confirmation dialogs. Use `/sunder fish lure off` to continue fishing manually. Existing lures stay on the pole.
 
@@ -89,7 +91,7 @@ The dedicated `SunderFishingFrame` owns temporary overrides. Out of combat, `Set
 
 The primary check is `C_PaperDollInfo.GetTemporaryEnchantmentInfo(16)`, with weapon-enchant API fallbacks. A missing inspection API leaves casting available. The one-second timer uses native milliseconds and rechecks the slot at expiry. Combat, mode exit and pole removal stop the timer. Bag, enchant and inventory events refresh the selection without using an item. Only the keypress can apply it.
 
-**Ordinary Lua cannot clear protected bindings from PLAYER_REGEN_DISABLED after lockdown starts.** Instead, an out-of-combat-installed `SecureHandlerStateTemplate` driver uses `[combat]` and restricted `self:ClearBindings()` on that same owner. This is supported by the [Forever exported restricted-frame implementation](https://github.com/reckhou/WoWBlzCode/blob/main/Forever/BlizzardInterfaceCode/Interface/AddOns/Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua). The insecure combat event only updates status. Configuration, secure attributes and normal override mutations defer until combat ends; the latest requested mode then resumes. There is no unbounded deferred-task queue. Module disable during combat retains one regeneration cleanup listener.
+**Ordinary Lua cannot clear protected bindings from PLAYER_REGEN_DISABLED after lockdown starts.** Instead, an out-of-combat-installed `SecureHandlerStateTemplate` driver uses `[combat]` and restricted `self:ClearBindings()` on that same owner. This is supported by the [Forever exported restricted-frame implementation](https://github.com/reckhou/WoWBlzCode/blob/main/Forever/BlizzardInterfaceCode/Interface/AddOns/Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua). The combat event updates status and stops the lure display. Configuration, secure attributes and normal override mutations defer until combat ends. The latest requested mode then resumes. There is no unbounded deferred-task queue. Module disable during combat retains one regeneration cleanup listener. Logout cancels the lure timer, hides the display and removes all Fishing event listeners, even if AceDB has already removed the profile defaults.
 
 The [Forever secure action implementation](https://github.com/reckhou/WoWBlzCode/blob/main/Forever/BlizzardInterfaceCode/Interface/AddOns/Blizzard_FrameXML/SecureTemplates.lua) supports `useOnKeyDown`; Sunder registers both key edges and uses the native preference to execute one action per press. Physical key delivery and the combat state driver still require native validation.
 

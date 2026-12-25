@@ -114,10 +114,13 @@ function Launcher:OnEnable()
       Core:GetModule("Config"):OpenSettings()
     end
   end)
+  local function hideTooltip()
+    Core.Components.WindowManager:HideOwnedTooltip(button)
+  end
   button:SetScript("OnDragStart", function ()
     if button:GetParent() ~= Minimap then return end
     self.suppressClick = true
-    GameTooltip:Hide()
+    hideTooltip()
     button:SetScript("OnUpdate", function ()
       if not IsMouseButtonDown("LeftButton") then button:GetScript("OnDragStop")(); return end
       local cx, cy = Minimap:GetCenter()
@@ -132,17 +135,23 @@ function Launcher:OnEnable()
     -- Dragging should not open settings; clear suppression after this mouse event.
     C_Timer.After(0, function () self.suppressClick = nil end)
   end)
-  button:SetScript("OnHide", function () button:SetScript("OnUpdate", nil) end)
+  button:SetScript("OnHide", function ()
+    button:SetScript("OnUpdate", nil)
+    hideTooltip()
+  end)
   button:SetScript("OnShow", function () self:UpdatePosition() end)
   button:SetScript("OnEnter", function ()
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     GameTooltip:AddLine(Core.DisplayName, 1, 0.82, 0)
     GameTooltip:AddLine(L("Left-click: settings"), 1, 1, 1)
-    GameTooltip:AddLine(L("Shift-left-click: Whispers window"), 1, 1, 1)
+    local canOpenWhispers = not Core:GetModule("Config"):CommandAction("messages").unavailable()
+    if canOpenWhispers then
+      GameTooltip:AddLine(L("Shift-left-click: Whispers window"), 1, 1, 1)
+    end
     GameTooltip:AddLine(L("Control-left-click: Guild Chat room"), 1, 1, 1)
     GameTooltip:AddLine(L("Right-click: Sunder menu"), 1, 1, 1)
     GameTooltip:AddLine(L("Drag: move this button"), 0.7, 0.7, 0.7)
-    local whispers = Core:GetModule("Whispers", true)
+    local whispers = canOpenWhispers and Core:GetModule("Whispers", true)
     if whispers and whispers.ready then
       local unread = 0
       for _, record in pairs(whispers.records or {}) do unread = unread + record.unread end
@@ -150,7 +159,7 @@ function Launcher:OnEnable()
     end
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end)
-  button:SetScript("OnLeave", function () GameTooltip:Hide() end)
+  button:SetScript("OnLeave", hideTooltip)
   Minimap:HookScript("OnSizeChanged", function () self:UpdatePosition() end)
   self:UpdatePosition()
   self:SetHidden(Core.db.global.minimap.hide)

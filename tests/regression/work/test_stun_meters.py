@@ -171,6 +171,11 @@ config.categories.stun, config.spells["408"] = nil, nil
 -- cannot move the stack or interfere with a separate preview.
 local display, plates = options.display.args, options.nameplates.args
 config.opacity = .96
+for _, page in ipairs({display, plates}) do
+  for key, option in pairs(page) do
+    if option.type=="range" then assert(option.width=="full", "Give slider endpoints a separate row for "..key) end
+  end
+end
 local opacity = display.opacity
 local steps = (opacity.get({"opacity"}) - opacity.min) / opacity.step
 assert(math.abs(steps - math.floor(steps + .5)) < .001, "cannot select the default 96% opacity")

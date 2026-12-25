@@ -2,6 +2,13 @@
 
 ## Whole-interface checks
 
+Use the [interaction matrix](INTERFACE_REVIEW.md#interaction-and-legibility) for visual cases. These roots cover the December 25 changes.
+
+- `chat_spacing097`, `archive`, `message_search`, `guild_overview` and `party_chat` exercise selection, record replacement during a press, scoped tooltips, member cards and one-line group summaries. The search view cases live in `archive`.
+- `chat_input`, `fonts`, `trade_view` and `trade_arrival` cover link ownership, unreadable values, changed width or text, the Combat Log filter bar and a steady arrival's single expiry. Check native selections after a button or menu click without moving the pointer. At 280 units the short caption fits, the longer one has an ellipsis, and the complete native text survives click and resize. Apply a temporary unit filter. Test both Reset and Revert with the original filter visible and with it on the additional menu.
+- `settings094`, `sunder_platform`, `entry_points` and `group_access` cover pooled Home controls, disabled features, the minimap and name entry. Test the actual Ace release order, including hide before recycling. Check one-line titles, clipped labels, help text, item links and tooltips owned by a different button.
+- `auctions`, `auction_refresh`, `auction_trades`, `fishing`, `item_clicks093`, `nameplates`, `stun_meters` and `stun_meters_view` cover return after resort, quote controls, teardown after defaults disappear, missing prerequisites and compact views.
+
 - `trade_channel`, `trade_room` and `trade_view` cover a regional line with ID zero, an official ID, unknown metadata, conflicting names and slots, duplicate filter delivery, privacy failures and routing with the board closed, open or mirrored. Check background offers, changed prices, repeats, chatter, self, unreadable identity, watch and count together, expiry, hiding, eviction and reopening.
 - `global_appearance` and `party_chat` exercise cold, dimmed Party and Trade, visible versus hidden tabs, narrower padding, native reordering, one hidden entry and live unread counts in the picker. Compare both sides of a width threshold without changing the order or font.
 - `guild_chat`, `guild_return` and `guild_overview` exercise an emptied slot, notice-only save, repeated resets during replay, same-second arrivals, logout and opt-out. Inspect the restored text as well as membership. Check long guild names and hover on real labels in both styles.

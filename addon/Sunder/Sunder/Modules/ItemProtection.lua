@@ -650,8 +650,14 @@ Core:RegisterFeature("itemProtection",{name="Item Protection",order=30,resetOpti
   end
   local function inReview() return reviewing and not noAttention() end
   return {type="group",args={
-    overview={type="description",order=1,fontSize="medium",arg="liveDescription",name=protectionSummary},
-    enabled={type="toggle",name="Enable item protection",order=2,disabled=function()return InCombatLockdown() end,
+    overview={type="description",order=1,fontSize="medium",arg="liveDescription",name=protectionSummary,
+      hidden=function() return not P:Available() and not next(P:Records()) end},
+    enabled={type="toggle",order=2,width="full",disabled=function()return InCombatLockdown() end,
+      name=function()
+        local label=L("Enable item protection")
+        if not P:Available() then return label.." ("..L("Unavailable")..")" end
+        return label
+      end,
       get=function()return cfg().enabled end,set=function(_,value)
         if InCombatLockdown() then P:Notify(L("Change item protection after combat."));return end
         cfg().enabled=value

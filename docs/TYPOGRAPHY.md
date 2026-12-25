@@ -8,10 +8,14 @@ Under **Typography**, **Match chat** follows the font or size your messages actu
 
 | Text | Font | Size |
 | --- | --- | --- |
-| Chat window titles | **Title bar font** | **Title size** (8–18) |
+| Chat window titles and Combat Log filters | **Title bar font** | **Title size** (8–18) |
 | Names in Whispers, custom groups, Guild and Party/Raid | **Member list font** | **Member size** (8–32) |
 
 In Guild, Party, Raid and Whispers lists, an ellipsis means the name has been shortened to fit. Hover over the row to read the full name.
+
+The active Combat Log filter has a thin accent when the selection indicator is enabled. The filter keeps the same typeface, size and position during hover, click and selection. A shortened caption reveals the full text on hover. If WoW moves the active filter to **Additional Filters**, look for its name beside the three dots.
+
+A Guild member card uses the member font for the name. The heading adds up to two units at sizes below 18 and keeps larger choices intact.
 
 Hover over a clipped settings choice to read its full value. This also works for long profile names and custom font names.
 

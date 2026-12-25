@@ -133,6 +133,19 @@ local function setCombatLogHighlightColor(fontObject)
   setTextColor(fontObject, Core:GetThemeColor("tabHighlightTextColor") or Constants.COLORS.apache)
 end
 
+-- Native filter buttons swap font objects on selection and hover. Only
+-- their color should change, even when a legacy dock size was saved.
+local titleFonts = {
+  "SunderWindowTitleFont", "SunderCombatLogNormalFont",
+  "SunderCombatLogHighlightFont", "SunderCombatLogActiveFont",
+}
+local function refreshTitleFonts(fonts)
+  local size = Core.Components.WindowManager:WindowTitleSize()
+  for _, name in ipairs(titleFonts) do
+    setFont(fonts[name], size, "windowTitleFont")
+  end
+end
+
 function Fonts:OnInitialize()
   self.fonts = {}
 end
@@ -152,25 +165,14 @@ function Fonts:OnEnable()
   setJustify(self.fonts.SunderChatDockFont)
   setSpacing(self.fonts.SunderChatDockFont, 3)
 
-  self.fonts.SunderWindowTitleFont = createChatFont("SunderWindowTitleFont")
-  setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:WindowTitleSize(), "windowTitleFont")
-  setJustify(self.fonts.SunderWindowTitleFont)
-
-  -- Combat Log filter buttons
-  self.fonts.SunderCombatLogNormalFont = createChatFont("SunderCombatLogNormalFont")
-  setFont(self.fonts.SunderCombatLogNormalFont, Core.db.profile.tabFontSize, "tabFont")
+  for _, name in ipairs(titleFonts) do
+    self.fonts[name] = createChatFont(name)
+  end
+  refreshTitleFonts(self.fonts)
+  for _, name in ipairs(titleFonts) do setJustify(self.fonts[name]) end
   setTextColor(self.fonts.SunderCombatLogNormalFont, Core:GetThemeColor("tabTextColor"))
-  setJustify(self.fonts.SunderCombatLogNormalFont)
-
-  self.fonts.SunderCombatLogHighlightFont = createChatFont("SunderCombatLogHighlightFont")
-  setFont(self.fonts.SunderCombatLogHighlightFont, Core.db.profile.tabFontSize, "tabFont")
   setCombatLogHighlightColor(self.fonts.SunderCombatLogHighlightFont)
-  setJustify(self.fonts.SunderCombatLogHighlightFont)
-
-  self.fonts.SunderCombatLogActiveFont = createChatFont("SunderCombatLogActiveFont")
-  setFont(self.fonts.SunderCombatLogActiveFont, Core.db.profile.tabFontSize, "tabFont")
   setCombatLogHighlightColor(self.fonts.SunderCombatLogActiveFont)
-  setJustify(self.fonts.SunderCombatLogActiveFont)
 
   -- SunderEditBoxFont
   self.fonts.SunderEditBoxFont = createChatFont("SunderEditBoxFont")
@@ -181,7 +183,7 @@ function Fonts:OnEnable()
   Core:Subscribe(UPDATE_CONFIG, function (key)
     if key == "font" or key == "messageFontSize" then
       setFont(self.fonts.SunderMessageFont, Core.db.profile.messageFontSize, "messageFont")
-      setFont(self.fonts.SunderWindowTitleFont, Core.Components.WindowManager:WindowTitleSize(), "windowTitleFont")
+      refreshTitleFonts(self.fonts)
     end
     if key == "font" then self:RefreshTypography() end
 
@@ -194,9 +196,6 @@ function Fonts:OnEnable()
 
     if key == "font" or key == "tabFontSize" then
       setFont(self.fonts.SunderChatDockFont, Core.db.profile.tabFontSize, "tabFont")
-      setFont(self.fonts.SunderCombatLogNormalFont, Core.db.profile.tabFontSize, "tabFont")
-      setFont(self.fonts.SunderCombatLogHighlightFont, Core.db.profile.tabFontSize, "tabFont")
-      setFont(self.fonts.SunderCombatLogActiveFont, Core.db.profile.tabFontSize, "tabFont")
     end
 
     if key == "tabTextColor" then
@@ -205,9 +204,6 @@ function Fonts:OnEnable()
 
     if key == "tabHighlightTextColor" then
       setCombatLogHighlightColor(self.fonts.SunderCombatLogActiveFont)
-    end
-
-    if key == "tabHighlightTextColor" then
       setCombatLogHighlightColor(self.fonts.SunderCombatLogHighlightFont)
     end
 

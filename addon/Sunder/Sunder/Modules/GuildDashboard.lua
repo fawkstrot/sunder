@@ -864,7 +864,7 @@ function G:RenderGuildDashboardRows()
     row.spec=spec;row:ClearAllPoints();row:SetPoint("TOPLEFT",spec.x or 0,-spec.top);row:SetSize(width,spec.height)
     row.star:Hide();row.fill:SetColorTexture(0,0,0,0)
     row.bar:Hide();row.track:Hide();row.sub:Hide();row.sub:SetAlpha(1);row.sub:SetTextColor(.6,.67,.73)
-    row.rule:SetShown(spec.kind=="member" and not spec.section);row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetColorTexture(.65,.7,.75,.06)
+    row.rule:SetShown(spec.kind=="member");row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT");row.rule:SetPoint("BOTTOMRIGHT");row.rule:SetColorTexture(.65,.7,.75,.06)
     if spec.kind~="stats" then for _,b in ipairs(row.stats)do b:Hide()end end
     for _,label in ipairs(row.labels)do label:Hide();label:ClearAllPoints();label:SetWordWrap(false);label:SetJustifyH("LEFT");label:SetJustifyV("TOP");label:SetTextColor(.72,.76,.81);self:StyleGuildText(label);label:SetAlpha(1)end
     local first=row.labels[1]

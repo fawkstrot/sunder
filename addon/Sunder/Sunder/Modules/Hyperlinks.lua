@@ -16,7 +16,6 @@ local BattlePetToolTip_ShowLink = BattlePetToolTip_ShowLink
 local BattlePetTooltip = BattlePetTooltip
 local GameTooltip = GameTooltip
 local ShowUIPanel = ShowUIPanel
-local UIParent = UIParent
 local strsplit = strsplit
 -- luacheck: pop
 
@@ -123,9 +122,97 @@ function Hyperlinks:ModifyLinkMenus()
 end
 
 function Hyperlinks:OnInitialize()
-  self.state = {
-    showingTooltip = nil
-  }
+  self.state = {}
+end
+
+local function readable(value)
+  return (not _G.canaccessvalue or _G.canaccessvalue(value))
+    and (not _G.issecretvalue or not _G.issecretvalue(value))
+end
+
+local function publicString(value)
+  return readable(value) and type(value) == "string"
+end
+
+function Hyperlinks:HideLinkHint(row, link)
+  local state = self.state
+  if not row or state.row ~= row or not readable(link) or link and row.hotLink ~= link then return end
+  local tooltip = state.tooltip
+  row.hotLink, state.row, state.tooltip, state.label = nil, nil, nil, nil
+  if row.linkLine then row.linkLine:Hide() end
+  -- The native pet panel also anchors through GameTooltip.
+  if tooltip and GameTooltip:IsOwned(row) then tooltip:Hide() end
+end
+
+-- Forever reports link bounds relative to a specific FontString. Never
+-- anchor into a different row or calculate with protected geometry.
+local function markLink(state, row, label, region, left, bottom, width)
+  if not label or not readable(region) or region ~= label
+    or not readable(left) or not readable(bottom) or not readable(width)
+    or type(left) ~= "number" or type(bottom) ~= "number" or type(width) ~= "number"
+    or left < 0 or bottom < 0 or width <= 0 then return end
+  local span = label:GetWidth()
+  if not readable(span) or not span or span <= left then return end
+  if not row.linkLine then
+    row.linkLine = row:CreateTexture(nil, "OVERLAY")
+    row.linkLine:SetColorTexture(1, .93, .76, .95)
+  end
+  local line = row.linkLine
+  line:ClearAllPoints()
+  line:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT", left, bottom)
+  line:SetSize(math.min(width, span - left), 1)
+  line:Show()
+  state.label, state.width = label, span
+  state.face, state.size, state.flags = label:GetFont()
+  return true
+end
+
+function Hyperlinks:RefreshLinkHint(row)
+  local state = self.state
+  if state.row ~= row or not state.label then return end
+  local face, size, flags = state.label:GetFont()
+  local span = state.label:GetWidth()
+  if not readable(span) or span ~= state.width or face ~= state.face or size ~= state.size or flags ~= state.flags then
+    self:HideLinkHint(row)
+  end
+end
+
+function Hyperlinks:ShowLinkHint(row, link, text, label, region, left, bottom, width)
+  if not row or not publicString(link) or not publicString(text) then return end
+  local kind = link:match("^([^:]+):")
+  local web = kind == "sunderweb"
+  if web then
+    if not Core:GetModule("TextProcessing"):WebAddressFromLink(link, text) then return end
+  elseif not linkTypes[kind] and kind ~= "player" and kind ~= "BNplayer" and kind ~= "channel" then
+    return
+  end
+
+  local state = self.state
+  if state.row then self:HideLinkHint(state.row) end
+  local marked = markLink(state, row, label, region, left, bottom, width)
+  local hint = Core.db.profile.mouseOverTooltips and (web or linkTypes[kind])
+  if not marked and not hint then return end
+  state.row, row.hotLink = row, link
+  if not hint then return true end
+  local tooltip = GameTooltip
+  if kind == "battlepet" then
+    if not BattlePetTooltip or not BattlePetToolTip_ShowLink then return end
+    GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
+    if not BattlePetToolTip_ShowLink(text) then return end
+    tooltip = BattlePetTooltip
+  else
+    if kind ~= "sunderweb" then ShowUIPanel(GameTooltip) end
+    GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
+    if kind == "sunderweb" then
+      GameTooltip:AddLine(L("Copy web address"), 1, 1, 1)
+    else
+      GameTooltip:SetHyperlink(link)
+    end
+    Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+    GameTooltip:Show()
+  end
+  state.tooltip = tooltip
+  return true
 end
 
 function Hyperlinks:NewsLink()
@@ -145,13 +232,14 @@ function Hyperlinks:OnEnable()
 
   Core:Subscribe(HYPERLINK_CLICK, function (payload)
     local link, text, button, chatFrame = unpack(payload)
-    local accessible = not _G.canaccessvalue or _G.canaccessvalue(link)
-    if accessible and type(link) == "string" and link:sub(1,10) == "sunderweb:" then
+    local accessible = publicString(link)
+    if accessible and link:sub(1,10) == "sunderweb:" then
+      if not publicString(text) then return end
       local address = Core:GetModule("TextProcessing"):WebAddressFromLink(link, text)
       if address and button == "LeftButton" then Core:GetModule("ChatCopy"):ShowWebAddress(address) end
       return
     end
-    if accessible and button == "RightButton" then
+    if accessible and button == "RightButton" and publicString(text) then
       local recipeID = tonumber(link:match("^enchant:(%d+)"))
       if recipeID and showRecipeMenu(recipeID, text) then return end
     end
@@ -170,36 +258,10 @@ function Hyperlinks:OnEnable()
   self:ModifyLinkMenus()
 
   Core:Subscribe(HYPERLINK_ENTER, function (payload)
-    local link, text = unpack(payload)
-    local t = string.match(link, "^(.-):")
-
-    if t == "sunderweb" then
-      if Core:GetModule("TextProcessing"):WebAddressFromLink(link, text) then
-        self.state.showingTooltip = GameTooltip
-        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
-        GameTooltip:AddLine(L("Copy web address"), 1, 1, 1)
-        Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
-        GameTooltip:Show()
-      end
-    elseif linkTypes[t] then
-      if t == "battlepet" then
-        self.state.showingTooltip = BattlePetTooltip
-        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
-        BattlePetToolTip_ShowLink(text)
-      else
-        self.state.showingTooltip = GameTooltip
-        ShowUIPanel(GameTooltip)
-        GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
-        GameTooltip:SetHyperlink(link)
-        Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
-      end
-    end
+    self:ShowLinkHint(payload[3], payload[1], payload[2], payload[3].text, payload[4], payload[5], payload[6], payload[7])
   end)
 
-  Core:Subscribe(HYPERLINK_LEAVE, function (link)
-    if self.state.showingTooltip then
-      self.state.showingTooltip:Hide()
-      self.state.showingTooltip = false
-    end
+  Core:Subscribe(HYPERLINK_LEAVE, function (payload)
+    self:HideLinkHint(payload[2], payload[1])
   end)
 end

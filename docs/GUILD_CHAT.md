@@ -35,7 +35,7 @@ Use the tabs to switch views. Guild Chat keeps receiving messages and holds your
 
 Click **Online**, **Offline** or **Members** to open the corresponding directory. Class bars show the proportion online in each class. Select a class to see where its members are online. Select a location to compare the number of players in each class there. Choose both in either order to open **Members** with the matching players. Click a selected row again to open just that group, or choose **Clear** to start over. A class with nobody online opens its full list immediately.
 
-Overview includes your rank when available. Choose **More** to read the full message of the day. Scroll down for the public description under **Guild information**. Click a recognized web address or Discord invite in the expanded message or description to select it for **Ctrl+C**. Sunder leaves your browser closed.
+Overview includes your rank when available. Choose **More** to read the full message of the day. Scroll down for the public description under **Guild information**. Point to a web address or Discord invite in the expanded message or description to see the link underlined when the client supplies its bounds. Click it to select the address for **Ctrl+C**. Sunder leaves your browser closed.
 
 ### Activity
 
@@ -60,7 +60,7 @@ These are differences between two rosters. A rename can look like a new member. 
 
 ### Member cards and alerts
 
-Cards show available level, class, status, zone, rank and public note. Opening one sends nothing. Use the star to change a favorite. For online members, choose **Whisper** to open a conversation or **Invite** to invite them after a membership and permission check. Closing the drawer or switching cards cancels any click still held on a member action.
+The member’s name leads the card in your [member list font](TYPOGRAPHY.md#titles-and-member-lists). Cards show available level, class, status, zone, rank and public note. Opening one sends nothing. Use the star to change a favorite. For online members, choose **Whisper** to open a conversation or **Invite** to invite them after a membership and permission check. Closing the drawer or switching cards cancels any click still held on a member action.
 
 For an offline member, choose **Notify when online**. Sunder checks the current roster entry and waits for a guild update confirming that character is online. You get one local message, even with the room closed. If WoW briefly loses the guild name, Sunder pauses the alert until it can confirm your guild. A brief return can go unnoticed between updates. No message goes to the member.
 

@@ -31,18 +31,18 @@ local function actionWidth(b)
   wm:LayoutTextActionLabel(b)
   return measure(b:GetFontString())+14
 end
-local function accentLink(parent,text,run)
+local function accentLink(parent,text,run,show)
   local b=CreateFrame("Button",nil,parent)
   b:SetNormalFontObject("SunderWindowTitleFont")
   b:SetText(L(text))
   if run then b:SetScript("OnClick",run) end
-  b:SetScript("OnEnter",function() b:GetFontString():SetTextColor(1,.94,.76) end)
-  b:SetScript("OnLeave",function() b:GetFontString():SetTextColor(.94,.74,.46) end)
+  wm:BindTextFeedback(b,b:GetFontString(),show)
   return b
 end
 local function linkWidth(b)
   local width=actionWidth(b)
   b:GetFontString():SetTextColor(.94,.74,.46)
+  wm:RefreshTextFeedback(b)
   return width
 end
 local function pitch(post,preview)
@@ -276,7 +276,7 @@ local function render(v)
     for _,row in ipairs(v.rows) do
       if row.arrivalID then
         elapsed=elapsed or {}
-        elapsed[row.arrivalID]=row.arrivalTime
+        elapsed[row.arrivalID]=T:TradeArrivalAge(row)
       end
     end
     for index=first,last do
@@ -286,6 +286,7 @@ local function render(v)
       local s,p=row.seller,row.post
       if r.post~=p then
         T:StopTradeArrival(r,true)
+        wm:ClearTextFeedback(r.compare)
         dismiss(r)
       end
       r.seller,r.post=s,p
@@ -456,15 +457,12 @@ local function controls(v)
     setSearch(v,"")
     change(v,"","all")
   end)
-  v.short=accentLink(v,"5m",function() if T.shortTradeAge then T:ToggleTradeAge() end end)
-  v.short:HookScript("OnEnter",function(b)
+  v.short=accentLink(v,"5m",function() if T.shortTradeAge then T:ToggleTradeAge() end end,function(b)
     GameTooltip:SetOwner(b,"ANCHOR_TOP")
     GameTooltip:AddLine(L("Showing the last 5 minutes. Click to show 15 minutes."),1,1,1,true)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
     GameTooltip:Show()
   end)
-  v.short:HookScript("OnLeave",dismiss)
-  v.short:SetScript("OnHide",dismiss)
   v.filters={}
   for _,entry in ipairs(scopes) do
     local scope=entry[1]
@@ -610,22 +608,40 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   return y+bar+5
 end
 
-local function activate(row,link,text,button)
-  if not readable(link) or not readable(text) or not readable(button) or button~="LeftButton" or
-    type(link)~="string" or type(text)~="string" or not row:IsVisible() or not valid(row.seller,row.post) then return end
-  local held=row.held
-  row.held=nil
-  if held~=nil and held~=row.post.id then return end
-  local display=row.pitch:GetText()
+local function detailLink(row,link,text)
+  if not readable(link) or not readable(text) or type(link)~="string" or type(text)~="string" or
+    not row:IsVisible() or not row:IsEnabled() or not valid(row.seller,row.post) then return end
   if link:sub(1,10)=="sunderweb:" then
     local url=Core:GetModule("TextProcessing"):WebAddressFromLink(link,text)
-    if url and display:find("|H"..link.."|h"..url.."|h",1,true) then Core:GetModule("ChatCopy"):ShowWebAddress(url) end
-  elseif SetItemRef and (link:match("^item:") or link:match("^spell:") or link:match("^enchant:")) then
+    if url and row.pitch:GetText():find("|H"..link.."|h"..url.."|h",1,true) then return url,true end
+  elseif link:match("^item:") or link:match("^spell:") or link:match("^enchant:") then
     -- Require a complete, unescaped link from this validated post.
     for payload,title in row.post.display:gsub("||",""):gmatch("|H([^|]+)|h(%[[^|]+%])|h") do
       local markup="|H"..payload.."|h"..title.."|h"
-      if payload==link and (text==title or text==markup) then SetItemRef(link,markup,button);return end
+      if payload==link and (text==title or text==markup) then return markup end
     end
+  end
+end
+
+local function activate(row,link,text,button)
+  if not readable(button) or button~="LeftButton" then return end
+  local held=row.held
+  row.held=nil
+  if held~=nil and (not row.post or held~=row.post.id) then return end
+  local target,web=detailLink(row,link,text)
+  if not target then return end
+  if web then Core:GetModule("ChatCopy"):ShowWebAddress(target)
+  elseif SetItemRef then SetItemRef(link,target,button) end
+end
+
+local function leaveLink(row,link)
+  if row.hotLink then Core:GetModule("Hyperlinks"):HideLinkHint(row,link) end
+end
+
+local function enterLink(row,link,text,...)
+  leaveLink(row)
+  if detailLink(row,link,text) then
+    Core:GetModule("Hyperlinks"):ShowLinkHint(row,link,text,row.pitch,...)
   end
 end
 
@@ -656,11 +672,21 @@ local function detailPost(v,i,p,width,y)
     if r.SetHyperlinksEnabled then
       r:SetHyperlinksEnabled(true)
       r:SetScript("OnHyperlinkClick",activate)
+      r:SetScript("OnHyperlinkEnter",enterLink)
+      r:SetScript("OnHyperlinkLeave",leaveLink)
+      r:HookScript("OnHide",function(row) leaveLink(row) end)
+      r:HookScript("OnDisable",leaveLink)
     end
+  end
+  if r.post~=p or r.pitch:GetWidth()~=width-4 then leaveLink(r) end
+  if r.post~=p then
+    wm:ClearTextFeedback(r)
+    for _,b in ipairs(r.items) do wm:ClearTextFeedback(b) end
   end
   r.seller,r.post=v.detail,p
   wm:ApplyMemberFont(r.meta,v.metaSize)
   font(r.pitch,v.size)
+  if r.hotLink then Core:GetModule("Hyperlinks"):RefreshLinkHint(r) end
   local top=v.metaSize+11
   box(r.meta,r,2,2,width-4,top-5)
   detailMeta(r)
@@ -679,13 +705,10 @@ local function detailPost(v,i,p,width,y)
       used=used+1
       local b=r.items[used]
       if not b then
-        b=accentLink(r,"Compare")
+        b=accentLink(r,"Compare",nil,compareHint)
         r.items[used]=b
         b.watch=watchButton(r)
         guard(b,r,function()compare(v,b.item)end,true)
-        b:HookScript("OnEnter",compareHint)
-        b:HookScript("OnLeave",dismiss)
-        b:HookScript("OnHide",dismiss)
       end
       b.item,b.itemID=item,item.id
       local title=L("Compare %s",item.label)

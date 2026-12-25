@@ -1,3 +1,128 @@
+-- Blizzard's local quick-filter refresh can reset coordinates without calling
+-- the global hook. Exercise a real button and the active title-size setting.
+local function checkFilterFeedback(core, ui)
+    local size = core:GetModule("Config").options.args.chat.args.appearance.args.typography.args.windowTitleFontSize
+    local bar, originalSize, originalWidth = ui.combatLogBar, size.get(), ui.combatLogBar:GetWidth()
+    local first, second = CombatLogQuickButtonFrameButton1, CombatLogQuickButtonFrameButton2
+    local filters = Blizzard_CombatLog_Filters
+    local secondary = filters.filters[second:GetID()]
+    local name, previous = secondary.name, Blizzard_CombatLog_PreviousSettings
+    local from = filters.currentFilter == first:GetID() and first or second
+    local target = from == first and second or first
+    local ok, failure = pcall(function()
+        for _, height in ipairs({12, 18}) do
+            size.set(nil, height)
+            assertTrue(target:IsVisible() and from:IsVisible())
+            local x, width = target:GetLeft(), target:GetWidth()
+            local function check()
+                local _, actual = target:GetFontString():GetFont()
+                assertEquals(height, actual)
+                assertTrue(math.abs(x-target:GetLeft()) < .01, "The target moved under the pointer")
+                assertTrue(math.abs(width-target:GetWidth()) < .01, "Filter width changed on click")
+            end
+            target:GetScript("OnEnter")(target)
+            check()
+            target:Click()
+            assertEquals(target:GetID(), filters.currentFilter)
+            check()
+            target:GetScript("OnLeave")(target)
+            check()
+            assertTrue(target:GetHighlightTexture() == target.sunderFilterLine)
+            assertTrue(target.sunderFilterLine:IsShown() and not from.sunderFilterLine:IsShown())
+            from:Click()
+            assertEquals(from:GetID(), filters.currentFilter)
+            -- The Additional filters menu and native chat OnShow call the
+            -- selector directly, skipping every visible button script.
+            Blizzard_CombatLog_QuickButton_OnClick(target:GetID())
+            assertEquals(target:GetID(), filters.currentFilter)
+            check()
+            Blizzard_CombatLog_QuickButton_OnClick(from:GetID())
+            check()
+            -- A detached or fading parent can reveal the quick bar without
+            -- calling the frame's Show method directly.
+            ui.dock:QuickHide()
+            ui.dock:QuickShow()
+            check()
+        end
+        local original = second:GetText()
+        bar:SetWidth(280)
+        bar:StyleButtons()
+        local compact = second.sunderShortTitle
+        assertTrue(first:GetFontString():IsShown() and not first.sunderClipped)
+        assertTrue(compact and compact:IsShown() and not second:GetFontString():IsShown())
+        assertTrue(compact:GetText():sub(-3) == "…" and compact:GetUnboundedStringWidth() <= compact:GetWidth())
+        assertEquals(original, second:GetText())
+        second:Click()
+        assertTrue(compact:IsShown() and not second:GetFontString():IsShown())
+        assertEquals(original, second:GetText())
+        bar:SetWidth(185)
+        bar:StyleButtons()
+        target:GetScript("OnEnter")(target)
+        assertTrue(GameTooltip:IsVisible() and GameTooltip:IsOwned(target))
+        bar:SetWidth(originalWidth)
+        bar:StyleButtons()
+        assertFalse(GameTooltip:IsVisible() and GameTooltip:IsOwned(target))
+        assertTrue(second:GetFontString():IsShown() and not compact:IsShown())
+
+        -- Native overflow can hide the selected button when it measures the
+        -- updated title font. Only the menu is visible for that filter now.
+        bar:SetWidth(280)
+        -- Force native width overflow. Disabling the quick button removes
+        -- the filter without opening the native overflow menu on Forever.
+        secondary.name = string.rep(original .. " ", 12)
+        Blizzard_CombatLog_QuickButton_OnClick(second:GetID())
+        local menu = CombatLogQuickButtonFrame_CustomAdditionalFilterButton
+        assertTrue(menu:IsVisible() and not second:IsVisible())
+        assertTrue(menu.sunderDots and #menu.sunderDots == 3)
+        assertTrue(menu.sunderText:IsVisible() and menu.sunderText:GetText() ~= "...")
+        assertTrue(menu.sunderText:GetUnboundedStringWidth() <= menu.sunderText:GetWidth())
+        assertTrue(menu.sunderFilterLine:IsVisible() and menu:GetLeft() >= first:GetRight() - .01)
+        local _, menuSize = menu.sunderText:GetFont()
+        assertEquals(18, menuSize)
+        assertEquals(secondary.name, menu.sunderCaption)
+        first:Click()
+        assertFalse(menu.sunderFilterLine:IsVisible())
+        assertFalse(menu.sunderText:IsVisible())
+        local found = false
+        for _, entry in ipairs(Blizzard_CombatLog_CreateFilterMenu()) do
+            if entry.text == secondary.name then
+                entry.func()
+                found = true
+                break
+            end
+        end
+        assertTrue(found and menu.sunderFilterLine:IsVisible() and menu.sunderText:IsVisible())
+        assertTrue(Blizzard_CombatLog_CurrentSettings == secondary)
+        local x = first:GetLeft()
+        Blizzard_CombatLog_UnitMenuClick("EVERYTHING", "Sample", "sample")
+        assertTrue(Blizzard_CombatLog_CurrentSettings.isTemp)
+        assertFalse(menu.sunderFilterLine:IsVisible())
+        assertFalse(menu.sunderText:IsVisible())
+        assertTrue(math.abs(first:GetLeft()-x) < .01)
+        Blizzard_CombatLog_UnitMenuClick("RESET", "Sample", "sample")
+        assertTrue(Blizzard_CombatLog_CurrentSettings == secondary)
+        assertTrue(menu.sunderText:IsVisible() and menu.sunderFilterLine:IsVisible())
+        first:Click()
+        Blizzard_CombatLog_UnitMenuClick("EVERYTHING", "Sample", "sample")
+        assertFalse(first.sunderFilterLine:IsVisible())
+        Blizzard_CombatLog_UnitMenuClick("RESET", "Sample", "sample")
+        assertTrue(first.sunderFilterLine:IsVisible())
+        Blizzard_CombatLog_UnitMenuClick("REVERT", "Sample", "sample")
+        assertTrue(Blizzard_CombatLog_CurrentSettings.isTemp)
+        assertFalse(first.sunderFilterLine:IsVisible())
+        Blizzard_CombatLog_UnitMenuClick("REVERT", "Sample", "sample")
+        assertTrue(first.sunderFilterLine:IsVisible())
+    end)
+    secondary.name = name
+    Blizzard_CombatLog_PreviousSettings = previous
+    Blizzard_CombatLog_Update_QuickButtons()
+    target:GetScript("OnLeave")(target)
+    bar:SetWidth(originalWidth)
+    if filters.currentFilter ~= from:GetID() then from:Click() end
+    size.set(nil, originalSize)
+    assert(ok, failure)
+end
+
 test("Hiding the selected Combat Log switches to General and hides the filter bar", function()
     local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
     local ui = core:GetModule("UIManager")
@@ -35,6 +160,7 @@ test("Hiding the selected Combat Log switches to General and hides the filter ba
         assertFalse(ChatFrame1Tab.selectionLine:IsShown())
         checkSelection(ChatFrame2Tab, ChatFrame1Tab)
         assertTrue(ui.combatLogBar:IsVisible())
+        checkFilterFeedback(core, ui)
 
         visible.set(nil, false)
         FCFDock_UpdateTabs(GENERAL_CHAT_DOCK, true)

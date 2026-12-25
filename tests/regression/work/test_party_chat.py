@@ -739,6 +739,71 @@ assert(Party.historyPanel.transcript.points.BOTTOMRIGHT.x==0 and Party.historyPa
 assert(Party.historyPanel:IsShown() and not Party.column:IsShown() and not Party:CanSend())
 assert(not Party.panel:IsShown() and not Party.conversationLabel:IsShown() and not Party.motdLabel:IsShown(),"live labels bleed through archive")
 assert(not Party.room.peopleDivider:IsShown(),"Party archive exposed a live roster divider")
+do
+ local row=Party.historyPanel.rows[1]
+ local manager=Core.Components.WindowManager
+ assert(select(2,row.detail:GetFont())==manager:MemberListSize(),"group names use a small detail font")
+ assert(row:GetHeight()>=manager:MemberListSize()+2*manager:BodyPadding()+select(2,row.name:GetFont())+4)
+ local original,selectHistory=Party.HistoryRecords,Party.SelectHistory
+ local records,chosen=Party:HistoryRecords()
+ local first=records[1]
+ function Party:HistoryRecords()return records end
+ function Party:SelectHistory(key)chosen=key end
+ local down=row:GetScript("OnMouseDown")
+ if down then down(row,"LeftButton") end
+ row:GetScript("OnEnter")(row)
+ records={{key="replacement",startedAt=first.startedAt,lines={},members={}}}
+ Party:RenderHistoryList()
+ row:GetScript("OnClick")(row)
+ assert(not chosen,"release selected a replacement group")
+ assert(not GameTooltip:IsOwned(row) or not GameTooltip:IsShown(),"group kept the previous roster hint")
+ row:GetScript("OnEnter")(row)
+ local priorAdd,updated=GameTooltip.AddLine
+ function GameTooltip:AddLine(value)if value:find("Additional member",1,true)then updated=true end end
+ records[1].members={{name="Additional member"}}
+ Party:RenderHistoryList()
+ assert(updated,"same group retained an outdated member hint")
+ local list=Party.historyPanel.list
+ local width,size,measure=list:GetWidth(),Core.db.profile.memberListFontSize,rawget(row.detail,"GetUnboundedStringWidth")
+ list:SetWidth(130)
+ function row.detail:GetUnboundedStringWidth()
+   local text=self:GetText():gsub("|cff%x%x%x%x%x%x",""):gsub("|r",""):gsub("…",".")
+   return #text*select(2,self:GetFont())*.56
+ end
+ records[1].members={{name="Tala Whiteriver",classFile="MAGE"},{name="Elowen Summersong"},{name="Roan Moorland"}}
+ local full
+ function GameTooltip:AddLine(value)if value:find("Roan Moorland",1,true)then full=true end end
+ for _,fontSize in ipairs({14,32})do
+   Core.db.profile.memberListFontSize=fontSize
+   Party:RenderHistoryList()
+   assert(row.detail:GetUnboundedStringWidth()<=row.detail:GetWidth() and row.detail:GetText():find("…",1,true),"archive names overrun the next date")
+   assert(not row.detail.wrap and row.detail:GetHeight()<=row:GetHeight()+row.detail.points.TOPLEFT.y)
+   assert(row.detail:GetWidth()+row.detail.points.TOPLEFT.x<=130-manager:ScrollRightInset(manager:BodyPadding()))
+ end
+ assert(full,"short preview lost the full roster hint")
+ GameTooltip.AddLine=priorAdd
+ row.detail.GetUnboundedStringWidth=measure
+ Core.db.profile.memberListFontSize=size
+ list:SetWidth(width)
+ GameTooltip:SetOwner(UIParent,"ANCHOR_RIGHT");GameTooltip:Show()
+ row:GetScript("OnLeave")(row)
+ assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown(),"group dismissed another control's hint")
+ GameTooltip:Hide()
+ row:GetScript("OnMouseDown")(row,"LeftButton")
+ records={}
+ Party:RenderHistoryList()
+ assert(not row.key and not row.record and not row:IsShown())
+ records={first}
+ Party:RenderHistoryList()
+ row:GetScript("OnClick")(row)
+ assert(not chosen,"refilled group inherited an old press")
+ row:GetScript("OnMouseDown")(row,"LeftButton")
+ Party:RenderHistoryList()
+ row:GetScript("OnClick")(row)
+ assert(chosen==first.key,"layout lost the current group press")
+ Party.HistoryRecords,Party.SelectHistory=original,selectHistory
+ Party:RenderHistoryList()
+end
 assert(Party.historyPanel.transcript.lines and #Party.historyPanel.transcript.lines==1)
 local show=Party.panel:GetScript("OnShow")
 Party.panel:SetScript("OnShow",function()error("archive refresh flashed live roster and rescheduled work")end)
@@ -1173,7 +1238,11 @@ local record={key="self-filter",startedAt=1000,lines={{"Local Hero: retained mes
  {name="Companion",guid="CompanionGUID",classFile="MAGE"},
 }}
 Core.db.char.partyRoomArchive={record}
-Party:EnsureHistory();Party:SelectHistory(record.key)
+Party:EnsureHistory()
+-- Exercise both complete names in the preview. The narrow fixture above checks truncation.
+local previousWidth=Party.historyPanel.list:GetWidth()
+Party.historyPanel.list:SetWidth(800)
+Party:SelectHistory(record.key)
 local function verify()
  local detail=Party.historyPanel.details:GetText()
  local preview=Party.historyPanel.rows[1].detail:GetText()
@@ -1195,6 +1264,7 @@ record.members={{name="Former Self",guid="LocalGUID"}}
 Party:SelectHistory(record.key)
 assert(Party.historyPanel.details:GetText():find("No other members recorded.",1,true))
 assert(Party.historyPanel.rows[1].detail:GetText()=="1 messages")
+Party.historyPanel.list:SetWidth(previousWidth)
 Core.db.char.partyRoomArchive=saved;GetRealmName=realm
 """)
 print("Archive self filtering passed: both member summaries, refresh/reselect, tooltip, GUID rename, legacy realm-aware names, self-only state and unchanged saved roster/messages.")

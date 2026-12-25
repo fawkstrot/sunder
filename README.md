@@ -8,6 +8,8 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted and its default Files view hides Alpha builds. Other clients still require testing.
 
+The [Unreleased notes](addon/Sunder/CHANGELOG.md#unreleased) cover ongoing work on chat feedback, settings and auction navigation.
+
 ## [What’s new in Alpha 8](addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25)
 
 **Trade counts offers while you read another room.** A new offer and a price change count separately. Reposts, chatter and your own ads stay quiet. Open `/sunder trade` to move accepted posts out of General, including regional Trade when WoW confirms the channel. Close Trade to see new posts in General again.

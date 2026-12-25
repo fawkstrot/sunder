@@ -176,6 +176,6 @@ Search ignores case. Enter several words to match all of them, or use quotes aro
 
 All history also recognizes matching journal and archived room entries when one wraps the sender in brackets or uses the native whisper prefix. Matching uses the precise receipt time, message body and channel or whisper direction, with sender or peer identity. Each journal entry accounts for one archive occurrence. Genuine repeats remain searchable. This comparison runs when searching existing history and leaves saved transcripts intact.
 
-Use the arrows to browse pages without restarting the search. The search window uses Sunder's shared surface, movement, resize grip and scrollbar. It cancels old searches when the query, scope or window changes.
+Use the arrows to browse pages without restarting the search. Hover over a result to see its source and how to copy it. A held click cannot copy a different result after the list changes. The search window uses Sunder's shared surface, movement, resize grip and scrollbar. It cancels old searches when the query, scope or window changes.
 
 If switching, copying, resetting or importing a profile changes which phrases you hide, Sunder runs the query again from page one. An untouched message copy closes so it no longer shows old results. Edited copies, selected names and web addresses stay open.

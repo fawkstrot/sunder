@@ -60,8 +60,9 @@ end)
 test("A rendered web link opens the copy box with its full address and leaves the draft intact", function()
     withTranscript(function(renderer)
         local input, address = ChatFrame1EditBox, "https://example.org/guide?room=party"
-        local draft = input:GetText()
+        local draft, hints = input:GetText(), core.db.profile.mouseOverTooltips
         local ok, failure = pcall(function()
+            core.db.profile.mouseOverTooltips = false
             input:SetText("Unsent link draft")
             renderer.state.demo = nil
             renderer:AddMessage(ChatFrame1, "Read " .. address .. ".", 1, 1, 1)
@@ -70,6 +71,13 @@ test("A rendered web link opens the copy box with its full address and leaves th
             local markup = row.sunderDisplayText
             local link, payload = markup:match("(|H(sunderweb:.-)|h.-|h)")
             assert(link, "Missing link in rendered message")
+            -- Simulate region-relative bounds for a link in a rendered line.
+            row:GetScript("OnHyperlinkEnter")(row, payload, link, row.text, 5, 1, 40, 14)
+            assertTrue(row.linkLine:IsVisible() and row.linkLine:GetWidth() == 40)
+            assertFalse(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
+            assertEquals("Unsent link draft", input:GetText())
+            row:GetScript("OnHyperlinkLeave")(row, payload)
+            assertFalse(row.linkLine:IsShown())
             row:GetScript("OnHyperlinkClick")(row, payload, link, "LeftButton")
             local box = copy.webBox.editbox
             assertTrue(box:IsVisible() and box:HasFocus())
@@ -80,6 +88,7 @@ test("A rendered web link opens the copy box with its full address and leaves th
             copy.webFrame:Hide()
             copy.webBox:SetText("")
         end
+        core.db.profile.mouseOverTooltips = hints
         input:SetText(draft)
         assert(ok, failure)
     end)

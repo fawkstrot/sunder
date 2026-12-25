@@ -38,7 +38,9 @@ function G:CreateGuildCaption()
   end)
   self.firstNewButton=first
   first:Hide()
-  first:SetScript("OnMouseDown",function(button)button.pressedReceipt=button.renderer:FirstNewReceipt()end)
+  first:HookScript("OnMouseDown",function(button,mouse)
+    if mouse=="LeftButton" and button.renderer then button.pressedReceipt=button.renderer:FirstNewReceipt()end
+  end)
   first:HookScript("OnHide",function(button)
     button.pressedReceipt=nil
     if not self.layingOut and caption:IsVisible() then self:FitGuildTitle()end

@@ -19,7 +19,8 @@ local function guildAddress(row,link,text)
   local label=row.guildWebLabel
   if not label or G.infoMode~="guild" or G.infoTab~="overview" or not row:IsVisible()
     or not G.currentGuild or G.currentGuild~=row.guildWebOwner then return end
-  if _G.canaccessvalue and (not canaccessvalue(link) or not canaccessvalue(text)) then return end
+  if _G.canaccessvalue and (not canaccessvalue(link) or not canaccessvalue(text))
+    or _G.issecretvalue and (issecretvalue(link) or issecretvalue(text)) then return end
   if type(link)~="string" or link:sub(1,10)~="sunderweb:" then return end
   local url=Core:GetModule("TextProcessing"):WebAddressFromLink(link,text)
   if url and (label:GetText() or ""):find("|H"..link.."|h"..url.."|h",1,true) then return url end
@@ -30,15 +31,12 @@ local function clickGuildLink(row,link,text,button)
   local url=guildAddress(row,link,text)
   if url then Core:GetModule("ChatCopy"):ShowWebAddress(url) end
 end
-local function enterGuildLink(row,link,text)
+local function enterGuildLink(row,link,text,...)
   if not guildAddress(row,link,text) then return end
-  GameTooltip:SetOwner(row,"ANCHOR_CURSOR")
-  GameTooltip:AddLine(L("Copy web address"),1,1,1)
-  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
-  GameTooltip:Show()
+  Core:GetModule("Hyperlinks"):ShowLinkHint(row,link,text,row.guildWebLabel,...)
 end
-local function leaveGuildLink(row)
-  if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+local function leaveGuildLink(row,link)
+  Core:GetModule("Hyperlinks"):HideLinkHint(row,link)
 end
 function G:BindGuildLinks(row,label,source)
   local text=source and self:GuildLinkText(source)
@@ -51,7 +49,12 @@ function G:BindGuildLinks(row,label,source)
     row:SetScript("OnHyperlinkLeave",leaveGuildLink)
   end
   if row.guildWebBound then
-    if not active and row.guildWebLabel then wm():HideOwnedTooltip(row) end
+    if row.guildWebLabel and (row.guildWebLabel~=label or row.guildWebText~=text or row.guildWebOwner~=self.currentGuild) then
+      leaveGuildLink(row)
+    elseif row.hotLink then
+      Core:GetModule("Hyperlinks"):RefreshLinkHint(row)
+    end
+    row.guildWebText=active and text or nil
     row:SetHyperlinksEnabled(not not active)
     row.guildWebLabel=active and label or nil
     row.guildWebOwner=active and self.currentGuild or nil
@@ -426,10 +429,12 @@ local function layoutMember(self,p,width,pad,size)
   p.close:SetShown(not back)
   local left=pad+(back and 26 or 0)
   local right=pad+(back and 0 or 26)
-  local nameHeight=math.max(22,wm():MemberListSize()+4)
+  local member=wm():MemberListSize()
+  local heading=math.max(member,math.min(18,member+2))
+  local nameHeight=math.max(22,heading+4)
   local detailHeight=wm():MemberDetailSize()+4
-  wm():ApplyMemberFont(p.title)
-  p.title:SetTextColor(.84,.87,.91)
+  wm():ApplyMemberFont(p.title,heading)
+  p.title:SetTextColor(.96,.91,.80)
   p.title:SetJustifyH("LEFT");p.title:SetWordWrap(false);p.title:Show()
   p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",left,-pad);p.title:SetPoint("TOPRIGHT",-right,-pad)
   p.title:SetHeight(nameHeight)

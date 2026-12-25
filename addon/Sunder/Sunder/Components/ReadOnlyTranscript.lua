@@ -37,6 +37,10 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
     updateDate()
   end
 
+  local function hideDetail(row)
+    manager:HideOwnedTooltip(row)
+  end
+
   local function appendRow(index, line, top)
     local tp = Core:GetModule("TextProcessing")
     local row = pool:Acquire()
@@ -69,7 +73,11 @@ function Core.Components.CreateReadOnlyTranscript(parent, source)
         end
         Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
       end)
-      row:SetScript("OnLeave",function()GameTooltip:Hide()end)
+      row:SetScript("OnLeave", hideDetail)
+      if not row.sunderDetailHideHook then
+        row:HookScript("OnHide", hideDetail)
+        row.sunderDetailHideHook = true
+      end
     end
     row:SetAlpha(1)
     row:Show()

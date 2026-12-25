@@ -102,6 +102,8 @@ a.person.set(nil,"ada vale-home")
 -- prompt cannot revoke either character, even after switching back.
 assert(a.remove.arg=="destructive" and a.remove.confirm and a.person.order<a.grants.order and a.resetInstances.order<a.remove.order)
 assert(a.remove.order<a.intro.order and a.intro.order<a.add.order)
+assert(a.intro.name:find("Tab",1,true) and a.intro.name:find("Enter",1,true)
+       and a.intro.name:find("no permissions",1,true), "Distinguish name completion from confirmation")
 local stale, returned={}, {}
 assert(a.remove.confirm(stale):find("Ada Vale-Home",1,true))
 a.remove.confirm(returned)

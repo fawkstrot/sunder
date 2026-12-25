@@ -48,9 +48,10 @@ local function selectOption(name, order, values, sorting, desc)
   }
 end
 
-local function range(name, order, min, max, step, desc)
+local function range(name, order, min, max, step, desc, relWidth)
   return {
     type = "range", name = name, order = order, min = min, max = max, step = step,
+    width = relWidth and "relative" or "full", relWidth = relWidth,
     desc = desc, get = get, set = set,
   }
 end
@@ -96,7 +97,7 @@ local function buildTrackingOptions()
       sort = selectOption("Bar order", 6, {
         expiration = "Next to expire", newest = "Newest first", ability = "Ability name",
       }, {"expiration", "newest", "ability"}, "With source colors, order applies within each source group."),
-      maxBars = range("Bars per group", 7, 1, 12, 1, "Each target or focus has its own stack. Source colors allow one group for your effects and one for other sources."),
+      maxBars = range("Bars per group", 7, 1, 12, 1, "Each target or focus has its own stack. Source colors allow one group for your effects and one for other sources.", .49),
       preview = {
         type = "execute", order = 2.1, disabled = inCombat,
         name = function() return Meters:IsPreviewing() and "Stop preview" or "Preview abilities" end,
@@ -154,7 +155,7 @@ local function buildDisplayOptions()
       showUnit = toggle("Target and focus labels", 15),
       showSource = toggle("Source labels", 16),
       showHeader = toggle("Show title in play", 17, "Show the title and settings shortcut with the live display."),
-      barStyle = selectOption("Bar style", 9.1, {framed = "Framed cast bar", compact = "Compact"}, {"framed", "compact"},
+      barStyle = selectOption("Bar style", 4.1, {framed = "Framed cast bar", compact = "Compact"}, {"framed", "compact"},
         "Choose a beveled cast-bar frame or the original flat bars."),
       showSpark = {
         type = "toggle", name = "Highlight the draining edge", order = 9.2,

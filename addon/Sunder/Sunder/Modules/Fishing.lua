@@ -203,7 +203,6 @@ local function handleEvent(self, event, unit)
     or event == "PLAYER_REGEN_ENABLED" or event == "GET_ITEM_INFO_RECEIVED"
     or event == "EQUIPMENT_SETS_CHANGED" or event == "EQUIPMENT_SWAP_FINISHED") then self:ScheduleFishingMacro() end
   if event == "LOOT_READY" then self:LootReady()
-  elseif event == "PLAYER_LOGOUT" then self:SetMode(false)
   elseif event == "PLAYER_REGEN_DISABLED" then
     self.applied = nil -- Secure state driver releases bindings, not this event.
     self:StopLure()
@@ -219,7 +218,28 @@ local function handleEvent(self, event, unit)
     if unit and unit:lower() == "actionbuttonusekeydown" then self:Refresh() end
   else self:Refresh() end
 end
+local function shutdown(self, logout)
+  self.disabled = true
+  self.wanted, self.pendingPole = false, nil
+  if InCombatLockdown() then
+    self.applied = nil
+    self:StopLure()
+  else
+    self:Refresh()
+  end
+  if self.events then
+    self.events:UnregisterAllEvents()
+    -- Keep one cleanup event if disabling during lockdown.
+    if not logout and InCombatLockdown() then
+      self.events:RegisterEvent("PLAYER_REGEN_ENABLED")
+      self.events:SetScript("OnEvent", function() self:Refresh(); self.events:UnregisterAllEvents() end)
+    end
+  end
+end
+
 function F:OnEvent(event, unit)
+  -- AceDB may already have stripped profile defaults. Skip options refresh.
+  if event == "PLAYER_LOGOUT" then return shutdown(self, true) end
   local action, wanted, pending, problem = self.applied, self.wanted, self.pendingPole, self.problem
   local lure, stock = self.lureText, self.lureStock
   handleEvent(self, event, unit)
@@ -227,7 +247,7 @@ function F:OnEvent(event, unit)
     or wanted ~= self.wanted or pending ~= self.pendingPole or problem ~= self.problem
     or (not action) ~= (not self.applied) then
     self:RefreshFishingOptions()
-  elseif action ~= self.applied or lure ~= self.lureText or stock ~= self.lureStock then
+  elseif event == "SPELLS_CHANGED" or action ~= self.applied or lure ~= self.lureText or stock ~= self.lureStock then
     self:RefreshFishingOptions(true)
   end
 end
@@ -252,22 +272,18 @@ function F:OnEnable()
   self:EquipmentChanged()
 end
 function F:OnDisable()
-  self.disabled = true; self:SetMode(false)
-  if self.events then
-    self.events:UnregisterAllEvents()
-    -- Keep one cleanup event if disabling during lockdown.
-    if InCombatLockdown() then
-      self.events:RegisterEvent("PLAYER_REGEN_ENABLED")
-      self.events:SetScript("OnEvent", function() self:Refresh(); self.events:UnregisterAllEvents() end)
-    end
-  end
+  shutdown(self, false)
 end
 local function keyStatus()
   local key = fishingKey(cfg().key)
   if not key then return L("Invalid fishing key.").." "..L(keyHelp) end
   if InCombatLockdown() then return L("Fishing pauses in combat. %s keeps its usual action.", key) end
   local problem = F.problem or F:Unavailable()
-  if problem then return problem end
+  if problem then
+    local state = F.wanted and L("Fishing requested. %s is inactive.", key)
+      or L("Fishing is off. %s keeps its usual action.", key)
+    return problem.." "..state
+  end
   if F.applied == "Interact" then return L("Press %s at the splash to reel in.", key) end
   if F.applied == "Apply lure" then return L("Press %s to apply a lure, then press again to cast.", key) end
   if F.applied == "Cast" then return L("Press %s to cast.", key) end
@@ -303,7 +319,7 @@ Core:RegisterFeature("fishing", {name="Fishing", order=40,
   casting={type="header",order=0,name="Casting and retrieval"},
   mode={type="toggle",name="Fishing mode",order=1,desc="Request fishing for this session. Your usual key returns in combat or when fishing is off.",
     get=function() return not not F.wanted end,set=function(_,v) F:SetMode(v); F:Notify(F:Status()) end},
-  status={type="description",order=2,arg="liveDescription",name=keyStatus},
+  status={type="description",order=0.5,arg="liveDescription",name=keyStatus},
   intro={type="description",order=3.5,name="Press once to cast and again at the splash. Your saved key bindings stay the same."},
   key={type="input",name="Fishing key",order=3,desc=keyHelp,get=function() return cfg().key end,
     validate=function(_,v) return fishingKey(v) and true or keyHelp end,

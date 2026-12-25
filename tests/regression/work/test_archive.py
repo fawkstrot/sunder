@@ -404,12 +404,19 @@ assert(widgets[2].type==Core.OptionMultiline,"copied messages should use the top
 assert(widgets[2].text:find("history line 500",1,true) and widgets[2].text:find("history line 471",1,true)
   and not widgets[2].text:find("history line 470",1,true),"copy page included another page")
 Core.Subscribe=subscribed
+firstRow:GetScript("OnEnter")(firstRow)
+assert(GameTooltip:IsOwned(firstRow) and GameTooltip:IsShown())
 firstRow:GetScript("OnMouseDown")(firstRow)
 local copiedPage=widgets[2].text
 view.next:GetScript("OnClick")();drain()
 assert(view.page==2 and view.results[1].text=="history line 470" and not view.previous.disabled)
 firstRow:GetScript("OnClick")(firstRow)
 assert(widgets[2].text==copiedPage,"recycled result copied a new message on release")
+assert(not GameTooltip:IsOwned(firstRow) or not GameTooltip:IsShown(),"replaced result kept its hint")
+GameTooltip:SetOwner(UIParent,"ANCHOR_CURSOR");GameTooltip:Show()
+firstRow:GetScript("OnLeave")(firstRow)
+assert(GameTooltip:IsOwned(UIParent) and GameTooltip:IsShown(),"result dismissed another tooltip")
+GameTooltip:Hide()
 local function typeQuery(query)
   view.input:SetText(query);view.input:GetScript("OnTextChanged")(view.input)
 end
@@ -420,7 +427,12 @@ local pageResults=view.results
 local action=view.rows[3].showContext
 assert(action.points.BOTTOMRIGHT.y>=2 and action:GetHeight()>=24,"Show context spills across the next row")
 assert(action.arrow and action.arrow.points.RIGHT and action:GetFontString().points.BOTTOMRIGHT.x<=-16)
+firstRow:GetScript("OnEnter")(firstRow)
+firstRow:GetScript("OnMouseDown")(firstRow)
+local other=view.rows[2].showContext
+other:GetScript("OnMouseDown")(other)
 action:GetScript("OnMouseDown")(action);action:GetScript("OnClick")(action)
+assert(not GameTooltip:IsOwned(firstRow) or not GameTooltip:IsShown(),"context retained old result hint")
 assert(view.back:IsShown() and not view.field:IsShown() and not view.next:IsShown())
 assert(view.back.arrow and view.back.arrow.points.LEFT and view.back:GetFontString().points.TOPLEFT.x>=16)
 assert(#view.results==5 and view.results[3].selected and view.results[3].text=="history line 468")
@@ -428,6 +440,9 @@ assert(not action:IsShown() and view.rows[3].accent:IsShown() and not view.rows[
 view.back:GetScript("OnClick")()
 assert(view.input:GetText()=="history" and view.page==2 and view.results==pageResults
   and view.scroll:GetVerticalScroll()==81 and action:IsShown() and not view.rows[3].accent:IsShown())
+firstRow:GetScript("OnClick")(firstRow)
+other:GetScript("OnClick")(other)
+assert(widgets[2].text==copiedPage and not view.returnPage,"return revived a stale copy or context press")
 entry.lines={}
 action:GetScript("OnMouseDown")(action);action:GetScript("OnClick")(action)
 assert(view.back:IsShown() and view.empty:IsShown() and #view.results==0)
@@ -563,7 +578,10 @@ do
  searchUpdate("messageFontSize")
  GameTooltip.AddLine=add
 end
+button:GetScript("OnMouseDown")(button,"LeftButton")
+assert(button.pressed and button.hovered,"scope missed the shared pressed state")
 button:Hide()
+assert(not button.pressed)
 assert(not button.hovered)
 -- A larger independent Whispers font can need more width than the native tabs.
 local whisperTab=cfg.tabFontSize

@@ -153,9 +153,59 @@ local function rowText(title, result, book, time, shared, waiting)
   return detail and line .. "\n" .. detail or line
 end
 
+-- Keep the same AceGUI controls and quote guards as the two sections trade places.
+local function showDetails(self, view, row)
+  if self.watchView ~= view then return end
+  local list = view.content
+  if row then
+    self.manualWatchItemID = row.itemID
+    view.returnInset = list.scrollframe:GetTop() - row.frame:GetTop()
+  end
+  local children = list.children
+  local last = #children
+  if row then
+    children[last - 1], children[last] = view.details, view.watchlist
+    if not view.back then
+      view.back = button(view.actions, Core:Localize("Back to results"), 155, function()
+        showDetails(self, view)
+      end)
+    end
+  else
+    children[last - 1], children[last] = view.watchlist, view.details
+    -- Back is the final action and only belongs to an explicit detail visit.
+    GUI:Release(table.remove(view.actions.children))
+    view.back = nil
+  end
+  self:RefreshView()
+  local value = 0
+  if not row then
+    local range = list.content:GetHeight() - list.scrollframe:GetHeight()
+    for _, result in ipairs(view.rows) do
+      if result.selected and range > 0 then
+        local offset = list.content:GetTop() - result.frame:GetTop() - (view.returnInset or 0)
+        value = math.max(0, math.min(1000, 1000 * offset / range))
+        break
+      end
+    end
+  end
+  list.scrollbar:SetValue(value)
+end
+
+-- The watchlist stays dark independently of tab colors. Mix only enough
+-- white into a dark foreground to keep its hue and lift the small glyphs.
+local function resultAccent()
+  local accent = Core:GetThemeColor("tabHighlightTextColor")
+  local r, g, b = accent.r, accent.g, accent.b
+  local luma = .2126 * r + .7152 * g + .0722 * b
+  if luma >= .64 then return r, g, b end
+  local lift = (.64 - luma) / (1 - luma)
+  return r + (1 - r) * lift, g + (1 - g) * lift, b + (1 - b) * lift
+end
+
 local function refreshRows(self, view, labels, order, scores, books, time, shared, waiting)
   local changed = #view.rows ~= #order
   if changed then
+    view.pressedRow = nil
     view.results:ReleaseChildren()
     view.rows = {}
     for index = 1, #order do
@@ -163,31 +213,67 @@ local function refreshRows(self, view, labels, order, scores, books, time, share
       styleLabel(row)
       row.sunderAuctionText = nil
       row.selected = nil
-      if row.SetHighlight and row.highlight and row.highlight.SetVertexColor then
-        row:SetHighlight("Interface\\Buttons\\WHITE8X8")
-        row.highlight:SetVertexColor(.8, .8, .8, .09)
+      row:SetImage("Interface\\AddOns\\Sunder\\Media\\Icons\\right.tga")
+      row:SetImageSize(12, 12)
+      -- AceGUI measures text against the image, then anchors both at the top.
+      -- Keep its measured width and height but center the cue independently.
+      local measure = row.OnWidthSet
+      row.OnWidthSet = function(widget, width)
+        measure(widget, width)
+        if width < 216 then return end
+        widget.image:ClearAllPoints()
+        widget.image:SetPoint("LEFT", widget.frame, "LEFT")
+        widget.label:ClearAllPoints()
+        widget.label:SetPoint("TOPLEFT", widget.frame, "TOPLEFT", 16, 0)
       end
-      row:SetCallback("OnClick", function(widget, _, mouseButton)
-        if mouseButton and mouseButton ~= "LeftButton" then return end
-        self.manualWatchItemID = widget.itemID
-        self:RefreshView()
-        if view.content.SetScroll then view.content:SetScroll(0) end
+      row:SetHighlight("Interface\\Buttons\\WHITE8X8")
+      row.highlight:SetVertexColor(.8, .8, .8, .09)
+      row:SetCallback("OnRelease", function(widget)
+        widget.OnWidthSet = measure
+        widget:SetImage(nil)
+        widget.image:SetVertexColor(1, 1, 1, 1)
+        widget.highlight:SetVertexColor(1, 1, 1, 1)
+        widget.itemID, widget.selected, widget.sunderAuctionText = nil, nil, nil
+      end)
+      -- InteractiveLabel fires OnClick on mouse-down. Only a matching release
+      -- inside the unchanged row can navigate. The pooled hook owns no view.
+      if not row.frame.sunderResultHook then
+        row.frame:HookScript("OnMouseUp", function(frame, key)
+          frame.obj:Fire("OnResultRelease", key)
+        end)
+        row.frame.sunderResultHook = true
+      end
+      row:SetCallback("OnClick", function(widget, _, key)
+        view.pressedRow = key == "LeftButton" and widget or nil
+      end)
+      row:SetCallback("OnLeave", function(widget)
+        if view.pressedRow == widget then view.pressedRow = nil end
+      end)
+      row:SetCallback("OnResultRelease", function(widget, _, key)
+        local pressed = view.pressedRow
+        view.pressedRow = nil
+        if pressed == widget and key == "LeftButton" and widget.frame:IsMouseOver() then
+          showDetails(self, view, widget)
+        end
       end)
       view.rows[index] = row
       view.results:AddChild(row)
     end
   end
+  local r, g, b = resultAccent()
+  local tint = ("|cff%02x%02x%02x"):format(
+    math.floor(r * 255), math.floor(g * 255), math.floor(b * 255))
   for index, id in ipairs(order) do
     local row = view.rows[index]
+    if view.pressedRow == row and row.itemID ~= id then view.pressedRow = nil end
     row.itemID = id
     local selected = id == self.watchItemID
+    row.image:SetVertexColor(r, g, b)
     local text = rowText(labels[id], scores[id], books[id], time, shared, waiting)
     -- Keep selection understandable without color and across a live re-sort.
     if selected then
-      local accent = Core:GetThemeColor("tabHighlightTextColor")
-      text = ("|cff%02x%02x%02xSelected · %s|r"):format(
-        math.floor(accent.r * 255), math.floor(accent.g * 255), math.floor(accent.b * 255), text)
-      row:SetColor(accent.r, accent.g, accent.b)
+      text = tint .. "Selected · " .. text .. "|r"
+      row:SetColor(r, g, b)
     else
       -- Explicit text color keeps a previous selection from looking active on hover.
       text = "|cffffffff" .. text .. "|r"
@@ -279,6 +365,9 @@ function Auctions:RefreshView()
   elseif priced == 0 and checked > unavailable and not self.scanning then
     summary = summary .. "\nThis scan returned no buyout prices."
   end
+  if shared and view.content.children[#view.content.children] == view.details then
+    summary = summary .. ("\nAll %d items · %s · %s"):format(#ids, decision(summaries[id], books[id]), summaries[id].reason)
+  end
   setText(view.overview, summary)
   local waiting = checked > 0 and (scan and scan.checking and "Pending" or "Unchecked")
   refreshRows(self, view, labels, order, summaries, books, time, shared, waiting)
@@ -296,7 +385,9 @@ function Auctions:RefreshView()
     detail = available and faction and "No scan result yet. Choose Recheck item for a quote." or "No scan result yet."
   end
   setText(view.detail, detail)
-  view.recheck:SetDisabled(not (available and faction and id) or not not self.scanning)
+  local canRecheck = available and faction and id and not self.scanning
+  if not canRecheck or view.recheckPressed ~= id then view.recheckPressed = nil end
+  view.recheck:SetDisabled(not canRecheck)
   -- A new book for the same item also replaces the quote under the pointer.
   if not canOpen or view.openBook ~= book then view.openPressed = nil end
   view.openBook = canOpen and book or nil
@@ -323,6 +414,18 @@ function Auctions:RefreshView()
   view.content:DoLayout()
 end
 
+-- Only the dispatcher survives recycling. AceGUI clears the view callback on release.
+local function onQuotePress(widget, callback)
+  local frame = widget.frame
+  if not frame.sunderQuoteHook then
+    frame:HookScript("OnMouseDown", function(row, key)
+      if key == "LeftButton" then row.obj:Fire("OnQuotePress") end
+    end)
+    frame.sunderQuoteHook = true
+  end
+  widget:SetCallback("OnQuotePress", callback)
+end
+
 function Auctions:BuildWatchView(content)
   local view = {content = content, rows = {}}
   self.watchView = view
@@ -335,12 +438,26 @@ function Auctions:BuildWatchView(content)
   button(bar, "Settings", 105, function() Core:GetModule("Config"):OpenSettings("auctions") end)
   view.autoStatus = label(content, "")
   view.overview = label(content, "")
-  view.selection = label(content, "", GameFontNormal)
-  view.detail = label(content, "")
-  local actions = group(content, "Flow")
+  view.watchlist = group(content, "List")
+  local heading = GUI:Create("Heading")
+  heading:SetFullWidth(true)
+  heading:SetText("Watchlist")
+  view.watchlist:AddChild(heading)
+  view.results = group(view.watchlist, "List")
+  view.details = group(content, "List")
+  local separator = GUI:Create("Heading")
+  separator:SetFullWidth(true)
+  view.details:AddChild(separator)
+  view.selection = label(view.details, "", GameFontNormal)
+  view.detail = label(view.details, "")
+  local actions = group(view.details, "Flow")
+  view.actions = actions
   view.recheck = button(actions, "Recheck item", 140, function()
-    if self.watchItemID then self:Scan(self.watchItemID) end
+    local id = view.recheckPressed
+    view.recheckPressed = nil
+    if self.watchView == view and id and id == self.watchItemID then self:Scan(id) end
   end)
+  onQuotePress(view.recheck, function() view.recheckPressed = self.watchItemID end)
   view.open = button(actions, "Open in AH", 130, function()
     local itemID = view.openPressed
     view.openPressed = nil
@@ -352,23 +469,10 @@ function Auctions:BuildWatchView(content)
       view.content:DoLayout()
     end
   end)
-  -- Only the dispatcher survives recycling. AceGUI clears the view callback on release.
-  local frame = view.open.frame
-  if not frame.sunderQuoteHook then
-    frame:HookScript("OnMouseDown", function(row, key)
-      if key == "LeftButton" then row.obj:Fire("OnQuotePress") end
-    end)
-    frame.sunderQuoteHook = true
-  end
-  view.open:SetCallback("OnQuotePress", function()
+  onQuotePress(view.open, function()
     view.openPressed = view.openBook and self.watchItemID
   end)
-  view.paper = label(content, "", GameFontHighlightSmall)
-  local heading = GUI:Create("Heading")
-  heading:SetFullWidth(true)
-  heading:SetText("Watchlist")
-  content:AddChild(heading)
-  view.results = group(content, "List")
+  view.paper = label(view.details, "", GameFontHighlightSmall)
   self:RefreshView()
 end
 

@@ -29,6 +29,17 @@ r.name:SetPoint("TOPLEFT",r,"TOPLEFT",16,-20)
 r.pitch:SetPoint("TOPLEFT",r,"TOPLEFT",8,-3)
 r.meta:SetPoint("TOPLEFT",r,"TOPLEFT",270,-3)
 r:Show()
+local now,timer=0
+function GetTime()return now end
+function C_Timer.NewTimer(delay,callback)
+  timer={due=now+delay,callback=callback,Cancel=function(self)self.cancelled=true end}
+  return timer
+end
+local function advance(dt)
+  assert(not r:GetScript("OnUpdate"),"steady Trade edge still updates every frame")
+  now=now+dt
+  if timer and not timer.cancelled and timer.due<=now then timer.callback() end
+end
 local refresh=0
 function r:RefreshTradeLabels() refresh=refresh+1 end
 local function x(label) return (select(4,label:GetPoint(1))) end
@@ -62,9 +73,11 @@ for _,mode in ipairs({"reduced","off"}) do
   T:StartTradeArrival(r,7)
   assert(edge==r.arrivalEdge and edge:IsShown() and x(r.pitch)==8)
   local steady=edge:GetAlpha()
-  tick(.32)
+  advance(.32)
+  T:StartTradeArrival(r,7)
+  assert(math.abs(T:TradeArrivalAge(r)-.32)<.001)
   assert(edge:GetAlpha()==steady and x(r.pitch)==8)
-  tick(3)
+  advance(2.69)
   settled()
 end
 motion("normal")
@@ -73,11 +86,22 @@ motion("off")
 tick(.04)
 assert(x(r.pitch)==8)
 local steady=edge:GetAlpha()
-tick(.3)
+advance(.3)
+assert(math.abs(timer.due-now-2.66)<.001)
 assert(edge:GetAlpha()==steady)
 T:StopTradeArrival(r,true)
 settled()
-assert(refresh==3)
+assert(refresh==3 and timer.cancelled)
+T:StartTradeArrival(r,7)
+local stale=timer
+r:Hide()
+assert(stale.cancelled)
+r:Show()
+T:StartTradeArrival(r,7)
+stale.callback()
+assert(r.arrivalID==7)
+T:StopTradeArrival(r,true)
+assert(timer.cancelled)
 motion("normal")
 T:StartTradeArrival(r,7)
 r:Hide()

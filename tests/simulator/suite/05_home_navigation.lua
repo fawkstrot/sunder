@@ -159,6 +159,37 @@ test("The chat font picker keeps SharedMedia previews at the adjacent label size
     dialog.OpenFrames.Sunder:Hide()
 end)
 
+test("Text options hover leaves the Member size selector visible after expansion", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local config, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
+    config:OpenSettings("appearance")
+    local option = config.options.args.chat.args.appearance.args.typography.args.details
+    local function find(widget)
+        if widget.type == "SunderDisclosure" and widget:GetUserData("option") == option then
+            return widget.frame
+        end
+        for _, child in ipairs(widget.children or {}) do
+            local row = find(child)
+            if row then return row end
+        end
+    end
+    local function inspect()
+        local row = assert(find(dialog.OpenFrames.Sunder), "Missing Text options")
+        assertTrue(row:IsVisible() and not row.label:IsTruncated())
+        row:GetScript("OnEnter")(row)
+        assertTrue(row.hover)
+        assertFalse(dialog.tooltip:IsShown() and dialog.tooltip:IsOwned(row), "Repeated heading covers Member size")
+        row:GetScript("OnLeave")(row)
+        return row
+    end
+    local initial = core.disclosureExpanded[option]
+    inspect():Click()
+    assertEquals(not initial, core.disclosureExpanded[option])
+    inspect():Click()
+    assertEquals(initial, core.disclosureExpanded[option])
+    dialog.OpenFrames.Sunder:Hide()
+end)
+
 async_test("Home shortcuts show left-aligned icons and hover feedback after Ace layout", function(done)
     local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
     local dialog = core.Libs.AceConfigDialog

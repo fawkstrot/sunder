@@ -451,7 +451,7 @@ function Auctions:Scan(itemID, automatic)
       progress.checking = false
       if not errorMessage and completed == progress.total then progress.scannedAt = now() end
     end
-    self.status = errorMessage or ("Scan complete. %d of %d items have a price ladder."):format(found, #items)
+    self.status = errorMessage or ("Scan complete. Price ladders found · %d of %d"):format(found, #items)
     self:NotifyView()
     Refresh:AfterScan(self, not errorMessage and found > 0)
   end)

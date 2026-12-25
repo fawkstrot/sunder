@@ -345,7 +345,7 @@ function N:Refresh()
   self.applying=false
   self:SyncBars(not self.disabled and preferences.enabled and displayMode(preferences))
 end
-local function describe(key, format)
+local function describe(key, format, defaults, label)
   local current = read(key)
   if current == nil then return L("Unavailable on this client.") end
   local lease = N:Ledger()[key]
@@ -360,7 +360,12 @@ local function describe(key, format)
   if N.blocked and N.blocked[key] and N:Desired()[key] then
     return L("Current: %s · Changed outside Sunder. Use Apply preferences in Friendly display to take over again.", value)
   end
-  return L("Current: %s · %s.", value, L(source(key,current)))
+  local origin = source(key,current)
+  if defaults and origin=="Matches Blizzard default" then
+    defaults[#defaults+1] = label.." · "..value
+    return
+  end
+  return L("Current: %s · %s.", value, L(origin))
 end
 local function refreshOptions()
   if Core.RefreshFeatureOptions then return Core:RefreshFeatureOptions("nameplates") end
@@ -496,8 +501,8 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
     check={type="execute",name="Check bars",order=4.02,desc="Rescan visible players and refresh the count without taking back game settings.",
       func=function() if N.barMode then seed(N.barMode) end; refreshOptions() end},
     dimensions={type="header",name="Sunder group bars",order=4.03,hidden=hideDimensions},
-    barWidth={type="range",name="Bar width",min=50,max=220,step=1,order=4.04,get=get,set=set,hidden=hideDimensions},
-    barHeight={type="range",name="Bar height",min=4,max=20,step=1,order=4.05,get=get,set=set,hidden=hideDimensions},
+    barWidth={type="range",width="full",name="Bar width",min=50,max=220,step=1,order=4.04,get=get,set=set,hidden=hideDimensions},
+    barHeight={type="range",width="full",name="Bar height",min=4,max=20,step=1,order=4.05,get=get,set=set,hidden=hideDimensions},
     colorHeader={type="header",name="Class colors",order=4.5},
     nameColor={type="select",name="Name color",order=5,values={keep="Keep game setting",class="Class color",native="Native color"},get=get,set=set,disabled=unsupported("nameColor")},
     barColor={type="select",name="Health-bar color",order=6,values=function()
@@ -553,7 +558,7 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
     world = "Graphics values 0–9 match quality levels 1–10. Raid settings apply when the raid graphics profile is active.",
   }
   for groupIndex, group in ipairs(groups) do
-    local unavailableChecks = {}
+    local unavailableChecks, inherited = {}, {}
     local options = {
       help={type="description",order=10,name=help[group[1]]},
       unavailable={type="description",order=11,fontSize="small",name="Some settings are unavailable on this client.",
@@ -569,6 +574,16 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       options.openOverrides={type="execute",name="Open plate overrides",order=1.5,arg="navigation",
         hidden=options.enableHelp.hidden,func=function() Core:GetModule("Config"):OpenSettings("nameplates","advanced") end}
       options.status=friendly.status
+      options.inherited={type="description",order=11.5,fontSize="medium",arg="liveDescription",
+        hidden=function() return config().advancedEnabled end,
+        name=function()
+          local lines, defaults = {}, {}
+          for _, append in ipairs(inherited) do append(lines, defaults) end
+          if #defaults>0 then
+            lines[#lines+1] = L("Matches Blizzard default").."\n"..table.concat(defaults,"\n")
+          end
+          return table.concat(lines,"\n\n")
+        end}
       -- A saved world preference shares the original master switch. Bind
       -- consent to the current profile and its world settings in both hosts.
       local function confirmWorld(info, active)
@@ -616,8 +631,8 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       local slider = type(minimum) == "number"
       local function preferred() return config().overrides and config().overrides[key] end
       local function active() return preferred() ~= nil and preferred() ~= "" end
-      -- With the shared switch off, summarize inherited world settings in
-      -- one line. A saved override must remain visible before confirmation.
+      -- Group inherited world settings only. Saved overrides must stay
+      -- individually visible before confirmation.
       local function summarize() return group[1]=="world" and not config().advancedEnabled and not active() end
       local function unavailable() return read(key)==nil or clientReadOnly(key)
         or (preset and not control[7] and tonumber(defaultValue(key))==nil) end
@@ -669,9 +684,16 @@ Core:RegisterFeature("nameplates",{name="Nameplates",order=45,buildOptions=funct
       else
         option.values={[""]="Inherit",["0"]="Force off",["1"]="Force on"}
       end
+      if group[1]=="world" then
+        inherited[#inherited+1]=function(lines, defaults)
+          if not summarize() or unavailable() then return end
+          local detail = describe(key,format,defaults,translated)
+          if detail then lines[#lines+1] = translated.."  "..detail end
+        end
+      end
       options[key] = option
       options[key.."Source"]={type="description",order=13+index*3,fontSize="small",arg="liveDescription",
-        hidden=function() return unavailable() and not active() end,
+        hidden=function() return summarize() or (unavailable() and not active()) end,
         name=function()
           if active() and unusable() then
             return L("%s · Saved value %s is unavailable.\n%s", translated, preferred(), describe(key,format))

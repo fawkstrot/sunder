@@ -618,3 +618,26 @@ Require the full regression suite, named simulator cases, six smoke comparisons,
 | --- | --- | --- | --- | --- | --- |
 | 0 | 1 / 4 | PASS | - | BASELINE | Every existing branch tip is represented by the installed Guild feedback build. All 17 focused and 49 full groups passed. Both the last tag and draft are Alpha 7. The Alpha 8 preparation correctly refused the old TOC. Prepare current notes, metadata and packages together. |
 | 1 | 4 / 4 | PASS | PASS | KEPT | Preserved the reviewed runtime and all previous news. Both TOCs, news and documentation agree. The entry test failed on Alpha 7 and passed on Alpha 8. Passed 17 focused and 49 full groups, 54 named cases, six baseline comparisons, eight packaged views and both ZIP inventories. Independent visual and whole-change reviews passed. See the release history for distribution results. |
+
+## 2026-12-25 · Whole-interface interaction and legibility audit
+
+Goal at `20fe077` on `codex/overnight` is clear actions, dependable selection, safe transitions and readable information across the existing UI. See [spec](docs/superpowers/specs/2026-12-25-interface.md) and [plan](docs/superpowers/plans/2026-12-25-interface.md). Feature selection remains separate. One point per complete behavior with deterministic checks and inspected visuals. No tolerance for regression. A gated case scores zero until verified.
+
+1. Preserve the existing registered rooms, native routing, drafts, retained data and settings entry paths under the full suite.
+2. Keep text feedback and selected people distinct during press, hover, disable and reuse.
+3. Keep the intended record and tooltip when scrolling previous groups and search.
+4. Keep links actionable, restricted-safe and scoped to their actual owner.
+5. Keep Trade links evident through reflow and make steady arrival cues idle.
+6. Unify shortcut, disclosure and name input feedback without losing role or host accent.
+7. Keep compact Stun Meters identity, timers and preview controls legible.
+8. Keep Fishing cleanup safe after profile teardown and clear the compact default chat header.
+9. Let players scan auction offers and return to their selected result without losing place.
+10. Review the full interface in both hosts, fix confirmed integration issues, and repeat affected captures and behavior tests with fresh independent review.
+
+Measure with synthetic Forever fixtures at standard and compact sizes, custom type and motion, the focused and full harness, named simulator tests, direct image inspection and no-addon comparisons. Record simulator-only limitations and native checks separately.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 10 | PASS | - | BASELINE | 15 focused and 49 full roots passed with the reference staged. All 54 named simulator tests passed. Captures and handler inspection show a recycled click risk, inconsistent feedback, compact clipping and no list return. A separate simulated logout reproduced a Fishing error. Test the shared states and affected adapters together. |
+| 1 | 8 / 10 | PASS | REJECT | REVERTED | The 34 focused, 49 full and 54 simulator checks passed. Review found the expanded Text options tooltip repeated its heading and covered Member size in both hosts. Restore the baseline, test the hover and suppress duplicate headings across shared actions before a corrected reapply. |
+| 2 | 10 / 10 | PASS | PASS | KEPT | Extend one-line title suppression to plain actions and expanding headings. Member size stays visible and helpful descriptions remain. Passed 34 focused and 49 full roots, 55 named simulator tests, six baseline comparisons, package equality and a deployment dry run. The full change and corrected settings passed independent review. See the [two-style review](docs/INTERFACE_REVIEW.md#interaction-and-legibility) for observations and live checks. |

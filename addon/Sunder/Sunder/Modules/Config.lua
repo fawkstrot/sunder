@@ -382,6 +382,16 @@ local function navigationFont(name, source)
   return font
 end
 
+-- A complete label needs no duplicate floating over nearby choices. Keep
+-- descriptions, disabled reasons and clipped labels on actions, disclosures and the tree.
+function Core:HideRepeatedOptionTitle(button, label)
+  local tip = AceConfigDialog.tooltip
+  if tip and tip.GetOwner and tip.NumLines and tip:GetOwner() == button
+      and tip:NumLines() == 1 and label.IsTruncated and label:IsTruncated() == false then
+    tip:Hide()
+  end
+end
+
 -- AceConfig constructs TreeGroup directly, without a dialogControl option.
 -- Only adapt instances in this host. Ace fires OnRelease before pooling.
 local function styleNavigation(tree)
@@ -414,14 +424,11 @@ local function styleNavigation(tree)
   end
   -- AceConfig adds a separate tooltip even when TreeGroup disables its own.
   -- Keep help and clipped names. AceGUI clears this callback on release.
-  local enter, tip = tree.events.OnButtonEnter, AceConfigDialog.tooltip
-  if enter and tip and tip.GetOwner and tip.NumLines then
+  local enter = tree.events.OnButtonEnter
+  if enter then
     tree:SetCallback("OnButtonEnter", function(self, event, value, button)
       enter(self, event, value, button)
-      if tip:GetOwner() == button and tip:NumLines() == 1
-          and button.text.IsTruncated and button.text:IsTruncated() == false then
-        tip:Hide()
-      end
+      Core:HideRepeatedOptionTitle(button, button.text)
     end)
   end
   -- AceConfigDialog owns the OnRelease event for option cleanup. AceGUI

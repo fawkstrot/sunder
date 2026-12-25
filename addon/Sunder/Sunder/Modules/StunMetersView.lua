@@ -109,10 +109,6 @@ local function createRow(frame, native)
   row.spark = row.overlay:CreateTexture(nil, "OVERLAY", nil, -1)
   row.hasSparkAtlas = tryAtlas(row.spark, SPARK_ATLAS)
   if row.hasSparkAtlas then row.spark:SetBlendMode("ADD") end
-  if native and row.fill then
-    -- The same texture anchor Blizzard uses for duration-driven timeline bars.
-    row.spark:SetPoint("CENTER", row.fill, "RIGHT", 0, 0)
-  end
   return row
 end
 
@@ -153,7 +149,16 @@ local function layoutBar(row, settings, width, height, color, leftInset, clockWi
   row.iconBack:ClearAllPoints()
   row.iconBack:SetPoint("TOPLEFT", row.icon, "TOPLEFT", -1, 1)
   row.iconBack:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", 1, -1)
-  row.spark:SetSize(row.hasSparkAtlas and 8 or 2, height - 6)
+  -- Mark the lower rim without shining through labels. Only the public
+  -- row height determines the offset, even on a duration-bound native fill.
+  row.spark:SetSize(row.hasSparkAtlas and 8 or 2, 2)
+  local sparkY = 2 - height / 2
+  if row.sparkY ~= sparkY then
+    row.sparkY, row.sparkOffset = sparkY, nil
+    if row.native and row.fill then
+      row.spark:SetPoint("CENTER", row.fill, "RIGHT", 0, sparkY)
+    end
+  end
   local sparkR, sparkG, sparkB = .75 + r * .25, .75 + g * .25, .75 + b * .25
   if row.hasSparkAtlas then
     row.spark:SetVertexColor(sparkR, sparkG, sparkB, opacity * .92)
@@ -183,9 +188,10 @@ local function layoutRow(row, settings, width, height, color, detail, showIcon, 
   local compactDetail = detail ~= nil and not hasDetailRoom
   local left = showIcon and iconSize + (framed and 11 or 7) or 7
   local clockScale = framed and 3.05 or 2.9
-  -- Leave space for a short spell and one caption even at the smallest bar width.
+  -- At size 10 reserve 56 for a short spell, a 4-unit gap and 36 for the unit.
+  local shortSpell = 56
   if compactDetail and settings.showTimer ~= false then
-    clockSize = math.min(clockSize, math.max(10, math.floor((width - left - 11 - 80) / clockScale)))
+    clockSize = math.min(clockSize, math.max(10, math.floor((width - left - 11 - shortSpell - 40) / clockScale)))
   end
   -- Reserve a typical two-word spell without inspecting any bound aura text.
   if hasDetailRoom and settings.showTimer ~= false then
@@ -199,7 +205,7 @@ local function layoutRow(row, settings, width, height, color, detail, showIcon, 
   local textHeight = height - (framed and 8 or 3)
   if compactDetail then
     -- Only size public captions. Spell names and live timer values belong to Blizzard.
-    secondarySize = math.min(secondarySize, math.max(10, math.floor((available - 44) / 3.6)))
+    secondarySize = math.min(secondarySize, math.max(10, math.floor((available - shortSpell - 4) / 3.6)))
     local unit = detail:match(" · (.+)$")
     local fullWidth = captionWidth(detail, secondarySize)
     if (unit or detail == SOURCE_TEXT.unknown) and available >= fullWidth + clockSize * 6 then
@@ -223,7 +229,9 @@ local function layoutRow(row, settings, width, height, color, detail, showIcon, 
     end
   end
   local primarySize = clockSize
-  if hasDetailRoom then
+  if compactDetail then
+    primarySize = math.min(clockSize, math.max(10, math.floor((available - compactWidth) / 5.6)))
+  elseif hasDetailRoom then
     primarySize = math.min(clockSize, math.max(10, math.floor(available / 6.3)),
       showDetail and textHeight - secondarySize or height)
   end
@@ -316,7 +324,7 @@ function View:Tick()
       if row.showSpark then
         local offset = math.floor(2 * row.sparkWidth * fill / row.duration + .5) / 2
         if row.sparkOffset ~= offset then
-          row.spark:SetPoint("CENTER", row.bar, "LEFT", offset, 0)
+          row.spark:SetPoint("CENTER", row.bar, "LEFT", offset, row.sparkY)
           row.sparkOffset = offset
         end
       end
@@ -419,6 +427,9 @@ function View:LayoutHeader(show, width)
   self.hubActionButtons.Settings:SetShown(self.mode == "live" or width >= 210)
   right = WM:LayoutHeaderActions(self, header, right)
   self.title:SetPoint("RIGHT", header, "RIGHT", -right, 0)
+  if self.mode ~= "live" and WM:TextWidth(self.title, title, 12) > width - right - WM:HeaderTitleInset() then
+    self.title:SetText(self.mode == "preview" and "Stun preview" or "Move meters")
+  end
   WM:ApplySurface(self.headerPaint, {bodyVisible = false, opacity = self.settings.opacity, headerOpacity = self.settings.opacity})
 end
 

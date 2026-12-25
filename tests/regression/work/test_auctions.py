@@ -131,6 +131,7 @@ end
 UIParent = {GetWidth=function() return 1280 end, GetHeight=function() return 720 end}
 
 GameFontHighlight, GameFontNormal = {}, {}
+function Core:Localize(text) return text end
 function Core:GetThemeColor(key)
   assert(key=="tabHighlightTextColor")
   return {r=.92,g=.73,b=.4}
@@ -140,7 +141,9 @@ Core.OptionInput,Core.OptionDropdown="SunderInput","SunderDropdown"
 local methods = {}
 function methods:SetWidth(width) self.width,self.measured=width,self.text end
 function methods:DoLayout() self.layouts=(self.layouts or 0)+1 end
-function methods:SetColor(r,g,b) self.tint={r,g,b} end
+function methods:SetColor(r,g,b,a) self.tint={r,g,b,a} end
+function methods:SetImage(path) self.imagePath=path end
+function methods:SetImageSize(w,h) self.imageWidth,self.imageHeight=w,h end
 function methods:SetFontObject(font) self.font=font end
 function methods:SetJustifyH(value) self.justify=value end
 for _, name in ipairs({"SetHeight", "SetLayout", "SetMaxLetters", "DisableButton"}) do
@@ -166,15 +169,23 @@ function methods:Fire(event, ...)
 end
 function methods:SelectTab(key) self:Fire("OnGroupSelected",key) end
 function methods:Press()
+  if self.kind=="InteractiveLabel" then self:Fire("OnClick","LeftButton"); return end
   if self.frame.OnMouseDown then self.frame:OnMouseDown("LeftButton") end
+end
+function methods:Release()
+  if self.frame.OnMouseUp then self.frame:OnMouseUp("LeftButton") end
 end
 function methods:Click()
   assert(not self.disabled,"Clicked disabled widget: "..tostring(self.text))
   self:Press()
+  if self.kind=="InteractiveLabel" then self:Release(); return end
   self:Fire("OnClick","LeftButton")
 end
 function methods:AddChild(child) self.children[#self.children+1]=child end
-function methods:ReleaseChildren() self.children={} end
+function methods:ReleaseChildren()
+  for _,child in ipairs(self.children) do Core.Libs.AceGUI:Release(child) end
+  self.children={}
+end
 function methods:Show() self.frame:Show() end
 function methods:Hide()
   if self.frame.shown then
@@ -185,11 +196,35 @@ end
 Core.Libs.AceGUI = {Create=function(_, kind)
   local frame = {shown=false, SetClampedToScreen=function() end}
   function frame:IsShown() return self.shown end
+  function frame:IsMouseOver() return true end
+  function frame:GetTop() return self.top end
   function frame:Show() self.shown=true end
   function frame:HookScript(event,fn) assert(not self[event]); self[event]=fn end
   frame.obj=setmetatable({kind=kind, frame=frame, children={}, callbacks={}}, {__index=methods})
+  if kind=="InteractiveLabel" then
+    local function setPoint(self,point,parent,relative,x) self.point,self.relative,self.x=point,relative,x end
+    frame.obj.image={SetVertexColor=methods.SetColor,ClearAllPoints=function() end,SetPoint=setPoint}
+    frame.obj.OnWidthSet=function(self,width)
+      self.image:SetPoint("TOPLEFT",self.frame,"TOPLEFT")
+      self.label={ClearAllPoints=function() end,SetPoint=setPoint}
+    end
+    frame.obj.highlight={SetVertexColor=methods.SetColor}
+    function frame.obj:SetHighlight(path) self.highlightPath=path end
+  end
+  if kind=="ScrollFrame" then
+    local widget=frame.obj
+    widget.offset=0
+    widget.scrollframe={GetHeight=function()return 400 end, GetTop=function()return 600 end}
+    widget.content={GetHeight=function()return 1200 end, GetTop=function()return 600+widget.offset end}
+    widget.scrollbar={SetValue=function(_,value) widget.offset=math.floor(.8*value) end}
+  end
   return frame.obj
 end}
+function Core.Libs.AceGUI:Release(widget)
+  widget:Fire("OnRelease")
+  widget:ReleaseChildren()
+  widget.callbacks={}
+end
 function findWidget(root, kind, caption)
   if root.kind==kind and (root.label==caption or root.text==caption) then return root end
   for _, child in ipairs(root.children) do
@@ -337,6 +372,7 @@ function GetServerTime() return clock + .875 end
 assert(select(2,Auctions:TradingSettings())==clock, "fractional clock reached the trading model")
 Auctions.watchView.recheck:Click()
 deliver({{unitPrice=500,quantity=4},{unitPrice=1000,quantity=25}})
+assert(Auctions.status=="Scan complete. Price ladders found · 1 of 1","single item grammar")
 assert(Auctions.watchView.detail.text:find("4 units for 20s total",1,true))
 assert(Auctions.watchView.detail.text:find("3 earlier price samples",1,true))
 assert(Auctions.watchView.rows[1].itemID==2592 and Auctions.watchView.rows[1].text:find("Relist candidate",1,true))
@@ -430,15 +466,43 @@ assert(findWidget(tabs(),"Heading","Watchlist").fills,"The heading needs the who
 assert(view.rows[1].font==GameFontHighlight and view.rows[1].justify=="LEFT")
 assert(view.rows[1].text:find("Selected",1,true) and view.rows[1].tint[1]==.92)
 assert(not view.rows[2].text:find("Selected",1,true),"Only mark the active row")
+do
+  local theme, dark = Core.GetThemeColor, {r=.06,g=.06,b=.06,a=.5}
+  local selected, other = view.rows[1], view.rows[2]
+  local original, status = selected.text, view.status.text
+  Core.GetThemeColor=function() return dark end
+  Auctions:RefreshView()
+  assert(selected.tint[1]>=.62 and other.image.tint[1]>=.62,"dark accent hid auction text or navigation")
+  assert(selected.text:find("Relist candidate",1,true) and view.status.text==status)
+  assert(dark.r==.06 and dark.g==.06 and dark.b==.06 and dark.a==.5,"modified shared theme")
+  dark.r,dark.g,dark.b=.03,.08,.3
+  Auctions:RefreshView()
+  local r,g,b=unpack(selected.tint)
+  assert(b>g and g>r and .2126*r+.7152*g+.0722*b>=.62,"dark blue lost its tint or contrast")
+  assert(selected.text:find(("|cff%02x%02x%02xSelected"):format(
+    math.floor(r*255),math.floor(g*255),math.floor(b*255)),1,true),"inline selection color diverged")
+  assert(other.tint[1]==1 and other.image.tint[3]==b and selected.image.tint[1]==r)
+  Core.GetThemeColor=theme
+  Auctions:RefreshView()
+  assert(selected.text==original and other.image.tint[1]==.92,"normal accent was altered")
+end
 view.rows[2]:Fire("OnClick","RightButton")
 assert(view.rows[1].selected and not view.rows[2].selected)
 do
   local handoffs, armed=Reader.handoffs, Trades.armed
+  view.rows[2]:Press()
+  assert(not Auctions.manualWatchItemID,"row activated before release")
+  local starts=Reader.starts
+  view.recheck:Press()
   view.open:Press()
   local count=C_Item.GetItemCount
   C_Item.GetItemCount=function(id) return id==2592 and 5 or 0 end
   Auctions:RefreshView()
   assert(Auctions.watchItemID==4306)
+  view.recheck:Fire("OnClick","LeftButton")
+  assert(Reader.starts==starts and not Reader.request,"Recheck scanned a different item")
+  view.rows[2]:Release()
+  assert(not Auctions.manualWatchItemID,"held result selected its replacement")
   view.open:Fire("OnClick","LeftButton")
   assert(Reader.handoffs==handoffs and Trades.armed==armed and not Auctions.pendingQuote,
     "a held click opened a new highest-ranked item")
@@ -446,6 +510,38 @@ do
   Auctions:RefreshView()
 end
 local layouts=view.results.layouts
+do
+  local list=view.content
+  assert(not findWidget(list,"SunderAction","Back to results"),"Back before first selection")
+  local row=view.rows[2]
+  assert(row.imagePath and row.imagePath:find("right.tga",1,true) and row.imageWidth==12 and row.imageHeight==12,
+    "missing detail chevron")
+  assert(row.image.tint[1]==.92 and not row.text:find("Details",1,true))
+  assert(row.highlightPath and row.highlight.tint[1]==.8)
+  row:OnWidthSet(410)
+  assert(row.image.point=="LEFT" and row.image.relative=="LEFT","chevron does not center on reflow")
+  assert(row.label.point=="TOPLEFT" and row.label.x==16,"label followed the centered image")
+  view.rows[2]:Press()
+  view.rows[2]:Fire("OnLeave")
+  view.rows[2]:Release()
+  assert(not Auctions.manualWatchItemID,"released outside result")
+  list.scrollbar:SetValue(500)
+  view.rows[2].frame.top=525
+  view.rows[2]:Click()
+  assert(Auctions.watchItemID==4306 and list.offset==0)
+  assert(list.children[#list.children]==view.watchlist)
+  local count=C_Item.GetItemCount
+  C_Item.GetItemCount=function(id) return id==2592 and 5 or 0 end
+  Auctions:RefreshView()
+  assert(view.rows[1].selected and view.rows[1].itemID==4306)
+  view.rows[1].frame.GetTop=function()return list.content:GetTop()-375 end
+  click("Back to results")
+  assert(not findWidget(list,"SunderAction","Back to results"),"Back still present after return")
+  assert(list.children[#list.children]==view.details)
+  assert(list.offset==300 and view.rows[1].frame:GetTop()==525,"lost selected row's viewport position")
+  C_Item.GetItemCount=count
+  Auctions:RefreshView()
+end
 view.rows[1]:Click()
 local counts={}
 C_Item.GetItemCount=function(id)
@@ -484,8 +580,13 @@ assert(not view.rows[1].text:find("Buy",1,true) and not view.detail.text:find("R
   "losing the current market revived stale guidance")
 GetCurrentRegion=region
 C_Item.GetItemCount=function() return 0 end
+local recycled=view.rows[2]
 Core.db.profile.auctions.watchlist="2592"
 Auctions:RefreshView()
+assert(recycled.image.tint[1]==1 and recycled.highlight.tint[4]==1 and not recycled.imagePath and not recycled.itemID,
+  "pooled label retained the result cue")
+recycled:OnWidthSet(320)
+assert(recycled.image.point=="TOPLEFT","recycled label retained custom image layout")
 Auctions.watchView.recheck:Click()
 deliver({{unitPrice=40,quantity=3}})
 assert(Auctions:CurrentResult(2592).decision=="vendor")

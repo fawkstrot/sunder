@@ -84,6 +84,10 @@ A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an op
 
 ## Interface checks
 
+Use `WindowManager:BindTextFeedback` for text actions and `BindFilterButton` for selectors. Keep action eligibility and the press target with the feature. After a color reset, call `RefreshTextFeedback` to preserve a stationary hover. Clear feedback before assigning a different record. Do not replace the feedback scripts with a new press handler.
+
+`Hyperlinks` owns the current link, its underline and hint. Validate a feature’s visible content before forwarding the label and native bounds. Retire the cue on reuse and recheck it on font or width changes. Never derive a clickable target from an unreadable value. See [the visual test matrix](INTERFACE_REVIEW.md#interaction-and-legibility).
+
 Use `/sunder debug` before a reload to distinguish a missing Guild checkpoint from a cleared native frame or a replay in flight. Record the first stack category and counts for the four Guild Control restrictions without storing a stack or message text. These identify where a restriction surfaced, not its first cause. Avoid automatic shared popup writes and leave deliberate confirmations intact. Register the transcript keyboard handler once and park it in combat.
 
 For the regional Trade fallback, require slot, base name, channel kind and official ID to agree when the event ID is zero. Never infer Trade from translated text or the local number. Verify both outcomes in General. One accepted message can update the board while remaining in General when closed. Use the same board post IDs for expiry and pending unread entries. A watch match can outlive the unread count.

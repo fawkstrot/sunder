@@ -3,7 +3,9 @@ from work.guild_fixture import lua, root
 
 lua.execute("""
 T={room=G.room}
-local modules={TradeChat=T,TextProcessing={},ChatCopy={}}
+local modules={TradeChat=T,TextProcessing={},ChatCopy={},Hyperlinks={}}
+vars[2].ACTIONS=vars[2].ACTIONS or {}
+vars[2].EVENTS=vars[2].EVENTS or {}
 local previous=Core.GetModule
 function Core:GetModule(name,...) return modules[name] or previous(self,name,...) end
 function T:GetBoard() return self.board end
@@ -19,9 +21,10 @@ end
 function click(b) b:GetScript("OnClick")(b,"LeftButton") end
 function press(b) b:GetScript("OnMouseDown")(b,"LeftButton") end
 """)
-for path in ("Whitelist", "Modules/TextProcessing", "Modules/TradeTools", "Modules/TradeArrival", "Modules/TradeActions", "Modules/TradeView"):
+for path in ("Whitelist", "Modules/TextProcessing", "Modules/Hyperlinks", "Modules/TradeTools", "Modules/TradeArrival", "Modules/TradeActions", "Modules/TradeView"):
     lua.execute((root / (path + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
 lua.execute("""
+Core:GetModule("Hyperlinks"):OnInitialize()
 assert(T.LayoutTradeBoard,"Missing Trade board surface")
 local b={list={}}
 T.board=b
@@ -226,6 +229,17 @@ do
  resize(560,245)
 end
 click(v.filters.sell);assert(row.compare:IsShown())
+do
+ local b=row.compare
+ local function color() return table.concat({b:GetFontString():GetTextColor()},",") end
+ local idle=color()
+ b:GetScript("OnEnter")(b)
+ local hot=color()
+ T:LayoutTradeBoard()
+ assert(hot~=idle and color()==hot,"Compare lost hover during reflow")
+ b:GetScript("OnLeave")(b)
+ assert(color()==idle and not row:GetScript("OnHyperlinkEnter"))
+end
 assert(row.pitch:GetText():find("|cff",1,true),"linked item lacks contrast")
 assert(row.watch:IsVisible() and row.watch.itemID==19 and not row.watch.actionSelected)
 click(row.watch)
@@ -297,6 +311,41 @@ r:GetScript("OnMouseDown")(r,"RightButton")
 r:GetScript("OnClick")(r,"RightButton")
 assert(rightClick==r.post and not opened and not copied and not contact,"post hover changed the menu target")
 T.TradePlayerMenu=priorMenu
+do
+ local enter,leave=r:GetScript("OnHyperlinkEnter"),r:GetScript("OnHyperlinkLeave")
+ assert(enter and leave,"detail links have no hover feedback")
+ local preference=Core.db.profile.mouseOverTooltips
+ Core.db.profile.mouseOverTooltips=false
+ enter(r,"item:21","[Amber]",r.pitch,15,3,42,14)
+ assert(not r.hotLink)
+ enter(r,"item:19","[Amber]",r.pitch,15,3,42,14)
+ assert(r.linkLine:IsShown() and r.linkLine:GetWidth()==42)
+ local width,size=r.pitch:GetWidth(),Core.db.profile.messageFontSize
+ T:LayoutTradeBoard()
+ assert(r.linkLine:IsShown(),"regular refresh lost link feedback")
+ Core.db.profile.messageFontSize=size+2
+ T:LayoutTradeBoard()
+ assert(r.pitch:GetWidth()==width and not r.linkLine:IsShown(),"fixed-width font resize kept stale link bounds")
+ Core.db.profile.messageFontSize=size
+ T:LayoutTradeBoard()
+ local fonts=Core:GetModule("Fonts")
+ local apply=fonts.ApplyLabel
+ function fonts:ApplyLabel(label,...)
+   apply(self,label,...)
+   if label==r.pitch then label:SetFont("Alternate.ttf",size,"") end
+ end
+ enter(r,"item:19","[Amber]",r.pitch,15,3,42,14)
+ T:LayoutTradeBoard()
+ assert(r.pitch:GetWidth()==width and not r.linkLine:IsShown(),"typeface change kept stale link bounds")
+ fonts.ApplyLabel=apply
+ T:LayoutTradeBoard()
+ enter(r,"sunderweb:discord.gg/Example","discord.gg/Example",r.pitch,67,3,75,14)
+ leave(r,"item:19")
+ assert(r.linkLine:IsShown() and r.linkLine:GetWidth()==75)
+ leave(r,"sunderweb:discord.gg/Example")
+ assert(not r.linkLine:IsShown() and not opened and not copied)
+ Core.db.profile.mouseOverTooltips=preference
+end
 local activate=r:GetScript("OnHyperlinkClick")
 activate(r,"item:21","[Amber]","LeftButton")
 activate(r,"sunderweb:discord.gg/Other","discord.gg/Other","LeftButton")
@@ -470,8 +519,10 @@ assert(layouts==before+1 and first.post.raw:find("9g",1,true) and first.post.cou
 assert(v.rows[1].compare:IsVisible())
 v.scroll:GetScript("OnMouseWheel")(v.scroll,-18)
 local older=v.rows[1].seller
+v.rows[1].compare:GetScript("OnEnter")(v.rows[1].compare)
 press(v.rows[1].compare)
 v.scroll:GetScript("OnMouseWheel")(v.scroll,-1)
+assert(not v.rows[1].compare.actionHoverLabel,"hover followed the recycled seller")
 click(v.rows[1].compare)
 assert(v.rows[1].seller~=older and not v.itemID,"recycled Compare press redirected")
 -- Compare can wrap its toolbar. A raw offset uses a different unit on the way back.
@@ -661,9 +712,12 @@ assert(second.post.items[1].id==19)
 press(second)
 second:GetScript("OnMouseDown")(second,"RightButton")
 second:GetScript("OnEnter")(second)
+second:GetScript("OnHyperlinkEnter")(second,"item:19","[Amber]",second.pitch,15,3,42,14)
+assert(second.linkLine:IsShown())
 table.remove(ss.posts,2)
 T:LayoutTradeBoard()
 assert(second.post.items[1].id==21)
+assert(not second.linkLine:IsShown() and not second.hotLink,"link feedback followed the recycled offer")
 function T:TradePlayerMenu() error("held right click opened a recycled post") end
 second:GetScript("OnClick")(second,"RightButton")
 T.TradePlayerMenu=priorMenu

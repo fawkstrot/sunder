@@ -95,6 +95,7 @@ assert(args.friendly.order < args.advanced.order and args.advanced.order < args.
 assert(args.friendly.args.reapply and not advanced.reapply and not args.world.args.advancedEnabled)
 local count=writes
 local friendly=args.friendly.args
+assert(friendly.barWidth.width=="full" and friendly.barHeight.width=="full","Separate 220 and 4 on the bar sliders")
 assert(friendly.sizeSource.hidden() and friendly.overlap.hidden())
 ellesmereLoaded=true; assert(not friendly.overlap.hidden()); ellesmereLoaded=false
 assert(friendly.report.name()=="Friendly display is off.")
@@ -136,7 +137,29 @@ assert(jump.arg=="navigation" and not jump.hidden())
 jump.func()
 assert(path=="nameplates/advanced" and writes==count and not config.advancedEnabled)
 assert(viewOverride.hidden() and world[graphics.."Source"].name():find("View distance",1,true))
+local summary=assert(world.inherited,"World defaults should share one readable source heading")
+assert(summary.arg=="liveDescription" and summary.fontSize=="medium")
+local oldDefaults=GetCVarDefault
+local clutter="graphicsGroundClutter"
+cvars[clutter]="5"
+function GetCVarDefault(key)
+  if key==graphics then return "3" end
+  if key==clutter then return "5" end
+  return oldDefaults(key)
+end
+local report=summary.name()
+assert(not summary.hidden() and world[graphics.."Source"].hidden())
+assert(report:find("View distance · 3",1,true) and report:find("Ground clutter · 5",1,true))
+local _, headings=report:gsub("Matches Blizzard default","")
+assert(headings==1 and writes==count)
+cvars[clutter]="7"
+report=summary.name()
+assert(report:find("Current: 7",1,true) and report:find("source unknown",1,true))
+assert(not report:find("Ground clutter · 7",1,true))
+cvars[clutter]=nil
+GetCVarDefault=oldDefaults
 config.overrides={[graphics]="6"}
+assert(not world[graphics.."Source"].hidden() and not summary.name():find("View distance",1,true))
 assert(not viewOverride.hidden() and viewOverride.disabled() and not view.hidden() and view.get()==6)
 config.overrides=nil
 local enemies=advanced.visibility.args.nameplateShowEnemies
@@ -159,6 +182,7 @@ cvars[range]="45.000000"
 distanceOverride.set(nil,true)
 assert(not distanceOverride.get(), "a stale callback enabled an override with advanced overrides off")
 advanced.advancedEnabled.set({"advancedEnabled"},true)
+assert(summary.hidden() and not world[graphics.."Source"].hidden() and not viewOverride.hidden())
 assert(jump.hidden() and not viewOverride.hidden() and not viewOverride.disabled())
 assert(not distanceOverride.disabled() and distance.disabled())
 distanceOverride.set(nil,true)

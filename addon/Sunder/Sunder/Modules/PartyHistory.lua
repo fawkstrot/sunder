@@ -255,8 +255,8 @@ function P:RenderHistoryList()
   local panel=self.historyPanel;if not panel then return end
   local records=self:HistoryRecords();local width=panel.list:GetWidth()
   local pad=wm():BodyPadding();local size=theme():InterfaceTextSize()
-  local detailSize=wm():PersonDetailSize(theme())
-  local height=math.max(48,pad*2+size+4+detailSize)
+  local memberSize=wm():MemberListSize()
+  local height=math.max(48,pad*2+size+4+math.ceil(memberSize*1.4))
   local textWidth=math.max(1,width-pad-wm():ScrollRightInset(pad))
   panel.child:SetWidth(math.max(1,width));panel.child:SetHeight(math.max(1,#records*height))
   local offset=math.min(panel.list:GetVerticalScroll(),math.max(0,#records*height-panel.list:GetHeight()))
@@ -272,19 +272,58 @@ function P:RenderHistoryList()
         row.fill=row:CreateTexture(nil,"BACKGROUND");row.fill:SetAllPoints()
         row.rule=row:CreateTexture(nil,"BORDER");row.rule:SetPoint("BOTTOMLEFT",4,0);row.rule:SetPoint("BOTTOMRIGHT",-4,0);row.rule:SetHeight(1);row.rule:SetColorTexture(.7,.75,.8,.065)
         row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");row:GetHighlightTexture():SetVertexColor(1,1,1,.035)
-        row:SetScript("OnClick",function()self:SelectHistory(row.key)end)
-        row:SetScript("OnEnter",function()GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:AddLine(L("Previous group"),1,1,1);for _,person in ipairs(otherMembers(row.record))do GameTooltip:AddLine(wm():FormatPersonName(person.name,person),.7,.75,.8)end;Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()end)
-        row:SetScript("OnLeave",function()GameTooltip:Hide()end)
+        row:SetScript("OnMouseDown",function(_,mouse)
+          row.pressedRecord=mouse=="LeftButton" and row.record or nil
+        end)
+        row:SetScript("OnHide",function()row.pressedRecord=nil end)
+        row:SetScript("OnClick",function()
+          local pressed=row.pressedRecord
+          row.pressedRecord=nil
+          if pressed and pressed==row.record then self:SelectHistory(row.key) end
+        end)
+        function row:ShowHistoryTooltip()
+          if not row.record then return end
+          GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
+          GameTooltip:AddLine(L("Previous group"),1,1,1)
+          for _,person in ipairs(otherMembers(row.record))do
+            GameTooltip:AddLine(wm():FormatPersonName(person.name,person),.7,.75,.8)
+          end
+          Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+          GameTooltip:Show()
+        end
+        wm():BindTextFeedback(row,row.name,row.ShowHistoryTooltip)
+      end
+      if row.record~=record or row.key~=record.key then
+        row.pressedRecord=nil
+        wm():ClearTextFeedback(row)
       end
       row.key=record.key;row.record=record;row:SetSize(width,height);row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(i-1)*height)
       for _,label in ipairs({row.name,row.detail})do label:ClearAllPoints();label:SetWidth(textWidth);label:SetJustifyH("LEFT");label:SetWordWrap(false)end
-      theme():WorkspaceFont(row.name,theme():InterfaceTextSize());wm():ApplyPersonDetailFont(theme(),row.detail)
+      row.detail:SetHeight(height-pad*2-size-4)
+      theme():WorkspaceFont(row.name,size);wm():ApplyMemberFont(row.detail,memberSize)
       row.name:SetPoint("TOPLEFT",pad,-pad);row.detail:SetPoint("TOPLEFT",pad,-pad-size-4)
       row.name:SetText(stamp(record.startedAt));row.name:SetTextColor(.83,.85,.88)
-      local names={};for _,person in ipairs(otherMembers(record))do names[#names+1]=wm():FormatPersonName(person.name,person) end
-      row.detail:SetText(#names>0 and table.concat(names,", ") or L("%d messages",#record.lines));row.detail:SetTextColor(.55,.6,.67)
+      wm():RefreshTextFeedback(row)
+      local members=otherMembers(record)
+      local names={};for _,person in ipairs(members)do names[#names+1]=wm():FormatPersonName(person.name,person) end
+      local summary=#names>0 and table.concat(names,", ") or L("%d messages",#record.lines)
+      row.detail:SetText(summary)
+      if wm():TextWidth(row.detail,summary,memberSize)>textWidth then
+        -- Fit the plain name first so class color escapes stay intact.
+        local first=members[1]
+        wm():FitPlainLabel(row.detail,first and first.name..(#members>1 and "…" or "") or summary,textWidth)
+        if first then row.detail:SetText(wm():FormatPersonName(row.detail:GetText(),first)) end
+      end
+      if row.summary~=summary then
+        row.summary=summary
+        wm():RefreshOwnedTooltip(row,row.ShowHistoryTooltip)
+      end
+      row.detail:SetTextColor(.55,.6,.67)
       local r,g,b=theme():InterfaceAccent();row.fill:SetColorTexture(r,g,b,self.historySelected==record.key and .09 or 0);row:Show()
-    elseif row then row:Hide()end
+    elseif row then
+      row.key,row.record,row.pressedRecord,row.summary=nil,nil,nil,nil
+      row:Hide()
+    end
   end
   panel.zero:SetShown(#records==0);wm():UpdateListScrollIndicator(panel.list,panel.child,true)
 end

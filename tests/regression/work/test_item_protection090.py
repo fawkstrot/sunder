@@ -33,6 +33,12 @@ drain();assert(scans==1,"bag discovery was not coalesced")
 EnumerateFrames=nil
 local settings=Core.features.itemProtection.buildOptions().args
 assert(settings.saved.hidden() and not settings.empty.hidden())
+local lockAPI=C_Item.LockItem
+C_Item.LockItem=nil
+assert(settings.overview.hidden and settings.overview.hidden(),"Unsupported client promises item protection")
+assert(settings.enabled.get() and settings.enabled.name():find("Unavailable") and not settings.enabled.disabled())
+C_Item.LockItem=lockAPI
+assert(not settings.overview.hidden() and settings.enabled.name()=="Enable item protection")
 local combatState=InCombatLockdown
 InCombatLockdown=function()return true end
 assert(settings.enabled.disabled() and settings.protect.disabled() and settings.saved.disabled())
@@ -222,5 +228,8 @@ assert(not locked["Item-C"] and not P.badgeDriver:IsShown(),"queued refresh reac
 -- Missing API degrades cleanly without creating fake protections.
 C_Item.LockItem=nil;assert(not P:Available());P:Refresh()
 assert(settings.protect.disabled() and settings.status.name():find("unavailable",1,true))
+assert(not settings.overview.hidden() and settings.overview.name():find("Active locks: 0",1,true))
+assert(settings.enabled.get() and settings.enabled.name():find("Unavailable"))
+assert(not settings.saved.disabled() and settings.saved.get(nil,"Item-C"))
 ''')
 print('Item protection checks passed: exact-copy GUID persistence, slot reuse/sorting, native lock readback/failure, foreign ownership, deferred acquisition/relock, disable/re-enable/logout/reload, stale tooltip rejection, and no automated pickup, unlock readback, event coalescing and combat state.')

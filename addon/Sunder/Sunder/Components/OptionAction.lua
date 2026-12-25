@@ -1,4 +1,48 @@
 local Core = unpack(select(2,...))
+-- Both Ace controls forward tooltip events even for disabled Home shortcuts.
+function Core.Components.BindOptionFeedback(row,paint,reset,activate)
+  -- AceGUI hides before release. Keep the physical press across visual resets.
+  local held,canceled
+  function row:SetOptionDisabled(disabled)
+    self.disabled=disabled
+    self:SetEnabled(not disabled)
+    if disabled then reset(self) else paint(self) end
+  end
+  row:SetScript("OnEnter",function(self)
+    if not self.disabled then self.hover=true; paint(self) end
+    if self.obj then
+      self.obj:Fire("OnEnter")
+      -- Ace also attaches its title to disclosures and plain actions.
+      -- An item tooltip can be useful even when it fits on one line.
+      if not (type(self.option)=="table" and self.option.tooltipHyperlink) then
+        Core:HideRepeatedOptionTitle(self,self.label)
+      end
+    end
+  end)
+  row:SetScript("OnLeave",function(self)
+    reset(self)
+    if self.obj then self.obj:Fire("OnLeave") end
+  end)
+  row:SetScript("OnMouseDown",function(self,button)
+    if self.disabled or button~="LeftButton" then return end
+    held,canceled=true,nil
+    self.pressed=true
+    paint(self)
+  end)
+  row:SetScript("OnMouseUp",function(self,button)
+    if button~="LeftButton" then return end
+    canceled=held and not self.pressed
+    held,self.pressed=nil,nil
+    paint(self)
+  end)
+  row:SetScript("OnClick",function(self,...)
+    local skip=canceled
+    held,canceled=nil,nil
+    if not skip and not self.disabled then activate(self,...) end
+  end)
+  row:SetScript("OnHide",reset)
+end
+
 local gui = Core.Libs.AceGUI
 if not gui or not gui.RegisterWidgetType then return end
 
@@ -26,16 +70,16 @@ local function paint(row)
       row.fill:SetColorTexture(.20,.12,.10,1)
       row.label:SetTextColor(1,.72,.61)
     end
-  elseif row.pressed then
-    row.edge:SetColorTexture(.62,.41,.20,1)
-    row.fill:SetColorTexture(.12,.10,.08,1)
-    row.label:SetTextColor(1,.78,.47)
-    row.icon:SetVertexColor(.95,.65,.30)
-  elseif row.hover then
-    row.edge:SetColorTexture(.66,.48,.26,1)
-    row.fill:SetColorTexture(.23,.19,.14,1)
-    row.label:SetTextColor(1,.96,.82)
-    row.icon:SetVertexColor(1,.82,.52)
+  elseif row.pressed or row.hover then
+    local color=Core:GetThemeColor("tabHighlightTextColor")
+    local r,g,b=color.r,color.g,color.b
+    local strength=row.pressed and .07 or .16
+    row.edge:SetColorTexture(.2+.46*r,.2+.46*g,.2+.46*b,1)
+    row.fill:SetColorTexture(.08+strength*r,.08+strength*g,.08+strength*b,1)
+    local light=row.pressed and .2 or .45
+    row.icon:SetVertexColor(light+(1-light)*r,light+(1-light)*g,light+(1-light)*b)
+    if row.pressed then row.label:SetTextColor(1,.78,.47)
+    else row.label:SetTextColor(1,.96,.82) end
   elseif row.role=="matchApply" or row.role=="primary" then
     row.edge:SetColorTexture(.67,.49,.26,1)
     row.fill:SetColorTexture(.27,.20,.12,1)
@@ -79,16 +123,14 @@ local function actionWidth(row,width)
   return math.max(width,math.min(limit,measured+24))
 end
 
-local function setAppearance(row,glyph,role)
+local function setAppearance(row,glyph,role,option)
+  if row.glyph~=glyph or row.role~=role or row.option~=option then
+    row.hover,row.pressed=nil,nil
+  end
+  row.option=option
   row.glyph,row.role=glyph,role
   row.icon:SetTexture(glyph and icons..glyph..".tga" or nil)
   paint(row)
-end
-
-local function setDisabled(row,disabled)
-  row.disabled=disabled
-  row:SetEnabled(not disabled)
-  reset(row)
 end
 
 local function createAction(parent)
@@ -107,23 +149,7 @@ local function createAction(parent)
   row.label:SetWordWrap(true)
   if row.label.SetNonSpaceWrap then row.label:SetNonSpaceWrap(true) end
 
-  row:SetScript("OnEnter",function(self)
-    self.hover=true
-    paint(self)
-    if self.obj then self.obj:Fire("OnEnter") end
-  end)
-  row:SetScript("OnLeave",function(self)
-    reset(self)
-    if self.obj then self.obj:Fire("OnLeave") end
-  end)
-  row:SetScript("OnMouseDown",function(self,button)
-    self.pressed=button=="LeftButton"
-    paint(self)
-  end)
-  row:SetScript("OnMouseUp",function(self) self.pressed=nil; paint(self) end)
-  row:SetScript("OnHide",reset)
-  row:SetScript("OnClick",function(self,...)
-    if self.disabled then return end
+  Core.Components.BindOptionFeedback(row,paint,reset,function(self,...)
     if self.obj then
       gui:ClearFocus()
       self.obj:Fire("OnClick",...)
@@ -142,13 +168,13 @@ function Core.Components.CreateOptionAction(parent)
     self.activate=activate
     Core:GetModule("Fonts"):ApplyLabel(self.label,14)
     self.label:SetText(name)
-    setAppearance(self,glyph,role)
+    setAppearance(self,glyph,role,activate)
     self:SetWidth(width)
     fit(self,width)
   end
   function row:SetDisabled(disabled)
     if self.disabled==disabled then return end
-    setDisabled(self,disabled)
+    self:SetOptionDisabled(disabled)
     self:EnableMouse(not disabled)
   end
   return row
@@ -166,20 +192,21 @@ gui:RegisterWidgetType("SunderAction",function()
     row:Hide()
     if row.SetMotionScriptsWhileDisabled then row:SetMotionScriptsWhileDisabled(false) end
     row.label:SetText("")
-    row.glyph,row.role=nil,nil
+    row.glyph,row.role,row.option=nil,nil,nil
     row.icon:SetTexture(nil)
     row.icon:Hide()
   end
   function widget:SetDisabled(value)
-    setDisabled(row,value)
+    row:SetOptionDisabled(value)
   end
   function widget:SetText(name)
     row.label:SetText(name)
   end
   -- AceConfigDialog supplies the option after text and fixed width.
   function widget:SetCustomData(role)
-    local glyph=Core.optionActionIcons and Core.optionActionIcons[self:GetUserData("option")]
-    setAppearance(row,type(glyph)=="function" and glyph() or glyph,role)
+    local option=self:GetUserData("option")
+    local glyph=Core.optionActionIcons and Core.optionActionIcons[option]
+    setAppearance(row,type(glyph)=="function" and glyph() or glyph,role,option)
     -- Let AceConfigDialog read Home's current description without enabling clicks.
     if row.SetMotionScriptsWhileDisabled then row:SetMotionScriptsWhileDisabled(row.glyph~=nil and role=="openWindow") end
     local width=row:GetWidth()

@@ -277,6 +277,11 @@ function MessageLineMixin:UpdateFadeSettings()
   end
 end
 
+local function retireLink(row, link)
+  if not row.hotLink then return end
+  Core:Dispatch(HyperlinkLeave({link, row}))
+end
+
 function MessageLineMixin:Init()
   local width=layoutMetrics(self)
   self:SetWidth(width)
@@ -300,19 +305,20 @@ function MessageLineMixin:Init()
     Core:Dispatch(HyperlinkClick({link, text, button, self.sourceFrame}))
   end)
 
-  self:SetScript("OnHyperlinkEnter", function (_, link, text)
-    if Core.db.profile.mouseOverTooltips and isAccessible(link) then
-      Core:Dispatch(HyperlinkEnter({link, text}))
+  self:SetScript("OnHyperlinkEnter", function (_, link, text, region, left, bottom, width)
+    retireLink(self)
+    if not self.sunderSecretText and isAccessible(link) and isAccessible(text) then
+      Core:Dispatch(HyperlinkEnter({link, text, self, region, left, bottom, width}))
     end
   end)
-
-  self:SetScript("OnHyperlinkLeave", function (_, link)
-    Core:Dispatch(HyperlinkLeave(link))
-  end)
-
+  self:SetScript("OnHyperlinkLeave", retireLink)
+  self:SetScript("OnHide", function () retireLink(self) end)
 end
 
 function MessageLineMixin:SetDisplayText(text)
+  if self.hotLink and (self.sunderSecretText or not isAccessible(text) or text ~= self.sunderDisplayText) then
+    retireLink(self)
+  end
   -- Match Blizzard's pooled FontString reset so protected text aspects do not leak into later lines.
   self.text:ClearText()
   self.sunderDisplayText = text
@@ -414,6 +420,7 @@ function MessageLineMixin:UpdateFrame()
     applyWrap(self.text)
   end)
 
+  if self.hotLink then Core:GetModule("Hyperlinks"):RefreshLinkHint(self) end
   local textHeight, lineHeight = measureTextHeight(self.sunderDisplayText, textWidth)
   local padding = lineHeight * Core.db.profile.messageLinePadding
   self.sunderTextPadding = padding
@@ -486,6 +493,7 @@ local function CreateMessageLinePool(parent,renderer)
       message.whisperSourceToken=nil
       message.hasNewBoundary=nil
       if message.newDivider then message.newDivider:Hide() end
+      retireLink(message)
       message:QuickHide()
       message:SetScript("OnEnter",nil);message:SetScript("OnLeave",nil)
       message.text:ClearText()

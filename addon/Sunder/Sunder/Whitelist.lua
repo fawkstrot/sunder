@@ -164,7 +164,7 @@ Core:RegisterFeature("whitelist", {
       remove = {type = "execute", name = "Remove and revoke access", order = afterPermissions, width = "full",
         arg = "destructive", hidden = noSelection, disabled = noSelection, confirm = confirmRemoval, func = remove},
       intro = {type = "description", order = afterPermissions + 1,
-        name = "On Forever, include the surname and skip the realm. Press Tab to complete a name, then confirm it. New characters start with no permissions."},
+        name = "On Forever, include the surname and skip the realm. Press Tab to complete a name and Enter to confirm. New characters start with no permissions."},
       add = {type = "input", name = "Add or select a character", order = afterPermissions + 2, width = "full", dialogControl = Core.CharacterInput,
         get = function() return "" end, set = function(_, value) add(value) end,
         validate = function(_, value) return Access:Identity(value) and true or "Enter a character name or Name-Realm." end},

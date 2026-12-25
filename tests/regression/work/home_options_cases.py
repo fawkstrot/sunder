@@ -32,6 +32,11 @@ def run():
     home.appearance.func()
     assert(table.concat(calls,",")=="main,appearance")
     assert(home.windows.arg=="navigation" and home.appearance.arg=="navigation")
+    for key,subject in pairs({windows="size",appearance="font",tradeSettings="General"}) do
+        local link=home[key]
+        assert(type(link.desc)=="string" and link.desc~=link.name and link.desc:find(subject,1,true),
+               key.." shortcut needs to explain the destination")
+    end
     assert(not modules.GuildChat.room and not modules.PartyChat.room)
     local about=options.args.about.args
     assert(about.about.order==1 and about.compatibility.name=="Diagnostics")

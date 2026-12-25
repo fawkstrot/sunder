@@ -166,6 +166,14 @@ assert(face(F.fonts.SunderMessageFont)=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFont()=="external-unregistered.ttf")
 assert(F.fonts.SunderMessageFont:GetFontObjectForAlphabet("russian"):GetFont()=="russian.ttf")
 local title=F.fonts.SunderWindowTitleFont
+local function checkFilters()
+  for _,key in ipairs({"SunderCombatLogNormalFont","SunderCombatLogHighlightFont","SunderCombatLogActiveFont"}) do
+    local font=F.fonts[key]
+    assert(face(font)==face(title) and select(2,face(font))==select(2,face(title)),
+           key.." must keep the same title face and size before, during and after hover")
+  end
+end
+checkFilters()
 local name,caption=font("old.ttf"),font("old.ttf")
 F:ApplyLabel(name,14,"memberListFont");F:ApplyLabel(caption,13,"windowTitleFont")
 local member=name.object
@@ -173,12 +181,15 @@ assert(face(title)=="external-unregistered.ttf" and face(member)==face(title))
 profile.tabFontSize=32
 for _,fn in ipairs(subscriptions)do fn("tabFontSize")end
 assert(select(2,face(title))==13,"tab size changed window titles")
+checkFilters()
 profile.messageFontSize=16
 for _,fn in ipairs(subscriptions)do fn("messageFontSize")end
 assert(select(2,face(title))==16)
+checkFilters()
 profile.windowTitleFontSize=32
 Core:SelectDefaultFont()
 assert(select(2,face(F.fonts.SunderWindowTitleFont))==18,"title text outgrew its fixed row")
+checkFilters()
 assert(select(2,face(F.fonts.SunderChatDockFont))==32 and profile.tabFontSize==32,"title cap overwrote shared type settings")
 profile.tabFontSize=13
 for _,fn in ipairs(subscriptions)do fn("tabFontSize")end
@@ -187,6 +198,7 @@ profile.windowTitleFont="Menu";profile.memberListFont="Late"
 profile.messageFontFlags="SHADOWOUTLINE"
 Core:SelectDefaultFont()
 assert(face(title)=="menu.ttf" and face(caption.object)==face(title) and select(2,face(title))==13)
+checkFilters()
 assert(face(member)=="external-unregistered.ttf" and select(2,face(member))==14)
 assert(select(3,face(title))=="OUTLINE" and select(3,face(member))=="OUTLINE" and member.shadow[4]==1)
 media.Late="list.ttf";hooks.LibSharedMedia_Registered(nil,"font");drain()

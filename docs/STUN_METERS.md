@@ -5,7 +5,7 @@ Stun Meters shows active crowd control on your current target as a stack of cast
 ## Set it up
 
 1. Open `/sunder stuns` and enable Stun Meters on **Tracking**. Your current target is tracked automatically. Turn on **Also track focus** to see a separate stack when your focus and target differ.
-2. Choose **Preview abilities** beside the tracking status or use `/sunder stuns preview` to see a looping example with overlapping effects. The preview can run with live tracking disabled.
+2. Choose **Preview abilities** beside the tracking status or use `/sunder stuns preview` to see a looping example with overlapping effects. The preview can run with live tracking disabled. On narrow stacks the title shortens to **Stun preview** to leave room for the close button.
 3. Use `/sunder stuns move` and drag the title outside combat. Click the finish button or run the same command to return to the live display. Set **Lock position** to finish any active drag and disable Move and Reset position. You can still stop a preview while locked.
 
 You can also open these commands from **Stun Meters** in the Sunder minimap menu.
@@ -27,15 +27,19 @@ In the source palette, your effects and other sources sort within separate group
 
 Under **Enemy nameplates**, choose **Other enemies** to use the main stacks for your target and tracked focus and show compact bars under other visible enemies. **All visible enemies** also shows bars under your target and focus. Nameplate bars start off and require live Stun Meters and enemy nameplates visible through the game’s normal controls.
 
-The compact bars use your source colors, spell filters and countdown style. They grow down below the native nameplate, with an adjustable gap and room for both your effects and other sources. Each source group defaults to one bar per enemy. The view supports up to 24 enemy overlays and follows the visible nameplates as they appear and disappear. Available display depends on which nameplates the client exposes.
+Set **Bar width** (100–210) and **Bar height** (16–26) on **Enemy nameplates** to size the bars below enemy plates independently of the target and focus stacks. These bars share your bar style, source colors, spell filters and countdown style. They grow down below the native nameplate, with an adjustable gap and room for both your effects and other sources. Each source group defaults to one bar per enemy. The view supports up to 24 enemy overlays and follows the visible nameplates as they appear and disappear. Available display depends on which nameplates the client exposes.
 
 Select **Preview nameplate bars** or use `/sunder stuns preview` with a nameplate mode selected. A separate training enemy lets you see the under-plate layout while the usual sample target and optional focus run.
 
 ## Read the bars
 
+On **Display**, choose **Growth direction** and **Bar style** above the sliders for the target and focus stacks. Each slider has its own row. Scroll down for colors, icons and labels.
+
 When a narrow bar has two lines, Sunder fits the public unit caption and reserves the timer before sizing the spell and optional caster text. Increasing the text size can make the caption or spell reach its width limit sooner. Widen the bar to give long names more room.
 
-The default **Framed cast bar** style has a beveled edge, textured amber and blue fills, and a separate readout on the right. When both labels are enabled, a narrow single line keeps **Target** or **Focus** and drops the source label to make room for the spell and timer. Set **Bar height** to at least 30 for a second line on framed bars or 23 on compact bars. A small spark marks the draining edge and can be disabled in **Display**. The **Compact** style keeps the original flat bars. Countdowns show tenths below five seconds, whole seconds from five to just under 60 seconds, and minutes and seconds from one minute onward when the client supports the duration formatter.
+The default **Framed cast bar** style has a beveled edge, textured amber and blue fills, and a separate readout on the right. When both labels are enabled, a narrow single line keeps **Target** or **Focus** and drops the source label to make room for the spell and timer. Set **Bar height** to at least 30 for a second line on framed bars or 23 on compact bars. A small spark tracks the lower rim of the framed bar beneath the labels. Turn off **Display → Highlight the draining edge** to hide it. The **Compact** style uses flat bars without a spark.
+
+Countdowns show tenths below five seconds, whole seconds from five to just under 60 seconds, and minutes and seconds from one minute onward when the client supports the duration formatter.
 
 Cheap Shot, Kidney Shot, Gouge, Sap and Blind are distinct auras. When you apply Kidney Shot before Cheap Shot ends, their remaining time can be visible together. Hammer of Justice, Polymorph, Fear, and effects from other classes share the same display. Blizzard’s aura widget binds to the current unit in combat. When the client removes an aura early, such as when damage breaks Sap or Polymorph, the row clears on that aura update. When the client refreshes an aura, its updated duration drives the countdown.
 

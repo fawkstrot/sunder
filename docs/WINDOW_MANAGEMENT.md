@@ -1,5 +1,11 @@
 # Shared window management
 
+## Selection and hover
+
+A short vertical accent identifies the selected person. Unread rows keep their count and lighter tint. Hover and press change the emphasis without resizing the target. Moving off a control or hiding the window clears its pressed state and dismisses its tooltip.
+
+Chat, Guild announcements and Trade details underline a hovered link when the client provides the position inside the text. The underline stays available with hover tooltips off. Web links select the address for copying. WoW links keep their native actions.
+
 ## Resize a people list
 
 In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people list and unlock the window. Outside combat, hover over the thin line between names and messages. The line lights up and two small arrows follow your pointer. Drag left or right and release to save the width.

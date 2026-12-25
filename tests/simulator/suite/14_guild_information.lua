@@ -201,6 +201,10 @@ test("Guild caps the announcement at Chat size and More opens the full copyable 
         assertTrue(markup:find("Bring your key.", 1, true) ~= nil)
         local link, payload = markup:match("(|H(sunderweb:.-)|h.-|h)")
         assertEquals("sunderweb:" .. address, payload)
+        row:GetScript("OnHyperlinkEnter")(row, payload, link, row.guildWebLabel, 0, 2, 60, 16)
+        assertTrue(row.linkLine:IsVisible())
+        row:GetScript("OnHyperlinkLeave")(row)
+        assertFalse(row.linkLine:IsShown())
         row:GetScript("OnHyperlinkClick")(row, payload, link, "LeftButton")
         local box = copy.webBox.editbox
         assertTrue(box:IsVisible() and box:HasFocus())

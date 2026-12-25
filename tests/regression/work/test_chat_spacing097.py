@@ -2,6 +2,76 @@ from work.guild_firstnew_cases import guild_firstnew_cases
 from work.whisper_fixture import create_whispers, root
 
 lua = create_whispers()
+lua.execute("""
+local wm=Core.Components.WindowManager
+local button=CreateFrame("Button",nil,UIParent)
+button:SetSize(112,24);button:SetText("Action")
+local label=button:GetFontString()
+label:SetTextColor(.45,.52,.6)
+local fontSize=select(2,label:GetFont())
+local down,up,clicked=0,0,0
+button:SetScript("OnMouseDown",function()down=down+1 end)
+button:SetScript("OnMouseUp",function()up=up+1 end)
+button:SetScript("OnClick",function()clicked=clicked+1 end)
+wm:BindTextFeedback(button,label)
+local function fire(event) button:GetScript(event)(button,"LeftButton") end
+fire("OnEnter")
+local hover=label.textColor[2]
+assert(hover>.52)
+fire("OnMouseDown")
+assert(label.textColor[2]~=hover,"held action looks identical to hover")
+assert(button:GetWidth()==112 and button:GetHeight()==24 and label:GetText()=="Action" and select(2,label:GetFont())==fontSize)
+fire("OnMouseUp")
+assert(label.textColor[2]==hover and down==1 and up==1 and clicked==0)
+fire("OnClick");assert(clicked==1)
+label:SetTextColor(.5,.58,.63)
+wm:RefreshTextFeedback(button)
+assert(label.textColor[2]==hover,"layout erased hover")
+for _,event in ipairs({"OnLeave","OnDisable","OnHide"}) do
+ fire("OnEnter");fire("OnMouseDown")
+ if event=="OnDisable" then button:Disable() elseif event=="OnHide" then button:Show();button:Hide() else fire(event) end
+ fire("OnMouseUp")
+ assert(label.textColor[2]==.58,event.." left feedback behind")
+ button:Enable()
+end
+-- Approximate linear-light blending over the dark card in both simulator hosts.
+local action=wm:CreateTextAction(UIParent,"Whisper",function()end)
+local fill
+local function luminance(r,g,b)
+ local function linear(c)return ((c+.055)/1.055)^2.4 end
+ return .2126*linear(r)+.7152*linear(g)+.0722*linear(b)
+end
+function action.actionFill:SetColorTexture(r,g,b,a)
+ fill=luminance(r,g,b)*a+.005*(1-a)
+end
+action:GetScript("OnEnter")(action)
+local hoverFill=fill
+action:GetScript("OnMouseDown")(action,"LeftButton")
+local ink=luminance(action:GetFontString():GetTextColor())
+assert((ink+.05)/(fill+.05)>=6,"held text loses contrast on the active backing")
+assert(fill~=hoverFill)
+action:GetScript("OnMouseUp")(action,"LeftButton")
+assert(fill==hoverFill)
+action:GetScript("OnLeave")(action)
+local scope=wm:CreateTextAction(UIParent,"Scope",function()end,"filter")
+function scope:Refresh()wm:StyleFilterButton(self,true,self.hovered,.4,.6,.5) end
+scope:GetScript("OnMouseDown")(scope,"LeftButton")
+assert(scope.pressed and scope:GetFontString():GetAlpha()<1,"text filter missed shared press feedback")
+scope:GetScript("OnMouseUp")(scope,"LeftButton")
+assert(not scope.pressed and scope:GetFontString():GetAlpha()==1)
+local row=CreateFrame("Button");row:SetText("Person");row:SetWidth(160)
+row.selection=row:CreateTexture()
+function row.selection:SetColorTexture(_,_,_,alpha)self.opacity=alpha end
+local options={person={},selected=true}
+wm:LayoutPersonRow(W,row,options)
+assert(row.underline:IsShown() and row.underline:GetWidth()==2,"selected person edge is too faint")
+local selectedOpacity=row.selection.opacity
+local width=row:GetFontString():GetWidth()
+options.selected=false;options.unread=true
+wm:LayoutPersonRow(W,row,options)
+assert(not row.underline:IsShown() and row:GetFontString():GetWidth()==width)
+assert(row.selection.opacity>0 and row.selection.opacity<selectedOpacity)
+""")
 lua.execute('secret={}')
 lua.execute('''
 GetServerTime=GetServerTime or function()return 1700000000 end
@@ -288,7 +358,15 @@ log[2]={"Arrives during readback"};view:ShowAppendedLines(log,ChatFrame1)
 assert(rows[1]==retained and #rows==2 and view:GetVerticalScroll()==5,"arrival rebuilt or moved readback")
 view:SetLines({{"Roster recorded",groupChange={kind="baseline",joined={{name="Sample",classFile="MAGE"}}}}})
 assert(rows[1]:GetScript("OnEnter") and rows[1]:GetScript("OnLeave"),"roster event has no detail tooltip")
+GameTooltip:SetOwner(view);GameTooltip:Show()
+rows[1]:GetScript("OnLeave")(rows[1])
+assert(GameTooltip:IsShown(),"late roster leave hid a foreign tooltip")
+GameTooltip:SetOwner(rows[1])
+rows[1]:GetScript("OnLeave")(rows[1])
+assert(not GameTooltip:IsShown(),"roster leave retained its own tooltip")
+GameTooltip:SetOwner(rows[1]);GameTooltip:Show()
 view:SetLines({{"Ordinary message"}})
+assert(not GameTooltip:IsShown(),"recycled roster retained its detail tooltip")
 assert(not rows[1]:GetScript("OnEnter") and not rows[1]:GetScript("OnLeave"),"recycled message inherited roster tooltip")
 view:SetLines({{"First",receivedAt=1700215200-86400},{string.rep("Next ",60),receivedAt=1700215200}})
 view:SetVerticalScroll(Core.db.profile.bodyPadding+rows[1].sunderHeight-8)

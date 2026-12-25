@@ -100,7 +100,7 @@ end
 
 local warningSeconds = 30
 local function display(self, seconds)
-  if not cfg().lureDisplay or not self.lureText then
+  if not self.lureText or not cfg().lureDisplay then
     if self.lurePanel then
       self.lurePanel.warning:Hide()
       self.lurePanel:Hide()
@@ -109,7 +109,6 @@ local function display(self, seconds)
   end
   if not self.lurePanel then
     local panel = CreateFrame("Frame", nil, UIParent)
-    panel:SetPoint("CENTER", UIParent, "CENTER", 0, -155)
     panel:SetHeight(26)
     panel:EnableMouse(false)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
@@ -127,6 +126,12 @@ local function display(self, seconds)
     self.lurePanel = panel
   end
   local panel = self.lurePanel
+  -- Leave room above the default chat header on short screens.
+  local inset = math.min(155, math.floor(UIParent:GetHeight() * 0.15))
+  if panel.lureInset ~= inset then
+    panel:SetPoint("CENTER", UIParent, "CENTER", 0, -inset)
+    panel.lureInset = inset
+  end
   panel.label:SetText(self.lureText)
   local width = math.ceil(panel.label:GetStringWidth()) + 20
   panel:SetWidth(width)

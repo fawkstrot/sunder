@@ -66,6 +66,13 @@ function Manager:ApplyGuildName(label)
   else label:SetTextColor(1,.82,.48) end
   return size
 end
+local function paintTextFeedback(manager,button)
+  local held=button.actionHeld
+  local tone=held and "held" or button.hoverTone
+  manager:HighlightText(button.actionHoverLabel,true,tone)
+  if button.actionFill then button.actionFill:SetColorTexture(1,.77,.41,held and .12 or .09) end
+end
+
 function Manager:BindButtonFont(button,font)
   -- A native hover or press can reapply the button's font to its label.
   -- Match the face and size used for layout, including while held.
@@ -73,7 +80,7 @@ function Manager:BindButtonFont(button,font)
   button:SetHighlightFontObject(font)
   button:SetDisabledFontObject(font)
   button:SetPushedTextOffset(0,0)
-  if button.actionHoverLabel then self:HighlightText(button.actionHoverLabel,true,button.hoverTone)
+  if button.actionHoverLabel then paintTextFeedback(self,button)
   elseif button.hoverTone=="ivory" then button:GetFontString():SetTextColor(.95,.78,.46) end
 end
 function Manager:BindTitleButtonFont(button)
@@ -183,6 +190,17 @@ function Manager:RefreshWindowMinimums()
 end
 local ICONS="Interface\\AddOns\\Sunder\\Media\\Icons\\"
 Manager.CHAT_TITLE_TEXTURE=ICONS.."chat-title.tga"
+function Manager:CreateOverflowDots(button,side,offset)
+  local dots={}
+  for i=1,3 do
+    local dot=button:CreateTexture(nil,"ARTWORK")
+    dot:SetTexture(ICONS.."unread.tga")
+    dot:SetSize(4,4)
+    dot:SetPoint(side,button,side,offset,(2-i)*4)
+    dots[i]=dot
+  end
+  return dots
+end
 -- Whispers and its custom groups share one mark. Party can convert to a
 -- raid without replacing its host, so resolve the current mode on refresh.
 function Manager:RoomGlyph(id,owner)
@@ -2486,7 +2504,9 @@ function Manager:HighlightText(label,active,tone)
       if not r then return end
       label.sunderIdleColor={r,g,b,a}
     end
-    if tone=="online" then
+    if tone=="held" then
+      label:SetTextColor(1,.98,.90)
+    elseif tone=="online" then
       label:SetTextColor(.74,1,.78)
     elseif tone=="gold" then
       label:SetTextColor(1,.81,.46)
@@ -2499,22 +2519,40 @@ function Manager:HighlightText(label,active,tone)
   end
 end
 
+-- Call after setting a fresh idle color during layout.
+function Manager:RefreshTextFeedback(button)
+  if not button.actionHoverLabel then return end
+  button.actionHoverLabel.sunderIdleColor=nil
+  paintTextFeedback(self,button)
+end
+
+function Manager:ClearTextFeedback(button)
+  self:HighlightText(button.actionHoverLabel,false)
+  button.actionHoverLabel,button.actionHeld=nil,nil
+  if button.actionFill then button.actionFill:SetColorTexture(1,1,1,.04) end
+  self:HideOwnedTooltip(button)
+end
+
 function Manager:BindTextFeedback(button,label,show)
-  local function clear()
-    button.actionHoverLabel=nil
-    self:HighlightText(label,false)
-    if button.actionFill then button.actionFill:SetColorTexture(1,1,1,.04) end
-    if show then self:HideOwnedTooltip(button) end
-  end
-  button:SetScript("OnEnter",function()
+  local function clear() self:ClearTextFeedback(button) end
+  button:HookScript("OnEnter",function()
     if not button.IsEnabled or button:IsEnabled() then
       button.actionHoverLabel=label
-      self:HighlightText(label,true,button.hoverTone)
-      if button.actionFill then button.actionFill:SetColorTexture(1,.77,.41,.09) end
+      paintTextFeedback(self,button)
     end
     if show then (button.actionTooltip or show)(button) end
   end)
-  button:SetScript("OnLeave",clear)
+  button:HookScript("OnMouseDown",function(_,mouse)
+    if mouse~="LeftButton" or not button.actionHoverLabel then return end
+    button.actionHeld=true
+    paintTextFeedback(self,button)
+  end)
+  button:HookScript("OnMouseUp",function(_,mouse)
+    if mouse~="LeftButton" or not button.actionHeld then return end
+    button.actionHeld=nil
+    paintTextFeedback(self,button)
+  end)
+  button:HookScript("OnLeave",clear)
   button:HookScript("OnHide",clear)
   button:HookScript("OnDisable",clear)
 end
@@ -2608,12 +2646,13 @@ function Manager:SetTextActionLabel(button,text,show,detail)
   self:RefreshOwnedTooltip(button,show or showTextActionTooltip)
 end
 
-function Manager:CreateTextAction(parent,label,callback,filter)
+-- true adds a selection plate only. The filter mode also delegates state to button:Refresh().
+function Manager:CreateTextAction(parent,label,callback,mode)
   local b=CreateFrame("Button",nil,parent);b:SetNormalFontObject("SunderChatDockFont");b:SetText(label)
   b.actionLabel=label
   self:LayoutTextActionLabel(b)
   local plate=b:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.04)
-  if filter then
+  if mode then
     b.plate=plate
     b.indicator=b:CreateTexture(nil,"OVERLAY")
     b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
@@ -2621,7 +2660,11 @@ function Manager:CreateTextAction(parent,label,callback,filter)
   b:SetScript("OnEnable",function()b:SetAlpha(1)end);b:SetScript("OnDisable",function()b:SetAlpha(.35)end)
   b:SetScript("OnClick",callback)
   b.hoverTone="gold"
-  self:BindTextFeedback(b,b:GetFontString(),showTextActionTooltip)
+  if mode=="filter" then
+    self:BindFilterButton(b,function(button)button:Refresh()end,showTextActionTooltip)
+  else
+    self:BindTextFeedback(b,b:GetFontString(),showTextActionTooltip)
+  end
   return b
 end
 
@@ -2671,7 +2714,7 @@ function Manager:LayoutPersonRow(host,row,options)
   local wash=row:GetHighlightTexture()
   if wash then wash:SetVertexColor(r,g,b,.075) end
   row.selection:SetColorTexture(r,g,b,options.selected and .10 or options.unread and .035 or 0)
-  row.underline:ClearAllPoints();row.underline:SetPoint("TOPLEFT",0,-2);row.underline:SetPoint("BOTTOMLEFT",0,2);row.underline:SetWidth(1)
+  row.underline:ClearAllPoints();row.underline:SetPoint("TOPLEFT",0,-2);row.underline:SetPoint("BOTTOMLEFT",0,2);row.underline:SetWidth(2)
   row.underline:SetColorTexture(r,g,b,.8);row.underline:SetShown(options.selected)
   row.separator:ClearAllPoints();row.separator:SetPoint("BOTTOMLEFT",2,0);row.separator:SetPoint("BOTTOMRIGHT",-2,0);row.separator:SetHeight(1)
   row.separator:SetColorTexture(.7,.75,.8,.065);row.separator:SetShown(options.separator~=false)

@@ -72,8 +72,8 @@ function Core:BuildOptions()
       func = action.run, order = order, arg = "openWindow", width = "relative", relWidth = .49,
       disabled = action.unavailable and function () return action.unavailable() ~= nil end}
   end
-  local function navigate(name, order, run)
-    return {type="execute", name=name, order=order, width="relative", relWidth=.49, arg="navigation", func=run}
+  local function navigate(name, order, help, run)
+    return {type="execute", name=name, desc=help, order=order, width="relative", relWidth=.49, arg="navigation", func=run}
   end
   local whisperHelp = config:CommandAction("favorites").unavailable
   local args = {
@@ -94,19 +94,27 @@ function Core:BuildOptions()
         guild = shortcut("guild", 4),
         party = shortcut("party", 5),
         trade = shortcut("trade", 5.1),
-        tradeSettings = navigate("Trade settings", 5.2, function() config:OpenSettings("trade") end),
+        tradeSettings = navigate("Trade settings", 5.2, "Choose whether Trade posts also appear in General.",
+          function() config:OpenSettings("trade") end),
         find = {type="header", dialogControl=Core.OptionHomeHeading, name="Find messages", order=6},
         search = shortcut("search", 7, "Search history"),
         history = shortcut("history", 8),
         customize = {type="header", dialogControl=Core.OptionHomeHeading, name="Set up chat", order=8.1},
-        windows = navigate("Window settings", 8.2, function() config:InspectWindow("main") end),
-        appearance = navigate("Chat appearance", 8.3, function() config:OpenSettings("appearance") end),
+        windows = navigate("Window settings", 8.2, "Adjust a window’s size or match it to another window.",
+          function() config:InspectWindow("main") end),
+        appearance = navigate("Chat appearance", 8.3, "Change fonts, colors and frames across chat windows.",
+          function() config:OpenSettings("appearance") end),
         launcher = {type="header", dialogControl=Core.OptionHomeHeading, name="Minimap", order=9},
         minimap = {name = "Show minimap button", type = "toggle", order = 10,
           get = function () return not Core.db.global.minimap.hide end,
           set = function (_, value) Core:GetModule("Minimap"):SetHidden(not value) end},
         shortcuts = {type="description", order=11, fontSize="medium",
-          name="Click for settings or right-click for quick actions. Shift-click opens Whispers and Ctrl-click opens Guild Chat."},
+          name=function()
+            if config:CommandAction("messages").unavailable() then
+              return "Click for settings or right-click for quick actions. Ctrl-click opens Guild Chat."
+            end
+            return "Click for settings or right-click for quick actions. Shift-click opens Whispers and Ctrl-click opens Guild Chat."
+          end},
       },
     },
     profile = config.Pages.profile(),

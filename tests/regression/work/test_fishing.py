@@ -68,6 +68,23 @@ assert(page.mode.order<page.intro.order and page.status.order<page.autoPole.orde
        "Show mode and key state before setup instructions")
 assert(page.status.name():find("SPACE") and page.status.name():find("off"))
 conflict=true;assert(page.status.name():find("Better Fishing"));conflict=false
+learned=false
+assert(page.status.order<page.mode.order and page.status.name():find("Learn Fishing") and page.status.name():find("SPACE"),
+       "Show prerequisite and key state before requesting Fishing")
+page.mode.set(nil,true)
+assert(page.mode.get() and page.status.name():find("inactive") and page.status.name():find("Learn Fishing"))
+assert(action("SPACE")=="JUMP" and not config.autoPole)
+page.mode.set(nil,false)
+assert(not page.mode.get())
+local caption
+function Core:RefreshFeatureOptions(section,valuesOnly)
+ assert(section=="fishing" and valuesOnly)
+ caption=page.status.name()
+end
+learned=true
+F:OnEvent("SPELLS_CHANGED")
+assert(caption and not caption:find("Learn Fishing"),"Idle Fishing prerequisite stayed stale after training")
+Core.RefreshFeatureOptions=nil
 assert(page.gearStatus.hidden() and page.macro.hidden() and page.equipment.hidden())
 page.gearSetup.func()
 assert(not page.gearStatus.hidden() and not page.macro.hidden() and not page.equipment.hidden())
@@ -122,6 +139,12 @@ assert(action("SPACE")=="CLICK SunderFishingButton:LeftButton" and action("ENTER
 Core.db.profile.fishing=config;callbacks.OnProfileChanged()
 F:Command("auto off");callbacks.OnProfileChanged();assert(not F.wanted and action("SPACE")=="JUMP")
 F:SetMode(true);F:OnEvent("PLAYER_LOGOUT");assert(not F.wanted and action("SPACE")=="JUMP")
+F:OnEnable()
+Core.db.profile.fishing=nil
+F:OnEvent("PLAYER_LOGOUT")
+assert(not Core.db.profile.fishing and not F.lurePanel)
+Core.db.profile.fishing=config
+F:OnEnable()
 local key=Core.feature.buildOptions().args.key
 assert(key.validate, "Fishing key input cannot report errors before accepting changes")
 F:SetMode(true)
@@ -160,7 +183,47 @@ pole=true;F:Command("auto on");assert(F.applied=="Cast" and lastNotice:find("Fis
 unknown=true;F:OnEvent("PLAYER_EQUIPMENT_CHANGED",16);assert(F.pendingPole and F.wanted)
 F.applied=nil;assert(F:Status():find("Waiting",1,true));unknown=false;F:OnEvent("GET_ITEM_INFO_RECEIVED");assert(F.applied=="Cast")
 ''')
+lua.execute("UIParent={GetHeight=function() return 768 end}")
 lua.execute(Path('work/fishing_lures.lua').read_text(encoding='utf-8-sig'))
+lua.execute('''
+-- Reuse the real countdown panel while changing the available UI height.
+local oldTimer, oldEnchant, oldParent = C_Timer, C_PaperDollInfo, UIParent
+local panel, height, cancelled = F.lurePanel, 1080, 0
+UIParent={GetHeight=function() return height end}
+function panel:SetPoint(anchor,parent,relative,x,y)
+ assert(anchor=="CENTER" and parent==UIParent and relative=="CENTER" and x==0)
+ self.y=y
+end
+C_Timer={NewTicker=function(_,tick)
+ return {tick=tick,Cancel=function() cancelled=cancelled+1 end}
+end}
+C_PaperDollInfo={GetTemporaryEnchantmentInfo=function() return {remainingTimeMs=22000,hasExpirationTime=true} end}
+config.autoLure, config.lureDisplay = true, true
+for _,lockdown in ipairs({false,true}) do
+ F:SetMode(true)
+ assert(panel.visible and panel.warning.visible and F.lureClock)
+ assert(panel.y==-155,"Preserve full-height lure placement")
+ height=768
+ local clock=F.lureClock
+ clock.tick()
+ assert(panel.y<0 and -panel.y+panel.height/2<=130,"Lure overlaps compact General header")
+ Core.db.profile.fishing=nil
+ combat=lockdown
+ F:OnEvent("PLAYER_LOGOUT")
+ clock.tick()
+ assert(F.disabled and not next(F.events.events) and not F.pendingPole)
+ assert(not F.wanted and not F.applied and not F.lureExpires and not F.lureClock)
+ assert(not panel.visible and not panel.warning.visible and not Core.db.profile.fishing)
+ combat=false
+ Core.db.profile.fishing=config
+ F:OnEnable()
+ height=1080
+end
+assert(cancelled==2)
+config.autoLure=false
+F:Refresh()
+C_Timer,C_PaperDollInfo,UIParent=oldTimer,oldEnchant,oldParent
+''')
 print('PASS Fishing lure selection, countdown, inventory, secure attributes and cleanup')
 lua.execute(Path('work/fishing_sets.lua').read_text(encoding='utf-8-sig'))
 print('PASS Fishing equipment-set macro lifecycle')

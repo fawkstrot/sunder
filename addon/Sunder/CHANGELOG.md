@@ -1,5 +1,19 @@
 # Unreleased
 
+## Chat and controls
+
+- A small accent marks the selected conversation. Hovering or pressing an action keeps the text in place. Hover over a previous group for the roster or a search result for its source. Scrolling to a different record cancels a held click.
+- Point to a link in chat, a Guild announcement or a Trade post to see the target underlined when WoW supplies its bounds. Turning off hover tooltips keeps the underline. Clicking a web address still opens the copy box.
+- Combat Log filters follow **Title bar font** and **Title size**. A thin line marks the active filter. Hover over a shortened caption for its full name. Narrow windows keep the selected filter visible beside the menu dots.
+- Guild member cards emphasize the name. Trade keeps **Compare** highlighted under the pointer, and steady arrival markers no longer run an animation every frame.
+
+## Settings and tools
+
+- Home and the minimap show the shortcuts you can use. Disabled actions on Home explain how to enable them. Settings buttons and section headings keep helpful tooltips and skip repeated titles. Whitelist marks the suggested name and explains how to confirm it.
+- Auction results show more items at once. Click a row for details and use **Back to results** to return to the same item. A refresh that changes the target cancels a held click.
+- Nameplates show which defaults apply. Nameplate and Stun Meters sliders have more room. Narrow stun previews keep the timer legible.
+- Fishing and Item Protection make missing requirements easier to spot. The lure timer clears the default chat header on short screens. Fishing also cleans up safely when settings have already unloaded.
+
 # 0.10.0-alpha.8 (2026-12-25)
 
 For WoW Forever 1.60.1.

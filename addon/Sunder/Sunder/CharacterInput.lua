@@ -110,15 +110,24 @@ local function close(box)
 end
 
 local function selectRow(index)
+  if not menu.owner or not menu.matches[index] then return end
   menu.index = index
+  local color = Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
+  local r, g, b = 1, .55, .12
+  if color then r, g, b = color.r, color.g, color.b end
+  local selected = menu.rows[index]
+  selected.accent:SetColorTexture(r, g, b, .18)
+  selected.marker:SetColorTexture(.4+.6*r, .4+.6*g, .4+.6*b, 1)
+  selected.label:SetTextColor(.65+.35*r, .65+.35*g, .65+.35*b)
   for i, row in ipairs(menu.rows) do
     row.accent:SetShown(i == index)
-    row.label:SetTextColor(1, i == index and .8 or 1, i == index and .42 or 1)
+    row.marker:SetShown(i == index)
+    if i ~= index then row.label:SetTextColor(1, 1, 1) end
   end
 end
 
 local function fill(index, cycle)
-  local box, name = menu.owner, menu.matches[index]
+  local box, name = menu.owner, menu.matches and menu.matches[index]
   if not box or not name then return end
   if cycle and #menu.matches > 1 then
     selectRow(index)
@@ -146,7 +155,9 @@ local function createMenu()
     row:SetHeight(ROW_HEIGHT)
     row.accent = row:CreateTexture(nil, "ARTWORK")
     row.accent:SetAllPoints()
-    row.accent:SetColorTexture(1, .55, .12, .16)
+    row.marker = row:CreateTexture(nil, "OVERLAY")
+    row.marker:SetPoint("LEFT")
+    row.marker:SetSize(2, ROW_HEIGHT - 6)
     row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     Core:GetModule("Fonts"):ApplyLabel(row.label, 13)
     row.label:SetPoint("LEFT", 8, 0)

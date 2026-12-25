@@ -2,6 +2,77 @@
 from work.settings_fixture import enable_inputs, root, settings_runtime
 
 
+def check_option_release(lua):
+    lua.execute("""
+    local widget=build()
+    local row,option,clicks=widget.frame,{},0
+    function widget:GetUserData() return option end
+    function widget:Fire(event) if event=="OnClick" then clicks=clicks+1 end end
+    local function bind()
+      widget:SetDisabled(false)
+      widget:SetText("Settings")
+      widget:SetCustomData("primary")
+      row:Show()
+    end
+    local function release()
+      row:fire("OnMouseUp","LeftButton")
+      row:fire("OnClick","LeftButton")
+    end
+    widget:OnAcquire()
+    bind()
+    -- Every Ace execute row shares hover behavior, including text-only actions
+    -- and a disclosure rebound after it expands.
+    local dialog=core.Libs.AceConfigDialog
+    local old=dialog.tooltip
+    local tip={lines=1,shown=true,owner=row}
+    function tip:GetOwner() return self.owner end
+    function tip:NumLines() return self.lines end
+    function tip:Hide() self.shown=false end
+    dialog.tooltip=tip
+    function row.label:IsTruncated() return self.clipped or false end
+    row:fire("OnEnter")
+    assert(not tip.shown,widget.type.." covered the adjacent setting with its own title")
+    tip.shown=true; row.label.clipped=true; row:fire("OnEnter")
+    assert(tip.shown,"Retain a clipped label")
+    tip.lines=2; row.label.clipped=false; row:fire("OnEnter")
+    assert(tip.shown,"Retain descriptive help")
+    tip.lines=1; option.tooltipHyperlink="item:12360"; row:fire("OnEnter")
+    assert(tip.shown,"Do not dismiss an item tooltip")
+    option.tooltipHyperlink=nil; tip.owner={}; row:fire("OnEnter")
+    assert(tip.shown,"Do not hide another widget's help")
+    row:fire("OnLeave")
+    dialog.tooltip=old
+    for _,scenario in ipairs({"pool","leave","disable","rebind"}) do
+      local before=clicks
+      row:fire("OnMouseDown","LeftButton")
+      if scenario=="pool" then
+        row:Hide() -- AceGUI:Release hides the frame first.
+        widget:OnRelease()
+        widget:OnAcquire()
+        option={}
+        bind()
+      elseif scenario=="leave" then
+        row:fire("OnLeave")
+        row:fire("OnEnter")
+      elseif scenario=="disable" then
+        widget:SetDisabled(true)
+        widget:SetDisabled(false)
+      else
+        option={}
+        bind()
+      end
+      release()
+      assert(clicks==before,widget.type.." activated after "..scenario)
+      row:fire("OnMouseDown","LeftButton")
+      bind()
+      release()
+      assert(clicks==before+1,"An unchanged control must still activate")
+      row:fire("OnClick")
+      assert(clicks==before+2,"Allow activation without a mouse press")
+    end
+    """)
+
+
 def run():
     lua = settings_runtime()
     enable_inputs(lua)
@@ -11,6 +82,7 @@ def run():
     function frame:GetWidth() return self.width or 300 end
     function frame:GetHeight() return self.height end
     function frame:GetStringHeight() return math.ceil(self:GetStringWidth()/self.width)*18 end
+    function frame:SetColorTexture(...) self.rgba={...} end
     function frame:SetTexture(path) self.file=path end
     function frame:SetVertexColor(...) self.tint={...} end
     function frame:SetTextColor(...) self.tint={...} end
@@ -28,6 +100,7 @@ def run():
     """)
     component = "Sunder/Components/OptionAction.lua"
     lua.execute((root / component).read_text(encoding="utf-8"), "Sunder", lua.globals().vars, name=component)
+    check_option_release(lua)
     lua.execute("""
     local widget=build()
     local row,option,events=widget.frame,{},{}
@@ -49,20 +122,39 @@ def run():
     widget:OnWidthSet(310)
     assert(row.height==32)
     assert(row.edge.alpha==0 and row.fill.alpha==0 and row.label.horizontal=="LEFT", "Flat Home shortcut at rest")
+    core.db.profile.tabHighlightTextColor={r=.2,g=.7,b=.9,a=1}
     local idle=row.label.tint[2]
     row:fire("OnEnter")
     assert(row.label.tint[2]>idle and row.fill.alpha>0 and row.edge.alpha==0)
+    assert(row.fill.rgba[3]>row.fill.rgba[1],"Home hover ignores custom accent")
     row:fire("OnMouseDown","LeftButton")
     assert(row.label.tint[2]<idle)
     row:fire("OnMouseUp","LeftButton")
     row:fire("OnClick","LeftButton")
     row:fire("OnLeave")
     assert(focusCleared and events.OnClick==1 and events.OnEnter==1 and events.OnLeave==1)
+    row:fire("OnEnter")
+    row:fire("OnMouseDown","LeftButton")
+    local homeOption=option
+    option={}
+    widget:SetCustomData("secondary")
+    assert(not row.hover and not row.pressed and not row.icon.shown and row.label.tint[2]==.87,
+      "Role change kept Home feedback")
+    row:fire("OnMouseUp","LeftButton")
+    row:fire("OnClick","LeftButton")
+    assert(events.OnClick==1,"Release after rebind fired a replacement action")
+    row:fire("OnMouseDown","LeftButton")
+    row:fire("OnMouseUp","LeftButton")
+    row:fire("OnClick","LeftButton")
+    assert(events.OnClick==2,"Fresh press should activate the new action")
+    option=homeOption
+    widget:SetCustomData("openWindow")
     widget:SetDisabled(true)
     local disabled=row.label.tint[1]
     row:fire("OnEnter")
     row:fire("OnClick","LeftButton")
-    assert(disabled<idle and row.label.tint[1]==disabled and events.OnClick==1 and not row.enabled)
+    assert(not row.hover and not row.pressed)
+    assert(disabled<idle and row.label.tint[1]==disabled and events.OnClick==2 and not row.enabled)
     widget:OnRelease()
     widget:OnAcquire()
     assert(row.enabled and row.label.tint[2]==.87 and row.label.text=="")
@@ -97,7 +189,7 @@ def run():
     assert(row.label.tint[2]<danger)
     widget:SetDisabled(true)
     row:fire("OnClick","LeftButton")
-    assert(events.OnClick==1 and row.label.tint[1]==.55)
+    assert(events.OnClick==2 and row.label.tint[1]==.55)
     widget:OnRelease()
     widget:OnAcquire()
     assert(row.label.tint[2]==.87 and not row.role)
@@ -181,6 +273,25 @@ def run():
     core.db.profile.whispers.enabled=true
     widget:SetDisabled(option.disabled())
     assert(row.enabled and row.fill.alpha==0)
+    -- Ace shows a one-line tooltip for an action with no description.
+    local dialog=core.Libs.AceConfigDialog
+    local old=dialog.tooltip
+    local tip={lines=1,shown=true,owner=row}
+    function tip:GetOwner() return self.owner end
+    function tip:NumLines() return self.lines end
+    function tip:Hide() self.shown=false end
+    dialog.tooltip=tip
+    function row.label:IsTruncated() return self.clipped or false end
+    row:fire("OnEnter")
+    assert(not tip.shown,"A visible shortcut should not cover its neighbor with the same title")
+    tip.shown=true; row.label.clipped=true; row:fire("OnEnter")
+    assert(tip.shown,"A clipped action still needs its title")
+    tip.lines=2; row.label.clipped=false; row:fire("OnEnter")
+    assert(tip.shown,"Help on a shortcut must remain")
+    tip.lines=1; tip.owner={}; row:fire("OnEnter")
+    assert(tip.shown,"Another widget owns this tooltip")
+    row:fire("OnLeave")
+    dialog.tooltip=old
     widget:OnRelease()
     assert(not row.disabledMotion)
     option=home.search

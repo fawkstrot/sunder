@@ -252,6 +252,10 @@ assert(settings:IsShown() and destination=="guild","Slash command dismissed sett
 local cfg=core.db.profile.whispers
 cfg.enabled=false
 assert(home.whispers.disabled() and home.favorites.disabled())
+local function helpText()
+  return type(home.shortcuts.name)=="function" and home.shortcuts.name() or home.shortcuts.name
+end
+assert(not helpText():find("Shift%-click") and helpText():find("Guild Chat"),"Do not promise disabled Whispers")
 assert(not home.whisperHelp.hidden() and home.whisperHelp.name():find("Enable whisper manager",1,true))
 launcher:OpenMenu({})
 local disabled=items["Open Whispers"]
@@ -263,6 +267,7 @@ feedback=nil;buttons["Open Whispers"]();tick()
 assert(destination=="guild" and feedback:find("Enable whisper manager",1,true) and settings:IsShown())
 cfg.enabled=true;cfg.conversationLayout="tabs"
 assert(not home.whispers.disabled() and home.favorites.disabled() and not home.whisperHelp.hidden())
+assert(helpText():find("Shift%-click"),"Minimap opens Whispers even if Favorites is unavailable")
 feedback=nil;config:OnSlashCommand("favorites")
 assert(destination=="guild" and cfg.conversationLayout=="tabs" and feedback:find("People list",1,true))
 cfg.conversationLayout="list"
