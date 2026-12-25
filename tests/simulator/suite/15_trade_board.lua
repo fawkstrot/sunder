@@ -8,13 +8,14 @@ local sender = "Mira Emberforge"
 -- client privacy verdicts, so supply explicit decisions for synthetic lines.
 test("Trade redirects only accepted General deliveries and preserves other tabs", function()
     local censored, byName, byGuid = C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid
+    local channelInfo = C_ChatInfo.GetChannelInfoFromIdentifier
     local settings = core.db.profile.tradeChat
     local previous = settings.moveToTrade
     local function send(line, zone, slot, text, frame, channel)
         channel = channel or "Handel"
         local filtered = ChatFrameUtil.ProcessMessageEventFilters(frame or ChatFrame1, "CHAT_MSG_CHANNEL",
             text or offer, sender, "Common", slot .. ". " .. channel, "", "", zone, slot, channel, 1,
-            line, "Player-1-00000001", 0, false)
+            line, "Player-3-00000104", 0, false)
         return not not filtered
     end
     local ok, failure = pcall(function()
@@ -57,11 +58,30 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
         settings.moveToTrade = true
         core.Components.WindowManager:SetTabMinimized(trade.room, true)
         assertTrue(send(113, 2, 7, sale, nil, channel))
+        assertEquals(0, trade.unread or 0, "Exact repost alerted")
+        C_ChatInfo.GetChannelInfoFromIdentifier = function(id)
+            if id == "7" then
+                return {name=channel, localID=7, zoneChannelID=2, channelType=Enum.PermanentChatChannelType.Zone}
+            end
+            return channelInfo(id)
+        end
+        assertFalse(send(115, 0, 7, sale, nil, "Different name"))
+        local changed = "WTS " .. bag .. " 525g"
+        assertTrue(send(116, 0, 7, changed, nil, channel), "Missed verified regional channel")
+        assertTrue(send(120, 0, 7, changed, nil, string.upper(channel)), "Regional casing mismatch")
+        assertTrue(send(117, 2, 7, changed, nil, channel))
+        assertTrue(send(118, 2, 7, "Thanks!", nil, channel))
+        assertEquals(1, trade.unread, "A repeat or reply generated another alert")
+        assertTrue(send(119, 2, 7, "WTB " .. bar .. " 14g", nil, channel))
+        assertEquals(2, trade.unread)
+        assertTrue(core.Components.WindowManager:SelectRoomTab(trade.room))
+        assertEquals(0, trade.unread, "Reading Trade kept its unread count")
         trade:CloseRoom()
         assertFalse(send(114, 2, 2, sale, nil, channel))
         assertFalse(send(106, 2, 7))
     end)
     C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid = censored, byName, byGuid
+    C_ChatInfo.GetChannelInfoFromIdentifier = channelInfo
     settings.moveToTrade = previous
     trade:ResetTradeRoom()
     assert(ok, failure)

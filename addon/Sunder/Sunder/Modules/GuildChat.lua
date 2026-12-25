@@ -62,7 +62,7 @@ Core.Components.InstallRosterRoom(G,{id="guild",frameName="SunderGuildRoom",edit
   title=function()return L("Guild Chat")end,caption=function()return guildName()end,inputChannel=function()return "GUILD"end,
   canReuseSavedFrame=function(frame)return savedSubscription(frame)~=nil end,
   subtitle=function(g)return g:GuildAnnouncement()end,
-  state=state,profile=profile,scope=guildKey,historyKey="guildRoomHistory",historyTypes={"GUILD"}})
+  state=state,profile=profile,scope=guildKey,historyKey="guildRoomHistory",historyTypes={"GUILD"},captureArrivals=true})
 
 
 -- Unread is session-only and driven by incoming guild events, never history replay.
@@ -337,11 +337,17 @@ local function syncGuild(self)
   end
   if self.currentGuild==key then
     if key then self:ResumeRoomHistory() end
+    if key and self.frame and self.historyWaitingForGuild==self.frame then
+      self.historyWaitingForGuild=nil
+      self:ScheduleReceiverRepair()
+    end
     if confirmed==false and self.EndGuildVisit then self:EndGuildVisit(true,false)end
     return key
   end
   self:DismissGuildInfo(true,confirmed)
   self.historyGeneration=(self.historyGeneration or 0)+1;self.restoringHistory=nil
+  self.historyArrivals=nil
+  self.historyWaitingForGuild=nil
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   self.selectedMember=nil;self.selectedGuild=nil
   if self.frame then
@@ -525,6 +531,10 @@ function G:IsReceiveRoomOpen()
   local h=self.room
   return profile().enabled and self.frame and h and (h.hub:IsShown() or h.tabMinimized)
 end
+function G:CanContinueHistory(frame)
+  -- A native slot can be renamed or reused between replay chunks.
+  return self.configuredFrame==frame and self:SavedFrame()==frame and savedSubscription(frame)==true
+end
 function G:ScheduleReceiverRepair()
   if self.receiverRepairScheduled or not (self.waitingForFrame or self.waitingForGuild and guildKey()
     or self:IsReceiveRoomOpen()) then return end
@@ -537,8 +547,14 @@ function G:ScheduleReceiverRepair()
     self.receiverRepairScheduled=nil
     if self.waitingForFrame or self.waitingForGuild then self:RestoreWindow();return end
     if self.frame~=frame or not self:IsReceiveRoomOpen() or self:SavedFrame()~=frame then return end
-    if self:EnsureGuildReceiver(frame) and frame.isDocked then
-      Core:GetModule("UIManager"):RefreshChatFrameLayout(frame)
+    if self:EnsureGuildReceiver(frame) then
+      if frame.isDocked then Core:GetModule("UIManager"):RefreshChatFrameLayout(frame) end
+      if self.frame==frame and self.configuredFrame==frame and self.currentGuild then
+        local key=guildKey()
+        if not key then self.historyWaitingForGuild=frame;return end
+        if key~=self.currentGuild then return end
+        self:RestoreHistory(true)
+      end
     end
   end)
 end
@@ -611,6 +627,7 @@ end
 local function cancelRestore(self)
   self.startingRestore,self.pendingRestore,self.waitingForGuild=nil,nil,nil
   self.waitingForFrame,self.receiverRepairScheduled=nil,nil
+  self.historyWaitingForGuild=nil
 end
 function G:Open(passive)
   local inMain=self.openInMain or not passive and self.room and self.room.tabMinimized
@@ -645,13 +662,14 @@ function G:Open(passive)
 end
 function G:OnWindowClosed(frame)
   if self.frame~=frame then return end
+  self:SaveHistory(true)
   cancelRestore(self)
   self:CancelRoomOpen()
   self:DismissGuildInfo()
   self.pendingRoomHide=nil
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   self.historyGeneration=(self.historyGeneration or 0)+1
-  self:SaveHistory(true);self.rosterGeneration=(self.rosterGeneration or 0)+1
+  self.rosterGeneration=(self.rosterGeneration or 0)+1
   state().open=false;state().frameID=nil
   if self.room then Core.Components.WindowManager:RemoveMinimizedTab(self.room);self.room.hub:Hide()end
   if self.panel then self.panel:Hide();self.column:Hide();self.surface:Hide()end
@@ -725,6 +743,16 @@ end
 function G:OnEnable()
   self.roomEnabled=profile().enabled
   local events=CreateFrame("Frame");self.events=events
+  self.historyShutdown=nil
+  local function shutdown()
+    -- Either AceDB or the room may see logout first. Checkpoint the live
+    -- tail once, before cancelling the pending receiver repair.
+    if self.events~=events or self.historyShutdown then return end
+    self:SaveHistory(true)
+    self.historyShutdown=true
+    cancelRestore(self)
+    self.guildReminders,self.returnScan=nil,nil
+  end
   for _,event in ipairs({"CHAT_MSG_GUILD","IGNORELIST_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_GUILD_UPDATE","GUILD_MOTD","SETTINGS_LOADED","UPDATE_CHAT_WINDOWS","UPDATE_FLOATING_CHAT_WINDOWS","PLAYER_ENTERING_WORLD","PLAYER_LOGOUT","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE"})do pcall(events.RegisterEvent,events,event)end
   if events.RegisterUnitEvent then events:RegisterUnitEvent("UNIT_LEVEL","player")
   else events:RegisterEvent("UNIT_LEVEL") end
@@ -753,7 +781,7 @@ function G:OnEnable()
       self:ScheduleReceiverRepair();return
     end
     if event=="PLAYER_ENTERING_WORLD" then self:ScheduleReceiverRepair()end
-    if event=="PLAYER_LOGOUT" then cancelRestore(self);self.guildReminders=nil;self.returnScan=nil;self:SaveHistory();return end
+    if event=="PLAYER_LOGOUT" then shutdown();return end
     if event=="PLAYER_REGEN_DISABLED"then if self.RefreshGuildInfo then self:RefreshGuildInfo()end;return end
     if event=="PLAYER_REGEN_ENABLED" then
       self:FinishRoomHide()
@@ -802,7 +830,7 @@ function G:OnEnable()
   Core:Subscribe(Constants.EVENTS.LOCK_MOVER,function()
     if self.room then self.room:StopHubMove();self.room.hubResize:FinishResize();self.room.hubOverlay:Hide()end
   end)
-  Core.db.RegisterCallback(self,"OnDatabaseShutdown",function()self:SaveHistory()end)
+  Core.db.RegisterCallback(self,"OnDatabaseShutdown",shutdown)
   self.startingRestore=events
   C_Timer.After(1,function()if self.startingRestore==events then self:RestoreWindow()end end)
 end
@@ -823,7 +851,7 @@ Core:RegisterFeature("guildChat",{name="Guild Chat",order=12,buildOptions=functi
     sort={type="select",name="Sort members by",desc="Favorites, pins and online status take priority over this order.",order=5,hidden=listHidden,values={rank="Guild rank, then name",name="Player name"},get=function()return profile().sort end,set=function(_,v)profile().sort=v;refresh()end},
     remember={type="toggle",name="Remember recent guild messages",order=8,hidden=disabled,get=function()return profile().remember end,set=function(_,v)
       profile().remember=v
-      if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil end
+      if not v then G.historyGeneration=(G.historyGeneration or 0)+1;G.restoringHistory=nil;G.historyArrivals=nil end
       if G.MemberActivityChanged then G:MemberActivityChanged() end
     end},
     help={type="description",order=9,hidden=disabled,name="This only affects recent messages in this guild room. Use /sunder history to browse the separate conversation log for this character."},

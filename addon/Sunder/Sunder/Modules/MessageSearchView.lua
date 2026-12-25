@@ -89,7 +89,7 @@ local function resultRow(view, index)
     if pressed and pressed == row.result then view:ShowContext(pressed) end
   end)
   row.showContext:SetScript("OnMouseDown", function() row.contextPress = row.result end)
-  row.showContext:SetScript("OnHide", function(button)
+  row.showContext:HookScript("OnHide", function(button)
     row.contextPress = nil
     if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
   end)

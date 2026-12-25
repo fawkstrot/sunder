@@ -24,13 +24,15 @@ You can reset Item Protection, Fishing or Auctions on its settings page. For Stu
 
 ## Chat shortcuts
 
-Choose **Minimize to General** or drag a room title onto General’s header. Click the room name to read it there, or choose **Pop out room** to float it again. **More** lists tabs that don’t fit. Click the bubbles in main chat for the next unread room or right-click for the room list. The bubbles beside **Whispers** open the conversation picker.
+Choose **Minimize to General** or drag a room title onto General’s header. Click the room name to read it there, or choose **Pop out room** to float it again. The three-dot menu shows how many tabs don’t fit and lists them with their unread counts. Click the bubbles in main chat for the next unread room or right-click for the room list. The bubbles beside **Whispers** open the conversation picker.
 
 Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Click a whisper notification to find the matching message.
 
 In Guild, use **Overview** to explore classes and locations, **Members** to filter the roster and **Activity** to see changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
 
-Trade groups offers by player. Click a row to read that player’s recent posts. Star a linked item and choose **Watched** to find matching offers on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
+Trade groups offers by player. Click a row to read that player’s recent posts. Star a linked item and choose **Watched** to find matching offers on this character. The gold count on the open Trade tab tracks new offers and changed terms while you’re away from the board. Close Trade to see new posts in General, or turn off **Move Trade messages to the board** under **Chat → Trade** to see them in both places.
+
+If tabs run out of room, the number beside the three dots counts the hidden tabs. Click it to see their names and unread counts.
 
 | Command | Action |
 | --- | --- |
@@ -40,6 +42,7 @@ Trade groups offers by player. Click a row to read that player’s recent posts.
 | `/sunder party`, `/sunder raid` | Open the same group room. In a raid, **[Party]** marks subgroup messages. |
 | `/sunder trade` | Search recent posts by name or item link. |
 | `/sunder search`, `/sunder history` | Search across sources or browse this character's conversation log. |
+| `/sunder debug` | See Guild recall counts, Trade routing totals and any Guild or Discord action warnings recorded for Sunder this session. Check these before reloading. |
 | `/sunder appearance`, `/sunder opacity` | Open fonts and colors or adjust motion and dimming. |
 | `/sunder lock` | Start or finish editing the chat layout. Ellesmere Edit UI is optional. |
 | `/sunder practice` | Start or end a local chat rehearsal. |

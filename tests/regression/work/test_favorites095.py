@@ -21,6 +21,25 @@ end
 local function update(total,unread,hidden)
  group:UpdateConversationCounter(nav,total,unread,hidden)
 end
+do
+ local mark,title=group.hubMark,group.hubTitle
+ local alpha=mark:GetAlpha()
+ hover(badge)
+ assert(mark:GetAlpha()>alpha,"the clickable room mark did not brighten")
+ update(0,0,0)
+ assert(not badge:IsEnabled() and mark:GetAlpha()==alpha,"empty picker kept its active highlight")
+ hover(badge)
+ assert(mark:GetAlpha()==alpha,"disabled empty picker brightened on hover")
+ badge:GetScript("OnLeave")(badge)
+ update(1,0,0)
+ assert(mark:GetAlpha()==alpha,"the room mark kept its hover")
+ local function rgb()return table.concat({title:GetTextColor()},",",1,3)end
+ local idle=rgb()
+ hover(group.hubTitleButton)
+ assert(rgb()~=idle,"draggable room title did not highlight")
+ group.hubTitleButton:GetScript("OnLeave")(group.hubTitleButton)
+ assert(rgb()==idle,"the room title kept its hover")
+end
 W.records[frame].unread=1
 W:UpdateBadges();drain()
 hover(badge)
@@ -781,6 +800,17 @@ local tab=W.hubTabs[b]
 local glow=tab.unread.unreadTitleGlow
 assert(glow and glow:IsShown() and tab:GetFontString().textColor[2]==.82,"unread conversation title missed gold")
 assert(not filtered.unread.unreadTitleGlow or not filtered.unread.unreadTitleGlow:IsShown(),"quiet conversation lit up")
+local function color(label)return table.concat({label:GetTextColor()},",",1,3)end
+local quiet=filtered:GetFontString()
+local before,face=color(quiet),table.concat({quiet:GetFont()},",")
+filtered:GetScript("OnEnter")(filtered)
+assert(color(quiet)~=before,"horizontal conversation has no text response with the backdrop off")
+assert(table.concat({quiet:GetFont()},",")==face,"tab hover changed type")
+filtered:GetScript("OnLeave")(filtered)
+assert(color(quiet)==before,"leaving a conversation changed its resting color")
+tab:GetScript("OnEnter")(tab)
+assert(glow:IsShown() and tab:GetFontString().textColor[2]==.82,"hover suppressed an unread cue")
+tab:GetScript("OnLeave")(tab)
 stale()
 assert(position(c)<position(a),"a delayed filter sort applied to all tabs")
 W:SelectConversation(hidden,false,true)
@@ -789,6 +819,7 @@ assert(W.selected==hidden and line:IsShown() and line.rgba[4]>0 and line.points.
  "a selected horizontal tab kept its list indicator hidden")
 switch("list")
 assert(not glow:IsShown() and tab.unread:IsShown(),"list row kept the title pulse or lost its count")
+assert(tab:GetHighlightTexture().tint[4]>0,"tab-to-list reuse lost its pointer highlight")
 assert(W.peopleFilter=="unread" and not filtered:IsShown() and W.hubTabs[b]:IsShown(),
  "returning to the list did not restore the Unread filter")
 switch("tabs")

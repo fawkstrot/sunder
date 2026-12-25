@@ -581,3 +581,24 @@ Require focused and full regressions, simulator comparison, visual inspection, p
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 / 4 | PASS | - | BASELINE | All 49 regression groups passed on the merged tree. Preparation correctly rejected Alpha 7 against the old TOC. The new first-entry assertion failed on Alpha 6 news. Both guides and archives still targeted Alpha 6. |
 | 1 | 4 / 4 | PASS | PASS | KEPT | Candidate 91a0f44e on b6cbe85 preserved the combined gameplay and earlier news. The release check verified both manifests, 286 and 287 ZIP entries, extracted notes, 372 links and the Forever dry run. Ten focused and all 49 groups passed. All 54 simulator cases and six scenario comparisons passed. A cold Windows control timed out, then the longer Windows control and startup comparison completed with no new diagnostics. The coordinator and independent reviewer inspected eight packaged views in both styles. Independent whole-change review passed. |
+
+## 2026-12-24 · Keep Guild chat through world changes and expose clickable controls
+
+Base `162102b`, branch `codex/guild-feedback`. [Plan](docs/superpowers/plans/2026-12-24-guild-feedback.md). Test the same Forever Lua 5.1 fixtures with synthetic data. A case is one point only when all of its assertions hold. No timing points. Use full CLI, simulator, review of actual images, packaging and independent approval as hard gates. Only the native client can establish the origin or absence of a protected refusal.
+
+1. Keep the existing room identity checks, native bindings, click routing and deliberate confirmation prompts.
+2. Offer automatic log review inline without touching the shared Blizzard popup list, once per store.
+3. Avoid keyboard propagation writes and key capture in combat.
+4. Keep valid recall through empty and notice-only saves.
+5. Restore a cleared, verified receiver once without copying history to unrelated slots.
+6. Save live arrivals at logout during chunked replay.
+7. Show legible dim Party and Trade glyphs before hover and after reuse. The follow-up Trade case also fails on the same base.
+8. Emphasize the guild name within the existing title role.
+9. Highlight the actual labels on Guild statistics, charts, actions, members and filters.
+10. Give the same feedback to uncovered shared actions and other room controls without ghost hovers.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 10 | PASS | - | BASELINE | Combined Alpha 7 passed 7 focused groups and 49 full groups. Only case 1 held. Added probes exposed automatic popup usage, combat calls, three recall paths, excess dimming, unchanged Guild text and title size. Source review found missing feedback on other room controls. Try fixes at the shared owners and verify the actual rendered states. |
+| 1 | 8 / 10 | PASS | REJECT | REVERTED | Text and receiver length failed to distinguish a repeated new message from a replay chunk. Cases 5 and 6 failed independent review despite 23 focused groups, 49 full and 54 simulator tests passing. A repeated first line could lose 12 old lines, mixed slots could contribute data after clearing, and an empty subscription could lose a verified arrival on logout. Kept the rejected evidence privately. Retry with capture-time ownership and an explicit boundary for new rows. |
+| 2 | 10 / 10 | PASS | PASS | KEPT | Verify ownership on arrival and separate new messages from surviving replay. Retained 32 lines across a full replacement and 21 across a same-second repeat, including after a notice on logout. Mixed slots contributed zero. Rechecked 23 focused groups, 49 full, 54 simulator tests, restored text and the two styles including the one-hidden-tab picker. All six scenarios matched the no-addon control. Independent history, visual and whole-change reviews passed. Verified both ZIPs, backup and all 287 files on Forever. |

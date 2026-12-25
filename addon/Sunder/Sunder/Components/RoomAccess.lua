@@ -618,8 +618,8 @@ function Manager:ShowRoomMenu(owner)
       local state=host and host.inMain and L("In main chat") or live and L("Minimized")
         or isOpen(host) and L("Floating") or L("Closed")
       local count=live and select(2,roomState(room)) or 0
-      local suffix=count>0 and ("  ·  "..self:UnreadMessageText(count)) or ""
-      if controller and controller.watchSignal then suffix="  ·  "..L("Watched item") end
+      local suffix=count>0 and ("  ·  "..self:UnreadMessageText(count,id)) or ""
+      if controller and controller.watchSignal then suffix=suffix.."  ·  "..L("Watched item") end
       menu:CreateButton(room.label.."  ·  "..state..suffix,function()
         if current() then openRoom(id,host,controller,saved) end
       end)
@@ -661,7 +661,7 @@ local function tooltip(button)
       button.hoverPresence=button.controller:GuildCountText()
       GameTooltip:AddLine(button.hoverPresence,.75,.8,.85)
     end
-    if button.unreadCount>0 then GameTooltip:AddLine(Manager:UnreadMessageText(button.unreadCount),1,.8,.4) end
+    if button.unreadCount>0 then GameTooltip:AddLine(Manager:UnreadMessageText(button.unreadCount,button.roomID),1,.8,.4) end
     if hints then
       GameTooltip:AddLine(L("Select room"),.75,.8,.85)
       if button.unreadCount>0 then
@@ -690,12 +690,7 @@ local function styleTab(button)
     quiet=false -- The room list already requires membership.
   end
   if button.roomMark and button.roomMark:IsShown() then
-    local icon=button.roomMark
-    Manager:StyleTitleIcon(icon,hover)
-    if quiet and not hover then
-      icon:SetVertexColor(.72,.77,.83)
-      icon:SetAlpha(icon:GetAlpha()*.56)
-    end
+    Manager:StyleTitleIcon(button.roomMark,hover,quiet)
   end
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
   Manager:StyleTitleLine(button,active,padding,padding,
@@ -776,8 +771,8 @@ local function prepareTab(manager,room,parent,size)
     manager:RefreshOwnedTooltip(button,tooltip)
   end
   local pad=manager.MINIMIZED_TAB_PADDING
-  button.reserve=unread>0 and button.badge:GetWidth()+pad or 0
-  if signal then button.reserve=16 end
+  button.badgeReserve=unread>0 and button.badge:GetWidth()+pad or 0
+  button.reserve=button.badgeReserve+(signal and 16 or 0)
   button.naturalWidth=math.max(manager.MINIMIZED_TAB_MIN_WIDTH,button.textWidth+pad*2+button.reserve)
   return button
 end
@@ -790,7 +785,6 @@ local function placeTab(manager,button,x,parent,markWidth)
   if markWidth>0 then
     if not button.roomMark then
       button.roomMark=button:CreateTexture(nil,"ARTWORK")
-      button.roomMark:SetPoint("LEFT",manager.MINIMIZED_TAB_PADDING,0)
     end
     local size=manager:TitleIconSize()
     manager:ApplyRoomIcon(button.roomMark,button.host,button.roomID,button.controller)
@@ -799,6 +793,12 @@ local function placeTab(manager,button,x,parent,markWidth)
   elseif button.roomMark then button.roomMark:Hide() end
   if button.tabX~=x or button.layoutWidth~=width or button.layoutReserve~=reserve
     or button.layoutPad~=pad or button.layoutMarkWidth~=markWidth then
+    if markWidth>0 then
+      button.roomMark:ClearAllPoints()
+      button.roomMark:SetPoint("LEFT",pad,0)
+    end
+    button.badge:ClearAllPoints()
+    button.badge:SetPoint("RIGHT",-pad,0)
     button.layoutPad,button.layoutMarkWidth=pad,markWidth
     button.tabX,button.layoutWidth,button.layoutReserve=x,width,reserve
     button:ClearAllPoints();button:SetPoint("LEFT",parent,"LEFT",x,0)
@@ -818,7 +818,7 @@ local function placeTab(manager,button,x,parent,markWidth)
     font:SetJustifyH(reserve+markWidth>0 and "LEFT" or "CENTER")
   end
   local star=manager:RoomWatchStar(button,button.watchSignal and width>=button.textWidth+pad*2+reserve)
-  if star then star:SetPoint("RIGHT",button,"RIGHT",-pad,0) end
+  if star then star:SetPoint("RIGHT",button,"RIGHT",-pad-button.badgeReserve,0) end
   styleTab(button)
   if not button:IsShown() then button:Show() end
   return x+width
@@ -899,7 +899,7 @@ local function fitTabs(manager,list,available,size)
     total=total-gap-last.tabWidth
     hidden=hidden+last.unreadCount
   until false
-  return visible,badgeWidth
+  return visible,badgeWidth,#admitted,total
 end
 
 -- Only borrow space left after the native slots, including a held drag gap.
@@ -931,27 +931,52 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     dock.preparedRoomTabs=prepared
   end
   local list=prepared
-  -- Membership shortcuts keep their marks even before a room exists.
+  -- A Guild, Party or Trade controller can have a shortcut before it has
+  -- a window. Keep its mark on that first layout, even on a dim tab.
   -- Reserve the entire label, icon and count before admitting any tab.
   local mark=Core.db.profile.chatTitleIcons~=false and self:TitleIconSize()+self:HeaderIconGap(false) or 0
-  local needed,selection=nativeWidth+lead,nil
+  local needed,normal,selection=nativeWidth+lead,nativeWidth+lead,nil
   for _,button in ipairs(list) do
-    local membership=button.controller and (button.roomID=="party" or button.roomID=="guild")
-    button.markWidth=(membership or not button.launcher) and mark or 0
-    button.tabWidth=button.naturalWidth+button.markWidth
+    button.markWidth=(button.controller or not button.launcher) and mark or 0
+    local full=button.naturalWidth+button.markWidth
+    -- Measure admission at the tightest safe inset. Share any spare space
+    -- between admitted tabs below. Never shrink the font, mark or count.
+    button.insetBudget=math.min(4,math.max(0,math.floor((full-self.MINIMIZED_TAB_MIN_WIDTH)/2)))
+    button.tabWidth=full-2*button.insetBudget
+    normal=normal+gap+full
     needed=needed+gap+button.tabWidth
     if button.selectedRoom then selection=button.tabWidth end
   end
+  local more=0
   if dock.overflowButton then
-    local more=dock:OverflowSpace(#list)
+    more=dock:OverflowSpace(1)
     if dock.FitTabActions then
       available=dock:FitTabActions(available,needed,lead,selection,more)
       self.roomAvailable=available
     end
     if needed>available then available=available-more end
   end
-  local visible,badgeWidth=fitTabs(self,list,available-nativeWidth-lead,size)
+  local visible,badgeWidth,admitted,used=fitTabs(self,list,available-nativeWidth-lead,size)
+  -- A long custom group list can cross a digit boundary. Only charge
+  -- that extra width when the actual omitted suffix requires it.
+  if more>0 then
+    local hidden=#list-admitted-(selection and 1 or 0)
+    local frames=dock.nativeTabFrames
+    if selection and frames and #frames>0 then
+      local lastWidth=nativeWidth-dock.nativeTabOffsets[frames[#frames]]
+      if lastWidth+selection+gap+lead+badgeWidth>available then hidden=hidden+#frames end
+    end
+    if hidden>=10 then
+      available=available+more-dock:OverflowSpace(hidden)
+      visible,badgeWidth,admitted,used=fitTabs(self,list,available-nativeWidth-lead,size)
+    end
+  end
   lead=lead+badgeWidth
+  local shown=admitted+(selection and 1 or 0)
+  local extra=normal<=available and 4 or math.max(0,math.floor((available-nativeWidth-lead-used)/(2*math.max(1,shown))))
+  if selection and admitted==0 and nativeWidth+lead+used>available then
+    extra=math.max(0,math.floor((available-lead-selection)/2))
+  end
   if shortcut.hitWidth~=inset+lead then
     shortcut.hitWidth=inset+lead
     shortcut:SetSize(shortcut.hitWidth,self:HeaderButtonSize())
@@ -963,7 +988,9 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     if not visible[button] then
       omitted[#omitted+1]=button
     else
-      button.compactPadding=nil
+      local roomExtra=math.min(button.insetBudget,extra)
+      button.compactPadding=self.MINIMIZED_TAB_PADDING-button.insetBudget+roomExtra
+      button.tabWidth=button.tabWidth+2*roomExtra
       local markWidth=button.markWidth
       if button.selectedRoom and x+gap+button.tabWidth>available-lead then
         -- Keep the active room at the end of the scrolling row, leaving

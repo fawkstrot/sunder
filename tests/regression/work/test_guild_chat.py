@@ -1395,7 +1395,10 @@ GetGuildRosterMOTD=function()return "Welcome home. Tonight: guild dungeon runs."
 G.room.hub:Show();G.room:SetMinimized(false,true);G.room:LayoutHub()
 assert(G.motdLabel:IsShown() and G.motdLabel:GetText()==GetGuildRosterMOTD())
 local wm=Core.Components.WindowManager
-assert(G.conversationLabel.font[2]==wm:WindowTitleSize())
+assert(G.conversationLabel.role=="windowTitleFont" and G.conversationLabel.font[2]==math.min(18,wm:WindowTitleSize()+2))
+profile.windowTitleFontSize=18;G.room:LayoutHub()
+assert(G.conversationLabel.font[2]==18,"the guild name exceeded the title cap")
+profile.windowTitleFontSize=16;G.room:LayoutHub()
 assert(G.motdLabel.font[2]==Core.db.profile.messageFontSize)
 for _,label in ipairs({G.guildLabel,G.countLabel,G.search,G.searchPlaceholder,G.empty})do
  assert(label.role=="memberListFont" and select(2,label:GetFont())==wm:MemberListSize(),"Guild roster control ignored member typography")
@@ -1411,9 +1414,13 @@ for _,message in ipairs({"Welcome home.",""})do
   G.room:LayoutHub()
   local title,detail=G.conversationLabel,G.motdLabel
   local bodyTop=G.room:HeaderHeight()+G.guildNavigation:GetHeight()
-  assert(-title.points.TOPLEFT.y==bodyTop+pad and -G.panel.points.TOPLEFT.y==bodyTop)
+  assert(-G.captionHelp.points.TOPLEFT.y==bodyTop and -G.panel.points.TOPLEFT.y==bodyTop)
+  assert(title.points.TOPLEFT.relative==G.captionHelp and -title.points.TOPLEFT.y==pad)
   local bottom=pad+title:GetHeight()
-  if message~="" then bottom=bottom-detail.points.TOPLEFT.y+detail:GetHeight()+5 end
+  if message~="" then
+   assert(detail.points.TOPLEFT.relative==G.captionHelp and -detail.points.TOPLEFT.y==bottom+3)
+   bottom=bottom+3+detail:GetHeight()+5
+  end
   assert(G.captionHelp:GetHeight()==bottom,"Guild caption must clear the bronze rule without a second body inset")
   assert(-G.column.points.TOPLEFT.y+Constants.DOCK_HEIGHT==bodyTop+bottom,"Guild transcript should supply the only inner padding")
  end
@@ -1423,6 +1430,19 @@ Core.db.profile.bodyPadding=savedPadding
 GetGuildRosterMOTD=function()return string.rep("Long guild announcement. ",30)end
 G.room:LayoutHub()
 assert(G.guildMore:IsShown() and G.motdLabel:GetHeight()<=2*(Core.db.profile.messageFontSize+4))
+do
+ local more,label=G.guildMore,G.guildMore:GetFontString()
+ local function rgb()return table.concat({label:GetTextColor()},",",1,3)end
+ local idle=rgb()
+ more:GetScript("OnEnter")(more)
+ local warm=rgb()
+ assert(warm~=idle,"More did not highlight")
+ label:SetTextColor(1,1,1) -- a native font object can replace the text color
+ wm:BindTitleButtonFont(more)
+ assert(rgb()==warm,"font refresh erased hover on an action")
+ more:GetScript("OnLeave")(more)
+ assert(rgb()==idle,"More never returned to its resting color")
+end
 for _,button in ipairs({G.guildMore,G.guildTabs.overview})do
  button:GetScript("OnClick")(button)
  assert(G.infoMode=="guild" and G.infoTab=="overview" and not G.column:IsShown())
@@ -1620,6 +1640,15 @@ local function checkFilters(width,expected)
  assert(used==width-2*W:BodyPadding() and bottom>=30+filters:GetHeight())
 end
 checkFilters(130,"Online")
+do
+ local zone,addLine,lines=filters.buttons[2],GameTooltip.AddLine,{}
+ function GameTooltip:AddLine(label,r,g,b,wrap)lines[#lines+1]={label,wrap} end
+ zone:GetScript("OnEnter")(zone)
+ zone:GetScript("OnLeave")(zone)
+ GameTooltip.AddLine=addLine
+ assert(#lines==1 and lines[1][1]=="Online in your zone" and not lines[1][2],
+   "roster hint wrapped under a shorter duplicate heading")
+end
 G:LayoutRosterFilters(30,80)
 assert(filters.buttons[1].icon:IsShown() and not filters.buttons[1]:GetFontString():IsShown())
 local zoneLabel=filters.buttons[2]:GetFontString()

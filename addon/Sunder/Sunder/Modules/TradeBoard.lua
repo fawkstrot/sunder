@@ -199,9 +199,33 @@ local function parse(raw)
   return {raw=raw,display=shown,text=text,signature=key,items=items,tags=tags,offer=offer}
 end
 
+-- Keep only live post IDs. Reading the board drops the entire set at once.
+function Board:ClearUnread()
+  self.pendingOffers,self.unread=nil,0
+end
+
+function Board:MarkUnread(post)
+  self.pendingOffers=self.pendingOffers or {}
+  if self.pendingOffers[post.id] then return end
+  self.pendingOffers[post.id]=true
+  self.unread=(self.unread or 0)+1
+end
+
+local function retire(board,post)
+  if board.pendingOffers and board.pendingOffers[post.id] then
+    board.pendingOffers[post.id]=nil
+    board.unread=board.unread-1
+  end
+end
+
+function Board:RemovePost(seller,index)
+  retire(self,table.remove(seller.posts,index))
+end
+
 function Board:Remove(key)
   if not readable(key) or type(key)~="string" then return end
   if self.sellers[key] then
+    for _,post in ipairs(self.sellers[key].posts) do retire(self,post) end
     self.sellers[key]=nil
     self.size=self.size-1
     return true
@@ -213,7 +237,7 @@ function Board:Seller(key,now)
   local seller=self.sellers[key]
   if not seller or not validTime(now) then return end
   for i=#seller.posts,1,-1 do
-    if now-seller.posts[i].last>=LIFETIME then table.remove(seller.posts,i) end
+    if now-seller.posts[i].last>=LIFETIME then self:RemovePost(seller,i) end
   end
   if #seller.posts>0 then return seller end
   self:Remove(key)
@@ -243,6 +267,7 @@ function Board:SetHidden(key,hidden)
     end
     if count>=MAX_SELLERS then self:SetHidden(oldest,false) end
     self.serial=self.serial+1
+    for _,post in ipairs(seller.posts) do retire(self,post) end
     self.hidden[key]=self.serial
   elseif not hidden then self.hidden[key]=nil end
   if seller then seller.hidden=not not hidden end
@@ -298,7 +323,7 @@ function Board:Observe(name,guid,raw,now)
   post.id,post.first,post.last,post.count=self.serial,now,now,1
   post.search=lower(label.." "..post.text)
   table.insert(seller.posts,1,post)
-  if #seller.posts>MAX_POSTS then table.remove(seller.posts) end
+  if #seller.posts>MAX_POSTS then self:RemovePost(seller,#seller.posts) end
   return seller,post,kind
 end
 

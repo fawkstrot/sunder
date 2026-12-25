@@ -248,6 +248,8 @@ function G:EnsureRoom()
     h.hubActionButtons.Roster.windowCount=function()return tostring(self.onlineCount or 0).."/"..tostring(self.totalCount or 0)end
     h.hubActionButtons.Roster.windowEnabled=function()return not options.hasRoster or options.hasRoster(G)end
     h.hubActionButtons.Roster.windowSelected=function()return (not options.hasRoster or options.hasRoster(G)) and profile().rosterShown and not h.minimized and not self.autoCompact and not (G.GuildInfoFullWidth and G:GuildInfoFullWidth()) end
+  end
+  if options.roster or options.unread then
     local badge=Core.Components.WindowManager:CreateUnreadIndicator(h.hubChrome);h.unreadBadge=badge
     badge:SetScript("OnClick",function()
       if options.unreadAction then options.unreadAction(G)
@@ -264,12 +266,12 @@ function G:EnsureRoom()
       elseif h.minimized then hint=L("Click to expand this window")
       elseif chatCovered() then hint=L("Back to chat")
       elseif count>0 then hint=L("Click to mark as read") end
-      GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(Core.Components.WindowManager:UnreadMessageText(count),1,.8,.4)
-      GameTooltip:AddLine(G:PresenceCountText(),.7,.75,.8)
+      GameTooltip:SetOwner(badge,"ANCHOR_TOP");GameTooltip:AddLine(Core.Components.WindowManager:UnreadMessageText(count,options.id),1,.8,.4)
+      if options.roster then GameTooltip:AddLine(G:PresenceCountText(),.7,.75,.8) end
       if hint then GameTooltip:AddLine(hint,.7,.75,.8) end
       Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
     end
-    Core.Components.WindowManager:BindHeaderTooltip(badge,badge.ShowPresenceTooltip)
+    Core.Components.WindowManager:BindHeaderTooltip(badge,h,badge.ShowPresenceTooltip)
     self:UpdateUnread()
   end
   W.CreateHubOverlay(h)
@@ -433,7 +435,7 @@ function G:RenderRoster(scrollOnly)
       if not row then
         row=CreateFrame("Button",nil,self.child);self.rows[i]=row
         row:RegisterForClicks("LeftButtonUp","RightButtonUp")
-        row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");row:GetHighlightTexture():SetVertexColor(r,g,b,.055)
+        row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
         row.accent=row:CreateTexture(nil,"OVERLAY");row.accent:SetWidth(1);row.accent:SetPoint("TOPLEFT",-3,-3);row.accent:SetPoint("BOTTOMLEFT",-3,3);row.accent:SetColorTexture(r,g,b,.45);row.accent:Hide()
         row.separator=row:CreateTexture(nil,"BORDER");row.separator:SetPoint("BOTTOMLEFT",2,0);row.separator:SetPoint("BOTTOMRIGHT",-2,0);row.separator:SetHeight(1);row.separator:SetColorTexture(.7,.75,.8,.065)
         row.name=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
@@ -502,13 +504,13 @@ function G:RenderRoster(scrollOnly)
           return true
         end
         row:SetScript("OnEnter",function(button)
-          if button:ShowMemberTooltip()then button.memberHover=true;button.accent:Show()end
+          if button:ShowMemberTooltip()then wm:SetPersonHover(button,true);button.accent:Show()end
         end)
-        row:SetScript("OnLeave",function(button)button.memberHover=nil;button.accent:SetShown(button.selected);wm:HideOwnedTooltip(button)end)
+        row:SetScript("OnLeave",function(button)wm:SetPersonHover(button,false);button.accent:SetShown(button.selected);wm:HideOwnedTooltip(button)end)
         row:SetScript("OnHide",function(button)
           if button.pressedMember then button.pressedMember=false end
           if button.clickedMember then button.clickedMember=false end
-          button.memberHover=nil;button.accent:Hide();wm:HideOwnedTooltip(button)
+          wm:SetPersonHover(button,false);button.accent:Hide();wm:HideOwnedTooltip(button)
         end)
       end
       row.member=member;row:SetSize(math.max(1,self.scroll:GetWidth()-12),rowHeight)
@@ -530,7 +532,10 @@ function G:RenderRoster(scrollOnly)
       row.rank:Hide()
       row.note:SetText(member.note:gsub("|","||"));row.note:SetTextColor(.46,.51,.57,member.online and 1 or .5);row.note:Hide()
       row:SetShown(rowTop+rowHeight-offset>=minimum and offset+height-rowTop>=minimum)
-      if not scrollOnly and row.memberHover then wm:RefreshOwnedTooltip(row,row.ShowMemberTooltip)end
+      if row.personHovered then
+        row.accent:Show()
+        if not scrollOnly then wm:RefreshOwnedTooltip(row,row.ShowMemberTooltip)end
+      end
     elseif row then row:Hide();row.member=nil end
   end
   if self.rosterFilters then self.rosterFilters:SetShown(not self.compact)end
@@ -856,68 +861,199 @@ function G:LayoutWindow(window)
   if self.rosterDirty or not self.members then self:ScheduleRoster(true)end
   return true
 end
+-- A repaired receiver can already contain a new arrival. Refill behind it
+-- only when none of the previous slice survives. Unknown lines fail closed.
+local function missingRecall(frame,saved,firstNew)
+  local count=frame:GetNumMessages()
+  if count==0 then return true end
+  if count>=200 then return false end
+  if firstNew==1 then return true end
+  local old={}
+  for _,line in ipairs(saved.lines)do
+    local key=text(line[1])
+    old[key]=math.max(old[key] or 0,tonumber(line.receivedAt) or math.huge)
+  end
+  for i=1,firstNew and firstNew-1 or count do
+    local value,_,_,_,kind=frame:GetMessageInfo(i)
+    value=text(value)
+    if not notice(value) then
+      if value=="" or not accessible(kind) or not acceptType(kind) then return false end
+      if old[value] then
+        -- A genuinely new arrival may repeat the very same words.
+        local receipt=Utils.frameReceipt(frame,i,count,value)
+        if not receipt or receipt<=old[value] then return false end
+      end
+    end
+  end
+  return true
+end
+local function refreshReceiver(frame,onlyEmpty)
+  local window=Core:GetModule("UIManager"):GetChatWindow(frame)
+  local renderer=window and window.slidingMessageFrame
+  if not renderer or not renderer.ReloadMessagesFromChatFrame then return end
+  if onlyEmpty then
+    local state=renderer.state
+    if not state or not state.messages or #state.messages>0 or #state.incomingMessages>0
+      or #state.incomingScrollbackMessages>0 or frame:GetNumMessages()==0 then return end
+  end
+  renderer:ReloadMessagesFromChatFrame()
+end
+local function historyLine(self,frame,i,count)
+  local value,r,g,b,typeID,_,lineID,event,payload=frame:GetMessageInfo(i)
+  value=text(value)
+  if value=="" or notice(value) or not accessible(typeID) or type(typeID)~="number"
+    or not acceptType(typeID) or #value>512*1024 then return end
+  local tp=Core:GetModule("TextProcessing",true)
+  lineID=Utils.chatLineID(lineID,event,payload)
+  local line={value,number(r,1),number(g,1),number(b,1),typeID=typeID,own=tp and tp.IsOwnChatLine and tp:IsOwnChatLine(value,typeID,lineID) or false}
+  line.receivedAt=Utils.frameReceipt(frame,i,count,value)
+  if tp and tp.SenderDetails then line.sender,line.classFile=tp:SenderDetails(value) end
+  local person=Utils.framePerson(frame,i,count,value)
+  if person then line.sender=person.sender or line.sender;line.classFile=person.classFile or line.classFile end
+  if self.TrackActivitySender then self:TrackActivitySender(line,person,event,payload) end
+  return line
+end
+local function trimHistory(lines)
+  local bytes=0
+  for i=#lines,1,-1 do
+    bytes=bytes+#lines[i][1]
+    if #lines-i+1>200 or bytes>512*1024 then
+      for j=i,1,-1 do table.remove(lines,j) end
+      break
+    end
+  end
+end
+-- Keep the actual native arrivals until the coalesced save. A loading
+-- screen can clear them before the next tick, even on the very first post.
+local function pendingArrivals(self,frame)
+  local pending=self.historyArrivals
+  if pending and pending.frame==frame and pending.key==self.currentGuild and pending.generation==self.historyGeneration then
+    return pending
+  end
+end
+local function queueArrival(self,frame)
+  if not options.captureArrivals or self.historyShutdown or not profile().remember or not self.currentGuild
+    or self.currentGuild~=options.scope(G) or not self:CanContinueHistory(frame) then return end
+  local count=frame:GetNumMessages()
+  local line=count>0 and historyLine(self,frame,count,count)
+  if not line then return end
+  local pending=pendingArrivals(self,frame)
+  if not pending then
+    pending={frame=frame,key=self.currentGuild,generation=self.historyGeneration,bytes=0}
+    self.historyArrivals=pending
+  end
+  pending[#pending+1]=line
+  pending.bytes=pending.bytes+#line[1]
+  while #pending>200 or pending.bytes>512*1024 do
+    pending.bytes=pending.bytes-#table.remove(pending,1)[1]
+  end
+end
+local function arrivalBoundary(frame,pending)
+  if not pending then return end
+  -- Only rows following a verified AddMessage are fresh. They can repeat
+  -- the exact body and timestamp of a line in the previous replay chunk.
+  local lost,count=#pending,frame:GetNumMessages()
+  local firstNew=count+1
+  for i=count,math.max(1,count-199),-1 do
+    local value,_,_,_,kind=frame:GetMessageInfo(i)
+    value=text(value)
+    if accessible(kind) and acceptType(kind) and not notice(value) then
+      if value~=pending[lost][1] or Utils.frameReceipt(frame,i,count,value)~=pending[lost].receivedAt then break end
+      firstNew=i
+      lost=lost-1
+      if lost==0 then break end
+    end
+  end
+  return firstNew,lost
+end
+local function saveArrivals(self,pending,lost)
+  if not pending or lost==0 then return end
+  local saved=Core.db.char[options.historyKey]
+  if not saved or saved.key~=pending.key then
+    saved={key=pending.key,lines={}}
+    Core.db.char[options.historyKey]=saved
+  end
+  for i=1,lost do saved.lines[#saved.lines+1]=pending[i] end
+  trimHistory(saved.lines)
+  for i=lost,1,-1 do pending.bytes=pending.bytes-#table.remove(pending,i)[1] end
+  if #pending==0 then self.historyArrivals=nil end
+end
+local function recoverArrivals(self,frame)
+  local pending=pendingArrivals(self,frame)
+  local firstNew,lost=arrivalBoundary(frame,pending)
+  -- Backfill only the lost prefix behind any surviving new messages.
+  saveArrivals(self,pending,lost)
+  return firstNew
+end
 function G:SaveHistory(allowPartial)
-  if not Core.db or not Core.db.profile or not Core.db.char then return end
+  if self.historyShutdown or not Core.db or not Core.db.profile or not Core.db.char then return end
   local settings=profile()
   if not settings or not self.currentGuild then return end
   if self.restoringHistory and not allowPartial or not settings.remember or not self.frame or self.currentGuild~=options.scope(G) then return end
   local frame=self.frame;local lines={};local bytes=0
   if not frame.GetNumMessages or not frame.GetMessageInfo then return end
   local count=frame:GetNumMessages()
+  if count>0 and self.CanContinueHistory and not self:CanContinueHistory(frame) then
+    -- Never read from a reassigned or unverified slot. At close or logout
+    -- only the lines verified before the subscription changed are eligible.
+    if allowPartial and self.configuredFrame==frame then
+      local pending=pendingArrivals(self,frame)
+      if pending then saveArrivals(self,pending,#pending) end
+    end
+    return
+  end
+  local firstNew=recoverArrivals(self,frame)
   -- An empty native slot during startup/reconfiguration is not a history reset.
   -- Intentional new-session/reset paths retire the store explicitly.
   local previous=Core.db.char[options.historyKey]
-  if count==0 and previous and previous.key==self.currentGuild and #(previous.lines or {})>0 then return end
+  local repairing=(firstNew or self.receiverRepairScheduled or self.pendingReceiverRepair or self.historyWaitingForGuild)
+    and previous and previous.key==self.currentGuild
+    and #(previous.lines or {})>0 and missingRecall(frame,previous,firstNew)
+  if repairing and not allowPartial then
+    -- A live arrival can precede the native world/settings event.
+    self:ScheduleReceiverRepair()
+    return
+  end
   for i=count,math.max(1,count-199),-1 do
-    local value,r,g,b,typeID,_,lineID,event,payload=frame:GetMessageInfo(i)
-    value=text(value)
-    if value~="" and not notice(value) and accessible(typeID) and type(typeID)=="number" and acceptType(typeID) then
-      if bytes+#value>512*1024 then break end
-      bytes=bytes+#value
-      local tp=Core:GetModule("TextProcessing",true)
-      lineID=Utils.chatLineID(lineID,event,payload)
-      local line={value,number(r,1),number(g,1),number(b,1),typeID=typeID,own=tp and tp.IsOwnChatLine and tp:IsOwnChatLine(value,typeID,lineID) or false}
-      line.receivedAt=Utils.frameReceipt(frame,i,count,value)
-      if tp and tp.SenderDetails then line.sender,line.classFile=tp:SenderDetails(value) end
-      local person=Utils.framePerson(frame,i,count,value)
-      if person then line.sender=person.sender or line.sender;line.classFile=person.classFile or line.classFile end
-      if self.TrackActivitySender then self:TrackActivitySender(line,person,event,payload) end
+    local line=historyLine(self,frame,i,count)
+    if line then
+      if bytes+#line[1]>512*1024 then break end
+      bytes=bytes+#line[1]
       table.insert(lines,1,line)
     end
   end
-  if allowPartial and self.restoringHistory then
-    local previous=Core.db.char[options.historyKey]
+  -- A slot containing only the login notice, filtered types or inaccessible
+  -- payloads is just as empty as one with a raw message count of zero.
+  if #lines==0 and previous and previous.key==self.currentGuild and #(previous.lines or {})>0 then return end
+  if allowPartial and (self.restoringHistory or repairing) then
     if previous and previous.key==self.currentGuild then
-      local old={};for _,line in ipairs(previous.lines or {})do if not notice(text(line[1]))then old[#old+1]=line end end;local overlap=0
-      for count=math.min(#old,#lines),1,-1 do
-        local match=true
-        for i=1,count do
-          local a,b=old[#old-count+i],lines[i]
-          if a[1]~=b[1] or a.receivedAt~=b.receivedAt or a.typeID~=b.typeID then match=false;break end
-        end
-        if match then overlap=count;break end
-      end
-      local merged={};for _,line in ipairs(old)do merged[#merged+1]=line end
-      for i=overlap+1,#lines do merged[#merged+1]=lines[i]end
-      lines=merged;bytes=0
-      for i=#lines,1,-1 do
-        bytes=bytes+#lines[i][1]
-        if #lines-i+1>200 or bytes>512*1024 then
-          for j=i,1,-1 do table.remove(lines,j)end
-          break
-        end
-      end
+      local merged={}
+      for _,line in ipairs(previous.lines or {})do if not notice(text(line[1]))then merged[#merged+1]=line end end
+      -- A verified boundary after a notice is just as fresh as row one.
+      -- Only a surviving replay chunk needs overlap detection.
+      if repairing and firstNew then
+        for _,line in ipairs(lines)do merged[#merged+1]=line end
+      else Utils.appendHistoryTail(merged,lines) end
+      lines=merged
+      trimHistory(lines)
     end
   end
   Core.db.char[options.historyKey]={key=self.currentGuild,lines=lines}
+  self.historyArrivals=nil
   -- A different sender can push a displayed excerpt out of bounded recall.
   -- Guild coalesces notifications and skips them when no card is visible.
   if self.MemberActivityChanged then self:MemberActivityChanged() end
 end
-function G:OnNativeMessage(frame)
-  if not self:IsRoom(frame) or self.restoringHistory or self.historyScheduled then return end
+local function scheduleSave(self)
+  if self.historyScheduled then return end
   self.historyScheduled=true
   C_Timer.After(.2,function()self.historyScheduled=nil;self:SaveHistory()end)
+end
+function G:OnNativeMessage(frame)
+  if not self:IsRoom(frame) then return end
+  queueArrival(self,frame)
+  if self.restoringHistory then self.restoringHistory.dirty=true;return end
+  scheduleSave(self)
 end
 -- A disabled profile or a temporary identity gap can interrupt a chunk.
 -- Keep the exact cursor and partial-save guard until that same room returns.
@@ -928,15 +1064,31 @@ function G:ResumeRoomHistory()
   replay.resume=nil
   resume()
 end
-function G:RestoreHistory()
-  if not profile().remember then return end
-  if self.restoredFrame==self.frame then return self:ResumeRoomHistory() end
-  self.restoredFrame=self.frame
+function G:RestoreHistory(recheck)
+  if not profile().remember or not self.frame or not self.currentGuild then return end
+  if self.restoringHistory then
+    if self.restoringHistory.frame==self.frame then return self:ResumeRoomHistory() end
+    self.restoringHistory=nil
+  end
+  local firstNew=recheck and self.currentGuild==options.scope(G) and recoverArrivals(self,self.frame)
   local saved=Core.db.char[options.historyKey]
+  if self.restoredFrame==self.frame then
+    -- Native chat can empty the same receiver across a loading screen. Only
+    -- retry after the adapter has verified the slot and its live owner.
+    if not recheck or self.currentGuild~=options.scope(G) then return end
+    if not saved or saved.key~=self.currentGuild or #(saved.lines or {})==0 or not missingRecall(self.frame,saved,firstNew) then
+      -- A presentation reset can leave all native messages intact.
+      refreshReceiver(self.frame,true)
+      return
+    end
+    refreshReceiver(self.frame)
+  end
+  self.restoredFrame=self.frame
   if not saved or saved.key~=self.currentGuild or not saved.lines or not self.frame.BackFillMessage then return end
   local retained={};for _,line in ipairs(saved.lines)do if not notice(text(line[1]))then retained[#retained+1]=line end end
   saved.lines=retained
-  local frame,index,replay=self.frame,#saved.lines,{}
+  local frame,index,replay=self.frame,#saved.lines,{frame=self.frame}
+  replay.dirty=recheck and frame:GetNumMessages()>0
   self.restoringHistory=replay
   local generation=self.historyGeneration or 0
   local function chunk()
@@ -945,9 +1097,20 @@ function G:RestoreHistory()
       self.restoringHistory=nil
       return
     end
-    if not profile().enabled or not profile().remember or self.currentGuild~=options.scope(G) then
+    if not profile().enabled or not profile().remember or self.currentGuild~=options.scope(G)
+      or replay.count and self.CanContinueHistory and not self:CanContinueHistory(frame) then
       replay.resume=chunk
       return
+    end
+    if replay.count then
+      local pending=pendingArrivals(self,frame)
+      local boundary,lost=arrivalBoundary(frame,pending)
+      if (boundary or frame:GetNumMessages()<replay.count or text(frame:GetMessageInfo(1))~=saved.lines[index+1][1])
+        and missingRecall(frame,saved,boundary) then
+        saveArrivals(self,pending,lost)
+        refreshReceiver(frame)
+        index=#saved.lines
+      end
     end
     local last=math.max(1,index-11)
     for i=index,last,-1 do
@@ -955,7 +1118,13 @@ function G:RestoreHistory()
       if self.BindRestoredActivity then self:BindRestoredActivity(saved.lines[i],person) end
     end
     index=last-1
-    if index>0 then C_Timer.After(0,chunk)else self.restoringHistory=nil end
+    if index>0 then
+      replay.count=frame:GetNumMessages()
+      C_Timer.After(0,chunk)
+    else
+      self.restoringHistory=nil
+      if replay.dirty then scheduleSave(self) end
+    end
   end
   if index>0 then chunk()else self.restoringHistory=nil end
 end

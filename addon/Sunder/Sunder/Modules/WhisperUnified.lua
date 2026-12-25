@@ -242,9 +242,10 @@ function W:RenderSavedPersonRow(contact,child,y,savedRowIndex,isFavorite)
         end
       else W:OpenSavedFavorite(contact) end
     end)
-    b:SetScript("OnEnter",showSavedTooltip)
-    b:SetScript("OnLeave",hideSavedTooltip)
-    b:SetScript("OnHide",hideSavedTooltip)
+    b:SetScript("OnEnter",function(row)Core.Components.WindowManager:SetPersonHover(row,true);showSavedTooltip(row)end)
+    local function clear(row)Core.Components.WindowManager:SetPersonHover(row,false);hideSavedTooltip(row)end
+    b:SetScript("OnLeave",clear)
+    b:SetScript("OnHide",clear)
   end
   if b.tipName and b.contact and (b.contact.archiveKey or b.contact.key)~=(contact.archiveKey or contact.key) then
     hideSavedTooltip(b)

@@ -331,7 +331,6 @@ function W:UpdatePreviewBadges()
     if changed then Core.Components.WindowManager:RefreshOwnedTooltip(tab, showPreviewTooltip) end
     -- The unified list shows only the rows in its active filter during layout.
     if not filtered then tab:Show() end
-    tab:GetFontString():SetTextColor(self:ConversationLabelColor(index == self.previewSelected, conversation))
   end
   for i = #self.previewConversations + 1, #self.previewTabs do self.previewTabs[i]:Hide() end
   self.previewTabChild:SetWidth(math.max(1, #self.previewConversations * self:TabStep()))
@@ -423,8 +422,8 @@ function W:ConfigurePreviewTab(tab, c, index)
   end
   tab.previewBound, tab.previewIndex = c, index
   tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  tab:SetScript("OnEnter", showPreviewTooltip)
-  tab:SetScript("OnLeave", function (button) Core.Components.WindowManager:HideOwnedTooltip(button) end)
+  tab:SetScript("OnEnter", function(button)self:SetConversationHover(button,true);showPreviewTooltip(button)end)
+  tab:SetScript("OnLeave", function(button)self:SetConversationHover(button,false);WM:HideOwnedTooltip(button)end)
   tab:SetScript("OnMouseDown",function(button,mouse)
     if mouse=="LeftButton" or mouse=="RightButton" then button.pressedConversation=button.previewBound end
   end)
@@ -492,9 +491,7 @@ function W:MovePreviewConversation(c, host)
   host.previewSelected = #host.previewConversations
   for i = 1, #host.previewConversations do
     if not host.previewTabs[i] then
-      local tab = CreateFrame("Button", nil, host.previewTabChild)
-      tab:SetSize(self:TabWidth(), self:ConversationTabHeight()); tab:SetNormalFontObject("SunderChatDockFont")
-      host.previewTabs[i] = tab
+      host.previewTabs[i] = host:CreateConversationTab(host.previewTabChild)
     end
   end
   old:RenderPreview(); host:RenderPreview()

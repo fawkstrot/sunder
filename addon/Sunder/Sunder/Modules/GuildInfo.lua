@@ -91,10 +91,23 @@ function G:SetRosterFilter(key)
   if key~="all" and key~="zone" and key~="favorites"then return end
   self.rosterFilter=key;self:FilterRoster()
 end
+-- One short line also works for an icon-only filter. A second, wrapped
+-- description can otherwise inherit the width of a one-word heading.
+function G:ShowGuildFilterTip(button,tip)
+  if not tip then return end
+  GameTooltip:SetOwner(button,"ANCHOR_TOP")
+  GameTooltip:AddLine(tip,.8,.83,.88)
+  Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
+  GameTooltip:Show()
+end
 function G:LayoutRosterFilters(top,width)
   if not self.rosterFilters then
     local bar=CreateFrame("Frame",nil,self.panel);self.rosterFilters=bar;bar.buttons={}
-    for _,entry in ipairs({{"all",L("Online"),L("Online members; include offline members in settings.")},{"zone",L("Zone"),L("Online members in your current zone.")},{"favorites","",L("Your favorite guild members, including offline members.")}})do
+    for _,entry in ipairs({
+      {"all",L("Online"),L("Online members only. Enable offline members in Guild settings.")},
+      {"zone",L("Zone"),L("Online in your zone")},
+      {"favorites","",L("Favorites, including offline members")},
+    })do
       local key,label,tip=entry[1],entry[2],entry[3]
       local b=CreateFrame("Button",nil,bar);bar.buttons[#bar.buttons+1]=b;b.key=key
       b:SetNormalFontObject("SunderChatDockFont");b:SetText(label~="" and label or " ")
@@ -103,10 +116,7 @@ function G:LayoutRosterFilters(top,width)
       b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\favorite.tga");b.icon:SetSize(12,12);b.icon:SetPoint("CENTER");b.icon:SetShown(key=="favorites")
       local function style()wm():StyleFilterButton(b,(self.rosterFilter or "all")==key,b.hovered,theme():InterfaceAccent())end
       wm():BindFilterButton(b,style,function()
-        GameTooltip:SetOwner(b,"ANCHOR_TOP")
-        GameTooltip:AddLine(key=="favorites" and L("Favorite members") or b:GetText(),1,1,1)
-        GameTooltip:AddLine(key=="all" and Core.db.profile.guildChat.offline and L("All members, including offline members.") or tip,.7,.75,.8,true)
-        Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+        self:ShowGuildFilterTip(b,key=="all" and Core.db.profile.guildChat.offline and L("All members, including offline members.") or tip)
       end)
       b:SetScript("OnClick",function()self:SetRosterFilter(key)end)
     end
@@ -419,6 +429,7 @@ local function layoutMember(self,p,width,pad,size)
   local nameHeight=math.max(22,wm():MemberListSize()+4)
   local detailHeight=wm():MemberDetailSize()+4
   wm():ApplyMemberFont(p.title)
+  p.title:SetTextColor(.84,.87,.91)
   p.title:SetJustifyH("LEFT");p.title:SetWordWrap(false);p.title:Show()
   p.title:ClearAllPoints();p.title:SetPoint("TOPLEFT",left,-pad);p.title:SetPoint("TOPRIGHT",-right,-pad)
   p.title:SetHeight(nameHeight)
@@ -470,9 +481,9 @@ function G:LayoutGuildInfo(sidebar,top,height)
     p.title:SetShown(self.infoTab=="overview")
     local nextTop=inset
     if self.infoTab=="overview" then
-      local line=math.max(24,wm():WindowTitleSize()+4)
       local name=GetGuildInfo("player")
-      wm():ApplyWindowTitle(p.title)
+      p.guildNameSize=wm():ApplyGuildName(p.title)
+      local line=math.max(24,p.guildNameSize+4)
       p.title:SetHeight(line);p.title:SetJustifyH("LEFT")
       p.guildName=safe(name)
       if p.guildName=="" then p.guildName=L("Guild info")end

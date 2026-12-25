@@ -507,8 +507,8 @@ local function controls(v)
     Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
     GameTooltip:Show()
   end
-  v.whisper:SetScript("OnEnter",v.contactTip)
-  v.hide:SetScript("OnEnter",v.contactTip)
+  v.whisper.actionTooltip=v.contactTip
+  v.hide.actionTooltip=v.contactTip
   guard(v.hide,v,function()T:HideTradeSeller(v.detail,v.match)end)
   guard(v.whisper,v,function()T:WhisperTradeSeller(v.detail,v.match)end)
 end
@@ -649,6 +649,9 @@ local function detailPost(v,i,p,width,y)
     r.pitch:SetJustifyV("TOP")
     if r.pitch.SetNonSpaceWrap then r.pitch:SetNonSpaceWrap(true) end
     r.meta:SetTextColor(.97,.79,.52)
+    wm:BindTextFeedback(r,r.meta)
+    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
+    r:GetHighlightTexture():SetVertexColor(1,.77,.41,.07)
     r.pitch:SetTextColor(.94,.95,.97)
     if r.SetHyperlinksEnabled then
       r:SetHyperlinksEnabled(true)
@@ -947,6 +950,7 @@ function T:FocusTradeSearch()
   v.search:SetFocus()
 end
 function T:TradeBoardChanged(seller,post,kind,previous)
+  if self.ObserveTradeUnread then self:ObserveTradeUnread(seller,post,kind) end
   local v=self.tradeView
   if not v or not v:IsVisible() then return end
   -- Only confirmed repeats leave ordering, membership and search untouched.

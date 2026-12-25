@@ -569,7 +569,7 @@ function W:CreateWindowControls(chrome)
   end)
   rename:SetScript("OnDoubleClick", function (_, mouse) if not mouse or mouse == "LeftButton" then if self.roomController then self.roomController:ToggleMaximized()else Core.Components.WindowManager:ToggleMaximized(self)end end end)
   local manager=Core.Components.WindowManager
-  manager:BindHeaderTooltip(rename, function ()
+  manager:BindHeaderTooltip(rename, self, function ()
     manager:WatchCombatTooltip(rename,rename.showHeaderTooltip)
     GameTooltip:SetOwner(rename, "ANCHOR_TOP"); GameTooltip:AddLine(self:WorkspaceName(), 1, 1, 1)
     if self.previewActive then GameTooltip:AddLine(L("Local sample conversations. No whispers are sent."), 0.7, 0.75, 0.8) end
@@ -842,7 +842,10 @@ end
 
 function W:EnableTabTransfer(tab, frame, preview)
   tab:RegisterForDrag("LeftButton")
-  tab:SetScript("OnHide", function () if tab.transferCleanup then tab.transferCleanup(); tab.transferCleanup = nil end end)
+  tab:SetScript("OnHide", function ()
+    if tab.personHovered then self:SetConversationHover(tab,false) end
+    if tab.transferCleanup then tab.transferCleanup(); tab.transferCleanup = nil end
+  end)
   local function targetAt(x, y)
     local scale = self.hub:GetEffectiveScale()
     local top, left = self.hub:GetTop() * scale, self.hub:GetLeft() * scale
@@ -910,7 +913,7 @@ function W:ApplyHubAppearance()
   for _,region in pairs({self.hubBackground,self.hubHeaderFill,self.tabStripBackground,self.hubRule})do wm:RetirePaint(region)end
   if not self.tabStripBackground then self.tabStripBackground=self.hub:CreateTexture(nil,"BACKGROUND");wm:RetirePaint(self.tabStripBackground)end
   for _,line in ipairs(self.hubBorders or {})do line:SetColorTexture(0,0,0,0)end
-  if self.hubMark then wm:StyleTitleIcon(self.hubMark,false)end
+  if self.hubMark then wm:StyleTitleIcon(self.hubMark,self.markHoverOwner)end
   if self.hubTitle then wm:StyleUnreadTitle(self) end
   if self.hubEmptyIcon then self.hubEmptyIcon:SetVertexColor(r,g,b)end
   if self.previewBackground then self.previewBackground:SetColorTexture(0,0,0,0)end
@@ -943,7 +946,7 @@ function W:CreateConversationNavigation(scroll, child, preview)
     manager:HideOwnedTooltip(all)
     if self.minimized then self:SetMinimized(false) else self:ShowConversationPicker(preview, all) end
   end)
-  manager:BindHeaderTooltip(all, function ()
+  manager:BindHeaderTooltip(all, self, function ()
     GameTooltip:SetOwner(all, "ANCHOR_TOP")
     GameTooltip:AddLine(manager:UnreadMessageText(nav.unreadTotal), 1, 1, 1)
     GameTooltip:AddLine(L("All conversations (%d)", nav.total or 0), 0.7, 0.75, 0.8)
@@ -1363,6 +1366,24 @@ local function fitTabName(tab,label,width)
   tab.stripNameFit={name=name,width=width,face=face,size=size,flags=flags,scale=scale,measure=measure}
 end
 
+function W:PaintConversationLabel(tab)
+  local record=tab.pinRecord
+  if not record or tab.unread and (tab.unread.headerUnreadCount or 0)>0 then return end
+  local label=tab:GetFontString()
+  if tab.personHovered then label:SetTextColor(1,.93,.76);return end
+  local selected=tab.previewBound and tab.previewIndex==self.previewSelected or record.frame and self.selected==record.frame
+  label:SetTextColor(self:ConversationLabelColor(selected,tab.previewBound or record.frame))
+end
+
+function W:SetConversationHover(tab,active)
+  if self:IsConversationList() then
+    Core.Components.WindowManager:SetPersonHover(tab,active)
+  else
+    tab.personHovered=active
+    self:PaintConversationLabel(tab)
+  end
+end
+
 function W:StyleConversationTab(tab)
   local pad = self:UsesChatAppearance() and self:HeaderPadding() or metric("tabPadding", 6, 4, 12)
   local manager=Core.Components.WindowManager
@@ -1381,8 +1402,7 @@ function W:StyleConversationTab(tab)
   if label then
     self:ApplyConversationFont(label,tab)
     if tab.unread and tab.pinRecord and not manager:StyleUnreadTab(tab.unread,label) then
-      local frame=tab.pinRecord.frame
-      label:SetTextColor(self:ConversationLabelColor(self.selected==frame,frame))
+      self:PaintConversationLabel(tab)
     end
     label:ClearAllPoints(); label:SetPoint("LEFT", left, 0)
     label:SetWordWrap(false);label:SetJustifyH("LEFT")

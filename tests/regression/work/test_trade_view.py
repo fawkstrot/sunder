@@ -279,6 +279,24 @@ function SetItemRef(link)opened=link end
 Core:GetModule("ChatCopy").ShowWebAddress=function(_,url)copied=url end
 W.OpenSavedFavorite=function(_,c)contact=c.target end
 local r=v.posts[1]
+local function metaColor() return table.concat({r.meta:GetTextColor()},",",1,3) end
+local idleColor,face=metaColor(),table.concat({r.meta:GetFont()},",")
+local function hoverPost()
+ local enter=r:GetScript("OnEnter")
+ if enter then enter(r) end
+end
+hoverPost()
+assert(metaColor()~=idleColor,"right-clickable Trade post did not highlight its timestamp on hover")
+assert(table.concat({r.meta:GetFont()},",")==face,"hover changed the timestamp font")
+rightClick=nil
+function T:TradePlayerMenu(owner,seller,post)
+ assert(owner==r and seller==s)
+ rightClick=post
+end
+r:GetScript("OnMouseDown")(r,"RightButton")
+r:GetScript("OnClick")(r,"RightButton")
+assert(rightClick==r.post and not opened and not copied and not contact,"post hover changed the menu target")
+T.TradePlayerMenu=priorMenu
 local activate=r:GetScript("OnHyperlinkClick")
 activate(r,"item:21","[Amber]","LeftButton")
 activate(r,"sunderweb:discord.gg/Other","discord.gg/Other","LeftButton")
@@ -286,6 +304,14 @@ assert(not opened and not copied)
 activate(r,"item:19","[Amber]","LeftButton")
 activate(r,"sunderweb:discord.gg/Example","discord.gg/Example","LeftButton")
 assert(opened=="item:19" and copied=="discord.gg/Example" and not contact)
+r:GetScript("OnLeave")(r)
+assert(metaColor()==idleColor,"Trade post kept its hover color after leaving")
+r:Disable()
+local disabledColor=metaColor()
+hoverPost()
+assert(metaColor()==disabledColor,"disabled Trade post brightened on hover")
+r:GetScript("OnLeave")(r)
+r:Enable()
 send(name,"WTS "..link.." 3g each discord.gg/ExAmple")
 drain()
 local corrected=v.posts[4]
@@ -633,9 +659,15 @@ click(row)
 local second=v.posts[2]
 assert(second.post.items[1].id==19)
 press(second)
+second:GetScript("OnMouseDown")(second,"RightButton")
+second:GetScript("OnEnter")(second)
 table.remove(ss.posts,2)
 T:LayoutTradeBoard()
 assert(second.post.items[1].id==21)
+function T:TradePlayerMenu() error("held right click opened a recycled post") end
+second:GetScript("OnClick")(second,"RightButton")
+T.TradePlayerMenu=priorMenu
+second:GetScript("OnLeave")(second)
 opened=nil
 activate(second,"item:21","[Rock]","LeftButton")
 assert(not opened,"held hyperlink activated terms the user did not press")

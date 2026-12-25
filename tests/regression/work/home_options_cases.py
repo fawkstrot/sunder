@@ -62,6 +62,43 @@ def run():
     local refreshes={}
     function core:RefreshFeatureOptions(key) refreshes[key]=(refreshes[key] or 0)+1 end
     assert(modules.Config.availabilityEvents,"Combat must refresh the visible controls even if tracking is off")
+    do
+      local c=modules.Config
+      local events=c.availabilityEvents
+      local function fire(source,call)
+        events:fire("OnEvent","ADDON_ACTION_FORBIDDEN",source,call)
+      end
+      local function report()
+        local out={}
+        c:AppendGuildDiagnostics(out)
+        return table.concat(out," ")
+      end
+      local player="Private name"
+      GuildControlUI={selectedTab=4,currFrame={},rankUpdate=function()end}
+      local reads=0
+      function issecurevariable(frame,key)
+        reads=reads+1
+        assert(frame==GuildControlUI)
+        if key=="selectedTab" then return true end
+        if key=="rankUpdate" then return false,"Sunder" end
+        return false,player
+      end
+      function debugstack()return "Blizzard_GuildControlUI.lua "..player end
+      fire("Other","GetGuildLinkStatus()")
+      fire("Sunder",player)
+      assert(reads==0 and not report():find("forbidden"))
+      fire("Sunder","IsUserOAuthed()")
+      local initial=reads
+      assert(initial>0,"no field observation on first restriction")
+      fire("Sunder","GetGuildLinkStatus()")
+      fire("Sunder","UpdateGuildLobby()")
+      fire("Sunder","UpdateDiscordServers()")
+      local output=report()
+      assert(reads==initial and output:find("Guild Control") and output:find("rankUpdate=Sunder") and output:find("selectedTab=secure"))
+      assert(output:find("IsUserOAuthed=1") and output:find("UpdateGuildLobby=1") and not output:find(player))
+      assert(GuildControlUI.selectedTab==4 and next(refreshes)==nil,"restriction observer changed the UI")
+      GuildControlUI=nil;issecurevariable=nil;debugstack=nil
+    end
     modules.Config:CombatAvailabilityChanged()
     assert(refreshes.stunMeters==1 and refreshes.itemProtection==1)
     for _,page in ipairs({"distance","visibility","fade"}) do

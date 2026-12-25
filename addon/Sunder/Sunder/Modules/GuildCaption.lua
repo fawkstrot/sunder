@@ -19,6 +19,7 @@ function G:GuildCountText()return self:PresenceCountText()end
 
 local function captionLink(parent,label,action)
   local button=wm:CreateTextAction(parent,L(label),action,true)
+  button.hoverTone="ivory"
   button.plate:Hide();button.indicator:Hide()
   button:GetFontString():SetTextColor(.95,.78,.46)
   return button
@@ -38,7 +39,7 @@ function G:CreateGuildCaption()
   self.firstNewButton=first
   first:Hide()
   first:SetScript("OnMouseDown",function(button)button.pressedReceipt=button.renderer:FirstNewReceipt()end)
-  first:SetScript("OnHide",function(button)
+  first:HookScript("OnHide",function(button)
     button.pressedReceipt=nil
     if not self.layingOut and caption:IsVisible() then self:FitGuildTitle()end
   end)
@@ -54,10 +55,17 @@ function G:FitGuildTitle()
   local first,title=self.firstNewButton,self.conversationLabel
   if not self.captionName then return end
   local available=self.captionWidth-(first:IsShown() and first:GetWidth()+4 or 0)
+  local pad=self.captionPadding
   title:SetShown(available>0)
   title:SetWidth(math.max(1,available))
-  self.fitGuildCaption(title,self.captionName,available,wm:WindowTitleSize())
-  local measured=wm:TextWidth(title,title:GetText(),wm:WindowTitleSize())
+  self.fitGuildCaption(title,self.captionName,available,self.captionNameSize)
+  local visible=title:GetText() or ""
+  local measured=wm:TextWidth(title,visible,self.captionNameSize)
+  -- Never shorten the guild name just to display the tabard.
+  local full=visible==self.captionName:gsub("|","||")
+  local offset=self:LayoutGuildTabard(self.captionHelp,full and available or 0,pad,pad,title:GetHeight(),measured)
+  available=available-offset
+  title:ClearAllPoints();title:SetPoint("TOPLEFT",self.captionHelp,"TOPLEFT",pad+offset,-pad)
   title:SetWidth(math.max(1,math.min(available,measured)))
 end
 
@@ -76,21 +84,20 @@ function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
   if covered then detail:Hide();return 0 end
 
   local available=math.max(1,width-2*pad)
-  local titleHeight=math.max(24,wm:WindowTitleSize()+4)
+  self.captionNameSize=wm:ApplyGuildName(title)
+  local titleHeight=math.max(24,self.captionNameSize+4)
   help:ClearAllPoints();help:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left,-header)
   first:ClearAllPoints();first:SetPoint("RIGHT",help,"TOPRIGHT",-pad,-pad-titleHeight/2)
-  wm:ApplyWindowTitle(title)
-  title:ClearAllPoints();title:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left+pad,-header-pad)
-  title:SetHeight(titleHeight);title:SetTextColor(.88,.84,.76)
+  title:SetHeight(titleHeight)
   wm:ApplyWindowTitle(first:GetFontString());wm:BindTitleButtonFont(first)
   sizeLink(first,wm:WindowTitleSize())
-  self.captionName,self.captionWidth,self.fitGuildCaption=name,available,fit
+  self.captionName,self.captionWidth,self.captionPadding,self.fitGuildCaption=name,available,pad,fit
   self:FitGuildTitle()
 
   local message=self:GuildAnnouncement():gsub("\r\n?","\n"):gsub("|","||")
   local size=self:StyleGuildText(detail)
   local height=pad+titleHeight
-  detail:ClearAllPoints();detail:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-3)
+  detail:ClearAllPoints();detail:SetPoint("TOPLEFT",help,"TOPLEFT",pad,-titleHeight-pad-3)
   detail:SetWordWrap(true);detail:SetJustifyV("TOP");detail:SetTextColor(.79,.81,.85)
   if detail.SetNonSpaceWrap then detail:SetNonSpaceWrap(true)end
   detail:SetWidth(available);detail:SetHeight(0);detail:SetMaxLines(0)

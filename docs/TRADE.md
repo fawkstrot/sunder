@@ -4,6 +4,12 @@ Open the board with `/sunder trade`, right-click the minimap emblem and choose *
 
 If you also named a custom group Trade, the bubbles menu calls it **Whisper group: Trade**. A second one gets **(2)**. Look for **Whispers: Trade** if you renamed the main Whispers room, or **Detached: Trade** in Windows if you have a separate native tab by that name. These labels help you choose the right window without renaming anything you saved.
 
+## New offers
+
+While Trade is open behind another tab or collapsed, the name and gold count pulse for new offers and changed terms. With reduced motion or motion off the count stays steady. Two different prices from the same player can count as two, even when you see one row. Your own offers, identical repeats and **Other** stay quiet. The count drops when offers expire or you hide the seller. Reading or closing Trade clears it. The star for watched items has its own review state.
+
+If the tab is hidden, select the three dots on the header. The number beside the dots counts hidden tabs. Look beside Trade in the list for unread offers.
+
 ## Find an offer
 
 **All** shows one row per person. Recognized offers come first. Conversation and unclear posts appear below them, labeled **Other** when there’s room. If a seller replies “thanks” after listing a bag, the bag stays in place. Open their row to read both messages, or choose **Other** to see the latest matching replies.
@@ -41,11 +47,13 @@ Right-click an offer for player actions. Selecting an offer or opening this menu
 
 ## What happens to General
 
-Trade starts enabled and collects eligible Trade lines that reach General, even while the board is closed. Sunder identifies official Trade by WoW's zone channel ID 2. The localized channel tag can vary, and another channel in your local slot 2 stays separate. Sunder leaves your channel subscriptions alone. If the board is empty, check that you can receive Trade in General. Recent posts can remain after you leave the channel.
+Trade starts enabled and collects eligible Trade lines that reach General, even while the board is closed. Sunder identifies official Trade by WoW's zone channel ID 2. If the message carries zero instead, Sunder checks the current channel record for that slot and name. It must confirm an official Trade channel. A name like **Trade - English 44** or the number beside it is insufficient on its own. The localized channel tag can vary, and another channel in your local slot 2 stays separate. Sunder leaves your channel subscriptions alone. If the board is empty, check that you can receive Trade in General. Recent posts can remain after you leave the channel.
 
 By default, **Move Trade messages to the board** hides accepted lines in General while Trade is open, including when collapsed or on another tab. This includes posts hidden by your board filters. Turn the option off under **Chat → Trade** to see future lines in both places, or close the room to resume normal display in General. Other tabs keep their usual routing.
 
 The board accepts plain text and supported formatting, including balanced colors and complete item, spell and enchant links. It skips malformed or unsupported markup and lines it cannot verify. In those cases Trade leaves General’s normal handling in place. The board checks WoW ignore and line censorship status and Sunder’s message blacklist. Other chat filters may handle a line differently.
+
+If a regional line stayed in General, `/sunder debug` shows the current session’s Trade filter totals. **Resolved** counts accepted lines identified from the channel record. **Moved** counts Sunder’s decisions to suppress a line in General. An earlier filter can prevent a line from reaching Sunder. **Closed** and **off** mean the board received a line but General kept it. **Unknown**, **unsafe**, **rejected** and **errors** leave General’s normal handling in place. The counters reset on reload.
 
 ## How long posts stay
 

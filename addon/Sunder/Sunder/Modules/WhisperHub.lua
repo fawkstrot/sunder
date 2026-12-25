@@ -488,10 +488,11 @@ function W:AddHubTab(frame)
   end
   tab.showConversationTooltip = showConversationTooltip
   tab:SetScript("OnEnter", function ()
+    self:SetConversationHover(tab,true)
     tab.conversationHint = nil
     showConversationTooltip()
   end)
-  tab:SetScript("OnLeave",clearConversationHint)
+  tab:SetScript("OnLeave",function()self:SetConversationHover(tab,false);clearConversationHint(tab)end)
   self.hubTabs[frame] = tab
   self.hubOrder[#self.hubOrder + 1] = frame
   self:RestoreConversationOrder()

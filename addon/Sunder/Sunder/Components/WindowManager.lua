@@ -55,6 +55,17 @@ function Manager:ApplyWindowTitle(label)
   Core:GetModule("Fonts"):ApplyLabel(label,self:WindowTitleSize(),"windowTitleFont")
   label:SetWordWrap(false)
 end
+function Manager:ApplyGuildName(label)
+  local size=math.min(18,self:WindowTitleSize()+2)
+  Core:GetModule("Fonts"):ApplyLabel(label,size,"windowTitleFont")
+  label:SetWordWrap(false)
+  local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
+  if accent then
+    -- Keep the name brighter than rank text even with a dark custom accent.
+    label:SetTextColor(.74+.26*accent.r,.68+.24*accent.g,.44+.38*accent.b)
+  else label:SetTextColor(1,.82,.48) end
+  return size
+end
 function Manager:BindButtonFont(button,font)
   -- A native hover or press can reapply the button's font to its label.
   -- Match the face and size used for layout, including while held.
@@ -62,6 +73,8 @@ function Manager:BindButtonFont(button,font)
   button:SetHighlightFontObject(font)
   button:SetDisabledFontObject(font)
   button:SetPushedTextOffset(0,0)
+  if button.actionHoverLabel then self:HighlightText(button.actionHoverLabel,true,button.hoverTone)
+  elseif button.hoverTone=="ivory" then button:GetFontString():SetTextColor(.95,.78,.46) end
 end
 function Manager:BindTitleButtonFont(button)
   self:BindButtonFont(button,"SunderWindowTitleFont")
@@ -1388,15 +1401,31 @@ function Manager:SetRoomMinimized(host, minimized, instant)
 end
 
 
-function Manager:BindHeaderTooltip(button,show)
+function Manager:BindHeaderTooltip(button,host,show)
   button.showHeaderTooltip=show
-  button:SetScript("OnEnter",show)
-  local function clear() self:HideOwnedTooltip(button) end
+  local function paint(active)
+    if button==host.hubTitleButton then
+      host.titleHovered=active
+      self:StyleUnreadTitle(host)
+    elseif host.hubMark and (active or host.markHoverOwner==button) then
+      host.markHoverOwner=active and button or nil
+      self:StyleTitleIcon(host.hubMark,active)
+    end
+  end
+  button:SetScript("OnEnter",function()
+    button.headerPointer=true
+    if not button.IsEnabled or button:IsEnabled() then paint(true) end
+    show(button)
+  end)
+  button:HookScript("OnDisable",function()paint(false)end)
+  button:HookScript("OnEnable",function()if button.headerPointer then paint(true)end end)
+  local function clear()button.headerPointer=nil;paint(false);self:HideOwnedTooltip(button)end
   button:SetScript("OnLeave",clear)
   button:HookScript("OnHide",clear)
 end
 
-function Manager:UnreadMessageText(count)
+function Manager:UnreadMessageText(count,roomID)
+  if roomID=="trade" then return count==1 and L("%d new offer",count) or L("%d new offers",count or 0) end
   return count==1 and L("%d unread message",count) or L("%d unread messages",count or 0)
 end
 
@@ -1564,7 +1593,8 @@ function Manager:StyleUnreadTitle(host,changed)
   if button then button.titleHost=host end
   local title=host.hubTitle
   if not button or not self:StyleUnreadTab(button:GetFontString(),title) then
-    title:SetTextColor(host:InterfaceAccent())
+    if host.titleHovered then title:SetTextColor(1,.93,.76)
+    else title:SetTextColor(host:InterfaceAccent())end
     return
   end
   -- The floating title fills the free header span. Light just the rendered name.
@@ -2152,7 +2182,14 @@ function Manager:UpdateRoomTitle(host,text)
   local star=self:RoomWatchStar(chrome,signal and available>=width+16)
   if star then star:SetPoint("LEFT",title,"LEFT",width+4,0) end
 end
-function Manager:StyleTitleIcon(icon,hovered)
+function Manager:StyleTitleIcon(icon,hovered,quiet)
+  if quiet and not hovered then
+    -- A small, thin glyph needs more contrast than the adjacent idle label.
+    local normal=self:FrameStyle()=="bronze" and .85 or math.min(1,tonumber(Core.db.profile.chatTitleIconOpacity)or .5)
+    icon:SetVertexColor(.72,.77,.83)
+    icon:SetAlpha(math.max(.15,normal*.86))
+    return
+  end
   if self:FrameStyle()=="bronze" then
     icon:SetVertexColor(.95,.82,.60)
     icon:SetAlpha(hovered and 1 or .85)
@@ -2160,7 +2197,8 @@ function Manager:StyleTitleIcon(icon,hovered)
   end
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor") or {r=.84,g=.66,b=.38}
   icon:SetVertexColor(hovered and accent.r or .74,hovered and accent.g or .8,hovered and accent.b or .88)
-  icon:SetAlpha(hovered and .9 or math.max(.15,math.min(1,tonumber(Core.db.profile.chatTitleIconOpacity)or .5)))
+  local alpha=math.max(.15,math.min(1,tonumber(Core.db.profile.chatTitleIconOpacity)or .5))
+  icon:SetAlpha(hovered and math.max(alpha,.9) or alpha)
 end
 
 -- Shared body lifecycle; adapters supply content/layout, never parallel animation policy.
@@ -2436,6 +2474,51 @@ function Manager:StylePersonDetail(host,label,person,available,memberDetail)
   return text~=""
 end
 
+-- Tint only the visible text. Never replace a button font on pointer events.
+-- Restore before recycling a label so it cannot inherit the previous role.
+function Manager:HighlightText(label,active,tone)
+  if not label then return end
+  local idle=label.sunderIdleColor
+  if active then
+    if not idle then
+      if not label.GetTextColor then return end
+      local r,g,b,a=label:GetTextColor()
+      if not r then return end
+      label.sunderIdleColor={r,g,b,a}
+    end
+    if tone=="online" then
+      label:SetTextColor(.74,1,.78)
+    elseif tone=="gold" then
+      label:SetTextColor(1,.81,.46)
+    else
+      label:SetTextColor(1,.93,.76)
+    end
+  elseif idle then
+    label:SetTextColor(unpack(idle))
+    label.sunderIdleColor=nil
+  end
+end
+
+function Manager:BindTextFeedback(button,label,show)
+  local function clear()
+    button.actionHoverLabel=nil
+    self:HighlightText(label,false)
+    if button.actionFill then button.actionFill:SetColorTexture(1,1,1,.04) end
+    if show then self:HideOwnedTooltip(button) end
+  end
+  button:SetScript("OnEnter",function()
+    if not button.IsEnabled or button:IsEnabled() then
+      button.actionHoverLabel=label
+      self:HighlightText(label,true,button.hoverTone)
+      if button.actionFill then button.actionFill:SetColorTexture(1,.77,.41,.09) end
+    end
+    if show then (button.actionTooltip or show)(button) end
+  end)
+  button:SetScript("OnLeave",clear)
+  button:HookScript("OnHide",clear)
+  button:HookScript("OnDisable",clear)
+end
+
 -- Filters keep their full hit area and selection line fixed while held.
 function Manager:BindFilterButton(button,refresh,tooltip)
   local function clear()
@@ -2444,6 +2527,7 @@ function Manager:BindFilterButton(button,refresh,tooltip)
     refresh(button)
   end
   button:SetScript("OnEnter",function()
+    if button.IsEnabled and not button:IsEnabled() then return end
     button.hovered=true
     refresh(button)
     if tooltip then tooltip(button) end
@@ -2478,7 +2562,7 @@ function Manager:StyleFilterButton(button,active,hover,r,g,b)
   end
   label:SetAlpha(alpha)
   if active then label:SetTextColor(1,hover and .94 or .88,hover and .8 or .67)
-  elseif hover then label:SetTextColor(.94,.91,.84)
+  elseif hover then label:SetTextColor(1,.93,.76)
   else label:SetTextColor(.68,.72,.78) end
 end
 
@@ -2533,14 +2617,11 @@ function Manager:CreateTextAction(parent,label,callback,filter)
     b.plate=plate
     b.indicator=b:CreateTexture(nil,"OVERLAY")
     b.indicator:SetPoint("BOTTOMLEFT");b.indicator:SetPoint("BOTTOMRIGHT");b.indicator:SetHeight(1)
-  end
-  b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");b:GetHighlightTexture():SetVertexColor(1,1,1,.06)
-  local function hide() self:HideOwnedTooltip(b) end
-  b:SetScript("OnEnter",function() showTextActionTooltip(b) end)
-  b:SetScript("OnLeave",hide)
-  b:SetScript("OnHide",hide)
+  else b.actionFill=plate end
   b:SetScript("OnEnable",function()b:SetAlpha(1)end);b:SetScript("OnDisable",function()b:SetAlpha(.35)end)
   b:SetScript("OnClick",callback)
+  b.hoverTone="gold"
+  self:BindTextFeedback(b,b:GetFontString(),showTextActionTooltip)
   return b
 end
 
@@ -2565,8 +2646,14 @@ function Manager:FitPersonName(label,name,width)
   else self:FitPlainLabel(label,name:gsub("[\r\n]+"," "),width) end
 end
 
+function Manager:SetPersonHover(row,active)
+  row.personHovered=active
+  self:HighlightText(row.personDetails,active)
+end
+
 function Manager:LayoutPersonRow(host,row,options)
   if row.personRowOptions and row.personRowOptions.identity~=options.identity then
+    self:SetPersonHover(row,false)
     self:HideOwnedTooltip(row)
   end
   row.personRowOptions=options
@@ -2579,6 +2666,10 @@ function Manager:LayoutPersonRow(host,row,options)
   if not row.underline then row.underline=row.accent or row:CreateTexture(nil,"OVERLAY")end
   if not row.separator then row.separator=row:CreateTexture(nil,"BORDER")end
   local r,g,b=host:InterfaceAccent()
+  -- A horizontal tab may have suppressed its wash. Restore the list target
+  -- when that same button becomes a person row again.
+  local wash=row:GetHighlightTexture()
+  if wash then wash:SetVertexColor(r,g,b,.075) end
   row.selection:SetColorTexture(r,g,b,options.selected and .10 or options.unread and .035 or 0)
   row.underline:ClearAllPoints();row.underline:SetPoint("TOPLEFT",0,-2);row.underline:SetPoint("BOTTOMLEFT",0,2);row.underline:SetWidth(1)
   row.underline:SetColorTexture(r,g,b,.8);row.underline:SetShown(options.selected)
@@ -2624,7 +2715,9 @@ function Manager:LayoutPersonRow(host,row,options)
     end
   end
   local detailWidth=math.max(1,row:GetWidth()-(narrow and 2 or right)-9)
+  self:HighlightText(secondary,false)
   local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth,detail)
+  if shown and row.personHovered then self:HighlightText(secondary,true) end
   local stacked=compact and right>2
   if stacked then right=2 end
   if row.unread then
@@ -2770,10 +2863,22 @@ function Manager:RegisterTranscriptKeys(view,page)
   local driver=CreateFrame("Frame",nil,UIParent)
   self.keyboardDriver=driver
   driver:SetAllPoints(UIParent);driver:SetFrameStrata("FULLSCREEN_DIALOG");driver:EnableMouse(false)
-  driver:EnableKeyboard(true);driver:SetPropagateKeyboardInput(true)
+  -- A consumed shortcut leaves propagation off until the next key. Park the
+  -- plain listener during lockdown so it can never hold gameplay bindings.
+  local function syncKeyboard()
+    if InCombatLockdown() then driver:Hide();return end
+    driver:SetPropagateKeyboardInput(true)
+    driver:EnableKeyboard(true)
+    driver:Show()
+  end
+  driver:RegisterEvent("PLAYER_REGEN_DISABLED")
+  driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+  driver:SetScript("OnEvent",syncKeyboard)
+  syncKeyboard()
   driver:SetScript("OnKeyDown",function(frame,key)
+    if InCombatLockdown() then return end
     frame:SetPropagateKeyboardInput(true)
-    if InCombatLockdown() or GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end
+    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end
     if key~="PAGEUP" and key~="PAGEDOWN" and not (key=="F" and IsControlKeyDown()) then return end
     local target=self:KeyboardTranscript()
     if not target then return end

@@ -88,6 +88,24 @@ do
     hooks.SetItemRef(text:match("|H([^|]+)|h"))
   end
   assert(reported==2,"A previous or current update link failed to open news")
+  do
+    local savedChat,savedLog,open=DEFAULT_CHAT_FRAME,core.Components.ConversationLog,config.OpenSettings
+    local messages,destinations={},{}
+    DEFAULT_CHAT_FRAME={AddMessage=function(_,v)messages[#messages+1]=v end}
+    core.Components.ConversationLog={Open=function()destinations[#destinations+1]="log" end}
+    function config:OpenSettings(key)destinations[#destinations+1]=key end
+    for i,name in ipairs({"Conversation log","Group","Whispers"}) do
+      for j=1,2 do vars[3].warnHistorySize(4194304,name,"Review when ready.") end
+      assert(#messages==i and #destinations==i-1,"a history warning opened a window or repeated")
+      local link=assert(messages[i]:match("|H([^|]+)|h"),"missing review action")
+      assert(link:match("^addon:Sunder:history:"),"review bypassed native addon links")
+      hooks.SetItemRef(link..":extra",nil,"LeftButton")
+      hooks.SetItemRef(link,nil,"RightButton")
+      hooks.SetItemRef(link,nil,"LeftButton")
+    end
+    assert(table.concat(destinations,",")=="log,party,whispers","wrong history review destination")
+    DEFAULT_CHAT_FRAME,core.Components.ConversationLog,config.OpenSettings=savedChat,savedLog,open
+  end
   -- Drive the actual upgrade check, including multiple builds within one release.
   local ui,utils=modules.UIManager,vars[3]
   local notices={}

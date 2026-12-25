@@ -84,7 +84,7 @@ Under **History**, **Save and reopen conversations** is on by default. Character
 | Recent lines per conversation | 100 | 20–200 |
 | Conversations restored after login or reload | 20 | 5–50 |
 
-Older saved messages stay searchable until you delete them. At an estimated 4 MiB, Sunder suggests reviewing storage and keeps recording. WoW writes saved data on normal reload or logout. A crash can lose recent changes.
+Older saved messages stay searchable until you delete them. At an estimated 4 MiB, Sunder offers **Review history** in chat and keeps recording. WoW writes saved data on normal reload or logout. A crash can lose recent changes.
 
 - **Close conversation** keeps its saved messages.
 - **Delete saved history…** in a person's menu asks for confirmation, closes that conversation and removes its saved transcript and matching private log entries. The next exchange starts fresh.

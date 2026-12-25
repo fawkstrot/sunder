@@ -21,6 +21,58 @@ local function find(section,kind)
 end
 local failures={}
 local function check(ok,msg)if not ok then failures[#failures+1]=msg end end
+local function rgb(label)return label.textColor and table.concat(label.textColor,",",1,3)end
+local function hoverText(button,labels,description,steady)
+ local before,fonts={},{}
+ local tab,mode=G.infoTab,G.infoMode
+ for i,label in ipairs(labels)do
+  assert(label:IsVisible() and label:GetText()~="",description.." missing visible text")
+  before[i],fonts[i]=rgb(label),table.concat({label:GetFont()},",")
+ end
+ local original=steady and rgb(steady)
+ button:GetScript("OnEnter")(button)
+ for i,label in ipairs(labels)do
+  check(rgb(label)~=before[i],description.." label "..i.." lacks hover")
+  check(table.concat({label:GetFont()},",")==fonts[i],description.." hover changed type")
+ end
+ check(not steady or rgb(steady)==original,description.." replaced identity color")
+ button:GetScript("OnLeave")(button)
+ for i,label in ipairs(labels)do check(rgb(label)==before[i],description.." retained hover")end
+ check(tab==G.infoTab and mode==G.infoMode,description.." hover navigated")
+end
+do
+ local stats=p.dashboardRows[1].stats
+ local path,size=stats[1].value:GetFont()
+ local namePath,nameSize=p.title:GetFont()
+ check(namePath==path and nameSize==math.min(18,size+2),"guild name lacks title emphasis")
+ for _,b in ipairs(stats)do
+  hoverText(b,{b.value,b.caption},b.caption:GetText())
+ end
+ local tested={}
+ for _,row in ipairs(p.dashboardRows)do
+  local kind=row.spec and row.spec.kind
+  if (kind=="class" or kind=="zone") and not tested[kind] then
+   tested[kind]=true
+   hoverText(row,{row.labels[2]},kind,kind=="class" and row.labels[1])
+   local addLine,lines=GameTooltip.AddLine,{}
+   function GameTooltip:AddLine(label,r,g,b,wrap)
+     assert(not wrap,"chart text wraps under a narrow tooltip title")
+     lines[#lines+1]=label
+   end
+   row:ShowDashboardHint()
+   GameTooltip.AddLine=addLine
+   check(lines[1]==row.spec.label and #lines>=3 and lines[#lines]:find("Show"),"missing chart action")
+   GameTooltip:Hide()
+  end
+ end
+ check(tested.class and tested.zone,"expected both chart types")
+ local b=stats[1]
+ local value,caption=rgb(b.value),rgb(b.caption)
+ b:GetScript("OnEnter")(b)
+ G:SetGuildDashboardTab("members")
+ G:SetGuildDashboardTab("overview")
+ check(rgb(b.value)==value and rgb(b.caption)==caption,"hidden stats retained hover")
+end
 local info=find("description","text")
 check(info and info.label=="Public notice","native guild info ignored")
 G:SetGuildDashboardTab("activity")
@@ -44,6 +96,32 @@ local function fullPage(label)
 end
 fullPage("short")
 do
+ local selected,other=p.scopes[1],p.scopes[2]
+ local function marked(b)return b.indicator:IsShown() and b.indicator.rgba[4]>0 end
+ other:GetScript("OnEnter")(other)
+ check(marked(selected) and not marked(other),"hover moved selected underline")
+ other:GetScript("OnLeave")(other)
+ local clear=p.clearFilter
+ local color,alpha=rgb(clear:GetFontString()),clear:GetAlpha()
+ clear:GetScript("OnEnter")(clear)
+ check(clear.disabled and rgb(clear:GetFontString())==color and clear:GetAlpha()==alpha
+  and not marked(clear),"disabled Clear filters became active")
+ clear:GetScript("OnLeave")(clear)
+ local row=p.dashboardRows[3]
+ hoverText(row,{row.sub},"directory member",row.labels[1])
+ local detail=rgb(row.sub)
+ row:GetScript("OnEnter")(row)
+ G:SetGuildDashboardTab("overview")
+ local heading=row
+ assert(heading.spec.kind=="heading")
+ local normal=rgb(heading.labels[1])
+ heading:GetScript("OnEnter")(heading)
+ check(rgb(heading.labels[1])==normal,"passive heading reacts to hover")
+ heading:GetScript("OnLeave")(heading)
+ G:SetGuildDashboardTab("members")
+ check(rgb(row.sub)==detail,"reused member retained hover")
+end
+do
  local row=p.dashboardRows[2]
  local line,addLine=nil,GameTooltip.AddLine
  function GameTooltip:AddLine(text)line=(line or "")..text end
@@ -60,16 +138,19 @@ do
  search("")
  hover()
  local person=row.spec.person
+ local color=rgb(row.sub)
  local entry=roster[person.rosterIndex]
  local rank=entry[2]
  entry[2]="New rank"
  line=""
  G:RefreshRoster();drain()
  check(GameTooltip:IsShown() and line:find("New rank",1,true),"member refresh lost current tooltip")
+ check(row.hovered and rgb(row.sub)==color,"roster update erased the active member highlight")
  entry[2]=rank;G:RefreshRoster();drain()
  hover()
  p.sortButtons[1]:GetScript("OnClick")()
  check(row.spec.key~=person.key and not GameTooltip:IsShown(),"sort left old identity hovered")
+ check(not row.hovered and not row.sub.sunderIdleColor,"sort transferred the highlight to a different member")
  p.sortButtons[1]:GetScript("OnClick")()
  GameTooltip:SetOwner(p.search);GameTooltip:Show()
  row:GetScript("OnLeave")(row)
@@ -131,9 +212,30 @@ end
 G.room.hub:SetSize(680,430)
 G:SetGuildDashboardTab("overview")
 assert(calls>0 and p.tabard:IsShown(),"missing real tabard")
+G:SelectGuildTab("chat")
+local banner=G.captionHelp.tabard
+assert(banner and banner:IsVisible(),"chat caption should share available guild heraldry")
+assert(G.conversationLabel.points.TOPLEFT.x>G.motdLabel.points.TOPLEFT.x,"caption tabard overlaps the title")
+assert(G.motdLabel.points.TOPLEFT.x==Core:GetModule("Whispers"):BodyPadding(),"tabard shifted the message of the day")
+do
+ local name=currentGuildName
+ currentGuildName=string.rep("Long guild ",16)
+ for i=1,2 do
+  G.room:LayoutHub()
+  assert(not banner:IsVisible() and G.conversationLabel:GetText():match("…$"),"a repeated layout lost the fitted title")
+ end
+ currentGuildName=name
+ G.room:LayoutHub()
+ assert(banner:IsVisible() and G.conversationLabel:GetText()==name)
+end
+G:SelectGuildTab("overview")
+assert(not banner:IsVisible() and p.tabard:IsVisible())
 C_GuildInfo.GetGuildTabardInfo=function()return nil end
 G.room:LayoutHub()
 assert(not p.tabard:IsShown(),"stale heraldry")
+G:SelectGuildTab("chat")
+assert(not banner:IsVisible() and G.conversationLabel.points.TOPLEFT.x==G.motdLabel.points.TOPLEFT.x,"unavailable heraldry kept a gap")
+G:SelectGuildTab("overview")
 local function visitCount()
  local n=0
  for _,spec in ipairs(G.infoDashboardSpecs)do
@@ -277,19 +379,22 @@ local p=G.infoDrawer
 local rank="Officer"
 function GetGuildInfo(unit)return currentGuildName,rank end
 G.room.hub:SetSize(680,430);G.room:LayoutHub()
-assert(p.title:GetText():find("Your rank",1,true) and p.title:GetText():find(rank,1,true),"missing player rank beside guild")
+local label=assert(p.guildRank,"rank needs a secondary label beside the prominent guild name")
+assert(p.title:GetText()==currentGuildName and label:IsVisible() and label:GetText():find("Your rank",1,true) and label:GetText():find(rank,1,true),"missing player rank beside guild")
+assert(label.points.LEFT.relative==p.title and label.points.LEFT.x>p.title:GetStringWidth())
+assert(select(2,label:GetFont())<=select(2,p.title:GetFont()) and label.textColor[1]<p.title.textColor[1])
 rank="Recruit";G:RefreshGuildDashboard()
-assert(p.title:GetText():find(rank,1,true) and not p.title:GetText():find("Officer"),"rank-only update stale")
+assert(label:GetText():find(rank,1,true) and not label:GetText():find("Officer"),"rank-only update stale")
 G.room.hub:SetSize(348,430);currentGuildName="Test Guild with a very long guild name";G.room:LayoutHub()
 local function fallback()
  for _,spec in ipairs(G.infoDashboardSpecs)do if spec.section=="rank" then return spec.label end end
 end
-assert(p.title:GetText()==currentGuildName and fallback() and fallback():find(rank,1,true),"narrow rank crowds guild name or disappears")
+assert(not label:IsVisible() and p.title:GetText()==currentGuildName and fallback() and fallback():find(rank,1,true),"narrow rank crowds guild name or disappears")
 rank="Veteran";G:RefreshGuildDashboard()
 assert(fallback():find(rank,1,true),"narrow rank-only update stale")
 for _,value in ipairs({"  ","Blocked text","|Khidden|k"})do
  rank=value;G:RefreshGuildDashboard()
- assert(not fallback() and p.title:GetText()==currentGuildName,"unreadable rank retained")
+ assert(not label:IsVisible() and not fallback() and p.title:GetText()==currentGuildName,"unreadable rank retained")
 end
 rank=nil;G:RefreshGuildDashboard()
 assert(not fallback() and p.title:GetText()==currentGuildName)
@@ -347,10 +452,15 @@ G:RefreshRoster();drain()
 G:SetGuildDashboardTab("members")
 hit(p.levelFilter)
 assert(G.infoResultCount==3 and p.levelFilter:GetText()=="Near my level")
+assert(p.levelFilter.tip=="Levels 54–60" and p.myZone.tip=="Online in your zone",
+ "compact member filter hints must fit and show the active range")
 hit(p.myZone)
 assert(G.infoResultCount==2)
+level=59;G:RefreshGuildDashboard()
+assert(p.levelFilter.tip=="Levels 56–60","level hint advertised unavailable levels")
 level=60;G:RefreshGuildDashboard()
 assert(p.levelFilter:GetText()=="Max level" and G.infoResultCount==1)
+assert(p.levelFilter.tip=="Members at level 60")
 hit(p.clearFilter)
 assert(G.infoResultCount==5 and not G.infoLevel)
 """)

@@ -62,6 +62,22 @@ local function checkShortcutColors()
     assert(button:GetFontString():GetWidth()>=button.textWidth)
   end
   assert(mark:GetAlpha()<castle:GetAlpha(),"solo launcher icon stayed bright")
+  local initial=mark:GetAlpha()
+  assert(initial>=castle:GetAlpha()*.80 and initial>=.15,"solo Party glyph faded away before first hover")
+  wm:LayoutRoomTabs(ui.dock,140,195,"frameWidth")
+  assert(not buttons.party:IsShown(),"narrow header failed to send Party to More")
+  wm:LayoutRoomTabs(ui.dock,140,900,"frameWidth")
+  assert(mark:IsVisible() and mark:GetAlpha()==initial and mark.roomGlyph=="party","lost solo icon leaving More")
+  buttons.party:GetScript("OnEnter")(buttons.party)
+  assert(mark:GetAlpha()>initial and mark:IsVisible())
+  buttons.party:GetScript("OnLeave")(buttons.party)
+  assert(mark:GetAlpha()==initial and mark.roomGlyph=="party","leaving changed the startup glyph")
+  local savedOpacity=Core.db.profile.chatTitleIconOpacity
+  Core.db.profile.chatTitleIconOpacity=.15
+  wm:RefreshMinimizedTabs()
+  assert(mark:IsVisible() and mark:GetAlpha()>=.15,"solo icon below minimum opacity")
+  Core.db.profile.chatTitleIconOpacity=savedOpacity
+  wm:RefreshMinimizedTabs()
   local dim=titleRed(buttons.party)
   assert(dim<.42 and dim>.37,"the inactive room needs a quieter, legible label")
   Party.grouped=true
@@ -666,8 +682,13 @@ do
     local g,w,p=guild.minimizedTab,W.minimizedTab,party.minimizedTab
     local lead=wm:LayoutRoomTabs(ui.dock,140,900)
     local gap=wm.MINIMIZED_TAB_GAP
-    -- Enough for Guild and Party beside the selection, but not Whispers.
-    local width=140+lead+natural+g:GetWidth()+p:GetWidth()+3*gap
+    -- Even with four units per side, only the shorter Party tab could
+    -- fit after Guild. It cannot jump ahead of Whispers.
+    local function tight(button)
+      local wide=button:GetWidth()
+      return wide-2*math.min(4,math.floor((wide-44)/2))
+    end
+    local width=140+lead+tight(tab)+tight(g)+tight(p)+3*gap
     assert(w:GetWidth()>p:GetWidth() and g.tabX<w.tabX and w.tabX<p.tabX and p.tabX<tab.tabX)
     wm:LayoutRoomTabs(ui.dock,140,width,"frameWidth")
     assert(g:IsShown() and tab:IsShown() and not p:IsShown(),"Party skipped a wider Whispers tab")

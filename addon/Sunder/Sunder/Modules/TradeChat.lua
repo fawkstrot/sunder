@@ -10,7 +10,7 @@ end
 Core.defaults.profile.tradeChat={enabled=true,moveToTrade=true}
 
 Core.Components.InstallRoomShell(T,{
-  id="trade",frameName="SunderTradeRoom",editKey="Sunder_TradeChat",settings="trade",
+  id="trade",unread=true,frameName="SunderTradeRoom",editKey="Sunder_TradeChat",settings="trade",
   nativeTitle="Trade",title=function()return L("Trade")end,state=state,profile=profile,
   layout=function(self)self:LayoutTradeBoard()end,
   search=function(self)self:FocusTradeSearch()end,
@@ -31,6 +31,46 @@ end
 
 T.CanEditRoom=T.IsTradeOpen
 
+function T:CanRecallUnread()
+  return self:IsTradeOpen() and self.tradeBoard and (self.tradeBoard.unread or 0)>0
+end
+
+function T:UpdateUnread(skipTitleLayout)
+  wm:RefreshMinimizedTabs()
+  local badge=self.room and self.room.unreadBadge
+  if badge and wm:StyleUnreadIndicator(badge,self.unread or 0) and not skipTitleLayout then
+    self:LayoutRoomChrome()
+  end
+end
+
+function T:AcknowledgeMessages()
+  if self.tradeBoard then self.tradeBoard:ClearUnread() end
+  if (self.unread or 0)==0 then return end
+  self.unread=0
+  self:UpdateUnread()
+end
+
+function T:ObserveTradeUnread(seller,post,kind)
+  local board=self.tradeBoard
+  if not board or not self:IsTradeOpen() or self:IsRoomConversationVisible() then
+    self:AcknowledgeMessages()
+    return
+  end
+  local fresh=(kind=="new" or kind=="distinct") and post.offer and not seller.hidden
+  if fresh then
+    local own=UnitGUID and UnitGUID("player")
+    fresh=(not canaccessvalue or canaccessvalue(own)) and (not issecretvalue or not issecretvalue(own))
+      and type(own)=="string" and own~="" and seller.guid~=own
+  end
+  if fresh then board:MarkUnread(post) end
+  local count=board.unread or 0
+  if count~=(self.unread or 0) then
+    self.unread=count
+    self:UpdateUnread()
+  end
+  if fresh then wm:PulseRoomUnread(self.room,self.room.unreadBadge) end
+end
+
 function T:CollapseToward(edge)
   wm:CollapseToward(self:EnsureRoom(),edge)
 end
@@ -41,6 +81,7 @@ function T:SelectInput()end
 local close=T.CloseRoom
 function T:CloseRoom()
   if wm.pendingRoomAction and wm.pendingRoomAction.owner==self then wm.pendingRoomAction=nil end
+  self:AcknowledgeMessages()
   close(self)
   state().open=false
 end

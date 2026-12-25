@@ -512,9 +512,17 @@ assert(reparents==0 and viewport:GetHorizontalScroll()==scroll and not shortcut.
 do
  local savedOrder=Core.db.profile.tabOrder
  Core.db.profile.tabOrder={"ChatFrame3","ChatFrame1","ChatFrame2"}
- overflow.sunderText=overflow.sunderText or overflow:CreateFontString()
- overflow.sunderMeasure=overflow:CreateFontString()
  local oldOverflowWidth=overflow:GetWidth()
+ function overflow:GetNormalTexture() end
+ function overflow:GetHighlightTexture() end
+ dock.sunderHooks={HookScript=function(_,owner,key,fn) owner:HookScript(key,fn) end}
+ dock:StyleOverflowButton()
+ assert(overflow.sunderDots and #overflow.sunderDots==3,"missing vertical dots")
+ overflow:GetScript("OnEnter")(overflow)
+ assert(overflow.sunderDots[2].vertex[1]==Constants.COLORS.apache.r and overflow.sunderText.textColor[1]==Constants.COLORS.apache.r)
+ overflow:GetScript("OnLeave")(overflow)
+ assert(not overflow.sunderHovered)
+ local single=false
  -- Leave a measurable range where More fits but the localized room title does not.
  local room=guild.room.minimizedTab
  local font=room:GetFontString()
@@ -552,14 +560,74 @@ do
    assert(#dock.hiddenNativeTabs==hidden and #dock.hiddenRoomTabs==omitted,
      "More included a stale or ineligible tab at "..width)
    local count=hidden+omitted
-   assert(overflow:IsShown()==(count>0) and (count==0 or overflow.sunderText:GetText()=="More ("..count..")"),
+   assert(overflow:IsShown()==(count>0) and (count==0 or overflow.sunderText:GetText()==tostring(count)),
      "More must count all omitted native and room tabs")
+   if count==1 then
+     single=true
+     assert(overflow:GetWidth()<=28,"single hidden tab consumed too much header space")
+   end
    if omitted==2 and hidden==2 then combined=true end
    if omitted>0 and hidden==0 then roomOnly=true end
   end
   assert(not overflow:IsShown() and viewport:GetHorizontalScroll()==0,"More persisted after widening")
  end
- assert(combined and roomOnly,"width sweep missed combined or room-only overflow "..tostring(combined).."/"..tostring(roomOnly))
+ assert(single and combined and roomOnly,"width sweep missed combined or room-only overflow "..tostring(combined).."/"..tostring(roomOnly))
+ local whispers=assert(wm.roomLaunchers.whispers or Core:GetModule("Whispers").minimizedTab)
+ local exact=viewport.points.LEFT.x+dock.windowActionWidth+whispers.tabX+whispers.tabWidth
+ local wideRoom,wideWhispers=room.tabWidth,whispers.tabWidth
+ local function shave(width) return math.min(4,math.floor((width-44)/2))*2 end
+ local compact=exact-shave(wideRoom)-shave(wideWhispers)
+ resize(exact)
+ assert(not overflow:IsShown(),"exact fit hid a tab")
+ resize(exact-1)
+ assert(room:IsShown() and whispers:IsShown() and not overflow:IsShown(),"did not tighten room padding first")
+ resize(compact)
+ for _,btn in ipairs({room,whispers}) do
+   assert(btn:IsVisible() and btn:GetWidth()>=44 and btn:GetFontString():GetWidth()>=btn.textWidth)
+   assert(btn.layoutPad>=4 and btn.layoutPad<=8 and btn:GetFontString().points.LEFT.x==btn.layoutPad+btn.markWidth)
+   if btn.markWidth>0 then assert(btn.roomMark.points.LEFT.x==btn.layoutPad,"icon did not follow room inset") end
+ end
+ assert(not overflow:IsShown(),"exact compact fit hid a tab")
+ resize(compact-1)
+ assert(room:IsShown() and not whispers:IsShown() and overflow.sunderText:GetText()=="1","lost two tabs on first overflow")
+ resize(exact)
+ assert(not overflow:IsShown() and room.tabWidth==wideRoom and whispers.tabWidth==wideWhispers and room.layoutPad==8)
+ resize(compact-1)
+ do
+   -- A long custom group list needs an extra digit only once ten
+   -- actual omissions remain. Leave exactly one digit beside Guild.
+   local prepared=dock.preparedRoomTabs
+   local initial=#prepared
+   for i=1,9 do prepared[#prepared+1]={launcher=true,naturalWidth=600,unreadCount=0} end
+   local space=wm.roomLead+room.tabX+wideRoom-shave(wideRoom)+dock:OverflowSpace(1)
+   wm:LayoutRoomTabs(dock,dock.nativeTabWidth,space,"frameWidth")
+   assert(not room:IsShown() and #dock.hiddenRoomTabs==11,"two-digit overflow covered the preceding room")
+   prepared[#prepared]=nil
+   wm:LayoutRoomTabs(dock,dock.nativeTabWidth,space,"frameWidth")
+   assert(room:IsShown() and #dock.hiddenRoomTabs==9,"eligible count displaced an exactly fitting tab")
+   for i=#prepared,initial+1,-1 do prepared[i]=nil end
+   resize(compact-1)
+   function methods:GetTexture() return self.texture end
+   function methods:GetTextHeight() return 16 end
+   combat:SetUnreadCount(3)
+   dock.hiddenNativeTabs={ChatFrame2}
+   dock.hiddenRoomTabs={room,whispers}
+   room.unreadCount,whispers.unreadCount=7,12
+   overflowList:Show()
+   local rows=overflowList.sunderRows
+   assert(#rows==3 and rows[1].sunderBadge:GetText()=="3" and rows[2].sunderBadge:GetText()=="7"
+     and rows[3].sunderBadge:GetText()=="12","missing per-choice unread totals")
+   combat:SetUnreadCount(4)
+   assert(rows[1].sunderBadge:GetText()=="4","same-width native count went stale")
+   Core.db.profile.tabUnreadCount=false
+   combat:SetUnreadCount(4)
+   assert(not rows[1].sunderBadge:IsShown(),"native preference ignored")
+   Core.db.profile.tabUnreadCount=true
+   combat:SetUnreadCount(0)
+   assert(not rows[1].sunderBadge:IsShown(),"stale native badge")
+   room.unreadCount,whispers.unreadCount=0,0
+   overflowList:Hide()
+ end
  -- A docked frame can have no active tab button. The saved position
  -- remains in the profile and must return on the next visible layout.
  trailing:Hide()

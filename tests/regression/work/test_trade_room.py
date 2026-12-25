@@ -11,6 +11,7 @@ function Core:GetModule(name,...)
 end
 function FCF_OpenNewWindow()error("Trade allocated a native chat slot")end
 function RegionalUniqueNamesEnabled()return true end
+function UnitGUID(unit) if unit=="player" then return "Player-1-10" end end
 local callbacks={}
 function Core.db.RegisterCallback(owner,name,fn)callbacks[name]=function()fn(owner)end end
 function switchProfile()callbacks.OnProfileChanged()end
@@ -68,6 +69,36 @@ wm:EnableRoomTabs()
 local function layout() wm:LayoutRoomTabs(ui.dock,160,900)end
 layout()
 assert(not wm.roomLaunchers.trade)
+do
+ local seller=T:GetBoard():Observe("Mira Oak","Player-1-42","WTS ore 10g",GetTime())
+ layout()
+ local button=assert(wm.roomLaunchers.trade)
+ local mark=assert(button.roomMark,"the first offer must paint Trade before the room or pointer exists")
+ assert(button:IsVisible() and mark:IsVisible() and mark.roomGlyph=="trade" and not T.room)
+ local glyphSpace=wm:TitleIconSize()+wm:HeaderIconGap(false)
+ local alpha,width=mark:GetAlpha(),button:GetWidth()
+ assert(alpha>=.15 and width==button.naturalWidth+glyphSpace)
+ assert(button:GetFontString().points.LEFT.x==wm.MINIMIZED_TAB_PADDING+glyphSpace)
+ wm:LayoutRoomTabs(ui.dock,160,190,"frameWidth")
+ assert(not button:IsShown() and ui.dock.hiddenRoomTabs[#ui.dock.hiddenRoomTabs]==button)
+ wm:LayoutRoomTabs(ui.dock,160,900,"frameWidth")
+ assert(button:IsVisible() and mark:IsVisible() and mark:GetAlpha()==alpha and button:GetWidth()==width)
+ button:GetScript("OnEnter")(button)
+ assert(mark:GetAlpha()>alpha)
+ button:GetScript("OnLeave")(button)
+ assert(mark:IsVisible() and mark:GetAlpha()==alpha and button:GetWidth()==width)
+ local enabled=Core.db.profile.chatTitleIcons
+ Core.db.profile.chatTitleIcons=false
+ layout()
+ assert(not mark:IsShown() and button:GetWidth()==button.naturalWidth)
+ Core.db.profile.chatTitleIcons=enabled
+ layout()
+ assert(mark:IsVisible() and button:GetWidth()==width)
+ T:GetBoard():Remove("mira oak")
+ T.tradeBoard=nil
+ layout()
+ assert(not button:IsShown() and not T.room)
+end
 local menu,fonts={},Core:GetModule("Fonts")
 local create=fonts.CreateContextMenu
 function fonts:CreateContextMenu(owner,build)
@@ -198,6 +229,8 @@ local seller=T:GetBoard():Observe("Ella Lake","a","WTS ore 10g",GetTime())
 layout()
 local shortcut=wm.roomLaunchers.trade
 assert(shortcut and shortcut:IsShown())
+assert(shortcut.roomMark:IsVisible() and shortcut.roomMark.roomGlyph=="trade" and
+  custom.minimizedTab.roomMark.roomGlyph=="whispers","a renamed group must keep its own symbol")
 local function closedInk()return shortcut:GetFontString().textColor[1]*shortcut:GetFontString():GetAlpha() end
 assert(closedInk()>=.40 and closedInk()<.49,"closed Trade tab should be clearly dimmer than a background tab")
 shortcut:GetScript("OnEnter")(shortcut)
@@ -214,7 +247,7 @@ GameTooltip.AddLine=addLine
 shortcut:GetScript("OnClick")(shortcut,"LeftButton")
 local h=T.room
 assert(h.inMain and wm.activeRoomTab==h and T:IsTradeOpen() and T.tradeView and T.tradeView.rows[1].seller==seller)
-assert(not T.frame and not T.panel and not h.hubActionButtons.Roster and not h.unreadBadge)
+assert(not T.frame and not T.panel and not h.hubActionButtons.Roster and h.unreadBadge and not h.unreadBadge:GetFontString():IsShown())
 menu={}
 wm:AddMountedRoomActions({CreateButton=function(_,name,run)menu[name]=run end},h)
 assert(menu["Last 5 minutes"] and T:TradeAgeLimit()==900)
@@ -272,6 +305,61 @@ assert(h.minimizedTab:IsShown())
 wm:LeaveRoomTab()
 layout()
 assert(h.minimizedTab:IsShown() and T:IsTradeOpen())
+do
+ local board=T:GetBoard()
+ local function receive(text,guid)
+   local s,p,k=board:Observe("Mira Oak",guid or "Player-1-42",text,GetTime())
+   T:ObserveTradeWatch(s,p,k)
+   T:TradeBoardChanged(s,p,k)
+   return s
+ end
+ assert(T:ToggleWatchedItem(19))
+ local amber="WTS |Hitem:19|h[Amber]|h "
+ local unitGUID=UnitGUID
+ UnitGUID=function() return "Player-1-41" end
+ receive("WTS boxes","Player-1-41")
+ assert((T.unread or 0)==0,"own advert counted as unread")
+ local secret,previousSecret={},issecretvalue
+ UnitGUID=function() return secret end
+ issecretvalue=function(value) return value==secret end
+ receive("WTS hidden identity","Player-1-42")
+ assert((T.unread or 0)==0,"restricted local identity compared with seller")
+ issecretvalue=previousSecret
+ UnitGUID=function() return nil end
+ receive("WTS ore 1g","Player-1-42")
+ UnitGUID=function() return "" end
+ receive("WTS ore 2g","Player-1-42")
+ assert((T.unread or 0)==0,"unknown local identity counted as a distinct sender")
+ UnitGUID=unitGUID
+ local s=receive(amber.."2g")
+ receive(amber.."2g")
+ receive("thanks")
+ receive(amber.."3g")
+ layout()
+ assert(T.unread==2 and h.minimizedTab.unreadCount==2,"background Trade counts only fresh offers")
+ assert(h.minimizedTab.watchStar:IsVisible(),"missing simultaneous watch and unread")
+ local tab=h.minimizedTab
+ assert(tab.reserve>=tab.badge:GetWidth()+tab.watchStar:GetWidth())
+ assert(select(4,tab.watchStar:GetPoint())+tab.badge:GetWidth()<=select(4,tab.badge:GetPoint()),"watch overlaps count")
+ board:SetHidden(s.key,true)
+ receive(amber.."4g")
+ assert(T.unread==0,"hidden seller left unread")
+ board:SetHidden(s.key,false)
+ for n=5,14 do receive(amber..n.."g") end
+ assert(T.unread==8,"capacity eviction left stale unread")
+ receive("WTS ore 3g","Player-1-43")
+ assert(T.unread==1,"replaced seller left stale unread")
+ board:Prune(GetTime()+901)
+ T:TradeBoardChanged()
+ assert(T.unread==0,"expired posts left stale unread")
+ receive(amber.."7g")
+ assert(T:CanRecallUnread() and wm:CycleUnreadRooms() and wm.activeRoomTab==h)
+ assert(T.unread==0 and T.watchSignal,"reading Trade should preserve the Watched signal")
+ receive(amber.."8g")
+ assert(T.unread==0,"foreground offer counted")
+ T:ToggleWatchedItem(19)
+ board:Remove(s.key)
+end
 wm:SelectRoomTab(h)
 wm:PopOutRoomTab(h)
 assert(h.hub:IsShown() and not h.tabMinimized and h.hubMark.roomGlyph=="trade")
@@ -344,8 +432,33 @@ assert(h.hub:GetWidth()==width+100)
 h.hub:SetSize(360,220)
 h:SetMinimized(true,true)
 assert(T:IsTradeOpen() and Core.db.char.tradeChat.minimized)
+do
+ local function offer(n)
+   T:TradeBoardChanged(T:GetBoard():Observe("Ari Vale","Player-1-44","WTS ore "..n.."g",GetTime()))
+ end
+ local badge=h.unreadBadge
+ local title
+ function GameTooltip:AddLine(line)title=title or line end
+ offer(1)
+ badge:ShowPresenceTooltip()
+ assert(badge:GetFontString():IsVisible() and badge:GetText()=="1" and title=="1 new offer",tostring(title))
+ title=nil
+ offer(2)
+ badge:ShowPresenceTooltip()
+ assert(badge:GetText()=="2" and title=="2 new offers",tostring(title))
+ GameTooltip.AddLine=addLine
+ T:CloseRoom()
+ offer(3)
+ layout()
+ assert(not T:CanRecallUnread() and T.unread==0 and wm.roomLaunchers.trade.unreadCount==0)
+ T:Open()
+ assert(T.unread==0,"reopened Trade replayed existing offers")
+ h:SetMinimized(true,true)
+ offer(4)
+ assert(T.unread==1)
+end
 h.hubActionButtons.Search.windowCommand()
-assert(not h.minimized and T.tradeView.search:HasFocus())
+assert(not h.minimized and T.tradeView.search:HasFocus() and T.unread==0)
 assert(ui.inputFrame==input and draft:GetText()=="held draft")
 T:CloseRoom()
 assert(not T:IsTradeOpen() and not Core.db.char.tradeChat.open)
@@ -379,12 +492,26 @@ assert(not h.tabMinimized,"stale menu changed a newly reopened board")
 wm:AddRoomMenuActions(actions,h)
 actions["Minimize to General"]()
 assert(h.tabMinimized,"current menu cannot minimize")
+do
+ local profile=Core.db.profile
+ local enabled,list=profile.messageBlacklistEnabled,profile.messageBlacklist
+ T:TradeBoardChanged(T:GetBoard():Observe("Ari Vale","Player-1-44","WTS bags",GetTime()))
+ T:TradeBoardChanged(T:GetBoard():Observe("Ari Vale","Player-1-44","WTS herbs",GetTime()))
+ assert(T.unread==2)
+ profile.messageBlacklistEnabled,profile.messageBlacklist=true,"herbs"
+ T:RecheckTradeBlacklist()
+ assert(T.unread==1,"blacklisted offer left unread")
+ profile.messageBlacklistEnabled,profile.messageBlacklist=enabled,list
+end
 switchProfile()
+assert(T.unread==0,"profile change retained unread")
 assert(not T:IsTradeOpen() and not T.tradeBoard and T.tradeView.search:GetText()=="")
 T:Open()
-T:GetBoard()
+h:SetMinimized(true,true)
+T:TradeBoardChanged(T:GetBoard():Observe("Ari Vale","Player-1-44","WTS bags",GetTime()))
+assert(T.unread==1)
 options.enabled.set(nil,false)
-assert(not T.tradeBoard)
+assert(not T.tradeBoard and T.unread==0)
 assert(not T:IsTradeOpen() and not h.hub:IsShown())
 
 -- A literal prefix and ordinal can also be generated for another group.

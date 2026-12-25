@@ -84,6 +84,10 @@ A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an op
 
 ## Interface checks
 
+Use `/sunder debug` before a reload to distinguish a missing Guild checkpoint from a cleared native frame or a replay in flight. Record the first stack category and counts for the four Guild Control restrictions without storing a stack or message text. These identify where a restriction surfaced, not its first cause. Avoid automatic shared popup writes and leave deliberate confirmations intact. Register the transcript keyboard handler once and park it in combat.
+
+For the regional Trade fallback, require slot, base name, channel kind and official ID to agree when the event ID is zero. Never infer Trade from translated text or the local number. Verify both outcomes in General. One accepted message can update the board while remaining in General when closed. Use the same board post IDs for expiry and pending unread entries. A watch match can outlive the unread count.
+
 The [whole-interface test map](TESTING.md#whole-interface-checks) pairs user tasks with regression groups. Keep the pointer still during a change of count or selection. Compare text, help, active actions and a release after a refresh. When validating deferred messages, wait for a bounded number of rendered frames. Checking only the outer window missed blank detached conversations.
 
 Use [Sunder’s visual review procedure](../.agents/skills/sunder-hillclimb/references/iteration.md#visual-review) for every design review, UI change and UX audit. The coordinator and independent visual reviewer both inspect actual images and record what they observed. Follow the user task from its entry point through the resulting view, including hidden and return states. Cover the entire requested scope. Rerender the affected views after fixes using identical inputs.
@@ -173,7 +177,7 @@ Drag title text and empty header space in main chat, Guild, Party and Whispers. 
 
 ### Shared window controls and Guild unread validation
 
-Undock Combat Log and a normal tab. Check movement, locking, corner resize, available settings links, return to General and repeated undocking. Preserve native filters and context menus. On the main dock, check whole tabs, selection through **More**, edge scrolling during drag, maximize and restore, and collapse to the tab bar. Check combat deferral. A collapsed or minimized Guild room should count incoming messages once. Own messages and messages visible in the expanded room should leave unread unchanged. A reload preserves geometry and locks, clearing session unread. Guild messages must never steal focus or produce toasters.
+Undock Combat Log and a normal tab. Check movement, locking, corner resize, available settings links, return to General and repeated undocking. Preserve native filters and context menus. On the main dock, check whole tabs, selection through the three-dot menu, edge scrolling during drag, maximize and restore, and collapse to the tab bar. Check combat deferral. A collapsed or minimized Guild room should count incoming messages once. Own messages and messages visible in the expanded room should leave unread unchanged. A reload preserves geometry and locks, clearing session unread. Guild messages must never steal focus or produce toasters.
 
 With edit mode off and the overlay hidden, hold the title or unused header area while dragging. The header, messages, body and editor should move together and stay put on release. Verify the drag driver stops. Repeat with main chat, Combat Log, Guild, Party and Whispers, then lock and retry. In General, verify the saved mover anchor changes only at completion. Secondary tabs must still reorder and detach. Check narrow widths and tab overflow.
 
@@ -626,7 +630,7 @@ Validation completed: standard CLI suite and final-source dry-run/deployment sui
 
 ## Compact minimized tabs — 2026-11-18
 
-The November layout measured labels and wrapped minimized tabs. The [current single row](WINDOW_MANAGEMENT.md#compact-minimized-room-tabs) retains measured labels and badges. **More** lists hidden tabs. General’s bubbles report unread messages in hidden rooms. See [current coverage](TESTING.md#room-access-and-party-startup) and the dated records in [context](CONTEXT.md).
+The November layout measured labels and wrapped minimized tabs. The [current single row](WINDOW_MANAGEMENT.md#compact-minimized-room-tabs) retains measured labels and badges. The three-dot menu lists hidden tabs and their unread counts. General’s bubbles report unread messages in hidden rooms. See [current coverage](TESTING.md#room-access-and-party-startup) and the dated records in [context](CONTEXT.md).
 
 Compact-tab validation receipt: final standard/dry-run/deployment suites passed; installed hashes verified, backup `20261118T224547410162Z`; clean/upgrade packages rebuilt. Native visual review remains pending after user reload.
 

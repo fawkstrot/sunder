@@ -1,5 +1,18 @@
 # Unreleased
 
+## Guild Chat and room controls
+
+- Guild Chat keeps recent messages through loading screens and chat settings refreshes. Closing the window or reloading during recovery keeps new messages in order. For older conversations, use `/sunder history`.
+- The guild name uses a larger version of your title font and the guild tabard when there’s room. Hover over totals, class bars, locations and member actions to see what you can click.
+- The dim Party and Trade icons show as soon as their tabs appear. Whispers, Trade and shared chat controls give clearer feedback without changing text size.
+- Tabs tighten their side padding before moving to the three-dot menu. Its number counts hidden tabs, even when only one is hidden. Open the menu for each room’s unread count.
+- Large histories now offer **Review history** in chat. Recording continues. Transcript keyboard shortcuts pause in combat.
+
+## Trade
+
+- If WoW leaves the channel ID at zero, Sunder checks the channel record to recognize regional Trade channels such as **Trade - English 44**. With normal settings, accepted posts move out of General while Trade is open. Closing Trade returns new posts to General.
+- When you’re reading another room, an open Trade tab pulses gold for new offers and changed terms. Identical reposts and chatter stay quiet. The star for watched items is separate.
+
 # 0.10.0-alpha.7 (2026-12-24)
 
 For WoW Forever 1.60.1.

@@ -40,6 +40,8 @@ function methods:SetHighlightFontObject(font) self.highlightFont=font end
 function methods:SetDisabledFontObject(font) self.disabledFont=font end
 function methods:SetPushedTextOffset(x,y) self.pushedX,self.pushedY=x,y end
 function methods:SetTextColor(...)self.textColor={...}end
+function methods:GetTextColor()return unpack(self.textColor or {1,1,1,1})end
+function methods:IsEnabled()return not self.disabled end
 function methods:SetEnabled(value) self.disabled=not value;local f=self.scripts[value and "OnEnable" or "OnDisable"];if f then f(self) end end
 function methods:Enable() self:SetEnabled(true) end
 function methods:Disable() self:SetEnabled(false) end
@@ -101,7 +103,11 @@ function methods:CreateFontString() return object("FontString",nil,self) end
 function methods:GetFontString() if not self.fs then self.fs=self:CreateFontString() end;return self.fs end
 function methods:SetText(t) self.text=t;if self.kind=="Button" then self:GetFontString():SetText(t) end end
 function methods:GetText() return self.text end
-function methods:GetHighlightTexture() return self:CreateTexture() end
+function methods:GetHighlightTexture()
+ if not self.highlightTexture then self.highlightTexture=self:CreateTexture() end
+ return self.highlightTexture
+end
+function methods:SetVertexColor(...)self.tint={...}end
 function methods:SetScrollChild(child) self.child=child end
 function methods:SetHorizontalScroll(x) self.scroll=x end
 function methods:GetHorizontalScroll() return self.scroll or 0 end

@@ -2,7 +2,312 @@
 from work.guild_fixture import create_guild, root
 
 
+def check_guild_recall(case):
+    lua = create_guild(open_room=False)
+    lua.execute((root / "Whitelist.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
+    lua.execute("""
+local case=...
+WOW_PROJECT_CAMELOT,WOW_PROJECT_ID=42,42
+function IsInGuild()return true end
+function GetRealmName()return "" end
+GUILD_MOTD_TEMPLATE="Guild Message of the Day: %s"
+local mixed=false
+function GetChatWindowMessages(id)
+  if id==3 and mixed then return "GUILD","SAY" end
+  if id==3 then return "GUILD" end
+end
+local frame=FCF_OpenNewWindow("Guild Chat",true)
+frame:RemoveAllMessageGroups();frame:RemoveAllChannels();frame:AddMessageGroup("GUILD")
+FCF_UnDockFrame(frame)
+Core.db.char.guildChat={open=true,frameID=3,tabMinimized=false,minimized=false}
+local key="Test Guild@"
+local lines={}
+local total=case=="fresh_zone" and 200 or 20
+for i=1,total do lines[i]={"Guild line "..i,1,1,1,typeID=40,receivedAt=1000+i} end
+Core.db.char.guildRoomHistory={key=key,lines=lines}
+local function fire(event,...)
+  G.events:GetScript("OnEvent")(G.events,event,...)
+end
+G:OnEnable()
+if case=="slow_zone" or case=="same_second" or case=="lost_logout" or case=="mixed_tail" then
+  drain()
+  local function arrive()
+    frame.history[#frame.history+1]={text="same",typeID=40,serverTime=1300}
+    G:OnNativeMessage(frame)
+  end
+  if case=="same_second" then arrive() end
+  frame:Clear()
+  if case=="mixed_tail" then
+    mixed=true
+    frame.history[1]={text="Unrelated SAY",typeID=1}
+  end
+  arrive()
+  if case=="slow_zone" then drain() end
+  if case=="lost_logout" then
+    fire("PLAYER_LOGOUT")
+  else
+    fire("PLAYER_ENTERING_WORLD");fire("UPDATE_CHAT_WINDOWS");drain()
+    G:SaveHistory(true)
+  end
+  local saved=Core.db.char.guildRoomHistory.lines
+  local expected=mixed and 20 or case=="same_second" and 22 or 21
+  assert(#saved==expected,case.." saved "..#saved.." instead of "..expected)
+  for i=1,expected do
+    local row=i>20 and "same" or "Guild line "..i
+    assert(saved[i][1]==row,case.." lost saved message "..i)
+    if not mixed and case~="lost_logout" then
+      assert(frame.history[i] and frame.history[i].text==row,case.." wrong receiver order at "..i)
+    end
+  end
+  return
+end
+if case=="first_wiped" or case=="two_wiped" or case=="live_mid" then
+  if case=="live_mid" then
+    G:RestoreWindow()
+    assert(#frame.history==12)
+  else
+    Core.db.char.guildRoomHistory=nil
+    drain()
+  end
+  local function arrive(body)
+    frame.history[#frame.history+1]={text=body,typeID=40,serverTime=1300}
+    G:OnNativeMessage(frame)
+    fire("CHAT_MSG_GUILD",body,"Mira Spring")
+  end
+  arrive("first")
+  if case=="two_wiped" then arrive("first") end
+  frame:Clear()
+  if case=="two_wiped" then arrive("last") end
+  fire("PLAYER_ENTERING_WORLD");fire("UPDATE_CHAT_WINDOWS");drain()
+  G:SaveHistory(true)
+  local saved=Core.db.char.guildRoomHistory
+  local offset=case=="live_mid" and 20 or 0
+  local total=offset+(case=="two_wiped" and 3 or 1)
+  assert(saved and #saved.lines==total and #frame.history==total,case.." lost an arrival before the delayed save")
+  for i=1,total do
+    local expected=i<=offset and "Guild line "..i or i==3 and "last" or "first"
+    assert(saved.lines[i][1]==expected and frame.history[i].text==expected,case.." replaced line "..i)
+  end
+  return
+end
+if case=="mixed_wiped" or case=="gap_logout" or case=="mixed_logout" or case=="gap_resume" or case=="gap_close" then
+  G:RestoreWindow()
+  assert(G.restoringHistory and #frame.history==12)
+  local function arrive(text)
+    frame.history[#frame.history+1]={text=text,typeID=40,serverTime=1300}
+    G:OnNativeMessage(frame)
+  end
+  if case~="mixed_wiped" then arrive("Verified before refresh") end
+  local messages=GetChatWindowMessages
+  if case=="mixed_wiped" or case=="mixed_logout" then
+    mixed=true
+    arrive("Unverified Guild")
+    if case=="mixed_wiped" then frame:Clear() end
+  else
+    function GetChatWindowMessages()end
+  end
+  fire("UPDATE_CHAT_WINDOWS")
+  if case=="gap_close" then
+    G:OnWindowClosed(frame)
+  elseif case=="gap_resume" then
+    G:SaveHistory()
+    GetChatWindowMessages=messages
+    fire("UPDATE_CHAT_WINDOWS")
+    drain()
+  end
+  fire("PLAYER_LOGOUT")
+  callbacks.OnDatabaseShutdown()
+  local saved=Core.db.char.guildRoomHistory.lines
+  local expected=case=="mixed_wiped" and 20 or 21
+  assert(#saved==expected,case.." wrong pending count "..#saved)
+  for i=1,expected do
+    assert(saved[i][1]==(i==21 and "Verified before refresh" or "Guild line "..i),case.." invalid line "..i)
+  end
+  return
+end
+if case=="notice_repeat_logout" then
+  drain()
+  frame:Clear()
+  vars[3].clearFrameReceipts(frame)
+  frame.history[1]={text=GUILD_MOTD_TEMPLATE:format("Welcome"),typeID=40}
+  vars[3].trackReceipt(frame,frame.history[1].text,1020)
+  frame.history[2]={text="Guild line 20",typeID=40,serverTime=1020}
+  vars[3].trackReceipt(frame,"Guild line 20",1020)
+  G:OnNativeMessage(frame)
+  fire("PLAYER_LOGOUT")
+  local saved=Core.db.char.guildRoomHistory.lines
+  assert(#saved==21 and saved[20][1]=="Guild line 20" and saved[21][1]=="Guild line 20",
+    "login notice swallowed a verified same-second repeat on logout")
+  return
+end
+if case=="equal_mid" or case=="equal_text_mid" or case=="equal_receipt_mid" then
+  G:RestoreWindow()
+  assert(#frame.history==12)
+  frame:Clear()
+  vars[3].clearFrameReceipts(frame)
+  local function body(i)
+    if i==1 and case=="equal_text_mid" then return "Guild line 9" end
+    if case=="equal_receipt_mid" then return "Guild line 20" end
+    return "new "..i
+  end
+  local incoming=case=="equal_receipt_mid" and 1 or 12
+  local receipt=case=="equal_receipt_mid" and 1020 or 1300
+  for i=1,incoming do
+    frame.history[i]={text=body(i),typeID=40,serverTime=receipt}
+    vars[3].trackReceipt(frame,body(i),receipt)
+    G:OnNativeMessage(frame)
+  end
+  fire("PLAYER_ENTERING_WORLD");fire("UPDATE_CHAT_WINDOWS");drain()
+  G:SaveHistory(true)
+  local saved=Core.db.char.guildRoomHistory.lines
+  assert(#saved==20+incoming and #frame.history==20+incoming,case.." lost a replay chunk "..#saved.."/"..#frame.history)
+  for i=1,20+incoming do
+    local expected=i<=20 and "Guild line "..i or body(i-20)
+    assert(saved[i][1]==expected and frame.history[i].text==expected,case.." reordered line "..i)
+  end
+  return
+end
+if case=="clear_mid" or case=="mixed_mid" or case=="fresh_zone" then
+  G:RestoreWindow()
+  assert(G.restoringHistory and #frame.history==12,"expected one Guild replay chunk")
+  G:SaveHistory(true);G:SaveHistory(true)
+  assert(#Core.db.char.guildRoomHistory.lines==total,"repeated partial saves changed recall length")
+  if case=="fresh_zone" then drain() end
+  frame:Clear()
+  if case=="mixed_mid" then
+    mixed=true
+    frame.history[1]={text="Unrelated SAY",typeID=1}
+  elseif case=="fresh_zone" then
+    frame.history[1]={text="Fresh Guild line",typeID=40,serverTime=1300}
+    G:OnNativeMessage(frame)
+  end
+  fire("PLAYER_ENTERING_WORLD");fire("UPDATE_CHAT_WINDOWS");drain()
+  fire("UPDATE_FLOATING_CHAT_WINDOWS");drain()
+  G:SaveHistory(true)
+  local saved=Core.db.char.guildRoomHistory
+  if mixed then
+    assert(#frame.history==1 and frame.history[1].text=="Unrelated SAY","pending Guild replay wrote into a mixed slot")
+  else
+    local fresh=case=="fresh_zone" and 1 or 0
+    local recalled=#frame.history-fresh
+    assert(recalled>=total-fresh and recalled<=total,case.." lost or duplicated Guild lines after reset")
+    for i=1,recalled do
+      assert(frame.history[i].text=="Guild line "..(total-recalled+i),case.." reordered Guild replay")
+    end
+    if fresh==1 then assert(frame.history[#frame.history].text=="Fresh Guild line","lost new Guild message") end
+  end
+  assert(saved.key==key and #saved.lines==total,case.." truncated or exceeded bounded Guild recall")
+  for i=1,total do
+    local expected="Guild line "..i
+    if case=="fresh_zone" then expected=i==total and "Fresh Guild line" or "Guild line "..(i+1) end
+    assert(saved.lines[i][1]==expected,case.." lost or duplicated saved Guild line "..i)
+  end
+  return
+end
+if case=="logout" then
+  G:RestoreWindow()
+  assert(G.restoringHistory and #frame.history==12,"expected a partial Guild replay")
+  frame.history[13]={text="Fresh during replay",typeID=40,serverTime=1100}
+  G:OnNativeMessage(frame)
+  fire("PLAYER_LOGOUT")
+  local saved=Core.db.char.guildRoomHistory
+  assert(saved.key==key and #saved.lines==21 and saved.lines[21][1]=="Fresh during replay",
+    "logout during Guild replay lost a live message")
+  for i=1,20 do assert(saved.lines[i][1]=="Guild line "..i,"logout duplicated or lost earlier recall") end
+  return
+end
+drain()
+local host=G.room
+assert(G.frame==frame and host.hub:IsVisible() and not host.tabMinimized and G.onlineCount==4,
+  "missing floating regional Guild room or online roster")
+assert(#frame.history==20 and G.currentGuild==key,"missing regional Guild recall at login")
+if case=="renderer" then
+  local smf=ui:GetChatWindow(frame).slidingMessageFrame
+  local rebuilt=0
+  function smf:ReloadMessagesFromChatFrame()
+    rebuilt=rebuilt+1;self.state.incomingMessages={{}}
+  end
+  smf.state.messages,smf.state.incomingMessages,smf.state.incomingScrollbackMessages={},{},{}
+  fire("PLAYER_ENTERING_WORLD");drain()
+  assert(rebuilt==1 and #frame.history==20,"empty renderer missed the intact receiver")
+  fire("UPDATE_CHAT_WINDOWS");drain()
+  assert(rebuilt==1,"queued messages were discarded on repeated repair")
+  smf.state.incomingMessages={};smf.state.messages={{}}
+  fire("UPDATE_FLOATING_CHAT_WINDOWS");drain()
+  assert(rebuilt==1,"healthy renderer reset on world entry")
+  return
+end
+frame:Clear()
+if case=="zone_logout" or case=="zone_close" or case=="zone_shutdown" then
+  fire("PLAYER_ENTERING_WORLD")
+  frame.history[1]={text="Fresh before repair",typeID=40,serverTime=1500}
+  G:OnNativeMessage(frame)
+  if case=="zone_close" then
+    G:OnWindowClosed(frame)
+  else
+    if case=="zone_shutdown" then callbacks.OnDatabaseShutdown() end
+    fire("PLAYER_LOGOUT")
+    if case=="zone_logout" then callbacks.OnDatabaseShutdown() end
+  end
+  drain()
+  local saved=Core.db.char.guildRoomHistory.lines
+  assert(#saved==21 and saved[1][1]=="Guild line 1" and saved[21][1]=="Fresh before repair",
+    case.." lost recall before the next frame")
+  return
+end
+if case=="late_identity" then
+  currentGuildName=nil
+  fire("PLAYER_ENTERING_WORLD");drain()
+  assert(#frame.history==0,"replayed without verified guild membership")
+  currentGuildName="Test Guild"
+  fire("GUILD_ROSTER_UPDATE");drain()
+  assert(#frame.history==20,"late guild identity left the room blank")
+  return
+end
+if case=="repeat" then
+  -- The native adapter clears the old receipt index and timestamps AddMessage.
+  vars[3].clearFrameReceipts(frame)
+  frame.history[1]={text="Guild line 20",typeID=40,serverTime=1500}
+  vars[3].trackReceipt(frame,"Guild line 20",1500)
+  fire("PLAYER_ENTERING_WORLD");drain()
+  assert(#frame.history==21 and frame.history[20].serverTime==1020 and frame.history[21].serverTime==1500,
+    "a genuinely repeated message kept earlier lines from returning")
+  return
+end
+if case=="notice" then
+  G:SaveHistory()
+  assert(#Core.db.char.guildRoomHistory.lines==20,"empty Guild slot replaced recall")
+  frame.history[1]={text=GUILD_MOTD_TEMPLATE:format("Welcome"),typeID=40}
+  G:SaveHistory()
+  local saved=Core.db.char.guildRoomHistory
+  assert(saved.key==key and #saved.lines==20 and saved.lines[20][1]=="Guild line 20",
+    "notice-only Guild slot replaced recall")
+  return
+end
+mixed=case=="mixed"
+fire("PLAYER_ENTERING_WORLD")
+fire("UPDATE_CHAT_WINDOWS")
+if case=="stale" then currentGuildName="Next Guild" end
+drain()
+if case~="zone" then
+  assert(#frame.history==0,case.." native slot received old Guild recall")
+  return
+end
+assert(#frame.history==20,"world and settings refresh left the floating Guild transcript empty")
+fire("UPDATE_FLOATING_CHAT_WINDOWS");fire("PLAYER_ENTERING_WORLD");drain()
+assert(G.frame==frame and G.room==host and openCalls==1 and G.onlineCount==4 and host.hub:IsVisible())
+assert(#frame.history==20,"repeated world refresh duplicated Guild recall")
+for i=1,20 do assert(frame.history[i].text=="Guild line "..i,"Guild replay reordered messages") end
+""", case)
+
+
 def check_guild_reload():
+    for case in ("mixed", "stale", "notice", "zone", "logout", "clear_mid", "mixed_mid", "fresh_zone",
+                 "late_identity", "repeat", "renderer", "zone_logout", "zone_shutdown", "zone_close",
+                 "equal_mid", "equal_text_mid", "equal_receipt_mid", "first_wiped", "two_wiped", "live_mid",
+                 "gap_logout", "mixed_logout", "mixed_wiped", "gap_resume", "gap_close",
+                 "slow_zone", "lost_logout", "same_second", "mixed_tail", "notice_repeat_logout"):
+        check_guild_recall(case)
     for case in ("title", "mixed", "combat", "legacy", "settings", "roster", "disable", "logout"):
         lua = create_guild(open_room=False)
         lua.execute("""

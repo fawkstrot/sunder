@@ -1327,7 +1327,7 @@ assert(guild.minimizedTab.badge:GetText()=="8" and guild.minimizedTab:GetText()=
 local guildPulse=checkPulse(guild.minimizedTab.badge,guild.minimizedTab:GetFontString())
 local function checkRoomWidth(button)
  local marked=Core.db.profile.chatTitleIcons~=false
-   and (not button.launcher or button.roomID=="party" or button.roomID=="guild")
+   and (not button.launcher or button.roomID=="party" or button.roomID=="guild" or button.roomID=="trade")
  local mark=button.roomMark
  if marked then
   assert(mark and mark:IsShown() and mark:GetWidth()==wm:TitleIconSize(),"visible minimized room lost its symbol")
@@ -1336,9 +1336,13 @@ local function checkRoomWidth(button)
   assert(not mark or not mark:IsShown(),"text-only tab displayed a symbol")
  end
  local advance=marked and wm:TitleIconSize()+wm:HeaderIconGap(false) or 0
- local pad=wm.MINIMIZED_TAB_PADDING
+ local pad=button.layoutPad
  local label=button:GetFontString()
- assert(button:GetWidth()==button.naturalWidth+advance,"room width must contain exactly one label, badge and optional mark")
+ assert(pad>=4 and pad<=wm.MINIMIZED_TAB_PADDING)
+ local tightened=2*(wm.MINIMIZED_TAB_PADDING-pad)
+ assert(button:GetWidth()==button.naturalWidth+advance-tightened and button:GetWidth()>=44,
+   "room width must contain exactly one label, badge and optional mark")
+ if marked then assert(mark.points.LEFT.x==pad,"room icon inset must track its label") end
  assert(label.points.LEFT.x==pad+advance and label:GetWidth()==button:GetWidth()-2*pad-button.reserve-advance
    and label:GetWidth()>=button.textWidth,"room label retained a stale width")
  assert(not button.selectionLine or not button.selectionLine:IsShown(),"background room appeared selected")
@@ -1472,16 +1476,26 @@ layout(440)
 assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown())
 assert(not W.minimizedTab.badge.unreadPulse or not W.minimizedTab.badge.unreadPulse:IsPlaying(),"quiet Whispers pulsed")
 local fitWidth=nativeWidth+wm.roomLead+3*wm.MINIMIZED_TAB_GAP
-for _,host in ipairs({guild,W,party}) do fitWidth=fitWidth+host.minimizedTab:GetWidth() end
+local normalFit=fitWidth
+for _,host in ipairs({guild,W,party}) do
+ local tab=host.minimizedTab
+ local wide=tab.naturalWidth+tab.markWidth
+ normalFit=normalFit+wide
+ fitWidth=fitWidth+wide-2*math.min(4,math.floor((wide-44)/2))
+end
+layout(normalFit-1)
+assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown(),"one pixel should come from padding first")
 layout(fitWidth-1)
 assert(assertTabBounds()==2 and guild.minimizedTab:IsShown() and W.minimizedTab:IsShown()
  and not party.minimizedTab:IsShown() and wm.roomShortcut.badge:GetText()==tostring(Party.unread),
  "partial fit must retain the first two complete tabs and count only hidden Party messages")
 layout(fitWidth)
 assert(assertTabBounds()==3 and not wm.roomShortcut.badge:IsShown(),"exact fit omitted a complete room")
-local compactWidth=party.minimizedTab:GetWidth()
+assert(party.minimizedTab.layoutPad==4,"expected the tightest legible inset")
+layout(normalFit)
+local normalWidth=party.minimizedTab:GetWidth()
 layout(900)
-assert(party.minimizedTab:GetWidth()==compactWidth,"tab stretched to fill unused General space")
+assert(party.minimizedTab:GetWidth()==normalWidth and party.minimizedTab.layoutPad==8,"tab stretched to fill unused General space")
 local foundPartial=false
 for width=200,440,10 do
  layout(width)

@@ -264,13 +264,24 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
     assert(ok, failure)
 end)
 
+local function checkOverflowCount(button, hidden)
+    assert(button:IsVisible() and button.sunderText:IsVisible(), "Missing overflow count")
+    assertEquals(tostring(hidden), button.sunderText:GetText(), "Count must match the actual hidden tabs")
+    assertEquals(3, #button.sunderDots)
+    for i, dot in ipairs(button.sunderDots) do
+        assert(dot:IsVisible() and dot:GetLeft() >= button:GetLeft() - .5, "Missing overflow dot")
+        assert(dot:GetRight() <= button.sunderText:GetLeft() + .5, "Dots overlap count")
+        if i > 1 then assert(dot:GetTop() <= button.sunderDots[i-1]:GetBottom() + .5, "Dots overlap") end
+    end
+    assert(button.sunderText:GetLeft()+button.sunderText:GetUnboundedStringWidth() <= button:GetRight() + .5,
+        "Clipped overflow count")
+end
+
 local function openWhispersPicker()
     local dock = ui.dock
     local more = dock.overflowButton
-    assert(more:IsVisible() and more.sunderText:IsVisible(), "Missing More for hidden Whispers")
     local hidden = #(dock.hiddenNativeTabs or {}) + #(dock.hiddenRoomTabs or {})
-    assertEquals("More ("..hidden..")", more.sunderText:GetText(), "More must count hidden tabs")
-    assert(more.sunderText:GetUnboundedStringWidth() <= more:GetWidth() + .5, "Clipped More label")
+    checkOverflowCount(more, hidden)
     more:Click("LeftButton")
     local choice, count = nil, 0
     for _, row in ipairs(more.list.buttons) do
@@ -555,8 +566,7 @@ test("More preserves saved native order across resize and excludes disabled Comb
                 if not inside(button) then omitted[#omitted + 1] = button.roomID end
             end
             local count = #native + #omitted
-            assert(more:IsVisible() and more.sunderText:IsVisible())
-            assertEquals("More ("..count..")", more.sunderText:GetText())
+            checkOverflowCount(more, count)
             more:Click("LeftButton")
             local rows = {}
             for _, pool in ipairs({more.list.buttons, more.list.roomButtons}) do

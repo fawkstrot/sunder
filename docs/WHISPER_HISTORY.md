@@ -41,7 +41,7 @@ The open-tab checkpoint and durable archive have different limits:
 | Recent lines loaded into a reopened native pane | 100 per person | 20–200 |
 | Conversations reopened after reload | 20 | 5–50 |
 
-The durable Whisper archive keeps people and messages until confirmed deletion. At an estimated 4 MiB Sunder offers a storage review and continues recording. The two settings above control the cost of reopening native windows.
+The durable Whisper archive keeps people and messages until confirmed deletion. At an estimated 4 MiB, **Review history** appears in chat once per store per session. The link opens Whispers settings, group settings or the character log. Recording continues. The two settings above control the cost of reopening native windows.
 
 The renderer remains unchanged: only recently reopened panes create native/rendered messages. Closed transcripts are plain saved tables. Replay yields after at most 12 messages. Message-driven saves are coalesced over 0.2 seconds; the larger transcript is reread only for dirty/new native frames and unchanged transcript byte counts are cached, with an additional 10-second checkpoint and shutdown save. Archive merge preserves overlapping message sequences and genuine repeated messages. Original receive time and direction distinguish otherwise identical lines where the client supplies metadata.
 

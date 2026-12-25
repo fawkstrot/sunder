@@ -1217,11 +1217,20 @@ function m:SetPropagateKeyboardInput(value)self.propagates=value end
 local view=CreateFrame("Frame",nil,UIParent);view:Show()
 local pages=0;wm:RegisterTranscriptKeys(view,function(direction)pages=pages+direction end)
 local driver=wm.keyboardDriver
-function driver:SetPropagateKeyboardInput(value)self.propagates=value end
+local combat,blocked=false,0
+function driver:SetPropagateKeyboardInput(value)
+  if combat then blocked=blocked+1;return end
+  self.propagates=value
+end
+local function transition(active)
+  combat=active
+  local event=active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED"
+  if driver.events and driver.events[event] then driver:GetScript("OnEvent")(driver,event) end
+end
 local oldMouse,oldFocus,oldCombat=MouseIsOver,GetCurrentKeyBoardFocus,InCombatLockdown
 MouseIsOver=nil -- Removed native global must not be required.
 function view:IsMouseOver()return true end
-InCombatLockdown=function()return false end
+InCombatLockdown=function()return combat end
 GetCurrentKeyBoardFocus=function()return nil end
 local key=driver:GetScript("OnKeyDown")
 local oldRouter=wm.KeyboardTranscript
@@ -1233,11 +1242,37 @@ key(driver,"PAGEDOWN");assert(pages==0 and not driver.propagates)
 GetCurrentKeyBoardFocus=function()return {}end
 key(driver,"PAGEUP");assert(pages==0 and driver.propagates,"paging stole a text field key")
 GetCurrentKeyBoardFocus=function()return nil end;view:Hide()
-key(driver,"PAGEUP");assert(pages==0,"hidden transcript retained keys")
 local oldGet=Core.GetModule;wm.keyboardTranscript=nil
-function Core:GetModule(name,...)if name=="UIManager"then return {GetSlidingMessageFrame=function()return view end}end;return oldGet(self,name,...)end
+local oldControl,searches=IsControlKeyDown,0
+function Core:GetModule(name,...)
+  if name=="UIManager" then return {GetSlidingMessageFrame=function()return view end} end
+  if name=="ChatCopy" then return {ShowAllSearch=function()searches=searches+1 end} end
+  return oldGet(self,name,...)
+end
+key(driver,"PAGEUP");assert(pages==0 and driver.propagates,"hidden transcript retained keys")
 view.IsMouseOver=function()return false end;view:Show()
 key(driver,"PAGEUP");assert(pages==-1 and not driver.propagates,"native selected chat was not used without hover")
+local control=true
+IsControlKeyDown=function()return control end
+key(driver,"F");assert(searches==1 and not driver.propagates,"Ctrl+F did not consume and open search once")
+-- Lockdown can start after a consumed shortcut, before any ordinary key resets propagation.
+transition(true)
+local released=driver.propagates or not driver.keyboardEnabled or not driver:IsVisible()
+-- Exercise even a queued callback reaching the router after combat begins.
+for _,button in ipairs({"W","PAGEUP","PAGEDOWN","F"}) do
+  control=button=="F"
+  key(driver,button)
+  assert(blocked==0,"SetPropagateKeyboardInput attempted in combat on "..button)
+  assert(pages==-1 and searches==1,"combat key reached transcript shortcuts")
+end
+assert(released,"consumed shortcut left gameplay input captured on entering combat")
+transition(false)
+control=false
+assert(driver:IsVisible() and driver.keyboardEnabled,"keyboard driver did not resume after combat")
+driver:GetScript("OnKeyDown")(driver,"PAGEUP");assert(pages==-2 and not driver.propagates)
+driver:GetScript("OnKeyDown")(driver,"W");assert(driver.propagates,"movement stayed captured after paging")
+driver.SetPropagateKeyboardInput=nil
+IsControlKeyDown=oldControl
 Core.GetModule=oldGet
 MouseIsOver,GetCurrentKeyBoardFocus,InCombatLockdown=oldMouse,oldFocus,oldCombat
 """)

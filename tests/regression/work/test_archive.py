@@ -681,7 +681,8 @@ def journal_session():
           SetScript=function(s,k,v)s[k]=v end} end
         StaticPopupDialogs={};popups=0
         function StaticPopup_Show(key) popups=popups+1;lastPopup=key end
-        DEFAULT_CHAT_FRAME={AddMessage=function() end}
+        notices={}
+        DEFAULT_CHAT_FRAME={AddMessage=function(_,message) notices[#notices+1]=message end}
         function Copy:ShowLog(db,clear) rendered=db;requestClear=clear end
     """)
     for name in ('utils.lua','Modules/ConversationLog.lua'):
@@ -708,7 +709,11 @@ assert(#db.lines==6 and db.lines[1].receivedAt==nil and db.lines[3].receivedAt-d
 log:ForgetPeer("WHISPER:friend-realm");assert(#db.lines==5)
 db.bytes=4*1024*1024
 emit("CHAT_MSG_SAY","still recording","Speaker");emit("CHAT_MSG_YELL","again","Speaker")
-assert(#db.lines==7 and popups==1 and lastPopup=="SUNDER_HISTORY_SIZE")
+assert(#db.lines==7 and popups==0 and not StaticPopupDialogs.SUNDER_HISTORY_SIZE,
+  "the automatic history warning entered Blizzard's shared popup list")
+assert(#notices==1 and notices[1]:find("Review history",1,true) and notices[1]:find("4 MiB",1,true))
+local review=assert(notices[1]:match("|H([^|]+)|h"))
+assert(review:match(":Sunder:history:log$"))
 -- Produce the plain table literal WoW can restore. No runtime globals survive.
 function serialize(value)
  if type(value)=="string" then return string.format("%q",value) end
@@ -723,6 +728,7 @@ vm=journal_session()
 vm.execute('SunderConversationLog='+saved)
 vm.execute("""
 Copy:OnEnable();local log=Core.Components.ConversationLog
+assert(#notices==1 and popups==0,"login showed an automatic Blizzard dialog")
 log:Open();assert(#rendered.lines==7 and rendered.lines[2].receivedAt==1700000000 and rendered.lines[3].receivedAt==1700086400)
 requestClear();assert(#rendered.lines==7)
 StaticPopupDialogs.SUNDER_CLEAR_CONVERSATION_LOG.OnAccept();assert(#rendered.lines==0 and rendered.bytes==0)

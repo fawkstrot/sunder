@@ -294,6 +294,12 @@ function ChatTabMixin:SetUnreadCount(count)
   self.unreadText:SetShown(shown)
   self:StyleTabText()
 
+  -- Equal-width changes do not schedule a dock refit. Refresh an open
+  -- picker without moving or reparenting Blizzard's native tabs.
+  local dock = self.sunderDock
+  local picker = dock and dock.overflowButton and dock.overflowButton.list
+  if picker and picker.sunderRows and picker:IsShown() then dock:StyleOverflowList() end
+
   -- In a narrow detached bar the tab may hold its width while its count changes.
   local width = self:GetLayoutWidth()
   local countWidth = self:GetUnreadWidth()

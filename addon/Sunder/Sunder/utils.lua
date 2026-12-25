@@ -181,35 +181,30 @@ end
 
 -- A reminder is advisory and appears at most once per store per login.
 local warned={}
-local reviewOffered=false
+local reviewTargets={["Conversation log"]="log",Whispers="whispers",Group="party"}
+function Utils.addonLink(action,label)
+  local links=_G.LinkUtil
+  local native=links and type(links.IsLinkHandlerRegistered)=="function" and links.IsLinkHandlerRegistered("addon")
+  return "|cFFFFFF00|H"..(native and "addon" or "garrmission")..":Sunder:"..action.."|h["..label.."]|h|r"
+end
+function Utils.reviewHistory(link)
+  -- A retained or unrelated player link must never choose an arbitrary route.
+  for store,target in pairs(reviewTargets) do
+    if warned[store] and (link=="addon:Sunder:history:"..target or link=="garrmission:Sunder:history:"..target) then
+      if target=="log" then Core.Components.ConversationLog:Open()
+      else Core:GetModule("Config"):OpenSettings(target) end
+      return
+    end
+  end
+end
 function Utils.warnHistorySize(bytes,store,help)
   if bytes<4*1024*1024 or warned[store] or not DEFAULT_CHAT_FRAME then return end
   warned[store]=true
-  local label = L(store)
-  DEFAULT_CHAT_FRAME:AddMessage(L("Sunder: %s history is about 4 MiB or larger. %s Recording continues.", label, L(help)))
-  if reviewOffered or not StaticPopup_Show or not StaticPopupDialogs then return end
-  reviewOffered=true
-  local function offerReview()
-    StaticPopupDialogs.SUNDER_HISTORY_SIZE={
-      text=L("%s history is about 4 MiB or larger. Review it now or keep recording?", label),
-      button1=L("Review history"),button2=L("Keep recording"),timeout=0,whileDead=true,hideOnEscape=true,
-      OnAccept=function()
-        if store=="Group" then Core:GetModule("Config"):OpenSettings("party")
-        elseif store=="Whispers" then Core:GetModule("Config"):OpenSettings("whispers")
-        else Core.Components.ConversationLog:Open() end
-      end,
-    }
-    StaticPopup_Show("SUNDER_HISTORY_SIZE")
-  end
-  if InCombatLockdown and InCombatLockdown() then
-    local wait=CreateFrame("Frame")
-    wait:RegisterEvent("PLAYER_REGEN_ENABLED")
-    wait:SetScript("OnEvent",function(frame)
-      frame:UnregisterAllEvents()
-      frame:SetScript("OnEvent",nil)
-      offerReview()
-    end)
-  else offerReview() end
+  -- Guild Control walks Blizzard's popup list during world transitions. Keep
+  -- automatic notices in chat, including when a store is already large at login.
+  local target=reviewTargets[store]
+  local review=target and Utils.addonLink("history:"..target,L("Review history")) or L(help)
+  DEFAULT_CHAT_FRAME:AddMessage(L("Sunder: %s history is about 4 MiB or larger. %s Recording continues.",L(store),review))
 end
 
 -- Extend a durable transcript with a chronologically ordered native window.

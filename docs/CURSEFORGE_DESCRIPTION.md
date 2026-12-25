@@ -10,7 +10,7 @@ Sunder includes the Ace3 libraries it uses. Install Sunder on its own. Ellesmere
 
 Drag the title to move a window or the corner to resize it. Use **Match size** to copy another window’s dimensions or keep them in sync. Drag the divider beside a list of names to make more room for long names. Double-click the divider to reset it.
 
-Choose **Minimize to General** to keep a room beside General. Use **More** to find tabs that don’t fit or **Pop out room** to float the selected room. Click the bubbles in main chat for the next unread room or right-click for the room list.
+Choose **Minimize to General** to keep a room beside General. Use the three-dot menu to find tabs that don’t fit or **Pop out room** to float the selected room. Click the bubbles in main chat for the next unread room or right-click for the room list.
 
 Unread tab names and counts pulse gold together until you catch up. For a steady glow, open `/sunder opacity` and set **Motion** to **Reduced** or **Off**. While reading older messages, choose **First new** to resume where new messages start or **Jump to latest** to catch up immediately.
 

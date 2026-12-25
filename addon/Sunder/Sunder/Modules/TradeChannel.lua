@@ -2,6 +2,7 @@ local Core = unpack(select(2,...))
 local T = Core:GetModule("TradeChat")
 local TP = Core:GetModule("TextProcessing")
 local TRADE = 2 -- zoneChannelID, independent of local channel number or name
+local upper = strupper or string.upper
 
 local function readable(v)
   return (not canaccessvalue or canaccessvalue(v)) and (not issecretvalue or not issecretvalue(v))
@@ -12,18 +13,48 @@ function T:GetBoard()
   return self.tradeBoard
 end
 
+-- Mirror Forever's TextToSpeechFrame lookup. A local slot is a lookup key,
+-- never proof of the channel. Don't retry a conflicting result by name.
+local function channelInfo(id,name)
+  local info = C_ChatInfo.GetChannelInfoFromIdentifier(tostring(id))
+  if readable(info) and not info and readable(name) then
+    info = C_ChatInfo.GetChannelInfoFromIdentifier(name)
+  end
+  if readable(info) and info and readable(info.localID) and info.localID==id
+    and readable(info.zoneChannelID) and type(info.zoneChannelID)=="number" then return info end
+end
+
+-- Session totals only. Never retain an exception, message or identity for debug.
+local counts={other=0,unknown=0,unsafe=0,rejected=0,accepted=0,resolved=0,moved=0,closed=0,off=0,errors=0}
+function T:TradeChannelDebug()
+  return string.format("Trade General filter: other=%d unknown=%d unsafe=%d rejected=%d accepted=%d (resolved=%d) moved=%d closed=%d off=%d errors=%d",
+    counts.other,counts.unknown,counts.unsafe,counts.rejected,counts.accepted,counts.resolved,
+    counts.moved,counts.closed,counts.off,counts.errors)
+end
+
+local function isTrade(zone,id,name)
+  if not readable(zone) then return false,"unknown" end
+  if zone==TRADE then return true end
+  if type(zone)=="number" and zone>0 then return false,"other" end
+  -- Native channel routing also matches the base name when arg7 is zero.
+  -- Require the current official zone record for that same slot and name.
+  if zone~=0 or not readable(id) or type(id)~="number" or id<=0
+    or not readable(name) or type(name)~="string" or name=="" then return false,"unknown" end
+  local info = channelInfo(id,name)
+  if not info or not readable(info.name) or type(info.name)~="string" or upper(info.name)~=upper(name)
+    or not readable(info.channelType) or type(info.channelType)~="number" then return false,"unknown" end
+  if info.zoneChannelID~=TRADE or info.channelType~=Enum.PermanentChatChannelType.Zone then return false,"other" end
+  return true
+end
+
 local function channelStatus()
   local list = {GetChannelList()}
   local uncertain = #list == 0 or #list % 3 ~= 0
   for i=1,#list,3 do
     local id,disabled = list[i],list[i+2]
     if not readable(id) or not readable(disabled) then return "unknown" end
-    local info = C_ChatInfo.GetChannelInfoFromIdentifier(tostring(id))
-    if readable(info) and not info and readable(list[i+1]) then
-      info = C_ChatInfo.GetChannelInfoFromIdentifier(list[i+1])
-    end
-    if not readable(info) or not info or not readable(info.localID) or info.localID~=id
-      or not readable(info.zoneChannelID) or type(info.zoneChannelID)~="number" then
+    local info = channelInfo(id,list[i+1])
+    if not info then
       uncertain = true
     elseif info.zoneChannelID == TRADE then
       if C_ChatInfo.IsChannelRegional and C_ChatInfo.IsChannelRegional(id)
@@ -99,17 +130,19 @@ function T:ResetTradeChannel()
   -- for the next session and will retire if no offers remain.
 end
 
-local function receive(frame,event,text,name,_,_,_,_,zone,_,_,_,line,guid)
-  if T.disabled or not ChatFrame1 or frame ~= ChatFrame1 or event ~= "CHAT_MSG_CHANNEL"
-    or not readable(zone) or zone ~= TRADE then return false end
+local function receive(frame,event,text,name,_,_,_,_,zone,id,base,_,line,guid)
+  if T.disabled or not ChatFrame1 or frame ~= ChatFrame1 or event ~= "CHAT_MSG_CHANNEL" then return false end
   local cfg = Core.db.profile.tradeChat
-  if not cfg or not cfg.enabled or not readable(line) or type(line)~="number" or line<=0
+  if not cfg or not cfg.enabled then return false end
+  local trade,reason = isTrade(zone,id,base)
+  if not trade then return false,reason end
+  if not readable(line) or type(line)~="number" or line<=0
     or not readable(text) or type(text)~="string" or not readable(name) or type(name)~="string"
-    or not readable(guid) or type(guid)~="string" or guid=="" then return false end
-  if reported[guid] then return false end
+    or not readable(guid) or type(guid)~="string" or guid=="" then return false,"unsafe" end
+  if reported[guid] then return false,"unsafe" end
   local censored = C_ChatInfo.IsChatLineCensored(line)
   if not readable(censored) or censored ~= false or not allowed(name,guid)
-    or TP:IsMessageBlacklisted(text) then return false end
+    or TP:IsMessageBlacklisted(text) then return false,"unsafe" end
 
   local board = T:GetBoard()
 
@@ -122,7 +155,7 @@ local function receive(frame,event,text,name,_,_,_,_,zone,_,_,_,line,guid)
     -- A lazy reader may already have pruned the board before the timer fires.
     local hadOffers = board.size>0 and ((wakeAt and now<wakeAt) or board:HasOffers(now))
     local seller,post,kind,previous = board:Observe(name,guid,text,now)
-    if not seller or not post or not kind then return false end
+    if not seller or not post or not kind then return false,"rejected" end
     if T.ObserveTradeWatch then T:ObserveTradeWatch(seller,post,kind) end
     pcall(activityChanged,seller.key)
     if not wakeAt and C_Timer and C_Timer.After then
@@ -130,15 +163,23 @@ local function receive(frame,event,text,name,_,_,_,_,zone,_,_,_,line,guid)
       wakeAt = now + board:Lifetime()
     end
     if not hadOffers then refreshShortcut() end
-    if T:IsTradeOpen() then T:TradeBoardChanged(seller,post,kind,previous) end
+    local open = T:IsTradeOpen()
+    if open then T:TradeBoardChanged(seller,post,kind,previous) end
     entry.accepted = true
+    counts.accepted = counts.accepted+1
+    if zone==0 then counts.resolved = counts.resolved+1 end
+    if not open then return false,"closed" end
+    if cfg.moveToTrade~=true then return false,"off" end
+    return true,"moved"
   end
-  return entry.accepted and cfg.moveToTrade and T:IsTradeOpen()
+  return entry.accepted and cfg.moveToTrade==true and T:IsTradeOpen()
 end
 
 local function filter(...)
-  local ok,move = pcall(receive,...)
-  return ok and move == true
+  local ok,move,reason = pcall(receive,...)
+  if not ok then counts.errors = counts.errors+1; return false end
+  if reason then counts[reason] = counts[reason]+1 end
+  return move == true
 end
 
 local function refreshTrade()
@@ -160,7 +201,7 @@ function T:RecheckTradeBlacklist()
   for key,seller in pairs(board.sellers) do
     for i=#seller.posts,1,-1 do
       if TP:IsMessageBlacklisted(seller.posts[i].raw) then
-        table.remove(seller.posts,i)
+        board:RemovePost(seller,i)
         changed = true
       end
     end

@@ -49,7 +49,7 @@ end
 assert(model.total==1000 and model.online==750 and #model.classes==2 and #model.zones==2)
 assert(p.insetFill.rgba[4]==0 and not p.insetRule:IsShown(),"dashboard painted over the root fade")
 assert(not G.column:IsShown() and G.guildTabs.overview.selected)
-assert(select(2,p.title:GetFont())==16)
+assert(p.title.role=="windowTitleFont" and select(2,p.title:GetFont())==18)
 local function stableFont(button,size)
  local label=button:GetFontString()
  local path,initial,flags=label:GetFont()

@@ -33,17 +33,13 @@ local function naturalWidth(tab)
   return tab.sunderFullDockWidth or tab:GetWidth()
 end
 
-local function moreLabel(count)
-  return L("More").." ("..count..")"
-end
-
--- Measure in the active title font. Hold the digit budget fixed for the
--- eligible set so changing the number hidden cannot cause a layout loop.
-function ChatDockMixin:OverflowSpace(roomCount)
+-- Budget digits in the current title font, independent of the number of
+-- eligible tabs. The first pass only needs space for one omission.
+function ChatDockMixin:OverflowSpace(count)
   local button = self.overflowButton
   local manager = Core.Components.WindowManager
   if button.sunderMeasure then
-    local sample = moreLabel(string.rep("8", #tostring(#(self.nativeTabFrames or {}) + roomCount)))
+    local sample = string.rep("8", #tostring(count))
     local size = manager:WindowTitleSize()
     if button.sample ~= sample or button.fontRevision ~= manager.roomTabFontRevision or button.titleSize ~= size then
       button.sample, button.fontRevision, button.titleSize = sample, manager.roomTabFontRevision, size
@@ -51,7 +47,7 @@ function ChatDockMixin:OverflowSpace(roomCount)
       manager:ApplyWindowTitle(measure)
       manager:ApplyWindowTitle(button.sunderText)
       measure:SetText(sample)
-      button.width = manager:TextWidth(measure, sample, size) + 12
+      button.width = math.max(manager:HeaderButtonSize(), manager:TextWidth(measure, sample, size) + 15)
       button:SetSize(button.width, manager:HeaderButtonSize())
     end
   end
@@ -353,7 +349,12 @@ function ChatDockMixin:UpdateOverflowButtonHighlight()
     highlightTexture:SetTexture(nil)
   end
   if self.overflowButton.sunderText then
-    setTextColor(self.overflowButton.sunderText, self.overflowButton.sunderHovered)
+    local button = self.overflowButton
+    local color = button.sunderHovered and Constants.COLORS.apache or Core:GetThemeColor("tabTextColor") or Constants.COLORS.apache
+    button.sunderText:SetTextColor(color.r, color.g, color.b, 1)
+    for _, dot in ipairs(button.sunderDots or {}) do
+      dot:SetVertexColor(color.r, color.g, color.b, 1)
+    end
   end
 end
 
@@ -367,31 +368,33 @@ function ChatDockMixin:StyleOverflowButton()
   if normalTexture then
     normalTexture:SetTexture(nil)
   end
-  local highlightTexture = button:GetHighlightTexture()
-  if highlightTexture then
-    highlightTexture:SetTexture("Interface\\Buttons\\WHITE8X8")
-    highlightTexture:ClearAllPoints()
-    highlightTexture:SetAllPoints(button)
-    self:UpdateOverflowButtonHighlight()
-  end
-
   if button.sunderText == nil then
+    button.sunderDots = {}
+    for i = 1, 3 do
+      local dot = button:CreateTexture(nil, "ARTWORK")
+      dot:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\unread.tga")
+      dot:SetSize(4, 4)
+      dot:SetPoint("LEFT", button, "LEFT", 4, (2-i)*4)
+      button.sunderDots[i] = dot
+    end
     button.sunderText = button:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
-    button.sunderText:SetPoint("CENTER", 0, 0)
+    button.sunderText:SetPoint("LEFT", button, "LEFT", 11, 0)
     Core.Components.WindowManager:CenterHeaderLabel(button.sunderText)
     button.sunderMeasure = button:CreateFontString(nil, "OVERLAY", "SunderWindowTitleFont")
     button.sunderMeasure:Hide()
   end
-  setTextColor(button.sunderText, button.sunderHovered)
+  self:UpdateOverflowButtonHighlight()
 
   button:HookScript("OnEnter", function ()
     button.sunderHovered = true
-    setTextColor(button.sunderText, true)
+    self:UpdateOverflowButtonHighlight()
   end)
-  button:HookScript("OnLeave", function ()
+  local function resetHover()
     button.sunderHovered = false
-    setTextColor(button.sunderText, false)
-  end)
+    self:UpdateOverflowButtonHighlight()
+  end
+  button:HookScript("OnLeave", resetHover)
+  button:HookScript("OnHide", resetHover)
   self.sunderHooks:HookScript(button.list, "OnHide", function (list)
     list.sunderRows, list.sunderOffset, list.sunderPage = nil, nil, nil
     for _, row in ipairs(list.roomButtons or {}) do
@@ -488,17 +491,20 @@ local function nativeSpan(dock, width, room)
   else
     return 0, width
   end
+  local omitted = #frames - (room and 0 or 1)
   for i = index-1, 1, -1 do
     local start = offsets[frames[i]]
     if last-start > width then break end
     first = start
+    omitted = omitted-1
   end
   for i = index+1, #frames do
     local finish = offsets[frames[i]]+naturalWidth(_G[frames[i]:GetName().."Tab"])
     if finish-first > width then break end
     last = finish
+    omitted = omitted-1
   end
-  return first, math.min(width, last-first)
+  return first, math.min(width, last-first), omitted
 end
 
 -- An unread total beside the fixed bubbles can change the viewport without
@@ -516,14 +522,19 @@ function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
   local drag = keepSelectedVisible == false
   local overflow = #rooms > 0 or room or totalWidth > width and (#self.nativeTabFrames > 1 or drag)
   if overflow then
-    width = math.max(1, width-self:OverflowSpace(#(self.preparedRoomTabs or {})))
+    width = math.max(1, width-self:OverflowSpace(math.max(1, #rooms)))
   end
 
   local first, span = 0, width
   if drag then
     first = math.min(viewport:GetHorizontalScroll(), math.max(0, totalWidth-width))
   elseif room or totalWidth > width then
-    first, span = nativeSpan(self, width, room)
+    local omitted
+    first, span, omitted = nativeSpan(self, width, room)
+    if overflow and omitted and #rooms+omitted >= 10 then
+      width = math.max(1, self:GetWidth()-actions-inset-self:OverflowSpace(#rooms+omitted))
+      first, span = nativeSpan(self, width, room)
+    end
   end
   local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
   local active = selected and self.nativeTabOffsets[selected] and _G[selected:GetName().."Tab"]
@@ -542,7 +553,7 @@ function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
   if count > 0 or drag and overflow then
     -- Reserve the lane for edge scrolling. During a drag the visible
     -- slots are transient and the picker cannot accept a selection.
-    if button.sunderText and not drag then button.sunderText:SetText(moreLabel(count)) end
+    if button.sunderText and not drag then button.sunderText:SetText(tostring(count)) end
     button:ClearAllPoints()
     button:SetPoint("RIGHT", self, "RIGHT", -actions, 0)
     button:SetShown(not drag)

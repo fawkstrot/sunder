@@ -698,12 +698,70 @@ function C:CombatAvailabilityChanged()
   end)
 end
 
+-- Keep one session-only observation for the four reported Guild restrictions.
+-- Never call the restricted APIs, hook Blizzard frames or retain a raw stack.
+local guildRestrictions={"IsUserOAuthed","GetGuildLinkStatus","UpdateGuildLobby","UpdateDiscordServers"}
+local function readable(value)
+  return (not canaccessvalue or canaccessvalue(value)) and (not issecretvalue or not issecretvalue(value))
+end
+local function observeGuildRestriction(self,source,call)
+  if not readable(source) or source~="Sunder" or not readable(call) then return end
+  for _,name in ipairs(guildRestrictions)do
+    if call==name.."()" or call==name then
+      local seen=self.guildRestrictions
+      if not seen then
+        seen={path="unknown",fields={}}
+        self.guildRestrictions=seen
+        if debugstack then
+          local ok,stack=pcall(debugstack,2,20,0)
+          if ok and readable(stack) and type(stack)=="string" then
+            if stack:find("Blizzard_GuildControlUI",1,true) then seen.path="Guild Control"
+            elseif stack:find("Blizzard_Settings",1,true) then seen.path="Settings" end
+          end
+        end
+        local panel=_G.GuildControlUI
+        if issecurevariable and readable(panel) and type(panel)=="table" then
+          for _,field in ipairs({"selectedTab","currFrame","rankUpdate"})do
+            local ok,secure,owner=pcall(issecurevariable,panel,field)
+            if ok and readable(secure) and readable(owner) then
+              local state=secure and "secure" or owner=="Sunder" and "Sunder" or "other"
+              seen.fields[#seen.fields+1]=field.."="..state
+            end
+          end
+        end
+      end
+      seen[name]=(seen[name] or 0)+1
+      return
+    end
+  end
+end
+
+function C:AppendGuildDiagnostics(report)
+  local guild=Core:GetModule("GuildChat",true)
+  local saved=Core.db and Core.db.char and Core.db.char.guildRoomHistory
+  if guild and guild.currentGuild then
+    local retained=saved and saved.key==guild.currentGuild and saved.lines
+    local count=guild.frame and guild.frame:GetNumMessages() or 0
+    report[#report+1]=string.format("Guild recall: saved=%d native=%d replay=%s",retained and #retained or 0,count,tostring(guild.restoringHistory~=nil))
+  end
+  local seen=self.guildRestrictions
+  if not seen then return end
+  report[#report+1]="Guild forbidden actions, first stack: "..seen.path.."  "..table.concat(seen.fields," ")
+  local counts={}
+  for _,name in ipairs(guildRestrictions)do counts[#counts+1]=name.."="..(seen[name] or 0) end
+  report[#report+1]=table.concat(counts," ")
+end
+
 function C:OnEnable()
   if not self.availabilityEvents then
     self.availabilityEvents = CreateFrame("Frame")
     self.availabilityEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
     self.availabilityEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-    self.availabilityEvents:SetScript("OnEvent", function() self:CombatAvailabilityChanged() end)
+    self.availabilityEvents:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+    self.availabilityEvents:SetScript("OnEvent", function(_,event,...)
+      if event=="ADDON_ACTION_FORBIDDEN" then observeGuildRestriction(self,...);return end
+      self:CombatAvailabilityChanged()
+    end)
   end
   normalizeSettings()
   Core:RegisterFeature("chat", {name = "Chat", order = 10, buildOptions = getChatOptions})
@@ -1018,6 +1076,9 @@ function C:OnDebugCommand()
   local report = {}
 
   report[#report + 1] = "Sunder "..Core.Version.." debug report"
+  self:AppendGuildDiagnostics(report)
+  local trade=Core:GetModule("TradeChat",true)
+  if trade and trade.TradeChannelDebug then report[#report+1]=trade:TradeChannelDebug() end
   local whispers=Core:GetModule("Whispers",true)
   if whispers then
     report[#report+1]="Last reply input: "..(whispers.lastReplyInput or "none this session")

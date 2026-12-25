@@ -34,7 +34,16 @@ def settings_runtime(locale="enUS"):
       popup={text=text,accept=function() StaticPopupDialogs[key].OnAccept(nil,data) end}
     end
     function CreateFrame(...) return makeFrame(...) end
-    function makeFrame() return {RegisterEvent=function()end,SetScript=function()end} end
+    function makeFrame()
+      local frame={events={},scripts={}}
+      function frame:RegisterEvent(key) self.events[key]=true end
+      function frame:SetScript(key,callback) self.scripts[key]=callback end
+      function frame:fire(key,event,...)
+        assert(self.events[event],event.." was not registered")
+        self.scripts[key](self,event,...)
+      end
+      return frame
+    end
     function copy(t)
       if type(t)~="table" then return t end
       local values={}; for k,v in pairs(t) do values[k]=copy(v) end

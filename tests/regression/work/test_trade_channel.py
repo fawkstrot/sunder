@@ -274,8 +274,55 @@ do
  local row=T:GetBoard():Rows("bag","sell",4567,now)[1]
  assert(row and row.post.raw==sale and row.post.count==2)
  assert(#seen==2 and seen[1][1]==row.seller and seen[1][2]==row.post and seen[1][3]=="new" and seen[2][3]=="repeat")
+ local lookup=C_ChatInfo.GetChannelInfoFromIdentifier
+ local base="Trade - English 44"
+ Enum={PermanentChatChannelType={Zone=1}}
+ local function count(key)
+  local report=T:TradeChannelDebug()
+  assert(not report:find("Sam") and not report:find("Bag") and not report:find("Player")
+    and not report:find("English") and not report:find("unavailable"))
+  return assert(tonumber(report:match("%f[%a]"..key.."=(%d+)")),key)
+ end
+ local accepted,moved,closed,errors=count("accepted"),count("moved"),count("closed"),count("errors")
+ local otherZones,unsafe,unresolved=count("other"),count("unsafe"),count("unknown")
+ local info={name=base,localID=2,zoneChannelID=2,channelType=1}
+ local byName=false
+ C_ChatInfo.GetChannelInfoFromIdentifier=function(key)
+  if key==base or (not byName and key==tostring(info.localID)) then return info end
+ end
+ assert(regional(110,0,2),"native Trade metadata did not resolve an unnumbered zone")
+ info.localID,byName=9,true
+ assert(regional(111,0,9),"base name lookup after channel reorder")
+ assert(not regional(112,0,2) and not regional(113,1,9) and not regional(114,secret,9))
+ info.channelType=3
+ assert(not regional(115,0,9),"private channel")
+ info.channelType,info.zoneChannelID=1,42
+ assert(not regional(116,0,9) and not regional(117,42,9),"other zone channel")
+ info.zoneChannelID,info.name=2,"Trade - English 45"
+ assert(not regional(118,0,9),"stale channel name")
+ info.name=secret
+ assert(not regional(119,0,9))
+ info.name=base
+ ignored="Player-8";assert(not regional(120,0,9));ignored=nil
+ assert(not regional(12,0,9) and row.post.count==4)
+ T.room={hub={IsShown=function()return false end}}
+ assert(not regional(121,0,9) and row.post.count==5,"closed board")
+ T.room={tabMinimized=true}
+ C_ChatInfo.GetChannelInfoFromIdentifier=function()error("unavailable")end
+ assert(not regional(122,0,9) and row.post.count==5)
+ assert(count("accepted")==accepted+3 and count("moved")==moved+2 and count("closed")==closed+1)
+ assert(count("errors")==errors+1 and count("other")>otherZones and count("unknown")>unresolved)
+ assert(count("unsafe")==unsafe+2 and count("resolved")==3)
+ C_ChatInfo.GetChannelInfoFromIdentifier=function()return info end
+ T:GetBoard():SetHidden(row.seller.key,true)
+ assert(regional(123,0,9) and #T:GetBoard():Rows("","all",nil,now)==0)
+ assert(#T:GetBoard():Rows("","all",nil,now,true)==1)
+ info.name=base:upper()
+ assert(regional(124,0,9),"native case-insensitive channel name match")
+ assert(count("resolved")==5 and row.post.count==7)
+ C_ChatInfo.GetChannelInfoFromIdentifier=lookup
  C_ChatInfo.IsChatLineCensored=nil
- assert(not regional(109,2,2) and row.post.count==2)
+ assert(not regional(109,2,2) and row.post.count==7 and count("errors")==errors+2)
  T:ResetTradeChannel()
  assert(#seen==0)
  T.room=nil
