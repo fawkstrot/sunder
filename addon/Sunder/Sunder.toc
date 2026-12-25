@@ -139,6 +139,10 @@ Sunder\Modules\GuildChat.lua
 Sunder\Modules\GuildNavigation.lua
 Sunder\Modules\GuildCaption.lua
 Sunder\Modules\GuildInfo.lua
+Sunder\Modules\GuildOverview.lua
+Sunder\Modules\GuildOverviewHeader.lua
+Sunder\Modules\GuildOverviewFavorites.lua
+Sunder\Modules\GuildCharts.lua
 Sunder\Modules\GuildDashboard.lua
 Sunder\Modules\GuildVisits.lua
 Sunder\Modules\GuildActivity.lua

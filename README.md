@@ -8,7 +8,7 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted and its default Files view hides Alpha builds. Other clients still require testing.
 
-The [Unreleased notes](addon/Sunder/CHANGELOG.md#unreleased) cover ongoing work on chat feedback, settings and auction navigation.
+The [Unreleased notes](addon/Sunder/CHANGELOG.md#unreleased) cover the new Guild Overview, chat feedback, settings and auction navigation.
 
 ## [What’s new in Alpha 8](addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25)
 
@@ -24,7 +24,7 @@ Unread tab names and counts pulse gold together until you catch up. For a steady
 
 In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
 
-In [Guild Chat](docs/GUILD_CHAT.md), open **Overview** to see who's online. Pick a location to see the class mix there, then a class to meet those members. **Members** filters by level, zone and favorites. **Activity** shows online favorites, offers from guildmates and changes since your last visit. **Chat** counts waiting messages. On an offline member’s card, **Notify when online** sets a one-time alert for this session.
+In [Guild Chat](docs/GUILD_CHAT.md), open **Overview** to see who's online by class, level or rank. Choose a location and a bar to meet those players. Switch **Locations** to **Favorites** to whisper a starred guildmate. **Members** filters by level, zone and favorites. **Activity** shows online favorites, offers from guildmates and changes since your last visit. **Chat** counts waiting messages. On an offline member’s card, **Notify when online** sets a one-time alert for this session.
 
 Open [Trade](docs/TRADE.md) with `/sunder trade`. New offers appear at the top, repeats stay in place and chatter sits below offers. **Other** shows conversations and unrecognized posts. Click an offer to see the player’s recent posts or right-click for actions. Star a linked item to watch it on this character. The board keeps 15 minutes of activity. Choose **Last 5 minutes** from its menu for a shorter list.
 

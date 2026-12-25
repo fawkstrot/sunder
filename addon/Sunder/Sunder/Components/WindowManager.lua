@@ -51,12 +51,13 @@ local function chatSize(key)
 end
 function Manager:WindowTitleSize() return self:HeaderFontSize(chatSize("windowTitleFontSize")) end
 function Manager:MemberListSize() return math.min(32,chatSize("memberListFontSize")) end
-function Manager:ApplyWindowTitle(label)
-  Core:GetModule("Fonts"):ApplyLabel(label,self:WindowTitleSize(),"windowTitleFont")
+function Manager:ApplyWindowTitle(label,button)
+  local font=Core:GetModule("Fonts"):ApplyLabel(label,self:WindowTitleSize(),"windowTitleFont")
+  if font and button then self:BindButtonFont(button,font)end
   label:SetWordWrap(false)
 end
-function Manager:ApplyGuildName(label)
-  local size=math.min(18,self:WindowTitleSize()+2)
+function Manager:ApplyGuildName(label,featured)
+  local size=featured and math.min(23,self:WindowTitleSize()+7) or math.min(18,self:WindowTitleSize()+2)
   Core:GetModule("Fonts"):ApplyLabel(label,size,"windowTitleFont")
   label:SetWordWrap(false)
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")

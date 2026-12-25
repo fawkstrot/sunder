@@ -28,7 +28,7 @@ Choose **Minimize to General** or drag a room title onto General’s header. Cli
 
 Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Click a whisper notification to find the matching message.
 
-Guild Chat restores recent messages after loading screens when **Remember recent guild messages** is enabled. Use **Overview** to explore classes and locations, **Members** to filter the roster and **Activity** to see changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
+Guild Chat restores recent messages after loading screens when **Remember recent guild messages** is enabled. In **Overview**, choose **Classes**, **Levels** or **Ranks**, then pick a bar and a location to open **Members** with the matching players. Switch **Locations** to **Favorites** for online guildmates you’ve starred. Click a name for their card or the speech bubble for a whisper. **Activity** shows changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
 
 Trade groups offers by player. Click a row to read that player’s recent posts. Star a linked item and choose **Watched** to find matching offers on this character. The gold count on the open Trade tab tracks new offers and changed terms while you’re away from the board. Close Trade to see new posts in General, or turn off **Move Trade messages to the board** under **Chat → Trade** to see them in both places.
 

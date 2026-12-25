@@ -1,5 +1,12 @@
 """Public guild data, online favorite navigation, responsive roster."""
-from work.guild_fixture import lua
+from work.guild_fixture import create_guild, lua
+from work import guild_overview_chart_cases, guild_overview_favorite_cases, guild_overview_header_cases
+from work import guild_overview_model_cases
+
+guild_overview_model_cases.run(lua)
+guild_overview_favorite_cases.run(create_guild())
+guild_overview_header_cases.run(create_guild())
+guild_overview_chart_cases.run(create_guild())
 
 lua.execute("""
 local profile=Core.db.profile
@@ -56,7 +63,7 @@ local function hoverText(button,labels,description,steady)
  check(tab==G.infoTab and mode==G.infoMode,description.." hover navigated")
 end
 do
- local stats=p.dashboardRows[1].stats
+ local stats=p.summary.stats
  local path,size=stats[1].value:GetFont()
  local namePath,nameSize=p.title:GetFont()
  check(namePath==path and nameSize==math.min(18,size+2),"guild name lacks title emphasis")
@@ -66,9 +73,9 @@ do
  local tested={}
  for _,row in ipairs(p.dashboardRows)do
   local kind=row.spec and row.spec.kind
-  if (kind=="class" or kind=="zone") and not tested[kind] then
+  if (kind=="group" or kind=="zone") and not tested[kind] then
    tested[kind]=true
-   hoverText(row,{row.labels[2]},kind,kind=="class" and row.labels[1])
+   hoverText(row,{row.labels[2]},kind,kind=="group" and row.labels[1])
    local addLine,lines=GameTooltip.AddLine,{}
    function GameTooltip:AddLine(label,r,g,b,wrap)
      assert(not wrap,"chart text wraps under a narrow tooltip title")
@@ -80,7 +87,7 @@ do
    GameTooltip:Hide()
   end
  end
- check(tested.class and tested.zone,"expected both chart types")
+ check(tested.group and tested.zone,"expected both chart types")
  local b=stats[1]
  local value,caption=rgb(b.value),rgb(b.caption)
  b:GetScript("OnEnter")(b)
@@ -127,7 +134,15 @@ do
  local detail=rgb(row.sub)
  row:GetScript("OnEnter")(row)
  G:SetGuildDashboardTab("overview")
- local heading=row
+ assert(not row.hovered and not row.sub.sunderIdleColor,"reused member kept directory hover")
+ -- Scroll to the passive description heading in the new two-column layout.
+ for _,spec in ipairs(G.infoDashboardSpecs)do
+  if spec.kind=="heading" and spec.section=="description" then
+   p.scroll:SetVerticalScroll(spec.top)
+   G:RenderGuildDashboardRows()
+  end
+ end
+ local heading=p.dashboardRows[1]
  assert(heading.spec.kind=="heading")
  local normal=rgb(heading.labels[1])
  heading:GetScript("OnEnter")(heading)
@@ -288,7 +303,7 @@ local function bySection(section)
  end
  error(section)
 end
-local online=p.dashboardRows[1].stats[1]
+local online=p.summary.stats[1]
 assert(online.value:GetText()==tostring(G.onlineCount) and online:IsVisible(),"count must match caption")
 do
  local line,addLine=nil,GameTooltip.AddLine
@@ -391,7 +406,7 @@ G.CurrentZone=zoneReader
 local online=G.onlineCount
 G.onlineCount=deny
 G:SetGuildDashboardTab("overview")
-assert(not p.dashboardRows[1].stats[1]:IsVisible(),"restricted count stayed visible")
+assert(not p.summary.stats[1]:IsVisible(),"restricted count stayed visible")
 G.onlineCount=online
 canaccessvalue=function()return true end
 issecretvalue=function(v)return v==deny end
@@ -405,9 +420,9 @@ local p=G.infoDrawer
 local rank="Officer"
 function GetGuildInfo(unit)return currentGuildName,rank end
 G.room.hub:SetSize(680,430);G.room:LayoutHub()
-local label=assert(p.guildRank,"rank needs a secondary label beside the prominent guild name")
-assert(p.title:GetText()==currentGuildName and label:IsVisible() and label:GetText():find("Your rank",1,true) and label:GetText():find(rank,1,true),"missing player rank beside guild")
-assert(label.points.LEFT.relative==p.title and label.points.LEFT.x>p.title:GetStringWidth())
+local label=assert(p.guildRank,"rank needs a secondary label under the prominent guild name")
+assert(p.title:GetText()==currentGuildName and label:IsVisible() and label:GetText():find("Your rank",1,true) and label:GetText():find(rank,1,true),"missing player rank under guild")
+assert(label.points.TOPLEFT.relative==p.title and label.points.TOPLEFT.x==0 and label.points.TOPLEFT.y<=0,"rank should align below the guild name")
 assert(select(2,label:GetFont())<=select(2,p.title:GetFont()) and label.textColor[1]<p.title.textColor[1])
 rank="Recruit";G:RefreshGuildDashboard()
 assert(label:GetText():find(rank,1,true) and not label:GetText():find("Officer"),"rank-only update stale")
@@ -447,9 +462,9 @@ function find(kind,key)
   if row:IsVisible() and s and s.kind==kind and (not key or s.entry.key==key)then return row end
  end
 end
-assert(find("stats") and find("class") and find("zone"),"summary and both charts must precede full announcement")
+assert(p.summary:IsVisible() and find("group") and find("zone"),"summary and both charts must precede full announcement")
 assert(not p.tabs)
-local mage=find("class","MAGE")
+local mage=find("group","MAGE")
 assert(mage.bar:IsShown() and mage.spec.count=="2 / 3")
 hit(mage)
 assert(G.infoTab=="overview" and find("zone","Field") and not find("zone","Forest"))
@@ -458,10 +473,10 @@ hit(find("zone","City"))
 assert(G.infoTab=="members" and G.infoResultCount==1 and G.infoDashboardSpecs[1].person.name=="Zara Ember")
 G:SetGuildDashboardTab("overview")
 hit(find("zone","City"))
-assert(find("class","WARRIOR") and not find("class","PRIEST") and find("class","MAGE").spec.count=="1")
+assert(find("group","WARRIOR") and not find("group","PRIEST") and find("group","MAGE").spec.count=="1")
 hit(find("selection"))
-assert(find("class","PRIEST") and not G.infoZone)
-hit(find("zone","City"));hit(find("class","WARRIOR"))
+assert(find("group","PRIEST") and not G.infoZone)
+hit(find("zone","City"));hit(find("group","WARRIOR"))
 assert(G.infoTab=="members" and G.infoResultCount==1 and G.infoDashboardSpecs[1].person.name=="Bob Stone")
 G:SetGuildDashboardTab("overview")
 hit(find("motd"))
@@ -526,7 +541,7 @@ assert(not find("trade") and not find("favorites"))
 """)
 
 lua.execute("""
-local mage=find("class","MAGE")
+local mage=find("group","MAGE")
 assert(mage.track.points.TOPLEFT and mage.track.points.TOPLEFT.x>mage.labels[1]:GetWidth(),"bar should sit between name and counts")
 assert(math.abs(mage.bar:GetWidth()/mage.track:GetWidth()-2/3)<.001)
 local trade=Core:GetModule("TradeChat")

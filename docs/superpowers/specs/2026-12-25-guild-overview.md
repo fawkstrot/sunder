@@ -1,0 +1,18 @@
+# Guild Overview design · 25 December 2026
+
+## Scope
+
+Build the chosen Overview in the existing Guild drawer. Keep Chat, Overview, Members and Activity, the linked locations, current roster privacy rules, and the prior interface audit. The user chose Locations and Favorites sharing the right column. Open on Locations. Favorites shows a count, online contacts with level, class and zone, and a separate Whisper button. Selecting a name opens its card. Back restores the list. In a split layout, a long list scrolls without displacing the chart. A narrow window stacks both sections into a single scroll area. Use existing favorites, including their existing place in Activity. No footer. Leave the alternative transcript and side conversation prototypes out. No saved options, additional roster requests, new permission, communication protocol, release or install.
+
+## What a player can do
+
+- Read the guild name, rank when known, and the Online, Offline and Members totals together. Open the corresponding directory. Keep the announcement expandable, its links usable, and public guild information readable when present.
+- Switch Classes, Levels and Ranks in place. For the whole guild, read online / total for each row. Use the native rank order and the guild's actual rank names. At a confirmed cap of 60, show 60, 50–59, 40–49 and 1–39 when populated. Missing values need an honest fallback. Never guess a cap from the roster.
+- Select a location to compare current online headcounts relative to the largest group there. Select a group to see its locations. Pick the other axis to open Members, or click the selection again to inspect the matching people. Zero-online groups can still reveal offline members. Clear filters without a search. Changing chart drops the old group and preserves an applicable location. Near my level remains independent.
+- Keep the two columns at the common 490 × 253 size when labels fit. Reserve widths for counts, titles and actions. Allow a stacked single column at tight widths or larger text. Preserve hover, pressed and selected states without font changes. Show a native class icon only with valid coordinates and enough room. Keep cards and return position, disclosure text, Activity and the room's unread rules.
+
+## Decisions grounded in existing code
+
+GuildChat builds sanitized snapshots in bounded chunks. Use the same group key in both chart and directory. Keep sorting outside pointer and scroll handlers. Reuse GuildInfo, the dashboard row pool, WindowManager typography, filters, action state and scrollbar. The optional Ellesmere accent and player fonts remain authoritative. The design needs no new settings entry.
+
+Checked the local Forever community mirror `3d8abb1` (1.60.1.70959) and the rolling Forever sources. [PlayerScriptDocumentation](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua) and FriendsFrame use GetMaxPlayerLevel. Guard absent, restricted or invalid results. [GuildUtil](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_FrameXML/GuildUtil.lua) sizes a small tabard. Preserve the shared Chat path and check missing data. [CommunitiesMemberList](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Communities/CommunitiesMemberList.lua) orders rank by native index and uses class coordinates. Local EllesmereUI 10.2.3 FriendsKit lines 1210–1215 and MailContacts line 218 corroborate class atlas and legacy roster field use. Use Sunder's existing roster fields and artwork, with a guarded icon and text fallback. No external code or assets copied. Simulator and fixture results cannot confirm native protected behavior or live API availability.

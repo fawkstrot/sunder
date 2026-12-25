@@ -19,7 +19,7 @@ Use the minus button to put Guild on a live tab beside General. Click **Guild** 
 - Compact two-line rows show class-colored full names with smaller muted level/class details. Rank and optional public notes appear in the selected member card and tooltip, not a taller default row. Shared person-row metrics, separators, idle backgrounds and right-side pin/star controls match Whispers and Party.
 - Sort priority is pinned favorites, favorites, pinned, then the configured stable rank/name order. Favorites are shared per character across real contact views; Guild pins are current-guild/per-character scoped. The green dot beside **Members** marks the online count. Hover for **Online** and **Offline** totals across the whole guild, even when you filter the list.
 - A thin bronze line separates the guild name and message of the day from chat. The name uses your title font with a warm accent and two extra points up to size 18. The guild tabard appears beside it when available and drops away before it would shorten the name. The announcement uses your message font and member names use your member font. Change them under **Chat → Appearance**.
-- Hover over a member, an Overview total, a class bar, a location or an Activity shortcut to see its action. The text brightens in place. Class and presence colors keep their meaning. Disabled actions stay dim.
+- Hover over a member, an Overview total, a chart bar, a location or an Activity shortcut to see its action. The text brightens in place. Class and presence colors keep their meaning. Disabled actions stay dim.
 - Search matches names, classes, zones, ranks and visible public notes. Enter leaves search and Escape clears it. Offline inclusion is optional and never changes the native guild roster's global preference.
 - Select a member to open their card. Opening a card never contacts anyone. Sunder cancels a held row, pin or favorite click if the roster replaces that character before release. Double-click or choose Whisper to open a conversation without sending. Both clicks must be on the same member. Inspect checks the nearby unit against the member’s GUID when available. Invite and other actions check the current identity when clicked.
 - Outside combat, unlock Guild and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Guild remembers separate roster widths in the main window and its floating window.
@@ -33,9 +33,17 @@ Use the tabs to switch views. Guild Chat keeps receiving messages and holds your
 
 ### Overview
 
-Click **Online**, **Offline** or **Members** to open the corresponding directory. Class bars show the proportion online in each class. Select a class to see where its members are online. Select a location to compare the number of players in each class there. Choose both in either order to open **Members** with the matching players. Click a selected row again to open just that group, or choose **Clear** to start over. A class with nobody online opens its full list immediately.
+Click **Online**, **Offline** or **Members** at the top of Overview to open that part of the roster. These totals cover the whole guild and stay in view as you scroll.
 
-Overview includes your rank when available. Choose **More** to read the full message of the day. Scroll down for the public description under **Guild information**. Point to a web address or Discord invite in the expanded message or description to see the link underlined when the client supplies its bounds. Click it to select the address for **Ctrl+C**. Sunder leaves your browser closed.
+Choose **Classes**, **Levels** or **Ranks**. Each bar shows the share of that group online. For example, 2 / 2 fills the bar, while 4 / 8 fills half. With a confirmed level cap of 60, the level chart groups members into 60, 50–59, 40–49 and 1–39. **Ranks** follows your guild's rank order.
+
+- Select a bar to see where those players are. If nobody in that group is online, the full group opens in **Members**.
+- Select a location to compare online headcounts there. The largest group fills its bar. Switching charts keeps the location and clears the previous group.
+- Choose a bar and a location in either order to see matching online members. Click a selected row again to see just that group or location. Choose **Clear** to start over.
+
+**Locations** and **Favorites** share the right column. **Favorites** counts all online guildmates you've starred, even when a chart filter is active. In two columns, scroll the list while the chart stays put. In a narrower window, scroll down past the chart to reach the list. Hover over a shortened name or location to see the full details. Click a name for the member card or the speech bubble to open a whisper outside combat. No message is sent. **Back to Overview** brings that guildmate back into view, even if you resized the window. If they went offline, the list keeps your place when possible. Removing a star on the card also removes that favorite in Whispers. For offline favorites, use **Activity → All favorites**.
+
+Overview includes your rank when available. Choose **More** to read the full message of the day. If your guild has a public description, scroll down to **Guild information**. Point to a web address or Discord invite in the expanded message or description to see the link underlined when the client supplies its bounds. Click it to select the address for **Ctrl+C**. Sunder leaves your browser closed.
 
 ### Activity
 
@@ -192,9 +200,9 @@ The shared TextProcessing label adapter removes the redundant native channel lab
 
 Guild recall stores each available original receipt time. Native entries with a client-clock timestamp are converted to wall time using their age. Reopening, reflowing or saving a room again preserves that time. Older records with no recoverable receipt time show their text without an added timestamp.
 
-GuildVisits.lua owns the saved comparison point. GuildDashboard.lua owns the dashboard controls and virtualized content. It caches roster aggregates, renders only viewport rows and does not add an idle update loop. Directory filters do not alter the live roster search or saved preferences. Recycled rows resolve current member/guild identity before opening a card; selection never whispers or invites automatically. Officer notes are never read or displayed. Shared surfaces remain visible beneath the dashboard, including edge fades and zero-opacity settings.
+`GuildVisits.lua` owns the saved Activity comparison. `GuildDashboard.lua` coordinates the dashboard and reuses visible rows. `GuildOverview.lua` groups the existing roster snapshot and supplies the same keys to Members. `GuildCharts.lua` measures the selectors, draws the bars and switches the right column. `GuildOverviewHeader.lua` keeps the totals outside the scroll area. `GuildOverviewFavorites.lua` reuses visible rows and rechecks the target before an action. None of these views requires an idle update loop. Directory filters do not alter the live roster search or saved preferences. Recycled rows verify current membership before opening a card. A click on a name never whispers or invites automatically. Officer notes are never read or displayed. Shared surfaces remain visible beneath the dashboard, including edge fades and zero-opacity settings.
 
-Guild Info scroll content is nested inside an explicit clipped viewport, shared by the dashboard and member-card body. Partially visible pooled rows must remain clipped at both viewport edges. Overview places each count beside its single-line label.
+Guild Info scroll content is nested inside an explicit clipped viewport, shared by the dashboard and member-card body. Partially visible pooled rows must remain clipped at both viewport edges. Overview places totals above or beside their labels as space allows.
 
 Click **Guild** beside General to show Guild Chat in the main window, even when the name is dim. Guild Chat must be enabled and you must belong to a guild. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows unread messages in gold. Hover for online and offline totals. Right-click the bubbles for the full room list.
 
@@ -202,6 +210,6 @@ Choose **Pop out room** to float Guild Chat. To put it back on the row, click th
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 
-Overview shows online and total counts by class. Select a location to switch to local class counts. Members shows the number of results for your filters.
+Members shows the number of results for your filters. The Overview level bands and the directory's **Near my level** filter work independently.
 
 Live checks on WoW Forever are pending for tab navigation, roster updates, unread catch-up and the Trade shortcut.

@@ -1,5 +1,11 @@
 # Unreleased
 
+## Guild Overview
+
+- Switch between **Classes**, **Levels** and **Ranks**. Choose a location to compare online headcounts there. Click a bar and a location in either order to see matching members.
+- Switch **Locations** to **Favorites** to see who’s online without leaving the chart. Click a name for the member card or the speech bubble to start a whisper.
+- The guild name and roster totals stay above the charts while you scroll. In smaller windows, the charts stack when they no longer fit side by side.
+
 ## Chat and controls
 
 - A small accent marks the selected conversation. Hovering or pressing an action keeps the text in place. Hover over a previous group for the roster or a search result for its source. Scrolling to a different record cancels a held click.

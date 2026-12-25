@@ -2,6 +2,20 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Guild Overview charts
+
+The December 25 Guild review compares `fb49742` with the local Overview build in standalone and Ellesmere. Captures use a synthetic 14-member roster with 11 online. See [Guild Chat](GUILD_CHAT.md#overview) for the interactions.
+
+| Task | Visible issue and change | Check on the current build |
+| --- | --- | --- |
+| Compare the guild | A 490 × 253 room previously pushed locations below the visible chart. Totals now share a compact header. Class bars and the three locations fit together. At 760 × 462 a tabard or Keep, rank, class icons and names in each zone fill the extra space. | Switch Classes, Levels and Ranks. Confirm labels and counts stay in their own columns. Select Ironforge and check that two members fill a bar while one fills half. |
+| Pick a favorite | A bottom strip competed with the guild description. Locations and Favorites now share a column. The left axis stays still. The empty pane keeps a visible zero. | Open a card from a scrolled list, return, then try the separate Whisper button. Change the roster while holding the pointer still. |
+| Read a compact window | The first large-type layout kept title widths from the previous font. A second scroll rail also appeared beside the first in the stacked layout. Bind the native buttons to the title font and scroll stacked rows in the drawer. | At 18 points, compare 490 and 348 widths. Check that selectors, totals and full-width bars stay inside the frame. Scroll past the fold and back. |
+| Identify an action | A roster refresh cleared a hover on the same person. A side hint could cover Whisper at the screen edge. The hint now sits above the row and adds the full name or details when shortened. The bubble lights separately. | Point at a name and the adjacent bubble, refresh the roster under each, then replace the person during a press. Check that the old tooltip and action cannot transfer. |
+| Return from a card | Widening a 348 × 253 room with a card open left only the guild description visible. Going from a wide room back to the stacked view put the chosen member below the fold. The return now locates that player in the current list and bounds the previous offset to the available space. | Use a long description. Confirm the fourth favorite returns at the top of the right column after widening and a low selection stays fully visible after narrowing. Remove the last online favorite to check the fallback. |
+
+Synthetic simulator views cannot verify actual character fonts, native tabards, physical pointer travel, live rank and presence changes, or combat restrictions. Repeat those in Forever.
+
 ## Interaction and legibility
 
 The December 25 pass compared the Forever Alpha 8 interface with the working build in standalone and Ellesmere. The coordinator and reviewers inspected the windows themselves, including the frames between actions. These were private simulator captures using synthetic data.

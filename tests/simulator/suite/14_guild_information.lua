@@ -13,6 +13,7 @@ local function withGuild(check, restore)
     local previousGuild, awaiting = g.lastKnownGuild, g.awaitingGuildRoster
     local history, snapshot = core.db.char.guildRoomHistory, core.db.char.guildVisit
     local visit, reminders, signal = g.guildVisit, g.guildReminders, g.guildChangeSignal
+    local grouping, pane, stars = g.infoGrouping, g.infoOverviewPane, core.db.char.whisperFavorites
     local level, cap, zone = UnitLevel, GetMaxPlayerLevel, GetRealZoneText
     local guild, motd, count, member = GetGuildInfo, GetGuildRosterMOTD, GetNumGuildMembers, GetGuildRosterInfo
     local groups, channels, fetch = GetChatWindowMessages, GetChatWindowChannels, C_GuildInfo and C_GuildInfo.GuildRoster
@@ -93,6 +94,7 @@ local function withGuild(check, restore)
     end
     core.db.char.guildRoomHistory, core.db.char.guildVisit = history, snapshot
     g.guildVisit, g.guildReminders, g.guildChangeSignal = visit, reminders, signal
+    g.infoGrouping, g.infoOverviewPane, core.db.char.whisperFavorites = grouping, pane, stars
     UnitLevel, GetMaxPlayerLevel, GetRealZoneText = level, cap, zone
     if slot == 2 then SetChatWindowShown(2, false) end
     wm.lastTabChoice, core.db.profile.selectedTab = previousChoice, previousTab
@@ -279,26 +281,27 @@ test("Guild class and location charts link to Members with composable zone and l
         local tabs = g.guildTabs
         tabs.overview:Click()
         local drawer = g.infoDrawer
-        local totals = dashboardRow(g, "stats").stats
+        assertTrue(drawer.summary and drawer.summary:IsVisible(), "Missing Guild totals above the charts")
+        local totals = drawer.summary.stats
         assertEquals("3", totals[1].value:GetText())
         assertEquals("1", totals[2].value:GetText())
         assertEquals("4", totals[3].value:GetText())
-        local mage = dashboardRow(g, "class", "MAGE")
+        local mage = dashboardRow(g, "group", "MAGE")
         assertEquals("2 / 3", mage.labels[2]:GetText())
         assertTrue(math.abs(mage.bar:GetWidth() - mage.track:GetWidth() * 2 / 3) < 1)
         dashboardRow(g, "zone", "Ironforge"):Click()
         checkTabs(g, "overview")
-        mage = dashboardRow(g, "class", "MAGE")
+        mage = dashboardRow(g, "group", "MAGE")
         assertEquals("1", mage.labels[2]:GetText())
         assertTrue(math.abs(mage.bar:GetWidth() - mage.track:GetWidth()) < 1)
         mage:Click()
         checkTabs(g, "members")
-        assertEquals("MAGE", g.infoClass)
+        assertEquals("MAGE", g.infoGroup)
         assertEquals("Ironforge", g.infoZone)
         assertEquals(1, g.infoResultCount)
         assertEquals(names[1], dashboardRow(g, "member").spec.person.name)
         tabs.overview:Click()
-        dashboardRow(g, "class", "MAGE"):Click()
+        dashboardRow(g, "group", "MAGE"):Click()
         local city = dashboardRow(g, "zone", "Ironforge")
         assertEquals(1, city.spec.entry.count)
         city:Click()
@@ -316,6 +319,85 @@ test("Guild class and location charts link to Members with composable zone and l
         assertEquals("Max level", drawer.levelFilter:GetText())
         assertEquals(1, g.infoResultCount)
         assertEquals(names[1], dashboardRow(g, "member").spec.person.name)
+    end)
+end)
+
+test("Guild keeps a location when switching from level bands to ranks and drills into the matching members", function()
+    withGuild(function(g, _, setNotice, names)
+        setNotice("")
+        names[3], names[4] = "Kira Stonebrook", "Hale Moonwatch"
+        local levels = {60, 50, 59, 59}
+        local unitLevel = UnitLevel
+        UnitLevel = function(unit)
+            if unit == "player" then return 60 end
+            return unitLevel(unit)
+        end
+        GetMaxPlayerLevel = function() return 60 end
+        GetGuildRosterInfo = function(i)
+            return names[i], i == 1 and "Founder" or "Member", i == 1 and 0 or 2,
+                levels[i], "Mage", "Ironforge", "", nil, i ~= 2, 0, "MAGE"
+        end
+        g:RefreshRoster()
+        g.guildTabs.overview:Click()
+        local p = g.infoDrawer
+        assertTrue(p.overviewGroups and p.overviewGroups.level:IsVisible(), "Missing level chart control")
+        p.overviewGroups.level:Click()
+        assertEquals("1 / 1", dashboardRow(g, "group", "60").labels[2]:GetText())
+        assertEquals("2 / 3", dashboardRow(g, "group", "50–59").labels[2]:GetText())
+        dashboardRow(g, "zone", "Ironforge"):Click()
+        p.overviewGroups.rank:Click()
+        assertEquals("Ironforge", g.infoZone)
+        local founder = dashboardRow(g, "group", 0)
+        assertEquals("Founder", founder.labels[1]:GetText())
+        assertEquals("1", founder.labels[2]:GetText())
+        assertTrue(math.abs(founder.bar:GetWidth() * 2 - founder.track:GetWidth()) < 1,
+            "The largest rank here has two people, even though it is second")
+        founder:Click()
+        checkTabs(g, "members")
+        assertEquals(1, g.infoResultCount)
+        assertEquals(names[1], dashboardRow(g, "member").spec.person.name)
+    end)
+end)
+
+test("Guild Favorites keeps the chart in place, returns from cards and follows presence", function()
+    withGuild(function(g, _, setNotice, names)
+        setNotice("")
+        core.db.char.whisperFavorites = {[names[1]:lower()] = names[1], [names[2]:lower()] = names[2]}
+        local online = 1
+        GetGuildRosterInfo = function(i)
+            return names[i], "Member", 2, 60, "Mage", "Ironforge", "", nil, i <= online, 0, "MAGE"
+        end
+        g:RefreshRoster()
+        g.room.hub:SetSize(760, 462)
+        g.room:LayoutHub()
+        g.guildTabs.overview:Click()
+        local p = g.infoDrawer
+        assertTrue(p.overviewPanes and p.overviewPanes.favorites:IsVisible(), "Missing online favorites control")
+        local city = dashboardRow(g, "zone", "Ironforge")
+        local mage = dashboardRow(g, "group", "MAGE")
+        local left, top = mage:GetLeft(), mage:GetTop()
+        assertTrue(city:GetLeft() >= mage:GetRight(), "Locations must share the right column with Favorites")
+        p.overviewPanes.favorites:Click()
+        local first = p.overviewList.rows[1]
+        assertTrue(first:IsVisible() and first.whisper:IsVisible())
+        assertEquals(names[1], first.person.name)
+        assertFalse(p.overviewList.rows[2] and p.overviewList.rows[2]:IsVisible(), "Offline favorite leaked into Overview")
+        mage = dashboardRow(g, "group", "MAGE")
+        assertTrue(first:GetLeft() >= mage:GetRight() and math.abs(left - mage:GetLeft()) < 1
+            and math.abs(top - mage:GetTop()) < 1, "Switching Favorites moved the class chart")
+        first:Click()
+        assertEquals(names[1], g:CardMember().name)
+        p.back:Click()
+        checkTabs(g, "overview")
+        assertEquals("favorites", g.infoOverviewPane)
+        online = 2
+        g:RefreshRoster()
+        assertEquals("2", p.summary.stats[1].value:GetText())
+        assertTrue(p.overviewList.rows[2]:IsVisible(), "Favorite stayed hidden after coming online")
+        p.overviewPanes.locations:Click()
+        assertFalse(p.overviewList:IsVisible())
+        assertEquals(2, dashboardRow(g, "zone", "Ironforge").spec.entry.count)
+        assertNil(core.db.char.guildVisit, "Looking up favorites must not mark Activity as visited")
     end)
 end)
 

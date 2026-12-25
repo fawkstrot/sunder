@@ -4,6 +4,8 @@ Use the simulator for repeatable addon startup, Lua-error discovery, screenshots
 
 ## Current validation
 
+Run `14_guild_information.lua` for Guild Overview. Confirm that Levels and Ranks open the same Members as their chart labels and that choosing a location scales the bars to the largest online group. Change presence with Favorites open, then return from a card. Repeat with the 760 × 462 and 490 × 253 synthetic rooms, standalone and with Ellesmere. View the rendered captures at 1×. Check the guild name, totals, active selectors, two-column layout, hover and card return position. At 348 × 253 with 18-point type, check that the stacked favorites share one scrollbar with the rest of Overview. Use synthetic guilds only.
+
 For [interaction and legibility](INTERFACE_REVIEW.md#interaction-and-legibility), run the named suite against the same snapshot used for inspection. `03_native_dock.lua` checks filter layout after button and menu selection, narrowing, temporary unit filters, Reset, Revert and showing the parent again. `13_chat_polish.lua`, `14_guild_information.lua` and `15_trade_board.lua` exercise the chat, Guild and seller link owners. Synthetic link bounds verify placement and cleanup. They cannot confirm the native pointer hit on a wrapped link. Use a real General line for the visual comparison, since a taller standalone test label can leave a misleading gap.
 
 For the held-pointer checks, leave a floating Whispers badge hovered while another message arrives. The tooltip and badge should agree without a second mouse enter. Repeat on Guild and Party, then read the title hint after a party becomes a raid or a window is locked. The feedback exercise in `11_chat_feedback.lua` also compares the visible Whispers count with its hint.

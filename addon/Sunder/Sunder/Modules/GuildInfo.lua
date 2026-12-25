@@ -246,7 +246,7 @@ function G:ShowGuildInfo(tab)
   if not self.room then return end
   Core:GetModule("UIManager"):ReleaseMessageInput(self.frame)
   if self.infoMode=="member" and self.ResetMemberActivity then self:ResetMemberActivity()end
-  self.infoTab=tab or "overview";self.directoryAnchor=nil
+  self.infoTab=tab or "overview";self.directoryAnchor=nil;self.infoOverviewPane=nil
   self.infoMode="guild";self.infoMember=nil
   self:EnsureGuildInfo()
   self:EnsureGuildDashboard()
@@ -267,7 +267,11 @@ function G:ShowMemberCard(member,source)
         if row.spec and row.spec.key==member.key then source=row.spec;break end
       end
     end
-    if source and source.key==member.key then
+    if source and source.favoriteSlot and source.person==member then
+      anchor.favoriteSlot,anchor.guid=source.favoriteSlot,member.guid
+      anchor.favoriteIndex=p.overviewList.offset+source.favoriteSlot
+      anchor.favoriteOffset=source.favoriteTop-scroll
+    elseif source and source.key==member.key then
       anchor.offset=source.top-scroll;anchor.section=source.section
     end
     self.directoryAnchor=anchor
@@ -282,6 +286,7 @@ function G:ReturnToMembers()
   if not anchor or self.infoGuild~=self.currentGuild then self:CloseGuildInfo();return end
   if self.ResetMemberActivity then self:ResetMemberActivity()end
   self.directoryAnchor=nil
+  if anchor.favoriteSlot then self.infoDrawer.overviewList.returning=anchor end
   self.infoMode="guild";self.infoTab=anchor.tab;self.infoMember=nil;self.infoGuid=nil
   self:RoomContentChanged()
   local p=self.infoDrawer
@@ -303,7 +308,18 @@ function G:DismissGuildInfo(changedGuild,confirmedGuild)
   self.infoMode=nil;self.infoMember=nil;self.infoGuild=nil;self.directoryAnchor=nil
   if self.infoDrawer then self.infoDrawer:Hide()end
   if changedGuild then
-    self.infoClass,self.infoZone,self.infoScope,self.infoFavorites=nil,nil,nil,nil
+    self.infoGrouping,self.infoOverviewPane=nil,nil
+    self.infoDirectoryEntry,self.infoDirectoryCap=nil,nil
+    self.infoVisitRows,self.infoAllVisits=nil,nil
+    if self.infoDrawer then
+      local p=self.infoDrawer
+      self:HideGuildDashboard()
+      self:HideGuildIdentity(p)
+      if p.summary then p.summary.guild,p.summary.roster=nil,nil end
+      self:ResetOverviewFavorites(self.infoDrawer)
+      self.infoDrawer.chartLayout=nil
+    end
+    self.infoGroup,self.infoZone,self.infoScope,self.infoFavorites=nil,nil,nil,nil
     self.infoMyZone,self.infoPriorScope,self.infoPriorZone=nil,nil,nil
     self.infoQuery="";self.infoRosterSource=nil;self.infoRosterModel=nil
     self.infoDashboardStamp=nil;self.infoDashboardSpecs=nil
@@ -487,13 +503,11 @@ function G:LayoutGuildInfo(sidebar,top,height)
     local nextTop=inset
     if self.infoTab=="overview" then
       local name=GetGuildInfo("player")
-      p.guildNameSize=wm():ApplyGuildName(p.title)
-      local line=math.max(24,p.guildNameSize+4)
-      p.title:SetHeight(line);p.title:SetJustifyH("LEFT")
+      p.title:SetJustifyH("LEFT")
       p.guildName=safe(name)
       if p.guildName=="" then p.guildName=L("Guild info")end
       p.title:SetText(p.guildName)
-      nextTop=self:LayoutGuildIdentity(p,width,pad,inset,line)
+      nextTop=self:LayoutGuildIdentity(p,width,pad,inset)
     else self:HideGuildIdentity(p) end
     self:LayoutGuildDashboard(width,pad,size,nextTop)
   else

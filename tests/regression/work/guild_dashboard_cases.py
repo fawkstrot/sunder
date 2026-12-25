@@ -46,10 +46,10 @@ function p.scroll:SetVerticalScroll(value)
   self:GetScript("OnVerticalScroll")(self,self:GetVerticalScroll())
  end
 end
-assert(model.total==1000 and model.online==750 and #model.classes==2 and #model.zones==2)
+assert(model.total==1000 and model.online==750 and #model.groups==2 and #model.zones==2)
 assert(p.insetFill.rgba[4]==0 and not p.insetRule:IsShown(),"dashboard painted over the root fade")
 assert(not G.column:IsShown() and G.guildTabs.overview.selected)
-assert(p.title.role=="windowTitleFont" and select(2,p.title:GetFont())==18)
+assert(p.title.role=="windowTitleFont" and select(2,p.title:GetFont())==23)
 local function stableFont(button,size)
  local label=button:GetFontString()
  local path,initial,flags=label:GetFont()
@@ -88,24 +88,26 @@ local function reveal(kind,section)
  end
  error("missing dashboard row "..kind)
 end
-local summary=reveal("stats")
+local summary=p.summary
 local _,valueSize=summary.stats[1].value:GetFont()
-assert(valueSize==wm:WindowTitleSize(),"summary ignored title font")
-for _,b in ipairs(summary.stats)do assert(b.value:GetHeight()>=wm:WindowTitleSize() and b.caption:GetText()~="" and b.value.points.TOPLEFT and b.caption.points.BOTTOMLEFT,"summary needs separate prominent value and caption")end
-local heading=reveal("heading","classes")
+assert(valueSize==math.min(23,wm:WindowTitleSize()+7),"summary ignored title font")
+for _,b in ipairs(summary.stats)do assert(b.value:GetHeight()>=wm:WindowTitleSize() and b.caption:GetText()~="" and b.value.points.TOPLEFT and b.caption.points.TOPLEFT and -b.caption.points.TOPLEFT.y>=b.value:GetHeight(),"summary needs separate prominent value and caption")end
+local heading=p.groupBar
 local classRow
-for _,row in ipairs(p.dashboardRows)do if row.spec and row.spec.kind=="class" then classRow=row;break end end
-assert(heading and not heading.rule:IsShown() and not heading.sub:IsShown(),"chart heading should fit on one line")
-assert(heading.labels[1]:GetText()=="Online / total by class" and heading.spec.height+heading.spec.top<=classRow.spec.top)
+for _,row in ipairs(p.dashboardRows)do if row.spec and row.spec.kind=="group" then classRow=row;break end end
+assert(heading:IsVisible() and heading.metric:IsVisible() and heading.metric:GetText()=="Online / total")
+assert(p.overviewGroups.class:GetText()=="Classes" and p.overviewGroups.class.selected)
+assert(-heading.points.TOPLEFT.y+heading:GetHeight()<=classRow.spec.top)
 assert(classRow.track:IsShown() and not classRow.rule:IsShown(),"class presence retained spreadsheet rules")
-local _,headingSize=heading.labels[1]:GetFont();assert(headingSize==wm:WindowTitleSize(),"heading ignored title font")
+local _,headingSize=heading.metric:GetFont();assert(headingSize==wm:WindowTitleSize(),"heading ignored title font")
+stableFont(p.overviewGroups.level,16)
 assert(classRow and classRow.bar:IsShown());classRow:GetScript("OnClick")()
-assert(G.infoTab=="overview" and G.infoClass)
-local chosen=reveal("class")
+assert(G.infoTab=="overview" and G.infoGroup)
+local chosen=reveal("group")
 assert(chosen.spec.selected)
 chosen:GetScript("OnClick")()
-assert(G.infoTab=="members" and G.infoClass)
-for _,row in ipairs(G.infoDashboardSpecs)do assert(row.kind=="member" and row.person.classFile==G.infoClass and row.person.online)end
+assert(G.infoTab=="members" and G.infoGroup)
+for _,row in ipairs(G.infoDashboardSpecs)do assert(row.kind=="member" and row.person.classFile==G.infoGroup and row.person.online)end
 p.clearFilter:GetScript("OnClick")();assert(#G.infoDashboardSpecs==1000)
 p.sortButtons[2]:GetScript("OnClick")();assert(G.infoDashboardSpecs[1].person.level==1)
 p.sortButtons[2]:GetScript("OnClick")();assert(G.infoDashboardSpecs[1].person.level==60)
@@ -172,17 +174,17 @@ p.scroll:SetVerticalScroll(14000)
 assert(G.infoDashboardSpecs==specs and #p.dashboardRows<40,"scroll rebuilt data or created a full roster of controls")
 assert(not p:GetScript("OnUpdate") and not p.scroll:GetScript("OnUpdate"))
 G:SetGuildDashboardTab("overview")
-local stats=reveal("stats");stats.stats[3]:GetScript("OnClick")()
+local stats=p.summary;stats.stats[3]:GetScript("OnClick")()
 assert(G.infoScope==nil and #G.infoDashboardSpecs==1000,"total card incorrectly applied online-only filtering")
 G:SetGuildDashboardTab("overview")
 local headings={}
-for _,spec in ipairs(G.infoDashboardSpecs)do if spec.kind=="heading" then headings[spec.section]=spec end end
-assert(headings.classes and headings.locations and headings.locations.x>0 and headings.locations.top==headings.classes.top,"wide overview did not form two sections")
-assert(headings.classes.width<headings.locations.x,"overview columns overlap")
+for _,spec in ipairs(G.infoDashboardSpecs)do if spec.kind=="selectors" then headings[spec.section]=spec end end
+assert(headings.groups and headings.locations and headings.locations.x>0 and headings.locations.top==headings.groups.top,"wide overview did not form two sections")
+assert(headings.groups.width<headings.locations.x,"overview columns overlap")
 local wideWidth=p.child:GetWidth();p.child:SetWidth(360);G:RefreshGuildDashboard()
 local classBottom=0
 for _,spec in ipairs(G.infoDashboardSpecs)do
- if spec.section=="classes" then classBottom=math.max(classBottom,spec.top+spec.height)end
+ if spec.section=="groups" then classBottom=math.max(classBottom,spec.top+spec.height)end
  if spec.section=="locations" then assert(spec.x==0 and spec.top>=classBottom,"narrow sections overlap")end
 end
 p.child:SetWidth(wideWidth);G:RefreshGuildDashboard()
@@ -242,16 +244,16 @@ local function overviewText()
  for _,spec in ipairs(G.infoDashboardSpecs)do all=all..(spec.label or "") end
  return all
 end
-assert(G.infoDashboardSpecs[1].kind=="stats" and G.infoDashboardSpecs[2].label=="Guild announcement")
+assert(p.summary:IsVisible() and G.infoDashboardSpecs[1].kind=="motd" and G.infoDashboardSpecs[1].label=="Guild announcement")
 assert(overviewText():find("Public guild information",1,true))
 local announcement=string.rep("Announcement text. ",60).."End."
 GetGuildRosterMOTD=function()return announcement end
 G:RefreshGuildDashboard()
-assert(G.infoDashboardSpecs[2].label==announcement and not overviewText():find("Guild announcement",1,true))
-assert(select(2,p.dashboardRows[2].labels[1]:GetFont())==13)
-assert(not p.dashboardRows[2].labels[1].wrap and p.dashboardRows[2].labels[2]:GetText()=="More")
-assert(p.dashboardRows[2].labels[1]:GetText()~=announcement,"announcement should visibly end in a fitted preview")
-click(p.dashboardRows[2])
+assert(G.infoDashboardSpecs[1].label==announcement and not overviewText():find("Guild announcement",1,true))
+assert(select(2,p.dashboardRows[1].labels[1]:GetFont())==13)
+assert(not p.dashboardRows[1].labels[1].wrap and p.dashboardRows[1].labels[2]:GetText()=="More")
+assert(p.dashboardRows[1].labels[1]:GetText()~=announcement,"announcement should visibly end in a fitted preview")
+click(p.dashboardRows[1])
 local full=reveal("text","motd")
 assert(full.labels[1].wrap and full.spec.height>2*Core.db.profile.messageFontSize and full.spec.label==announcement)
 click(reveal("motd"))
