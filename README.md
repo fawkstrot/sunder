@@ -8,9 +8,15 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted and its default Files view hides Alpha builds. Other clients still require testing.
 
-## What’s new in Alpha 7
+## [What’s new in Alpha 8](addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25)
 
-Put rooms beside General with **Minimize to General**. Your tab order stays the same as you resize the window. **More (3)** lists the three tabs that don’t fit. Pick one to bring it into view.
+**Trade counts offers while you read another room.** A new offer and a price change count separately. Reposts, chatter and your own ads stay quiet. Open `/sunder trade` to move accepted posts out of General, including regional Trade when WoW confirms the channel. Close Trade to see new posts in General again.
+
+**Tabs keep their order and fit more closely.** The number beside the three vertical dots counts hidden tabs, even if there’s only one. Open the menu for each tab’s unread count. Party and Trade show their icons on the first layout.
+
+**Guild Chat restores recent messages after loading screens.** The guild name is easier to spot. Hover over a class bar, location or member action to see what you can click. For older conversations, open `/sunder history`.
+
+## Chat essentials
 
 Unread tab names and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. Choose **First new** to resume at the first new message still available or **Jump to latest** to go straight to the bottom.
 
@@ -35,7 +41,7 @@ Find **Windows**, **Appearance**, **Messages**, **Visibility**, **Whispers**, **
 | Read a conversation | `/sunder messages` opens [Whispers](addon/Sunder/WHISPERS.md). `/sunder favorites` selects Favorites in the people list. `/sunder whispers` opens settings. |
 | Join a chat room | `/sunder guild` opens [Guild Chat](docs/GUILD_CHAT.md). `/sunder party` and `/sunder raid` open the same [group room](docs/PARTY_CHAT.md). |
 | Compare recent offers | `/sunder trade` opens the [Trade board](docs/TRADE.md). Paste an item link or search by name. To keep accepted posts in General while the board is open, turn off **Move Trade messages to the board** under **Chat → Trade**. |
-| Switch rooms | Click a [room name beside General](docs/WINDOW_MANAGEMENT.md#minimize-to-general) to view it in the main window. Choose **More (3)** to see the three tabs that don’t fit and select one. Use the minus to put Guild or Whispers back beside General and **Pop out room** to float it. Party remembers its placement for the next group even after Close. Click the bubbles for the next unread room or right-click for the full list. |
+| Switch rooms | Click a [room name beside General](docs/WINDOW_MANAGEMENT.md#minimize-to-general) or choose a hidden tab from the three-dot menu. Use **Minimize to General** to put Guild or Whispers beside General and **Pop out room** to float it. Party remembers its placement for the next group even after Close. Click the bubbles for the next unread room or right-click for the full list. |
 | Find an old message | `/sunder search` searches across [history](docs/WHISPER_HISTORY.md). The magnifier starts in **All history** for General and for Whispers with no selection. In Trade it searches recent offers. Elsewhere it starts in the selected chat. `/sunder history` browses the character log. |
 | Try chat without sending anything | `/sunder practice` opens a local rehearsal. Choose a chapter, pause or step through the events. Repeat the command to exit. |
 | Arrange chat | Open the three-line window menu and choose [Match size…](docs/WINDOW_MANAGEMENT.md#matching-window-sizes). Pick another window, then copy once or keep its width, height or both matched. `/sunder lock` toggles layout editing. |

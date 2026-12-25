@@ -1,3 +1,12 @@
+# Forever Alpha 8 — 2026-12-25
+
+The [release plan](superpowers/plans/2026-12-25-alpha-8.md) starts from `e277edb` with all earlier branch tips included. The [Alpha 8 notes](../addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25) cover Guild recall and hover feedback, regional Trade, unread offers, first-layout icons, the three-dot menu and inline log review. Older character log entries with no guild identifier stay in `/sunder history`. See the [implementation record](#guild-continuity-trade-and-room-feedback--2026-12-24) for receiver ownership and review findings.
+
+- **Scope.** The runtime matches the combined installed build apart from version history and TOC metadata. The release also updates the packaged guides and changelog. No schema, migration or settings changes. The two TOCs and newest in-game news entry agree on `0.10.0-alpha.8`. Previous entries are intact.
+- **Checks.** The new entry test failed on the old news list and passed with Alpha 8 first. The 176-resource check, 17 focused groups, all 49 regression groups including the optional Blizzard source check, and 54 named simulator cases passed. The local clean ZIP contains 286 files. The manual upgrade ZIP adds only the legacy data loader. Both matched source. The deployment dry run targeted Forever.
+- **Visual inspection.** In the standalone and Ellesmere simulators, reopening `/sunder news` showed all six Alpha 8 lines, the matching footer and the previous section. At 460 units in General and 490 in Guild, the three-dot menu listed Whispers, Party and Trade in order. The gold unread count was one. Choosing Whispers cleared it, showed the conversation inside General and left two hidden rooms.
+- **Live checks.** These results use synthetic data. No game input was sent. Real regional channel metadata, loading screens, keyboard behavior in combat and the reported Blizzard Discord restriction still need in-game observation. If the warning returns, `/sunder debug` can report its session counters before reload.
+
 # Guild continuity, Trade and room feedback — 2026-12-24
 
 The [local follow-up](superpowers/plans/2026-12-24-guild-feedback.md) starts at the combined Alpha 7 commit `162102b` on `codex/guild-feedback`. No new tag or upload. See [the run log](../HILLCLIMB_LOG.md) for the measured checks.

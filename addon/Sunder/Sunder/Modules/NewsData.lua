@@ -97,3 +97,13 @@ table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.7 (2026-12-24)", 
 - Unread names and counts pulse together until read. Choose First new to resume reading or Jump to latest to catch up.
 - Use Show context in search. Click a web or Discord link in chat to select the address for Ctrl+C.
 ]]}})
+
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.8 (2026-12-25)", items = {[[
+- Trade pulses for new offers and changed terms while you read another tab. Reposts and chatter stay quiet.
+- Open /sunder trade to move verified regional Trade posts out of General. Close Trade to see new posts in General again.
+- Tabs fit more snugly. The three dots show how many are hidden. Open the menu for each tab's unread count.
+]], [[
+- Party and Trade now show their icons before you hover. Clickable labels brighten without changing size.
+- Guild Chat keeps recent messages across loading screens. The guild name is larger, and chart labels light up on hover.
+- Large chat logs offer Review history in chat. You can also open /sunder history at any time.
+]]}})

@@ -4,7 +4,7 @@ Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, se
 
 Sunder uses the game language for its settings, window menus, and feedback. Character names, chat titles you create, and profile names keep their original spelling. Type slash commands as shown, even when the surrounding help is translated.
 
-See [what’s new in 0.10.0-alpha.7](LATEST.md) for WoW Forever 1.60.1.
+See [what’s new in 0.10.0-alpha.8](LATEST.md) for WoW Forever 1.60.1.
 
 ## Find a setting
 
@@ -28,7 +28,7 @@ Choose **Minimize to General** or drag a room title onto General’s header. Cli
 
 Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Click a whisper notification to find the matching message.
 
-In Guild, use **Overview** to explore classes and locations, **Members** to filter the roster and **Activity** to see changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
+Guild Chat restores recent messages after loading screens when **Remember recent guild messages** is enabled. Use **Overview** to explore classes and locations, **Members** to filter the roster and **Activity** to see changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
 
 Trade groups offers by player. Click a row to read that player’s recent posts. Star a linked item and choose **Watched** to find matching offers on this character. The gold count on the open Trade tab tracks new offers and changed terms while you’re away from the board. Close Trade to see new posts in General, or turn off **Move Trade messages to the board** under **Chat → Trade** to see them in both places.
 

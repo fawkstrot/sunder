@@ -93,7 +93,9 @@ When WoW rebuilds the chat windows, Sunder checks the dedicated Guild slot and t
 
 An empty window or a startup notice cannot erase the saved conversation. New messages arriving during recovery stay after the older messages, including on a quick logout. Sunder keeps the separate character log available through `/sunder history`. Older log entries lack a guild identity, so Sunder leaves them there. The **Guild recall** line in `/sunder debug` shows the saved and native counts and whether replay is underway.
 
-Guild recall is independent from Whispers archives. Up to 200 recent GUILD messages and 512 KiB of text are remembered per character for the latest guild/realm identity. Officer message types, inaccessible text and session-name tokens are excluded. Original timestamps and colors are retained. Replay yields after 12 lines; reopening the same active frame does not replay twice. Native-slot reuse and guild changes cancel old callbacks. Closing during replay merges newly arrived messages with the prior snapshot before native teardown. Turning off recording preserves existing history and cancels replay. With Remember recent guild messages enabled, the room also records readable GUILD events while closed and shows them on reopen. The room stays closed until opened explicitly. For the full conversation across sessions, open /sunder history. Its independent event receiver also records Guild chat received while the room is closed.
+**Remember recent guild messages** keeps up to 200 messages and 512 KiB of text per character for the most recent guild and realm. Timestamps and colors are preserved. Officer messages, inaccessible text and temporary account-name tokens are excluded. Turning off recording stops replay and preserves existing history.
+
+Guild restores up to 12 lines at a time. Reloading during recovery keeps verified new arrivals in order. Reusing a native slot or changing guilds cancels old work. During membership, use **Minimize to General** to leave chat available as a tab. A previously closed room with a valid saved slot returns minimized. If the room is unavailable, enabled recall can still record readable Guild messages. Use `/sunder history` for the separate character log, including older lines that can’t be attributed to a particular guild.
 
 This is recent local recall, not retrieval of guild messages sent while offline. WoW writes the in-memory database to SavedVariables on normal reload/logout; it is not a crash-proof disk journal.
 
@@ -113,7 +115,7 @@ Live WoW Forever checks remain necessary:
 2. Click a member and confirm selection/card only; use explicit Whisper or double-click to open the recipient without sending. Verify shared favorite/pin states and absence of officer notes.
 3. Check that the title and empty title bar drag without unlock mode. Minimize and restore repeatedly, then maximize and restore size. Click blank space and message text in General, Whispers and Guild Chat, then press Enter. Check the owning editor and channel before sending. Repeat with a General draft, borrowed `/reply` input, player/item links, Shift-click, search focus and scrolling.
 4. Resize in Sunder layout mode and move/resize in Ellesmere with save/discard; check large fonts, narrow/short bounds, compact roster/Show restoration, header controls and reopening.
-5. Exchange guild messages, reload twice, and close/reopen. Check recall, timestamps and no duplicate replay. Review guild changes and combat transitions when naturally available; do not interrupt gameplay to force them.
+5. Exchange guild messages, minimize to General and return to Guild. Separately, reload twice and check recall, timestamps and duplicate messages. Observe guild changes and combat transitions when they occur naturally.
 
 ## Historical visual iteration notes
 

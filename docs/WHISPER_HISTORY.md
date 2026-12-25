@@ -24,7 +24,9 @@ New incoming Battle.net whispers in the dedicated transcript show the sender's o
 
 Each filter uses one people list. Confirmed-online contacts are bright and offline or unconfirmed contacts are dim. Presence comes from friend, Battle.net and available guild or group roster updates. Sending a whisper reveals and selects the conversation without opening the editor.
 
-To delete a custom whisper group, open it from **Chat → Whispers → Whisper groups…**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts. Built-in General, Guild, Party, and Whispers windows can be hidden or closed and reopened.
+To delete a custom whisper group, open it from **Chat → Whispers → Whisper groups…**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts.
+
+Use **Minimize to General** for the main Whispers window or for Guild while you’re a member. Closing an individual conversation still saves its history. **Close** remains available for Party and Trade.
 
 History belongs to the current character. Closing a conversation hides its pane and keeps its transcript. Closed conversations with retained messages remain discoverable in All. Contact-only favorites remain in Favorites until real messages exist. Reopening does not send a message or focus an editor automatically. New incoming whispers can reopen their existing archived transcript.
 

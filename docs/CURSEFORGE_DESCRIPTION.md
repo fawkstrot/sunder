@@ -1,6 +1,6 @@
 # Sunder
 
-> **Listing draft for 0.10.0-alpha.7.** Remove this note before updating the listing.
+> **Listing draft for 0.10.0-alpha.8.** Remove this note before updating the listing.
 
 Sunder brings Whispers, Guild, Party/Raid and Trade together with searchable history and tools for WoW Forever 1.60.1.
 
@@ -30,7 +30,7 @@ Party Chat opens automatically by default and follows your group into raids. Rai
 
 ## Trade
 
-Open `/sunder trade` to compare offers from the last 15 minutes. Repeated posts stay in one row per player. Click a row for recent posts or right-click to whisper. Star a linked item to watch it on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
+Open `/sunder trade` to compare offers from the last 15 minutes. The Trade tab counts new offers and changed terms while you read another room. Repeated posts stay in one row per player. Click a row for recent posts or right-click to whisper. Star a linked item to watch it on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
 
 ## Item protection
 

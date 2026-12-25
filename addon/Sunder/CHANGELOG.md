@@ -1,8 +1,12 @@
 # Unreleased
 
+# 0.10.0-alpha.8 (2026-12-25)
+
+For WoW Forever 1.60.1.
+
 ## Guild Chat and room controls
 
-- Guild Chat keeps recent messages through loading screens and chat settings refreshes. Closing the window or reloading during recovery keeps new messages in order. For older conversations, use `/sunder history`.
+- Guild Chat restores recent messages after a loading screen or chat settings refresh. New messages stay in order even if you reload while the chat is filling back in. For older conversations, use `/sunder history`.
 - The guild name uses a larger version of your title font and the guild tabard when there’s room. Hover over totals, class bars, locations and member actions to see what you can click.
 - The dim Party and Trade icons show as soon as their tabs appear. Whispers, Trade and shared chat controls give clearer feedback without changing text size.
 - Tabs tighten their side padding before moving to the three-dot menu. Its number counts hidden tabs, even when only one is hidden. Open the menu for each room’s unread count.
@@ -10,8 +14,8 @@
 
 ## Trade
 
-- If WoW leaves the channel ID at zero, Sunder checks the channel record to recognize regional Trade channels such as **Trade - English 44**. With normal settings, accepted posts move out of General while Trade is open. Closing Trade returns new posts to General.
-- When you’re reading another room, an open Trade tab pulses gold for new offers and changed terms. Identical reposts and chatter stay quiet. The star for watched items is separate.
+- Open `/sunder trade` to move accepted posts out of General. Sunder now checks the channel record when WoW reports a zero channel ID for regional Trade, such as **Trade - English 44**. Unverified posts stay in General. Close Trade to see new posts in General again.
+- While you’re reading another room, the Trade tab and its unread count pulse gold for new offers and changed terms. A price change counts. Identical reposts, chatter and your own ads stay quiet. The star for watched items is separate.
 
 # 0.10.0-alpha.7 (2026-12-24)
 

@@ -602,3 +602,19 @@ Base `162102b`, branch `codex/guild-feedback`. [Plan](docs/superpowers/plans/202
 | 0 | 1 / 10 | PASS | - | BASELINE | Combined Alpha 7 passed 7 focused groups and 49 full groups. Only case 1 held. Added probes exposed automatic popup usage, combat calls, three recall paths, excess dimming, unchanged Guild text and title size. Source review found missing feedback on other room controls. Try fixes at the shared owners and verify the actual rendered states. |
 | 1 | 8 / 10 | PASS | REJECT | REVERTED | Text and receiver length failed to distinguish a repeated new message from a replay chunk. Cases 5 and 6 failed independent review despite 23 focused groups, 49 full and 54 simulator tests passing. A repeated first line could lose 12 old lines, mixed slots could contribute data after clearing, and an empty subscription could lose a verified arrival on logout. Kept the rejected evidence privately. Retry with capture-time ownership and an explicit boundary for new rows. |
 | 2 | 10 / 10 | PASS | PASS | KEPT | Verify ownership on arrival and separate new messages from surviving replay. Retained 32 lines across a full replacement and 21 across a same-second repeat, including after a notice on logout. Mixed slots contributed zero. Rechecked 23 focused groups, 49 full, 54 simulator tests, restored text and the two styles including the one-hidden-tab picker. All six scenarios matched the no-addon control. Independent history, visual and whole-change reviews passed. Verified both ZIPs, backup and all 287 files on Forever. |
+
+## 2026-12-25 · Release the combined Forever Alpha 8
+
+Base `e277edb`, branch `codex/release-alpha-8`. Apply the [release plan](docs/superpowers/plans/2026-12-25-alpha-8.md). Score one point for each verified condition on the same tree. No timing points.
+
+1. Include the latest Guild, Trade and shared chat fixes and every earlier branch tip. Preserve the gameplay files and settings schema.
+2. Match both TOCs and the newest news entry to the unused Alpha 8 version. Keep previous versions accessible.
+3. Update current guides, changelog and context together. Verify links and read the new history entry in both visual styles.
+4. Match both packages to source, project 1798860, Alpha and Forever 1.60.1. Keep the data-only loader exclusive to manual upgrades.
+
+Require the full regression suite, named simulator cases, six smoke comparisons, visual review and independent approval before tagging. Verify both push checks, draft rehearsal and installed files before upload. Record the distribution checks separately in [release history](docs/RELEASING.md#upload-history).
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 4 | PASS | - | BASELINE | Every existing branch tip is represented by the installed Guild feedback build. All 17 focused and 49 full groups passed. Both the last tag and draft are Alpha 7. The Alpha 8 preparation correctly refused the old TOC. Prepare current notes, metadata and packages together. |
+| 1 | 4 / 4 | PASS | PASS | KEPT | Preserved the reviewed runtime and all previous news. Both TOCs, news and documentation agree. The entry test failed on Alpha 7 and passed on Alpha 8. Passed 17 focused and 49 full groups, 54 named cases, six baseline comparisons, eight packaged views and both ZIP inventories. Independent visual and whole-change reviews passed. See the release history for distribution results. |
