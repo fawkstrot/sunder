@@ -487,7 +487,7 @@ test("Party dims while solo and recovers the active mark when grouped", function
     assert(ok, failure)
 end)
 
-test("Trade still closes from its floating header and General's room menu", function()
+test("Trade keeps Minimize at the edge and Close in the floating and mounted menus", function()
     local trade = core:GetModule("TradeChat")
     local width, saved = ui.container:GetWidth(), core.db.char.tradeChat
     core.db.char.tradeChat = {}
@@ -495,9 +495,24 @@ test("Trade still closes from its floating header and General's room menu", func
         resize(900)
         assertTrue(trade:Open())
         local room = trade.room
-        local close = assert(room.hubActionButtons.Close)
-        assert(close:IsVisible() and close:IsEnabled(), "Trade lost its Close action")
-        close:Click()
+        local buttons = room.hubActionButtons
+        local arrow = buttons.CollapseTop:IsVisible() and buttons.CollapseTop or buttons.CollapseBottom
+        assert(not buttons.Close:IsVisible() and buttons.Minimize:IsVisible() and arrow:IsVisible())
+        assert(buttons.Minimize:GetLeft() > arrow:GetRight() and arrow:GetLeft() > buttons.Windows:GetRight())
+        local fonts, close = core:GetModule("Fonts")
+        local original = fonts.CreateContextMenu
+        function fonts:CreateContextMenu(owner, build)
+            local menu = {CreateTitle=function() end, CreateDivider=function() end}
+            function menu:CreateButton(name, callback)
+                if name == "Close window" then close = callback end
+                return self
+            end
+            build(owner, menu)
+        end
+        local opened, err = pcall(room.WorkspaceMenu, room, buttons.Windows)
+        fonts.CreateContextMenu = original
+        assert(opened, err)
+        assert(close, "Trade lost its menu Close action")()
         assertFalse(trade:IsTradeOpen())
         assertTrue(trade:Open())
         room.hubActionButtons.Minimize:Click()

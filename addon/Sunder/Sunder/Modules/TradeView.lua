@@ -614,7 +614,7 @@ local function detailLink(row,link,text)
   if link:sub(1,10)=="sunderweb:" then
     local url=Core:GetModule("TextProcessing"):WebAddressFromLink(link,text)
     if url and row.pitch:GetText():find("|H"..link.."|h"..url.."|h",1,true) then return url,true end
-  elseif link:match("^item:") or link:match("^spell:") or link:match("^enchant:") then
+  elseif link:match("^item:") or link:match("^spell:") or link:match("^enchant:") or link:match("^trade:") then
     -- Require a complete, unescaped link from this validated post.
     for payload,title in row.post.display:gsub("||",""):gmatch("|H([^|]+)|h(%[[^|]+%])|h") do
       local markup="|H"..payload.."|h"..title.."|h"

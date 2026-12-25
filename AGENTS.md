@@ -29,10 +29,10 @@ Never make normal changes in the installed WoW addon directory or the former Cod
 1. Read this file and the relevant modules. Check Git status and preserve unrelated edits.
 2. Make the smallest complete change in `addon/Sunder/`. Preserve the feature registry and shared settings schema.
 3. Run `.venv/Scripts/python.exe tools/sunder.py test` (Windows), or `.venv/bin/python tools/sunder.py test` elsewhere. Use `test --list` and `test --focus` while iterating. See [the test map](docs/TESTING.md) for nested cases. `check` is a quick manifest/Lua/asset check.
-4. Use `.venv/Scripts/python.exe tools/sunder.py deploy --dry-run` to inspect the target, then `deploy` to install. The dry run checks source and destination. Keep source files stable while tests run. Actual deployment reruns the entire suite, compares source snapshots before and after testing, backs up both affected addon folders, installs the initial snapshot, verifies hashes and never edits SavedVariables.
-5. Later Lua changes use `/reload`; new addon folder discovery requires restarting the client. Do not interrupt active gameplay. Distinguish automated checks from actual in-game observation.
+4. Unless the user limits scope, [local addon delivery](docs/DEVELOPMENT.md#local-addon-delivery) is authorized by default. Fast-forward clean local `master` only to the reviewed combined commit. Stop on divergence or unrelated changes. Packaging a handoff includes installing it on WoW Forever. Run `package`, `deploy --dry-run` and backed-up `deploy` from that commit.
+5. Verify installed files against the ZIPs and record the commit and backup before asking the user to `/reload` or check in game. New addon folder discovery requires restarting the client. Leave game input to the user.
 6. Every implementation task must update `docs/CONTEXT.md`, relevant product/development documentation, and workflow validation results. Compare the changed behavior against current docs, command references and the Unreleased changelog, and correct stale guidance during the same task. Record automated checks, installed deployment status, and pending in-game observations separately. Keep this durable requirement in AGENTS.md.
-7. Run `package` to create the clean distribution ZIP and manual-upgrade ZIP. Read `docs/RELEASING.md` before publishing. No remote project IDs or URLs should be invented.
+7. Push, tagging and publication require separate authorization. Read `docs/RELEASING.md` before publishing. No remote project IDs or URLs should be invented.
 
 Use task branches when appropriate. Do not discard user edits or commit/publish unrelated changes. Ask when an actual product decision is missing; do not ask repeatedly for already-authorized local edits and testing.
 

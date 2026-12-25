@@ -1064,14 +1064,20 @@ for _,host in ipairs({W,G.room})do
    end
  end
  assert(primary==(host==W and 4 or 5),"excess primary room actions "..primary)
- local edgeX=actions.CollapseTop.points.RIGHT.x
- assert(edgeX>actions.Minimize.points.RIGHT.x and actions.Minimize.points.RIGHT.x>actions.Windows.points.RIGHT.x)
+ local edgeX=actions.Minimize.points.RIGHT.x
+ local function checkPair(arrow)
+   assert(actions.Minimize:IsShown() and actions.Minimize.points.RIGHT.x==edgeX and arrow:IsShown()
+     and edgeX-arrow.points.RIGHT.x==wm:HeaderButtonSize()+wm:HeaderButtonGap()
+     and arrow.points.RIGHT.x>actions.Windows.points.RIGHT.x,"expected collapse immediately left of Minimize")
+ end
+ checkPair(actions.CollapseTop)
  assert(wm:SetWindowLocked(host,true))
- assert(not actions.Close:IsShown() and lock:IsShown() and lock.actionSelected and lock.points.RIGHT.x==edgeX and actions.Minimize:IsShown())
+ assert(not actions.Close:IsShown() and lock:IsShown() and lock.actionSelected and lock.points.RIGHT.x<actions.CollapseTop.points.RIGHT.x)
+ checkPair(actions.CollapseTop)
  host:LayoutHeaderStrip()
  assert(not actions.Close:IsShown() and lock:IsShown())
  lock:GetScript("OnClick")(lock)
- assert(not actions.Close:IsShown() and actions.CollapseTop.points.RIGHT.x==edgeX and not lock:IsShown())
+ assert(not actions.Close:IsShown() and actions.Minimize.points.RIGHT.x==edgeX and not lock:IsShown())
  assert(actions.Maximize.windowTooltip=="Maximize window")
  local width,height=host.hub:GetWidth(),host.hub:GetHeight()
  wm:ToggleMaximized(host)
@@ -1082,6 +1088,7 @@ for _,host in ipairs({W,G.room})do
  assert(host.hubContent:IsShown(),"collapse blinked body off before its fade")
  if host.finishCollapse then host.finishCollapse()end
  assert(not actions.CollapseTop:IsShown() and actions.CollapseBottom:IsShown() and actions.CollapseBottom.windowTooltip=="Restore window" and actions.CollapseBottom.actionKey=="collapse-up")
+ checkPair(actions.CollapseBottom)
  host:SetMinimized(false,true)
 end
 do

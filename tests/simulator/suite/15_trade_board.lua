@@ -74,9 +74,19 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
         assertEquals(1, trade.unread, "A repeat or reply generated another alert")
         assertTrue(send(119, 2, 7, "WTB " .. bar .. " 14g", nil, channel))
         assertEquals(2, trade.unread)
+        local services = "Trade (Services) - English 44"
+        local recipe = "LFW |cffffd000|Htrade:Player-3-00000104:7411:333|h[Enchanting]|h|r"
+        local request = "WTB |cff71d5ff|Hspell:20017:0|h[Enchant Shield]|h|r"
+        assertTrue(send(122, 42, 4, "WTB " .. bar, nil, services))
+        assertFalse(send(123, 1, 4, offer, nil, services), "A local slot or label diverted another channel")
+        assertTrue(send(124, 2, 2, recipe, nil, channel))
+        assertTrue(send(125, 2, 2, request, nil, channel))
+        assertTrue(send(126, 2, 2, request, nil, channel))
+        assertEquals(5, trade.unread, "Trade and Services should move once per distinct offer")
         assertTrue(core.Components.WindowManager:SelectRoomTab(trade.room))
         assertEquals(0, trade.unread, "Reading Trade kept its unread count")
         trade:CloseRoom()
+        assertFalse(send(127, 42, 4, offer, nil, services))
         assertFalse(send(114, 2, 2, sale, nil, channel))
         assertFalse(send(106, 2, 7))
     end)

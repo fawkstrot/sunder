@@ -16,6 +16,7 @@ Start each request with the user's outcome and current authorization. Retain ear
 | Question, status, investigation or review only | Inspect relevant evidence, check the answer against the request and respond. Keep the checkout read-only. No log, commit or installation. |
 | Plan or design only | Use Superpowers brainstorming and writing-plans as appropriate. Research the design below. Give the requested proposal and wait when approval is requested. Save files only if authorized. |
 | Make a change, including docs, tests or skills | Read and follow the [implementation loop](references/iteration.md) before editing. Continue an existing run when the objective is unchanged. |
+| Package or hand off an addon build | Follow [local addon delivery](../../../docs/DEVELOPMENT.md#local-addon-delivery) through verified installation unless the user limits scope. |
 | Clarification during work | Apply it to the active objective. Recheck affected assumptions and evidence. A side question need not restart the run. |
 
 **Questions are interactive.** Resolve what the repo and conversation already answer. For a real product choice, missing authority or blocker, use `request_user_input_async` or the host's interactive equivalent with exactly one question. Explain what changes, recommend a choice when useful and allow a custom answer. Wait for the answer before dependent work. Continue independent checks. If no prompt tool exists, ask only that one question in its own conversational turn. Never send a list, repeat a settled decision or request routine iteration approval.

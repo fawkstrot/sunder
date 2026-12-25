@@ -47,6 +47,21 @@ do
     assert(not b:Observe("Rin","a",bad,4),bad)
   end
 end
+do
+  local b=new()
+  for _,payload in ipairs({"trade:Player-1234-00000001:7411:333","trade:7411:290:300:ABCDEF1234:aQ+/3",
+      "spell:20017:0","enchant:20017:0","enchant:20017"}) do
+    local msg="LFW |cffffd000|H"..payload.."|h[Enchanting]|h|r"
+    local _,post,kind=b:Observe("Sera Vale","a",msg,2)
+    assert(post and post.raw==msg and post.tags.service and #post.items==0 and kind~="repeat",payload)
+  end
+  local _,changed,kind=b:Observe("Sera Vale","a","LFW |Htrade:7411:290:300:ABCDEF1234:AQ+/3|h[Enchanting]|h",2)
+  assert(changed and kind=="distinct","case-sensitive recipes were combined")
+  for _,payload in ipairs({"trade:0","trade:Player-wrong:7411:333","trade:1:2:3:4:@","spell:123:bad","enchant:123:-3",
+      "trade:Player-1234-00000001:0:333","trade:7411:400:300:ABC:xxx"}) do
+    assert(not b:Observe("Sera Vale","a","LFW |H"..payload.."|h[Bad]|h",2),payload)
+  end
+end
 -- A changed invite or web path must survive even if ordinary text folds to
 -- the same words. Use the same escape boundaries as the detail view.
 for _,offer in ipairs({

@@ -364,6 +364,14 @@ wm:SelectRoomTab(h)
 wm:PopOutRoomTab(h)
 assert(h.hub:IsShown() and not h.tabMinimized and h.hubMark.roomGlyph=="trade")
 assert(h.hub.chatOpacityState.id=="trade")
+local function checkTradeHeader()
+ local a=h.hubActionButtons
+ local arrow=a.CollapseTop:IsShown() and a.CollapseTop or a.CollapseBottom
+ assert(not a.Close:IsShown() and a.Minimize:IsShown() and arrow:IsShown(),"Trade must have collapse and minimize without X")
+ assert(a.Minimize.points.RIGHT.x-arrow.points.RIGHT.x==wm:HeaderButtonSize()+wm:HeaderButtonGap() and
+   arrow.points.RIGHT.x>a.Windows.points.RIGHT.x,"wrong Trade header order")
+end
+checkTradeHeader()
 local function leaveCombat()
  combat=false
  wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents,"PLAYER_REGEN_ENABLED")
@@ -377,6 +385,7 @@ do
  local width,height=h.hub:GetWidth(),h.hub:GetHeight()
  T:GetBoard():Observe("Ella Lake","a","WTS ore 10g",GetTime())
  h.hub:SetSize(280,160);h:LayoutHub()
+ checkTradeHeader()
  local v=T.tradeView
  assert(v.scroll:GetHeight()>=v.rowHeight and v.rows[1].seller.name=="Ella Lake")
  combat=true

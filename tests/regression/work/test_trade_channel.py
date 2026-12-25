@@ -296,8 +296,8 @@ do
  assert(not regional(112,0,2) and not regional(113,1,9) and not regional(114,secret,9))
  info.channelType=3
  assert(not regional(115,0,9),"private channel")
- info.channelType,info.zoneChannelID=1,42
- assert(not regional(116,0,9) and not regional(117,42,9),"other zone channel")
+ info.channelType,info.zoneChannelID=1,26
+ assert(not regional(116,0,9) and not regional(117,26,9),"other zone channel")
  info.zoneChannelID,info.name=2,"Trade - English 45"
  assert(not regional(118,0,9),"stale channel name")
  info.name=secret
@@ -323,9 +323,53 @@ do
  C_ChatInfo.GetChannelInfoFromIdentifier=lookup
  C_ChatInfo.IsChatLineCensored=nil
  assert(not regional(109,2,2) and row.post.count==7 and count("errors")==errors+2)
+ C_ChatInfo.IsChatLineCensored=censor
  T:ResetTradeChannel()
  assert(#seen==0)
  T.room=nil
+end
+-- Regional channels carry a different zone ID from their local slot.
+do
+ T:ResetTradeChannel()
+ T.room={tabMinimized=true}
+ local lookup=C_ChatInfo.GetChannelInfoFromIdentifier
+ local trade,service="Trade - English 44","Trade (Services) - English 44"
+ local info={localID=4,name=service,zoneChannelID=42,channelType=1}
+ C_ChatInfo.GetChannelInfoFromIdentifier=function(key)
+  if key==tostring(info.localID) then return info end
+  if key=="2" then return {localID=2,name=trade,zoneChannelID=2,channelType=1} end
+ end
+ local function post(line,zone,slot,channel,msg,frame)
+  return filter(frame or ChatFrame1,"CHAT_MSG_CHANNEL",msg or "WTB supplies","Sera Lake","Common",
+   slot..". "..channel,"","",zone,slot,channel,1,line,"Player-8-00ABC123",0,false)
+ end
+ assert(post(200,42,4,service),"Services in local slot 4 was left in General")
+ assert(post(201,42,8,service) and post(202,0,4,service),"Services missing after reorder or on zone-zero receipt")
+ assert(not post(203,1,4,service) and not post(204,0,4,"Trade (Services) - English 45"))
+ assert(not post(205,42,4,service,nil,other),"another chat tab was filtered")
+ info.channelType=0;assert(not post(206,0,4,service));info.channelType=1
+ info.name="Trade (Services)"
+ assert(not post(207,0,4,service),"unverified regional label")
+ C_ChatInfo.IsChannelRegional=function(id)return id==4 or id==9 end
+ assert(post(208,0,4,service),"verified regional Services suffix")
+ info.localID,info.name,info.zoneChannelID=9,"Trade",2
+ local job="LFW |cffffd000|Htrade:Player-8-00ABC123:7411:333|h[Enchanting]|h|r"
+ assert(post(209,0,9,trade,job),"verified regional Trade with profession")
+ assert(post(210,2,9,trade,job) and post(211,2,9,trade,"WTB |cff71d5ff|Hspell:20017:0|h[Enchant Shield]|h|r"))
+ local rows=T:GetBoard():Rows("enchanting","all",nil,now)
+ assert(#rows==1 and rows[1].post.count==2 and rows[1].post.raw==job)
+ assert(not post(212,0,9,"Traders - English 44") and not post(213,0,9,"Trade (Services) - English 44"))
+ info.localID,info.name,info.zoneChannelID=4,service,42
+ GetChannelList=function()return 2,trade,true,4,service,false end
+ C_ChatInfo.IsRegionalServiceAvailable=function()return true end
+ assert(T:TradeChannelStatus()=="joined","an unavailable first channel hid a joined channel")
+ C_ChatInfo.IsChannelRegional=nil
+ cfg.moveToTrade=false;assert(not post(214,42,4,service));cfg.moveToTrade=true
+ T.room={hub={IsShown=function()return false end}}
+ assert(not post(215,42,4,service) and not post(216,2,9,trade,job),"closed Trade changed General")
+ T.room=nil
+ C_ChatInfo.GetChannelInfoFromIdentifier=lookup
+ T:ResetTradeChannel()
 end
 GetChannelList=function()return 2,"General",false end
 dispatch(nil,"CHANNEL_UI_UPDATE")

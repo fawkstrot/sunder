@@ -1731,7 +1731,7 @@ end
 
 -- Secondary commands are also the adapters for menu activation. A utility
 -- shell without a window menu keeps its own visible buttons.
-local secondaryActions={Favorite=true,Pin=true,Settings=true,Maximize=true,Info=true,Archive=true,Reply=true,Detach=true}
+local secondaryActions={Close=true,Favorite=true,Pin=true,Settings=true,Maximize=true,Info=true,Archive=true,Reply=true,Detach=true}
 local function primary(host,id,button)
   if id=="Minimize" and host.previewActive then return false end
   if id=="Close" and not Manager:CanCloseWindow(host) then return false end
@@ -1778,8 +1778,8 @@ end
 
 -- Rightmost first. Fold less frequent commands into the menu before
 -- sacrificing text, pointer targets or the native tab's drag region.
-local headerOrder={"Close","Lock","Dock","PopOut","CollapseTop","CollapseBottom","Minimize","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
-local foldOrder={"Search","Roster","Dock","Minimize","CollapseTop","CollapseBottom","Close"}
+local headerOrder={"Close","Dock","PopOut","Minimize","CollapseTop","CollapseBottom","Lock","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
+local foldOrder={"Search","Roster","Dock","CollapseTop","CollapseBottom","Minimize"}
 function Manager:LayoutHeaderActions(host,parent,right,reserved)
   self:RefreshRoomActions(host)
   local size,gap=self:HeaderButtonSize(),self:HeaderButtonGap()
@@ -2038,11 +2038,16 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
     end
     if not sample then add(L("Minimize to General"),"Minimize",nil,layout) end
   end
-  for _,id in ipairs({"Search","Roster","Dock","Close"}) do
+  for _,id in ipairs({"Search","Roster","Dock"}) do
     local button=actions[id]
-    if button and button.headerFolded and primary(host,id,button) and (id~="Close" or host.nativeHeader or host.previewActive) then
-      add(button.windowTooltip,id)
-    end
+    if button and button.headerFolded and primary(host,id,button) then add(button.windowTooltip,id) end
+  end
+  -- Live rooms add their own guarded Close command. Native tabs and
+  -- sample Whispers have no such adapter, so keep theirs in this menu.
+  local close=actions.Close
+  if close and (host.nativeHeader or host.previewActive) and self:CanCloseWindow(host)
+    and (not close.windowAvailable or close.windowAvailable()) then
+    add(close.windowTooltip,"Close")
   end
   if host.previewActive then add(L("Whispers settings"),"Settings") end
   if not host.nativeHeader and menu.CreateDivider then menu:CreateDivider() end

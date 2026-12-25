@@ -371,6 +371,18 @@ activate(corrected,"sunderweb:discord.gg/Example","discord.gg/Example","LeftButt
 assert(not copied,"previous destination remained active on the corrected post")
 activate(corrected,"sunderweb:discord.gg/ExAmple","discord.gg/ExAmple","LeftButton")
 assert(copied=="discord.gg/ExAmple")
+do
+ local skill="trade:Player-3-00000104:7411:333"
+ send(name,"LFW |cffffd000|H"..skill.."|h[Enchanting]|h|r")
+ drain()
+ local skillRow=assert(v.posts[5])
+ opened=nil
+ activate(skillRow,skill,"[Another trade]","LeftButton")
+ activate(skillRow,"trade:Player-3-00000105:7411:333","[Enchanting]","LeftButton")
+ assert(not opened,"unrelated profession link dispatched")
+ activate(skillRow,skill,"[Enchanting]","LeftButton")
+ assert(opened==skill,"the profession link should reach the native handler")
+end
 combat=true;click(v.whisper);assert(not contact)
 combat=false;click(v.whisper);assert(contact==name)
 click(v.back)

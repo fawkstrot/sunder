@@ -58,9 +58,18 @@ Use the virtual environment's interpreter for the `python` examples below. On ma
 2. Edit production code under `addon/Sunder/`, with focused regressions under `tests/`.
    Compare the changed entry points, defaults, persistence and visible behavior with the relevant product guides, README commands, and the Unreleased changelog. Correct stale current guidance in the same change. Preserve dated results as historical evidence and update CONTEXT with test, deployment and live-observation status separately.
 3. Use `python tools/sunder.py test --list` and `test --focus settings094 entry_points` for quick iteration. Run `python tools/sunder.py test` for the full suite. It checks all shipping Lua under Lua 5.1, manifest/XML resources, assets and the behavior suites. [Testing Sunder](TESTING.md) maps nested scenarios to the corresponding entry points. The runner supplies `SUNDER_ADDON_ROOT` and isolates historical fixture paths under `tests/regression/`.
-4. Run `python tools/sunder.py deploy --dry-run` to verify source and destination. Installation runs the full suite again and rejects any difference between the installation snapshots taken before and after the run. It uses the checked bytes, backs up both existing addon folders before replacement and verifies every installed file. No test or deployment command reads or rewrites account SavedVariables.
-5. Restart WoW for the initial folder rebrand. Later Lua-only changes can use `/reload`. New textures or changed client discovery may require a restart.
-6. Observe the actual behavior in-game and record what passed. Do not confuse native-client tests with the mocked regression suite.
+4. After independent review and commit, follow the local delivery steps below.
+
+## Local addon delivery
+
+By default the coordinator keeps local `master` and WoW Forever together. Packaging an addon for handoff includes installation. Respect explicit limits such as branch-only or package-only work. This policy leaves CI, temporary test targets and standalone CLI commands unchanged.
+
+1. Identify the exact combined commit ID that passed tests and review. Inspect both checkouts, the commits since local `master` and all files under the two shipping roots, including ignored files. Require clean checkouts and only reviewed work. Stop on divergence, unrelated changes or uncertain ownership. Preserve the work and report the blocker.
+2. In the local `master` checkout, run `git merge --ff-only <reviewed-commit>` if needed. Verify `HEAD` equals that commit. Keep source stable and use this checkout for all remaining commands.
+3. Run `python tools/sunder.py package`. Compare the clean ZIP's complete paths and SHA-256 file hashes with the packager’s `snapshot()` of `addon/Sunder/` under the `Sunder/` prefix. It excludes test directories and Python caches. Require the upgrade ZIP to contain exactly those files plus the matching `ROTBOTForever/ROTBOTForever.toc` from `compat/`.
+4. Run `python tools/sunder.py deploy --dry-run` and confirm the Forever target. Run `python tools/sunder.py deploy` to rerun the suite, check snapshot stability, back up both folders and install the checked files with hash verification. SavedVariables stay untouched.
+5. Confirm the new `.local/last-deploy.json` names the expected target and backup. Compare every installed path and SHA-256 in both folders against the upgrade ZIP, including checks for missing or extra files. Recheck clean `master` and its commit ID. Record that ID, both archive hashes, backup ID and comparison outcome. Stop at any failure and report the last verified step and any mismatch.
+6. Only after verification ask the user to `/reload` and check in game. New folders require a restart and new textures may need one. Leave game input to the user and record actual observations separately.
 
 ## Shared settings and labels
 

@@ -1,5 +1,10 @@
 # Unreleased
 
+## Floating chat windows and Trade
+
+- The rightmost minus puts a floating room beside General. The arrow just to its left collapses or expands it in place. Use the window menu to close eligible rooms.
+- Trade now includes Trade (Services) and recognizes more regional channel labels, linked professions and enchants. With **Move Trade messages to the board** on, accepted posts stay out of General while the board is open, including as a tab.
+
 ## Guild Overview
 
 - Switch between **Classes**, **Levels** and **Ranks**. Choose a location to compare online headcounts there. Click a bar and a location in either order to see matching members.

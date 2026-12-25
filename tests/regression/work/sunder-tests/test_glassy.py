@@ -234,7 +234,7 @@ close.scripts.OnClick()
 local custom={GetName=function()return "ChatFrame5"end}
 testDock.tab.chatFrame=custom
 controls.fitMainActions()
-assert(source()==custom and close:IsShown() and close.windowAvailable() and close.windowEnabled())
+assert(source()==custom and not close:IsShown() and controls.dock:IsShown() and close.windowAvailable() and close.windowEnabled())
 checkWidth()
 close.scripts.OnClick()
 custom.isTemporary=true;custom.chatType="BN_WHISPER";close.scripts.OnClick()

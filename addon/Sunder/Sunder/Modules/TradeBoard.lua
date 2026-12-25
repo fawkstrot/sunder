@@ -110,10 +110,24 @@ local function validCrafter(parts,index)
   return cursor==index
 end
 
+-- Profession links use either a player GUID and two IDs or the older
+-- ranked format with a hexadecimal owner and an encoded recipe list.
+local function validProfession(fields)
+  local realm,guid,spell,skill=fields:match("^Player%-(%d+)%-(%x+):(%d+):(%d+)$")
+  if realm then
+    return #realm<=5 and #guid==8 and #spell<=10 and #skill<=10
+      and tonumber(spell)>0 and tonumber(spell)<=2147483647 and tonumber(skill)>0 and tonumber(skill)<=2147483647
+  end
+  local id,rank,cap,owner=fields:match("^(%d+):(%d+):(%d+):(%x+):[A-Za-z0-9+/]+=?=?$")
+  return id and #id<=10 and tonumber(id)>0 and tonumber(id)<=2147483647
+    and #rank<=5 and #cap<=5 and tonumber(rank)<=tonumber(cap) and tonumber(cap)>0 and #owner<=16
+end
+
 -- Keep the full original link for display. Ignore only the per-copy unique ID,
 -- viewer level and specialization in the item signature, never gems or bonuses.
 local function linkKey(payload)
   local kind,fields=payload:match("^(%a+):(.+)$")
+  if kind=="trade" and validProfession(fields) then return payload end
   if kind~="item" and kind~="spell" and kind~="enchant" then return end
   local parts,crafter={}
   for value in (fields..":"):gmatch("([^:]*):") do
@@ -127,7 +141,7 @@ local function linkKey(payload)
   local id=tonumber(parts[1])
   if not id or id<=0 or id>2147483647 then return end
   if kind~="item" then
-    if #parts==1 then return payload end
+    if #parts==1 or (#parts==2 and parts[2]=="0") then return payload end
     return
   end
   for i=8,math.min(10,#parts) do parts[i]="" end
@@ -146,7 +160,7 @@ end
 local function parse(raw)
   if type(raw)~="string" or #raw>2048 or raw:find("[%z\1-\31\127]") then return end
   local visible,signature,body,items,display={},{},{},{},{}
-  local cursor,colored=1,false
+  local cursor,colored,professions=1,false,nil
   while cursor<=#raw do
     local pipe=raw:find("|",cursor,true) or #raw+1
     local plain=raw:sub(cursor,pipe-1)
@@ -177,6 +191,11 @@ local function parse(raw)
       if colored=="item" and raw:sub(after,after+1)~="|r" then return end
       local key,id=linkKey(payload)
       if not key then return end
+      if payload:sub(1,6)=="trade:" then
+        -- Recipe encodings are case-sensitive even when the ad is not.
+        professions=professions or {}
+        professions[#professions+1]=payload
+      end
       if id then items[#items+1]={id=id,link=raw:sub(pipe,after-1),label=label} end
       display[#display+1]=raw:sub(pipe,after-1)
       visible[#visible+1]=label
@@ -188,6 +207,7 @@ local function parse(raw)
   local text=table.concat(visible)
   if colored or not text:find("[^ ]") then return end
   local key=lower(table.concat(signature)):gsub(" +"," "):gsub("^ ",""):gsub(" $","")
+  if professions then key=key.."\5"..table.concat(professions,"\5") end
   local shown=table.concat(display)
   local links=destinations(shown)
   if links then key=key.."\3"..links end

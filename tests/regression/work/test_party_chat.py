@@ -68,6 +68,9 @@ do
   MenuUtil={CreateContextMenu=function(owner,build) build(owner,menu) end}
   function fonts:CreateContextMenu(...) MenuUtil.CreateContextMenu(...) end
   h:WorkspaceMenu(h.hub)
+  local buttons=h.hubActionButtons
+  assert(not buttons.Close:IsShown() and actions["Close window"],"Party Close belongs in the menu")
+  assert(buttons.Minimize:IsShown() and buttons.Minimize.points.RIGHT.x>buttons.CollapseTop.points.RIGHT.x)
   local history=assert(actions["Show previous groups"])
   h.minimized=true
   history()
