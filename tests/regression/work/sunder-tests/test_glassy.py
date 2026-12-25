@@ -339,3 +339,230 @@ Core.GetModule,Core.Subscribe,Core.defaults=oldModule,oldSubscribe,oldDefaults
 GetCurrentKeyBoardFocus=nil
 ''')
 print(f'Lua 5.1 syntax passed for {len(files)} files; unified lock, overlays, dragging, and tab lifecycle checks passed.')
+
+# A detached chat window must keep its live native owner while only the
+# presentation is parked. Grouping never creates another native dock.
+groups = LuaRuntime(unpack_returned_tuples=True)
+groups.execute("""
+Core={Components={WindowManager={}},db={profile={tabUnreadCount=true}}}
+Constants={DOCK_HEIGHT=28}
+WM=Core.Components.WindowManager
+function InCombatLockdown() return combat end
+function WM:GetChatRoom() end
+function WM:Settings(key) return {movementLocked=locked==key} end
+function WM:CanMove(settings) return not settings.movementLocked end
+function WM:IsOpenDetachedWindow(w) return w.active and not w.chatFrame.isDocked end
+function WM:ClampNativeWindowSize(w,h) return w,h end
+function WM:NativeCombatBlocked() return false end
+function WM:IsParked(h) return h.tabGroup and h.tabGroup.active~=h end
+function WM:GroupRefresh() refreshed=true end
+function WM:ApplyNativeWindowMinimums() end
+function WM:RemoveGroupMember(h) h.tabGroup=nil end
+function WM:ForgetGroupID(id)forgotten=id end
+function WM:ScheduleGroupRestore() end
+function MakeNative(id)
+  local f={isDocked=true}
+  function f:GetName() return "ChatFrame"..id end
+  function f:GetID() return id end
+  function f:GetEffectiveScale() return 2 end
+  function f:GetWidth() return self.width or 350 end
+  function f:GetHeight() return self.height or 200 end
+  function f:SetSize(w,h) self.width,self.height=w,h end
+  function f:ClearAllPoints() self.cleared=true end
+  function f:SetPoint(anchor,parent,relative,x,y) self.x,self.y=x,y end
+  _G[f:GetName()]=f
+  return f
+end
+UIParent={GetEffectiveScale=function()return 1 end}
+ChatFrame1=MakeNative(1)
+local f=MakeNative(2)
+local tab={chatFrame=f,Text={GetText=function()return 'Combat Log' end}}
+ChatFrame2Tab=tab
+function tab:SetUnreadCount(n) self.sunderUnreadCount=n end
+function tab:Show()self.hidden=false end
+function tab:Hide()self.hidden=true end
+function tab:IsShown()return not self.hidden end
+function tab:SetShown(v)self.hidden=not v end
+local root={GetWidth=function()return 720 end,GetHeight=function()return 428 end}
+function root:ClearAllPoints()self.anchors={} end
+function root:SetPoint(point,parent,relative,x,y)
+  assert(parent==f and relative==point)
+  self.anchors[point]=y or 0
+end
+function root:IsShown()return true end
+function root:IsVisible()return true end
+local dock={tab=tab,GetParent=function()return root end}
+function tab:GetParent()return dock end
+host={nativeHeader=dock,nativeSource=function()return f end}
+dock.collapseHost=host
+local smf={chatFrame=f,detachedContainer=root,GetParent=function()return root end}
+window={active=true,chatFrame=f,tab=tab,slidingMessageFrame=smf,detachedLayout={container=root,dock=dock}}
+tab.slidingMessageFrame=smf
+ui={state={windows={ChatFrame2=window}}}
+function ui:GetChatWindow(frame) if frame==f and window.active then return window end end
+function ui:RefreshChatFrameLayout(frame) assert(frame==f) end
+function ui:RefreshDetachedLayoutSize(w,x,y) assert(w==window) end
+function WM:ForgetWindowSize() end
+function ui:ScheduleChatFrameLayout()end
+function FCF_SelectDockFrame(frame)selectedDock=frame end
+function ui:SelectMessageInput(frame)self.input=frame end
+UIManager=ui
+window.editBox={sunderParent=root,text="draft",cursor=3,shown=true}
+function window.editBox:GetText()return self.text end
+function window.editBox:SetText(t)self.text=t end
+function window.editBox:GetCursorPosition()return self.cursor end
+function window.editBox:SetCursorPosition(c)self.cursor=c end
+function window.editBox:IsShown()return self.shown end
+function window.editBox:Hide()self.shown=false end
+function ui:GetLayoutEditBox(w)return w.editBox end
+ChatFrameUtil={GetActiveWindow=function()return window.editBox end,
+  DeactivateChat=function(input)input:SetText("");input:SetCursorPosition(0)end}
+function Core:GetModule(name)
+  if name=='UIManager' then return ui end
+  if name=='Whispers' then return {records={},IsWhisper=function()return false end} end
+end
+function FCF_GetChatWindowInfo(id) return "Combat Log",nil,nil,nil,nil,nil,true end
+function FCF_UnDockFrame(frame) assert(frame==f) frame.isDocked=nil end
+function FCF_DockFrame(frame) assert(frame==f) frame.isDocked=true end
+function FCF_SetLocked() end
+""")
+ui_source = base.joinpath('Modules/UIManager.lua').read_text()
+groups.execute(ui_source[ui_source.index('local function saveDraft(input)'):
+                         ui_source.index('-- Keep the native receiver and selected dock frame intact.')])
+groups.execute(ui_source[ui_source.index('function UIManager:DockWindow('):
+                         ui_source.index('function UIManager:CreateChatWindow(')])
+groups.execute(base.joinpath('Components/NativeGroups.lua').read_text(), 'Sunder',
+               groups.table_from([groups.globals().Core, groups.globals().Constants, groups.eval('{chatWindowLabel=function(f)return _G[f:GetName().."Tab"].Text:GetText() end}')]))
+groups.execute("""
+assert(WM:GroupFrameID(ChatFrame1)=="native:ChatFrame1:0" and not WM:CanDetachGroupFrame(ChatFrame1))
+combat=true
+assert(not WM:DetachGroupFrame(ChatFrame2))
+combat=false
+locked="main"
+assert(not WM:CanDetachGroupFrame(ChatFrame2))
+locked=nil
+assert(WM:DetachGroupFrame(ChatFrame2)==host)
+assert(WM:NativeGroupHosts()[1]==host and WM:NativeGroupID(host))
+assert(WM:NativeGroupInfo(host).label=="Combat Log")
+assert(WM:PlaceGroupFrame(host,{left=80,top=600,width=720,height=428}))
+assert(ChatFrame2.x==40 and ChatFrame2.y==286 and ChatFrame2.width==360 and ChatFrame2.height==200)
+local anchors=window.detachedLayout.container.anchors
+assert(anchors.TOPLEFT==28 and anchors.BOTTOMRIGHT==0,"detached shell still anchored to its former dock")
+host.tabGroup={active={}}
+local owner={host=host,SetID=function(self,id)self.id=id end}
+function FCF_Tab_OnClick(button,mouse)menuOwner=button;menuMouse=mouse end
+WM:ClickNativeGroupTab(host,owner,"RightButton")
+assert(menuOwner==owner and menuOwner.id==2 and menuMouse=="RightButton")
+menuOwner=nil
+combat=true
+WM:ClickNativeGroupTab(host,owner,"RightButton")
+assert(not menuOwner,"combat forwarded a native movable menu")
+combat=false
+WM:SetNativeGroupTabs(host,true)
+assert(window.tab.hidden)
+WM:ParkGroupFrame(host,true)
+assert(not window.editBox.shown and window.editBox.text=="draft" and window.editBox.cursor==3 and not ui.input)
+host.tabGroup.active=host
+WM:ParkGroupFrame(host,false)
+assert(not ui.input)
+WM:ReadGroupFrame(host)
+assert(ui.input==ChatFrame2)
+host.tabGroup=nil
+WM:SetNativeGroupTabs(host,false)
+assert(not window.tab.hidden)
+window.tab.chatFrame=ChatFrame1
+assert(not WM:NativeGroupValid(host) and not WM:DockGroupFrame(host))
+window.tab.chatFrame=ChatFrame2
+assert(WM:DockGroupFrame(host) and ChatFrame2.isDocked)
+assert(not selectedDock,"returning a group selected a background tab")
+assert(not WM:NativeGroupValid(host))
+""")
+
+# A native tab can start life parked before it ever draws grouped controls.
+groups.execute("ChatTabMixin={}")
+groups.execute(tab_source[tab_source.index('function ChatTabMixin:AddUnreadMessage()'):
+                          tab_source.index('function ChatTabMixin:UpdateVisualState()')])
+groups.execute("""
+local tab=window.tab
+tab.AddUnreadMessage=ChatTabMixin.AddUnreadMessage
+tab.IsSelected=ChatTabMixin.IsSelected
+ChatFrame2.isDocked=false
+SELECTED_CHAT_FRAME=ChatFrame2
+host.tabGroup={active={}}
+WM:ParkGroupFrame(host,true)
+tab:AddUnreadMessage()
+assert(tab.sunderUnreadCount==1,"parked native tab lost unread")
+host.tabGroup.active=host
+WM:ParkGroupFrame(host,false)
+WM:ReadGroupFrame(host)
+tab:AddUnreadMessage()
+assert(tab.sunderUnreadCount==0,"visible native tab accrued unread")
+host.tabGroup=nil
+ChatFrame3,ChatFrame3Tab=MakeNative(3),tab
+ChatFrame3.isDocked=false
+function host.nativeSource()return ChatFrame3 end
+window.chatFrame,tab.chatFrame,window.slidingMessageFrame.chatFrame=ChatFrame3,ChatFrame3,ChatFrame3
+function ui:GetChatWindow(f)if f==ChatFrame3 then return window end end
+local old=assert(WM:NativeGroupID(host))
+Core.db.char={}
+WM:CloseNativeGroupFrame(window.chatFrame)
+assert(forgotten==old and assert(WM:NativeGroupID(host))~=old,"reused native slot kept stale saved identity")
+""")
+
+# Forever's IM OnHide runs synchronously when a presentation ancestor is
+# hidden. The active native editor must already have yielded by then.
+groups.execute(ui_source[ui_source.index('function UIManager:ReleaseMessageInput('):
+                         ui_source.index('function UIManager:DockWindow(')])
+group_source = base.joinpath('Components/WindowGroups.lua').read_text()
+groups.execute('Manager=WM\n' + group_source[group_source.index('local function park(host,'):
+                                          group_source.index('local function expand(host)')] + '\nparkWindow=park')
+groups.execute("""
+local input,root=window.editBox,window.detachedLayout.container
+local active
+function WM:GroupRoot(h)return h.nativeHeader:GetParent() end
+WM.groupParking={}
+function root:GetParent()return self.parent or UIParent end
+function input:HasFocus()return active==self end
+function ChatFrameUtil.GetActiveWindow()return active end
+function ChatFrameUtil.DeactivateChat(editor)
+  active=nil
+  editor:SetText("")
+  editor:SetCursorPosition(0)
+end
+local function nativeOnHide()
+  if active==input then ChatFrameUtil.DeactivateChat(input) end
+end
+function root:SetParent(parent)
+  self.parent=parent
+  if parent==WM.groupParking then nativeOnHide() end
+end
+function FCF_DockFrame(frame)
+  nativeOnHide()
+  frame.isDocked=true
+end
+function ui:RefreshChatFrameLayout(frame) assert(frame==ChatFrame3) end
+local function startIM(text)
+  active,input.shown,input.text,input.cursor=input,true,text,2
+  ui.inputFrame=window.chatFrame
+end
+startIM("parked draft")
+host.tabGroup={active={}}
+parkWindow(host,true)
+assert(input.text=="parked draft" and input.cursor==2 and not active,"native OnHide cleared the parked IM draft")
+host.tabGroup.active=host
+parkWindow(host,false)
+startIM("returned draft")
+assert(WM:DockGroupFrame(host))
+assert(input.text=="returned draft" and input.cursor==2 and not active,"native OnHide cleared the redocked IM draft")
+assert(not ui.inputFrame and not selectedDock,"passive docking retained invisible input ownership")
+
+-- A room can own the active reply from a different native editor.
+local room={selected=ChatFrame3,hub=root}
+function WM:GroupRoot(h)return h.hub end
+function ui:GetLayoutEditBox(w)return w.replyEditBox or w.editBox end
+window.replyEditBox,window.editBox=input,{text="unrelated"}
+startIM("room draft")
+parkWindow(room,true)
+assert(input.text=="room draft" and input.cursor==2 and not active,"native OnHide cleared the room draft")
+assert(not ui.inputFrame and window.editBox.text=="unrelated","parking a room changed an unrelated draft")
+""")

@@ -105,9 +105,11 @@ local function enterPreview(host)
   -- Geometry changes, including a lock or maximize, belong to the sample.
   if not host.previewActive then
     -- Previews temporarily borrow the floating shell, never General's anchors.
+    local grouped=host.tabGroup~=nil
+    if grouped then WM:SuspendGroupMember(host) end
     if host.tabMinimized then WM:RemoveMinimizedTab(host) end
     local cfg=host:HubSettings()
-    local geometry={settings={},maximized=host.maximized}
+    local geometry={settings={},maximized=host.maximized,suspended=grouped and not host.tabGroup}
     for key,value in pairs(cfg) do geometry.settings[key]=value end
     host.previewGeometry=geometry
     host.previewActive=true
@@ -235,6 +237,7 @@ local function stopOnePreview(self)
   self:UpdateBadges()
   self:ApplyHubAppearance()
   self:PreviewSettingsChanged()
+  return geometry and geometry.suspended
 end
 
 function W:EnsurePreviewTabVisible(index)
@@ -572,6 +575,7 @@ end
 function W:StopPreview()
   local simulation = self == W and W.previewSimulation
   local resume = self.previewActive or simulation
+  local restoreGroup
   if self == W then
     W.previewSimulation = nil
     if W.simulationStatus then W.simulationStatus:Hide() end
@@ -581,7 +585,7 @@ function W:StopPreview()
     for _, host in pairs(W.workspaces or {}) do
       if host ~= W and host.previewActive then
         if not host.transientSettings then resume = true end
-        stopOnePreview(host)
+        restoreGroup=stopOnePreview(host) or restoreGroup
       end
     end
     for _, host in ipairs(W.previewDetachedHosts or {}) do
@@ -593,7 +597,7 @@ function W:StopPreview()
     W.previewSamples = nil
     W.clearingPreviews = nil
   end
-  stopOnePreview(self)
+  restoreGroup=stopOnePreview(self) or restoreGroup
   if simulation then
     W.startingSimulation=true
     for id, host in pairs(W.workspaces or {}) do
@@ -611,6 +615,10 @@ function W:StopPreview()
     W.startingSimulation=nil
   end
   if resume and not W.clearingPreviews then
+    -- A real whisper may be ending the preview. Restore its recipient's
+    -- visibility before the incoming line tests whether it was read.
+    if restoreGroup and not InCombatLockdown() then WM:RestoreWindowGroups()
+    else WM:ScheduleGroupRestore() end
     WM:WindowAvailabilityChanged()
   end
 end

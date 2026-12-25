@@ -56,7 +56,8 @@ local function temporaryRoom(host)
 end
 
 local function unavailableRoom(host)
-  return temporaryRoom(host) or Core.Components.WindowManager:UsesMainGeometry(host)
+  local manager=Core.Components.WindowManager
+  return temporaryRoom(host) or manager:UsesMainGeometry(host) or (host.tabGroup and manager:IsParked(host))
 end
 
 local function maximized(frame)
@@ -101,15 +102,28 @@ local function setRoomSize(host,width,height)
   host:LayoutHub()
 end
 
-function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize,getOwner,getMatchPad)
+function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,apply,hidden,live,locked,clampSize,getOwner,getMatchPad,getNativeHost)
   local api=_G.EllesmereUI
+  local manager=Core.Components.WindowManager
+  local function groupedHost()
+    local host=getNativeHost and getNativeHost() or frame.sunderWindowHost
+    return host and host.tabGroup and host
+  end
   local destination=self.EditOptions and self:EditOptions(key,section,frame)
   local existing=self.editElements[key]
   -- Preserve the original geometry through refreshes, but never across owners.
   local snapshots=self.editSession and self.editSession.snapshots
+  local host=groupedHost()
   local sizeNote=maximized(frame) and "Restore this window before editing its layout."
-    or (locked and locked()) and "Unlock this window before editing its layout."
-  if snapshots and not sizeNote then
+    or (host and not manager:CanGroup(host,true) or locked and locked()) and "Unlock this window before editing its layout."
+  if snapshots and host then
+    -- Selection may change before Discard. Capture the shared outer bounds
+    -- once, independently of which member currently owns the mover.
+    local groups=self.editSession.groups
+    if not groups[host.tabGroup] then
+      groups[host.tabGroup]={profile=Core.db.profile,rect=copy(host.tabGroup.rect)}
+    end
+  elseif snapshots and not sizeNote then
     local owner=getOwner and getOwner() or frame
     if not snapshots[key] or snapshots[key].owner~=owner or snapshots[key].profile~=Core.db.profile then
       local width,height=editSize(frame)
@@ -122,10 +136,11 @@ function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,a
     existing.element.elementOptions=destination
     return
   end
-  local manager=Core.Components.WindowManager
   clampSize=clampSize or function(w,h)return manager:ClampWindowSize(w,h,frame.sunderWindowHost)end
   local function canEdit(axis)
     if notifying[frame] or InCombatLockdown() or (hidden and hidden()) or maximized(frame) or (locked and locked()) then return false end
+    local current=groupedHost()
+    if current and (current.minimized or not manager:CanGroup(current,true)) then return false end
     return not axis or not manager.CanEditSizeAxis or manager:CanEditSizeAxis(frame,axis,true)~=false
   end
   local element={key=key,label=label,group="Sunder",order=700,ownsPosition=true,noSpecLayout=true,
@@ -150,20 +165,21 @@ function E:AddEditElement(key,label,frame,section,setWidth,setHeight,save,load,a
       place(frame,{point=point,relPoint=relPoint,x=x,y=y});save(canonical(frame));geometryChanged(frame)
     end,
     -- Ellesmere can reapply CENTER from a delayed resize even for hidden
-    -- movers. A mounted room has no screen position until it pops out.
+    -- movers. Only the active tab has an anchor, and its solo settings
+    -- describe a different rectangle from the one shared by the group.
     loadPosition=function()
-      if manager:UsesMainGeometry(frame.sunderWindowHost) then return nil end
-      return frame.sunderResizeState and position(frame) or copy(load())
+      if hidden and hidden() then return nil end
+      return (frame.sunderResizeState or groupedHost()) and position(frame) or copy(load())
     end,
     clearPosition=function()if not canEdit()then return end;place(frame,{point="CENTER",x=0,y=0});save(canonical(frame));geometryChanged(frame)end,
-    applyPosition=function()if not frame.sunderResizeState and canEdit() then apply();geometryChanged(frame)end end,
-    onLiveMove=function()if live then live()end end,
+    applyPosition=function()if not frame.sunderResizeState and not groupedHost() and canEdit() then apply();geometryChanged(frame)end end,
+    onLiveMove=function()if live and canEdit() then live()end end,
   }
   frame:SetClampedToScreen(true)
   -- A discard restores the original geometry even if a lock was toggled or
   -- the existing dimensions exceeded the screen bounds used for new edits.
   local function restore(snapshot)
-    if snapshot.profile~=Core.db.profile or element.isHidden() or maximized(frame) then return end
+    if snapshot.profile~=Core.db.profile or element.isHidden() or groupedHost() or maximized(frame) then return end
     local w,h=clampSize(snapshot.width,snapshot.height)
     local width,height=editSize(frame)
     if width~=w then setWidth(w)end
@@ -228,13 +244,22 @@ function E:RefreshEditElements()
     local frame=window.chatFrame
     if labels[frame] then
       local key="Sunder_"..frame:GetName();seen[key]=true
+      local function nativeHost(current)
+        current=current or ui:GetChatWindow(frame)
+        local layout=current and current.detachedLayout
+        return layout and layout.dock and layout.dock.collapseHost
+      end
       local function hidden()
         local current=ui:GetChatWindow(frame)
-        return not current or current.chatFrame~=frame or not self:IsDetachedEditWindow(current)
+        if not current or current.chatFrame~=frame or not self:IsDetachedEditWindow(current) then return true end
+        local host=nativeHost(current)
+        return host and host.tabGroup and manager:IsParked(host) or false
       end
       local function save(p)
         if hidden() then return end
         place(frame,p)
+        local host=nativeHost()
+        if host and host.tabGroup then manager:GroupGeometryChanged(host);return end
         -- A native slot can outlive the conversation that registered its mover.
         local record=W.records and W.records[frame]
         if record then record.saved=record.saved or {};record.saved.point=p.point;record.saved.x=p.x;record.saved.y=p.y;record.saved.width=frame:GetWidth();record.saved.height=frame:GetHeight()end
@@ -256,7 +281,7 @@ function E:RefreshEditElements()
           local owner=Core.Components.WindowManager:SizeWindow(frame)
           return owner and owner.token
         end,
-        function()return 0,Core.Components.WindowManager:HeaderHeight()end)
+        function()return 0,Core.Components.WindowManager:HeaderHeight()end,nativeHost)
       self.editElements[key].element.getInsets=function()
         local dock=window.detachedLayout and window.detachedLayout.dock
         local overlay=dock and dock.moverOverlay
@@ -321,7 +346,7 @@ function E:OnEllesmereEditSession(active,action)
   if active then
     if self.editSession or InCombatLockdown() then return end
     local W=Core:GetModule("Whispers")
-    self.editSession={wasUnlocked=Core.sunderMoverUnlocked,snapshots={},views={},restoring=W.restoringWindowState}
+    self.editSession={wasUnlocked=Core.sunderMoverUnlocked,snapshots={},groups={},views={},restoring=W.restoringWindowState}
     Core.sunderEllesmereEditing=true
     if Core.sunderMoverUnlocked then Core:Dispatch(Constants.ACTIONS.LockMover())end
     W.restoringWindowState=true
@@ -337,6 +362,11 @@ function E:OnEllesmereEditSession(active,action)
     if self.editTicker then self.editTicker:Cancel();self.editTicker=nil end
     if action=="discard" and not InCombatLockdown() then
       session.discarding=true
+      for group,snapshot in pairs(session.groups)do
+        if snapshot.profile==Core.db.profile and group.active and group.active.tabGroup==group then
+          Core.Components.WindowManager:RestoreGroupGeometry(group,snapshot.rect)
+        end
+      end
       for key,snapshot in pairs(session.snapshots)do
         local entry=self.editElements[key]
         if entry and (entry.getOwner and entry.getOwner() or entry.frame)==snapshot.owner then

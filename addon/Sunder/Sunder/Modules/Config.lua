@@ -805,6 +805,7 @@ function C:OnEnable()
   Core.db.RegisterCallback(self, "OnProfileReset", "RefreshConfig")
   Core.db.RegisterCallback(self, "OnProfileDeleted", function(event, _, name)
     Core.Components.WindowManager:ChangeSizeProfile(event, name)
+    Core.Components.WindowManager:ChangeGroupProfile(event,name)
   end)
 
   Core:Subscribe(SAVE_FRAME_POSITION, function (position)
@@ -1181,7 +1182,10 @@ function C:OnDebugCommand()
 end
 
 function C:RefreshConfig(event)
-  if event then Core.Components.WindowManager:ChangeSizeProfile(event) end
+  if event then
+    Core.Components.WindowManager:ChangeSizeProfile(event)
+    Core.Components.WindowManager:ChangeGroupProfile(event)
+  end
   Core:RefreshChatMotion(event)
   migrateSettings()
   normalizeBackgroundColors()

@@ -2,6 +2,10 @@
 
 ## Floating chat windows and Trade
 
+- Drag tabs or titles together to share a floating window with other rooms, Combat Log or secondary chat tabs. The gold line shows where a tab will land. Each character remembers the layout for each profile.
+- Drag a tab out to separate it. The minus returns the entire set to General in order. Popping a room out again restores that room alone.
+- Floating whisper previews have a glowing gold edge and a count above the stack when space allows. Unread digits on tabs have a soft gold highlight. Reduced motion and Off keep the accents steady.
+- Selecting another room during combat at login no longer cancels a pending Trade restore.
 - The rightmost minus puts a floating room beside General. The arrows to its left collapse up or down. Detached chat windows have both directions too. Use the window menu to close eligible rooms.
 - The bubbles move with General when tabs are reordered. A single title has no selection line.
 - Trade now includes Trade (Services) and verified Trade (Local) channels and recognizes more regional channel labels, linked professions and enchants. With **Move Trade messages to the board** on, accepted posts stay out of General while the board is open, including as a tab.

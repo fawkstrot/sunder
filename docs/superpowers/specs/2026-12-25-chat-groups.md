@@ -11,6 +11,12 @@ The window is identified by the tabs that are in it. There is no named container
 - Reuse the actual content, filters, drafts, selection and input routes. Never duplicate chat receivers, claim input on load, read hidden posts or mix personal and sample state. Leave unavailable rooms available through their existing paths when eligible. Validate members, profile, lock and combat before committing and cancel stale gestures.
 - Move an accepted Trade (Local) delivery only when the live board and setting permit it. Identical messages in other channels stay. A local number alone is insufficient.
 
+## Unread treatment
+
+The player selected a soft glow behind the number. Keep the digits snug beside the title and omit the proposed middot. A read tab returns to its usual label and width. Combine the glowing gold frame from the floating Whispers comparison with the count above the stack. Show the number of pending messages across pages. Preserve click, dismiss, favorite and queue lifetimes. Pulse the edge while alerts are waiting in Normal motion. Text stays still and Reduced and Off keep a steady accent. Prefer accessible messages and paging in a gap too small for the total.
+
+These additions must pass alongside the original twelve behavior checks. Confirm the chosen look in the actual standalone and Ellesmere windows.
+
 ## Approach
 
 A second native dock would compete with Blizzard’s saved dock and risk changing its subscriptions. Rebuilding conversations in synthetic panes would duplicate ownership of editors and unread state. Keep each actual window and switch which one presents the shared geometry. Stable member identities carry order across loads. General keeps native docking, and the native combat log always owns history, paging and filters.

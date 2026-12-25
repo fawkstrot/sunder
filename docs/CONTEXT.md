@@ -1,10 +1,22 @@
+# Shared chat windows and whisper alerts — 2026-12-25
+
+The combined work continues the [chat plan](superpowers/plans/2026-12-25-chat-groups.md) on `codex/overnight` after the header and Trade corrections at `0a3f5ec`. Drag an unlocked chat tab onto another header at the gold line. Drag the blank strip to move or combine the whole window. The rightmost minus returns the group to General in order and removes the association. Pop out acts on one room. The [window guide](WINDOW_MANAGEMENT.md#share-a-floating-window) covers native tabs, standalone rooms, overflow, locks and restoration.
+
+The actual receivers keep their filters, editors, conversation state and message history. A shared window parks the other presentation roots. Native placement can fail, so the transfer verifies ownership and rolls back previously accepted native moves before touching room state. Saved membership, selected identity and geometry are scoped to the character and profile. A late Trade restore after combat respects a later explicit selection. Moving a folded header updates the full rectangle. Finish expanding a folded room before parking its root. Inserts and splits account for members still loading. A native tab and Sunder room with the same name receive distinct labels.
+
+The chosen unread treatment uses a soft glow behind the digits with no middot. Floating Whispers use a glowing gold frame, a separate total above the stack when there is clearance and steady accents for Reduced and Off. [Paired inspection](INTERFACE_REVIEW.md#floating-chat-tabs-and-whisper-alerts) caught a short-window icon touching the Whispers filter divider. The prompt now centers below the filters and drops the icon in a short view.
+
+Fourteen focused roots and all 49 full roots passed twice. The isolated Forever simulator passed 68 named cases, including ten window-group tests. The moved-strip test caught a switch to Guild that hid both rooms. The fixed version passed both edge checks and restored the full window in the paired captures. The coordinator and an independent reviewer inspected 14 final pairs of standalone and Ellesmere captures using synthetic data. The simulator also logged its existing Blizzard SocialToast diagnostic and the optional host emitted a LibSpecialization diagnostic. Live cursor handling, combat restrictions, saved layout on actual login and the regional Trade event still need in-game confirmation.
+
+The local delivery record is `.local/forever-build.json` in the main checkout. Use its exact commit, archive checks and backup for installed status. These changes are local. The public Alpha release remains unchanged.
+
 # Chat headers and local Trade — 2026-12-25
 
 The [shared window plan](superpowers/plans/2026-12-25-chat-groups.md) builds on the verified Forever install of `b7faeee`. The first pass changes directional controls, the singleton title and General’s room picker. Both arrows are available while expanded. A collapsed window has one restore direction. A detached native chat shell clips independently of its receiving frame. General’s bubbles, hit target and hidden-room count occupy its own measured tab slot. A sole title retains the divider without a selection line. The Whispers filters and other sub-navigation have their own selection.
 
 [Trade](TRADE.md) checks an official channel record for Trade (Local) as seen in Ironforge. The [Forever chat API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua) supplies a channel record for a slot. No verified numeric local Trade ID was available. The fallback requires a positive Zone record, corroborating slot and ID information and the matching English name. Other city channels, Yell and ordinary General are independent of the content.
 
-Thirteen focused roots, all 49 full roots and 57 named simulator cases passed. The simulator originally reproduced the detached bubbles and extra underline. The second pass corrected first-position hit padding while keeping the reordered bubbles clear of the preceding tab. Deployment follows the combined review. Live regional event metadata, input, scaling and protected behavior still need in-game observation.
+Thirteen focused roots, all 49 full roots and 57 named simulator cases passed. The simulator originally reproduced the detached bubbles and extra underline. The second pass corrected first-position hit padding while keeping the reordered bubbles clear of the preceding tab. This intermediate pass was held for the combined build. Live regional event metadata, input, scaling and protected behavior still need in-game observation.
 
 # Combined Forever build and Trade routing — 2026-12-25
 

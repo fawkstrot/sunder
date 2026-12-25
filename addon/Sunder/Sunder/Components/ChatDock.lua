@@ -163,6 +163,7 @@ function ChatDockMixin:GetOrderedDockFrames()
     end
   end
 
+  if self.OrderMainFrames then self:OrderMainFrames(orderedFrames) end
   return orderedFrames
 end
 

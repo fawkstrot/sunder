@@ -366,7 +366,7 @@ function W:RoomTabState(host,selecting)
   for _,frame in ipairs(host.hubOrder or {}) do
     local record=self.records and self.records[frame]
     if frame.inUse and record and record.placement=="hub" then
-      if not selecting and not host.tabMinimized then return true,0 end
+      if not selecting and not host.tabMinimized and not host.tabGroup then return true,0 end
       live=true
       if (record.unread or 0)>0
         and (not selecting or host:ConversationGuard(frame)() and host:HubFor(frame)==host) then
@@ -419,7 +419,20 @@ function W:IsGrouped(frame)
   return r and r.placement == "hub"
 end
 
+-- The first line can arrive while Blizzard's temporary frame is still visible.
+-- Resolve its pending owner without opening a workspace or changing placement.
+local function pendingParkedHost(whispers,frame)
+  local record=whispers.records and whispers.records[frame]
+  if not record or record.placement then return end
+  local saved=record.saved
+  local mode=whispers:Settings().mode
+  if mode=="inline" or (saved and saved.placement or mode)~="hub" then return end
+  local host=whispers.workspaces and whispers.workspaces[saved and saved.workspace or "messages"]
+  if WM:IsParked(host) then return host end
+end
+
 local function dockVisible(host)
+  if WM.changingGroups or WM:IsParked(host) then return false end
   if not host.tabMinimized then return true end
   local ui=Core:GetModule("UIManager")
   return host.inMain and host.hub:IsVisible() and not ui.container.mainBodyHidden
@@ -429,7 +442,7 @@ end
 -- Visibility is distinct from read state: scrolling back should not spawn toasts.
 function W:IsConversationDisplayed(frame,forInput)
   local window=Core:GetModule("UIManager"):GetChatWindow(frame)
-  if not window then return false end
+  if not window or pendingParkedHost(self,frame) then return false end
   if self:IsGrouped(frame) then
     local host=self:HubFor(frame)
     return dockVisible(host) and not host.previewActive and not host.minimized and host.selected==frame and
@@ -443,7 +456,7 @@ end
 function W:IsReading(frame)
   local ui = Core:GetModule("UIManager")
   local window = ui:GetChatWindow(frame)
-  if not window then return false end
+  if not window or pendingParkedHost(self,frame) then return false end
   if self:IsGrouped(frame) and (self.previewActive or not dockVisible(self:HubFor(frame))) then return false end
   if window.slidingMessageFrame.state and window.slidingMessageFrame.state.scrollAtBottom == false then return false end
   local input=ui:GetLayoutEditBox(window)
@@ -528,10 +541,10 @@ end
 
 function W:OnNativeMessage(frame, typeID, messageArgs)
   if not self.ready or not self:Settings().enabled or not self:IsWhisper(frame) then return end
+  local r = self:Record(frame)
   local displayed=self:IsConversationDisplayed(frame)
   local history=Core:GetModule("WhisperTabs",true)
   if history and history.ScheduleSave then history:ScheduleSave(frame) end
-  local r = self:Record(frame)
   r.lastActivity = GetTime();r.hasMessages=true
   if self.previewActive then self:StopPreview() end
   local incoming = accessible(typeID) and typeID ~= nil and ChatTypeInfo
@@ -544,8 +557,12 @@ function W:OnNativeMessage(frame, typeID, messageArgs)
     end
     if not self:Settings().soundOnlyUnfocused or not self:IsReading(frame) then self:PlayNotification(false) end
     if self:Settings().showOnIncoming then self:Reveal(frame, true) end
-    if not displayed and self.QueueMinimizedWhisper then self:HubFor(frame):QueueMinimizedWhisper(frame, false, messageArgs and messageArgs[2], nil, messageArgs) end
-    if self:Settings().autoSelect and not (self:IsGrouped(frame) and self:HubFor(frame).tabMinimized)
+    local host=self:IsGrouped(frame) and self:HubFor(frame) or pendingParkedHost(self,frame)
+    if not displayed and self.QueueMinimizedWhisper then
+      local owner=host or self:HubFor(frame)
+      owner:QueueMinimizedWhisper(frame,false,messageArgs and messageArgs[2],nil,messageArgs)
+    end
+    if self:Settings().autoSelect and not (host and (host.tabMinimized or WM:IsParked(host)))
       and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) then
       self:SelectConversation(frame, false, true)
     end
@@ -642,7 +659,7 @@ function W:Place(frame, destination, selectIt)
     if not host.selected then host.selected = frame end
     ui:RefreshChatFrameLayout(frame)
     host:RefreshHubSelection()
-    if not host.tabMinimized and (selectIt or not host.windowManuallyClosed and (self:Settings().visibility == "always" or r.unread > 0 and self:Settings().showOnIncoming)) then
+    if not host.tabMinimized and not WM:IsParked(host) and (selectIt or not host.windowManuallyClosed and (self:Settings().visibility == "always" or r.unread > 0 and self:Settings().showOnIncoming)) then
       WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show()
     end
   else
@@ -692,6 +709,19 @@ function W:OnWindowClosed(frame)
   self:UpdateBadges()
 end
 
+-- A switch can synchronously refresh read state. Present only the requested person.
+function W:SelectWorkspaceRecipient(frame)
+  if WM:IsParked(self) then
+    if InCombatLockdown() then return false end
+    local prior=self.selected
+    self.selected=frame
+    if not WM:SelectGroupTab(self,true) then self.selected=prior;return false end
+  else
+    self.selected=frame
+  end
+  return true
+end
+
 function W:SelectConversation(frame, reply, skipInput)
   local r = self.records and self.records[frame]
   if not r then return end
@@ -701,7 +731,7 @@ function W:SelectConversation(frame, reply, skipInput)
   if not window then return end
   if r.placement == "hub" then
     local host = self:HubFor(frame)
-    host.selected = frame
+    if not host:SelectWorkspaceRecipient(frame) then return end
     if host.UsesUnifiedPeople and host:UsesUnifiedPeople() and self:IsFavorite(frame) and not self:HasConversationHistory(frame)then host:SetPeopleFilter("favorites")end
     if host.tabMinimized then
       if not dockVisible(host) then WM:SelectRoomTab(host,true) end
@@ -728,7 +758,7 @@ function W:Reveal(frame, incoming)
   if self:Settings().resetOnInteraction then r.lastActivity = GetTime() end
   if r.placement == "hub" then
     local host = self:HubFor(frame)
-    if host.hub and not host.tabMinimized and not (incoming and host.windowManuallyClosed) then WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show() end
+    if host.hub and not host.tabMinimized and not (incoming and (host.windowManuallyClosed or WM:IsParked(host))) then WM:SetChatWindowBaseAlpha(host.hub, 1); host.hub:Show() end
   elseif r.placement == "detached" then
     local window = Core:GetModule("UIManager"):GetChatWindow(frame)
     if window and window.detachedLayout then
@@ -795,7 +825,8 @@ function W:Tick()
     end
   end
   for _, host in pairs(self.workspaces or {}) do
-    if not host.tabMinimized and host.hub and host.hub:IsShown() then
+    -- A workspace's idle policy must never hide the entire shared window.
+    if not host.tabMinimized and not host.tabGroup and host.hub and host.hub:IsShown() then
       local selected = host.selected and ui:GetChatWindow(host.selected)
       local input=selected and ui:GetLayoutEditBox(selected)
       local records = grouped[host] or {}
@@ -829,9 +860,14 @@ end
 
 function W:ApplySettings(relocate, changedKey)
   local cfg = self:Settings()
+  if not cfg.enabled or cfg.mode=="inline" then
+    for _,host in pairs(self.workspaces or {}) do
+      if host.tabGroup then WM:RemoveGroupMember(host) end
+    end
+  end
   if changedKey == "keepMessagesOpen" then
     self.hubOpenedAt = GetTime()
-    if cfg.enabled and cfg.keepMessagesOpen then self:OpenMessages() end
+    if cfg.enabled and cfg.keepMessagesOpen and not self.tabGroup then self:OpenMessages() end
   end
   if not cfg.enabled then
     self.deferredPlacements = nil
@@ -873,12 +909,12 @@ function W:ApplySettings(relocate, changedKey)
         r.saved=saved;Core.db.char.whisperLayouts[r.key]=saved
       end
     end
-    if cfg.enabled and cfg.mode == "hub" and cfg.keepMessagesOpen then self:OpenMessages() end
+    if cfg.enabled and cfg.mode == "hub" and cfg.keepMessagesOpen and not self.tabGroup then self:OpenMessages() end
   end
   if self.hub then
     if not cfg.enabled then self.hub:Hide() end
     if cfg.enabled and not self.tabMinimized and not self.windowManuallyClosed and cfg.visibility == "always" and #self.hubOrder > 0 then self.hub:Show(); WM:SetChatWindowBaseAlpha(self.hub, 1) end
-    if relocate and not self.tabMinimized and not WM:UsesMainGeometry(self) then
+    if relocate and not self.tabGroup and not self.tabMinimized and not WM:UsesMainGeometry(self) then
       self.maximized = not not cfg.maximized
       self.hub:SetSize(Core.Components.WindowManager:ClampWindowSize(cfg.hubWidth,cfg.hubHeight,self))
       self.hub:ClearAllPoints(); self.hub:SetPoint(cfg.hubPoint, UIParent, cfg.hubPoint, cfg.hubX, cfg.hubY)

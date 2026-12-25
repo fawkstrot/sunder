@@ -20,6 +20,11 @@ local function canPosition(window)
   if not window then return unavailable("Select an available window.") end
   if InCombatLockdown() then return unavailable("Wait until combat ends to move this window.") end
   if not Manager:CanMove(window.settings) then return unavailable("Unlock this window to move it.", "locked") end
+  local grouped=Manager:GroupedWindowHost(window)
+  if grouped and (Manager:IsParked(grouped) or grouped.minimized or grouped.tabGroup.restoreRect) then
+    return unavailable("Select and restore this tab before moving it.")
+  end
+  if grouped and Manager:GroupLocked(grouped) then return unavailable("Unlock all tabs to move this window.", "locked") end
   if Core.sunderEllesmereEditing then return unavailable("Finish editing the layout first.") end
   local host, frame, state = window.host, window.frame, window.state or window.settings
   local root = window.kind=="main" and frame and frame.layoutContainer
@@ -46,7 +51,7 @@ function Manager:WindowPosition(id)
     local profile = Core.db.profile
     local position = profile.mainChatRestore and profile.mainChatRestore.anchor or profile.positionAnchor
     if position then return position.point, position.xOfs, position.yOfs end
-  elseif window.kind=="room" then
+  elseif window.kind=="room" and not self:GroupedWindowHost(window) then
     local settings = window.state.roomRestore or window.settings
     return settings.hubPoint or "CENTER", settings.hubX or 0, settings.hubY or 0
   else
@@ -99,7 +104,10 @@ function Manager:SetWindowPosition(id, point, x, y)
       frame:ClearAllPoints()
       frame:SetPoint(point, UIParent, point, x, y)
     end
-    if window.kind=="room" then
+    local grouped=self:GroupedWindowHost(window)
+    if grouped then
+      self:GroupGeometryChanged(grouped)
+    elseif window.kind=="room" then
       local settings = window.settings
       settings.hubPoint, settings.hubX, settings.hubY = point, x, y
     else

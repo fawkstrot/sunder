@@ -1,4 +1,5 @@
 from work.settings_fixture import settings_runtime
+from work.main_tab_order_cases import MAIN_TAB_ORDER
 
 lua = settings_runtime()
 lua.execute('''
@@ -145,6 +146,7 @@ exec(open('work/test_whispers.py',encoding='utf-8').read())
 lua.execute('''
 Core.Libs.AceHook={}
 function FCFDock_GetSelectedWindow(dock)return dock.selected end
+function FCFDock_HideInsertHighlight(dock)dock.insertHighlight:Hide() end
 function FCF_StopAlertFlash()end
 function IsShiftKeyDown()return shift end
 function IsAltKeyDown()return alt end
@@ -155,7 +157,7 @@ Constants.COLORS={apache={r=.8,g=.6,b=.3}}
 Constants.TEXT_RIGHT_PADDING=4
 ''')
 components=Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Components'
-for component in ('ChatDock.lua','ChatDockTabs.lua'):
+for component in ('ChatDock.lua','MainTabOrder.lua','ChatDockTabs.lua'):
     lua.execute((components/component).read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 source=(components/'ChatTab.lua').read_text(encoding='utf-8')
 mixin=lua.execute(source+'\nreturn ChatTabMixin','Sunder',lua.globals().vars)
@@ -527,6 +529,7 @@ wholeNativeTabs()
 guild.unread=0;wm:RefreshMinimizedTabs()
 assert(reparents==0 and viewport:GetHorizontalScroll()==scroll and not shortcut.badge:IsShown(),
  "clearing overflow unread moved native tabs or retained badge space")
+'''+MAIN_TAB_ORDER+'''
 do
  local savedOrder=Core.db.profile.tabOrder
  Core.db.profile.tabOrder={"ChatFrame3","ChatFrame1","ChatFrame2"}
@@ -904,3 +907,286 @@ combat=true;root:GetScript("OnEvent")();assert(maximize.disabled and collapse.di
 combat=false;root:GetScript("OnEvent")();assert(not maximize.disabled and not collapse.disabled)
 """)
 print("Main dock controls passed: lock hit layer, collapse midpoints, maximize and exact restore, combat gating and native tab retention.")
+
+# Exercise actual drag scripts with independent, scaled header geometry.
+lua.execute((components/'DetachedChatDock.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
+lua.execute("""
+local wm=Core.Components.WindowManager
+assert(wm.BindGroupDrag,"window tabs have no drag adapter")
+local ui=Core:GetModule("UIManager")
+ui.dock.hovered=false
+local source,target,nextTab={id="source"},{id="target"},{id="next"}
+local header=CreateFrame("Frame",nil,UIParent)
+header:SetSize(240,28)
+function UIParent:GetEffectiveScale()return .5 end
+local function tab(host,x)
+ local button=CreateFrame("Button",nil,header)
+ button.host=host
+ button:SetWidth(80)
+ function button:GetLeft()return x end
+ return button
+end
+target.hubChrome=header
+target.groupButtons={tab(target,100),tab(nextTab,180)}
+target.tabGroup={active=target,members={target,nextTab}}
+nextTab.tabGroup=target.tabGroup
+function wm:GroupID(host)return host.id end
+function wm:GroupHeader(host)return host.hubChrome end
+function wm:GroupHosts()return {target} end
+function wm:CanGroup(host)return not host.locked and not combat end
+local joins,splits=0,0
+function wm:JoinWindows(a,b,before,whole)
+ assert(a==source and b==target and before==nextTab and not whole)
+ joins=joins+1
+ return true
+end
+function wm:SeparateTab(host,x,y)
+ assert(host==source and x==800 and y==600)
+ splits=splits+1
+ return true
+end
+local b=tab(source,420)
+b:SetParent(UIParent)
+wm:BindGroupDrag(b,source)
+local function start()
+ mouseDown=true
+ b:GetScript("OnDragStart")(b,"LeftButton")
+ assert(wm.groupDragDriver:GetScript("OnUpdate"))
+end
+local function release()
+ mouseDown=false
+ b:GetScript("OnDragStop")(b,"LeftButton")
+ assert(not wm.groupDragDriver:GetScript("OnUpdate") and not wm.groupDropHint:IsShown())
+end
+cursorX,cursorY,header.hovered=175,300,true
+start()
+assert(wm.groupDropHint.target==header and wm.groupDropHint.before==nextTab and joins==0)
+assert(wm.groupDropHint.points.TOPLEFT.x==160,"insertion marker ignored header-to-parent scale")
+release()
+assert(joins==1 and splits==0)
+-- Several unlocked windows can initially share a rectangle. Honor the
+-- frontmost header regardless of host enumeration and never drop through it.
+do
+ local top=CreateFrame("Frame",nil,UIParent)
+ local above={id="front",hubChrome=top}
+ top.hovered=true;top:SetSize(240,28)
+ top.level=header:GetFrameLevel()+8
+ local hosts=wm.GroupHosts
+ function wm:GroupHosts()return {target,above} end
+ local chosen=wm:UpdateGroupDrop(source,true)
+ assert(chosen and chosen.target==above,"drop targeted an obscured window")
+ above.locked=true
+ local rejected,blocked=wm:UpdateGroupDrop(source,true)
+ assert(not rejected and blocked and not wm.groupDropHint:IsShown(),"dropped through a locked header")
+ above.locked=nil
+ function top:GetFrameStrata()return "LOW"end
+ chosen=wm:UpdateGroupDrop(source,true)
+ assert(chosen and chosen.target==target,"local level overrode window strata")
+ function top:GetFrameStrata()return "MEDIUM"end
+ local oldSecret=secret
+ secret={}
+ function top:GetFrameLevel()return secret end
+ rejected,blocked=wm:UpdateGroupDrop(source,true)
+ assert(not rejected and blocked,"unreadable stacking order was used")
+ secret=oldSecret
+ wm:ClearGroupDrop(source)
+ wm.GroupHosts=hosts
+end
+start();header:Hide();release();header:Show()
+start();target.locked=true;release();target.locked=nil
+start();combat=true;release();combat=false
+start();source.id="recycled";release();source.id="source"
+start();local old=Core.db.profile;Core.db.profile={};release();Core.db.profile=old
+start();target.id="recycled";wm.groupDragDriver:GetScript("OnUpdate")(wm.groupDragDriver);release();target.id="target"
+start();header:Hide();wm.groupDragDriver:GetScript("OnUpdate")(wm.groupDragDriver);release();header:Show()
+start();b:Hide();assert(not wm.groupDragDriver:GetScript("OnUpdate"));b:Show()
+source.tabMinimized=true
+wm:Settings("main").movementLocked=true
+b:GetScript("OnDragStart")(b,"LeftButton")
+assert(not wm.groupDragDriver:GetScript("OnUpdate"),"moved a room out of the locked main header")
+wm:Settings("main").movementLocked=nil
+source.tabMinimized=nil
+assert(joins==1 and splits==0,"invalid drop changed window membership")
+header.hovered,cursorX,cursorY=false,400,300
+start();mouseDown=false
+wm.groupDragDriver:GetScript("OnUpdate")(wm.groupDragDriver)
+release()
+assert(joins==1 and splits==1)
+header.hovered,cursorX=true,175
+local drop=wm:UpdateGroupDrop(source,true)
+target.id="replacement"
+assert(not wm:CommitGroupDrop(source,drop,true) and joins==1)
+wm:ClearGroupDrop(source)
+-- A docked native tab stays subscribed until release. A failed join
+-- returns that same physical slot to General.
+local detached,restored=0,0
+local frame=CreateFrame("Frame","TestNativeDrag",UIParent)
+frame.isDocked=true
+local native={draggedFrame=frame,tab={chatFrame=frame},profile=Core.db.profile}
+function wm:CanDetachGroupFrame(f)return f==frame and f.isDocked end
+function wm:DetachGroupFrame(f)
+ assert(f==frame)
+ detached=detached+1
+ f.isDocked=false
+ return source
+end
+function wm:JoinWindows(a,b,before)
+ assert(a==source and b==target and before==nextTab)
+ return false
+end
+function wm:DockGroupFrame(host)
+ assert(host==source)
+ restored=restored+1
+ frame.isDocked=true
+end
+drop=wm:UpdateGroupDrop(native,false)
+assert(drop and detached==0)
+assert(not wm:CommitGroupDrop(native,drop,false))
+assert(detached==1 and restored==1 and frame.isDocked)
+wm:ClearGroupDrop(native)
+local dock=Mixin(CreateFrame("Frame",nil,UIParent),Core.Components.ChatDockMixin)
+ui.dock=dock
+dock:SetWidth(500)
+dock.scrollFrame=CreateFrame("Frame",nil,dock)
+dock.scrollFrame.child=CreateFrame("Frame",nil,dock.scrollFrame)
+dock.insertHighlight=CreateFrame("Frame",nil,dock)
+GENERAL_CHAT_DOCK.insertHighlight=dock.insertHighlight
+local movable=tab(nil,275)
+movable.chatFrame=frame
+TestNativeDragTab=movable
+function movable:StartMoving()end
+function movable:StopMovingOrSizing()end
+function movable:UnlockHighlight()end
+function movable:LockHighlight()end
+function dock:GetOrderedDockFrames()return {ChatFrame1,frame}end
+function dock:LayoutDockedTabs(frames)
+ assert(not (self.tabDrag and self.mainTabRanks),"mixed main order moved under the dragged tab")
+ self.nativeTabFrames=frames
+end
+function dock:AutoScrollTabDrag()end
+function dock:UpdateTabVisualStates()end
+function dock:SaveTabOrder()error("native transfer wrote a stale dock order")end
+Constants.ENV="retail"
+local function move()
+ mouseDown=true
+ assert(dock:StartTabDrag(movable,"LeftButton"))
+ mouseDown=false
+ dock:StopTabDrag(movable)
+ assert(not movable:GetScript("OnUpdate") and not dock.tabDrag and not wm.groupDropHint:IsShown())
+end
+move()
+assert(detached==2 and restored==2)
+header.hovered,dock.hovered=false,true
+local reordered=false
+function wm:ReorderMainTab(member)assert(member==frame);reordered=true;return true end
+dock.mainTabRanks={}
+move()
+assert(reordered and detached==2)
+dock.nativeTabFrames={frame}
+dock.scrollFrame:SetWidth(100)
+local clipped=wm:UpdateGroupDrop(source,false)
+assert(clipped and not clipped.before,"clipped native tab accepted an insertion")
+function wm:ReturnToMain(host,whole,before,explicit)
+ assert(host==source and not whole and not before and explicit,"explicit end drop lost its insertion position")
+ return true
+end
+assert(wm:CommitGroupDrop(source,clipped,false))
+wm:ClearGroupDrop(source)
+secret={}
+cursorX=secret
+reordered=false
+move()
+assert(not reordered and detached==2,"unavailable cursor coordinates triggered a drop")
+cursorX=175
+local function cancelNative()
+ mouseDown=true
+ assert(dock:StartTabDrag(movable,"LeftButton"))
+ Core.db.char.nativeGroupSerials={TestNativeDrag=1}
+ reordered=false
+ dock:StopTabDrag(movable)
+ assert(not reordered and detached==2 and not wm.groupDropHint:IsShown())
+end
+cancelNative()
+combat=true
+assert(dock:StartTabDrag(movable,"LeftButton") and not dock.tabDrag)
+combat=false
+local floating=Mixin(CreateFrame("Frame",nil,UIParent),Core.Components.DetachedChatDockMixin)
+floating.tab,floating.collapseHost=movable,source
+source.nativeHeader,source.tabGroup=floating,{active=source,members={source}}
+frame.isDocked=false
+function frame:IsMovable()return false end
+function frame:IsProtected()return false end
+function floating:QuickShow()end
+function floating:UpdateAutomaticVisibility()end
+local saved=0
+function wm:GroupGeometryChanged()saved=saved+1 end
+function FCF_SavePositionAndDimensions()saved=saved+1 end
+mouseDown,dock.hovered=true,false
+frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",80,-40)
+assert(floating:StartWindowDrag(true))
+frame:ClearAllPoints();frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",300,-80)
+source.locked=true
+floating.windowMoveDriver:GetScript("OnUpdate")()
+assert(not floating.dragFrame and not frame.moving and saved==0 and select(4,frame:GetPoint(1))==80,
+ "mid-drag lock moved a detached group")
+source.locked=false
+header.hovered=true
+assert(floating:StartWindowDrag(true))
+frame:ClearAllPoints();frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",310,-90)
+floating.windowMoveDriver:GetScript("OnUpdate")()
+assert(wm.groupDropHint.target==header)
+header.hovered=false
+floating:StopWindowDrag(true)
+assert(saved==0 and select(4,frame:GetPoint(1))==80,"unacknowledged destination saved a native move")
+assert(floating:StartWindowDrag(true))
+source.id="new slot"
+floating:StopWindowDrag(true)
+assert(not floating.dragFrame and saved==0,"stale native slot committed a drag")
+-- A protected frame cannot be stopped or reanchored after combat starts.
+-- The independent driver must retire before any native write is attempted.
+local driver=floating.windowMoveDriver
+function driver:UnregisterEvent(event)self.events[event]=nil end
+local stops,changes=0,0
+function frame:IsProtected()return self.protected end
+function frame:SetMovable(value)
+ assert(not (self.protected and combat),"protected SetMovable during combat")
+ self.movable=value
+ changes=changes+1
+end
+function frame:StopMovingOrSizing()
+ assert(not (self.protected and combat),"protected stop during combat")
+ self.moving=false
+ stops=stops+1
+end
+local function interrupt()
+ frame.protected,header.hovered=true,true
+ assert(floating:StartWindowDrag(true))
+ frame:ClearAllPoints();frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",360,-75)
+ driver:GetScript("OnUpdate")()
+ assert(frame.moving and wm.groupDropHint.target==header)
+ combat=true
+ driver:GetScript("OnUpdate")()
+ assert(not driver:GetScript("OnUpdate") and not driver:IsVisible() and not wm.groupDropHint:IsShown())
+ assert(not floating.dragFrame and not floating.windowMoveTarget and not frame.windowMoveStop)
+ assert(driver.events.PLAYER_REGEN_ENABLED and driver:GetScript("OnEvent") and saved==0)
+end
+local function resume()
+ combat=false
+ driver:GetScript("OnEvent")(driver,"PLAYER_REGEN_ENABLED")
+ assert(not driver.events.PLAYER_REGEN_ENABLED and not driver:GetScript("OnEvent"))
+end
+interrupt()
+assert(stops==0 and frame.movable)
+resume()
+assert(stops==1 and not frame.movable and select(4,frame:GetPoint(1))==80 and saved==0)
+interrupt()
+source.id="reused during combat"
+local held=changes
+resume()
+assert(stops==1 and changes==held and saved==0,"cleanup followed a replacement native slot")
+frame.protected,header.hovered=false,false
+assert(floating:StartWindowDrag(true))
+floating:StopWindowDrag(true)
+assert(stops==2 and saved==2 and not driver:GetScript("OnUpdate"),"ordinary detached move no longer saved")
+""")
+print("Window group drag passed: scaled insertion, release, stale identity, lock, combat, hide and tear-off.")

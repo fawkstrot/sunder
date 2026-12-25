@@ -213,6 +213,7 @@ function W:RemoveWorkspace(id)
   end
   local char = Core.db.char
   local host = W.workspaces and W.workspaces[id]
+  Core.Components.WindowManager:ForgetGroupID(host or id)
   local history = Core:GetModule("WhisperTabs", true)
   local function rehome(layout)
     if type(layout) == "table" and layout.workspace == id then layout.workspace = "messages" end
@@ -655,7 +656,7 @@ Core.Components.SetRoomMinimized=W.SetMinimized
 function W:TabDropTarget(x, y)
   local best, level
   for _, host in pairs(W.workspaces or {}) do
-    if not host.transientSettings and host.hub and host.hub:IsShown() then
+    if not host.transientSettings and host.hub and host.hub:IsVisible() then
       local scale = host.hub:GetEffectiveScale()
       local left, top = host.hub:GetLeft() * scale, host.hub:GetTop() * scale
       local bottom = host.minimized and top - host:HeaderHeight() * scale or top - (host:HeaderHeight() + host:ConversationTabHeight() + 8) * scale
@@ -1013,7 +1014,7 @@ function W:UpdateConversationCounter(nav,count,unread,hidden)
   nav.total, nav.unreadTotal, nav.hiddenUnread, nav.minimized = count,unread,hidden,self.minimized
   local widthChanged=manager:StyleUnreadIndicator(nav.all,unread,changed)
   nav.all:SetEnabled(self.minimized or count > 0)
-  local active=self:ConversationNavigation(self.previewActive)
+  local active=not self.tabGroup and self:ConversationNavigation(self.previewActive) or nil
   if self.headerConversationNavigation~=active or (widthChanged and nav==active) then
     self:LayoutHeaderStrip()
     if self:SingleRowHeader() then self:LayoutConversationStrip(self.previewActive) end
@@ -1187,7 +1188,7 @@ end
 function W:SaveMessageWindowState(explicitOpen)
   -- Open, tab selection and minimize can beat deferred restore. Discard just that
   -- room's snapshot, even if it is popped out again before restore runs.
-  if W.pendingWindowStates and (self.inMain or self.tabMinimized or (explicitOpen and W.restoringWindowState)) then
+  if W.pendingWindowStates and (self.inMain or self.tabMinimized or self.tabGroup or (explicitOpen and W.restoringWindowState)) then
     W.pendingWindowStates[self.hostId or "messages"] = {superseded = true}
   end
   if self.dockTransition or not self.hubReady or self.transientSettings or W.restoringWindowState or W.windowStateShutdown
@@ -1200,6 +1201,7 @@ function W:SaveMessageWindowState(explicitOpen)
 end
 
 function W:CloseMessages()
+  if self.tabGroup then Core.Components.WindowManager:RemoveGroupMember(self) end
   Core.Components.WindowManager:RemoveMinimizedTab(self)
   self.windowManuallyClosed = true
   if self.selected then Core:GetModule("UIManager"):ReleaseMessageInput(self.selected) end
@@ -1257,6 +1259,8 @@ function W:RestoreMessageWindows()
   for _, host in pairs(W.workspaces or {}) do
     if host ~= W or not dormantTab then host:SaveMessageWindowState() end
   end
+  local manager=Core.Components.WindowManager
+  if settings.enabled and settings.mode~="inline" and manager.ScheduleGroupRestore then manager:ScheduleGroupRestore() end
 end
 
 -- One metric source for real chats, previews, minimized shells and drop targets.
@@ -1277,7 +1281,7 @@ end
 function W:HeaderPadding()
   return self:UsesChatAppearance() and math.max(4, math.min(12, tonumber(Core.db.profile.textLeftPadding) or 4)) or metric("headerPadding", 7, 4, 16)
 end
-function W:SingleRowHeader() return not self.inMain and self:UsesChatAppearance() and self:Settings().singleRowHeader ~= false end
+function W:SingleRowHeader() return not self.inMain and not self.tabGroup and self:UsesChatAppearance() and self:Settings().singleRowHeader ~= false end
 function W:ContentTop() return self:SingleRowHeader() and 0 or self:HeaderHeight() end
 function W:PreviewTop() return self:SingleRowHeader() and 0 or self:HeaderHeight() end
 function W:PreviewBodyTop() return self:SingleRowHeader() and self:HeaderHeight() or self:ConversationTabHeight() end
@@ -1435,7 +1439,7 @@ function W:LayoutHeaderStrip()
   if self.inMain then self.hubChrome:Hide();return end
   local manager=Core.Components.WindowManager
   local pad,icon=self:HeaderPadding(),self:ToolbarIconSize()
-  local nav=self:ConversationNavigation(self.previewActive)
+  local nav=not self.tabGroup and self:ConversationNavigation(self.previewActive) or nil
   self.headerConversationNavigation=nav
   if self.conversationNavigation then self.conversationNavigation:SetShown(nav==self.conversationNavigation) end
   if self.previewNavigation then self.previewNavigation:SetShown(nav==self.previewNavigation) end

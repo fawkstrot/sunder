@@ -350,6 +350,7 @@ function P:Open(automatic,passive,history)
     if history then self:ToggleHistory(true)end
     return Core.Components.WindowManager:SelectRoomTab(h,passive or not self:CanSend())
   end
+  if h.tabGroup and not automatic and not passive and not Core.Components.WindowManager:SelectGroupTab(h,true) then return end
   if not automatic then Core.Components.WindowManager:RemoveMinimizedTab(h)end
   if tabbed then
     if not h.tabMinimized then Core.Components.WindowManager:SetTabMinimized(h,true)end
@@ -361,7 +362,7 @@ function P:Open(automatic,passive,history)
   elseif h.minimized then h:SetMinimized(false,true)end
   if not h.minimized then
     h.hubContent:Show()
-    if not self.historyMode then self:AcknowledgeMessages() end
+    if not self.historyMode and h.hub:IsVisible() then self:AcknowledgeMessages() end
   end
   h:LayoutHub()
   if not automatic and not passive and self:CanSend()then Core:GetModule("UIManager"):SelectMessageInput(frame)end
@@ -385,6 +386,7 @@ function P:OnWindowClosed(frame)
   self.restoringHistory,self.restoredFrame,self.pendingRoomHide=nil,nil,nil
   self.closedSlots=self.closedSlots or {};self.closedSlots[frame]=true
   state().frameID=nil;state().open=false
+  if self.room and self.room.tabGroup then Core.Components.WindowManager:RemoveGroupMember(self.room) end
   if self.room then Core.Components.WindowManager:RemoveMinimizedTab(self.room);self.room.hub:Hide()end
   local window=Core:GetModule("UIManager"):GetChatWindow(frame);if window then self:ClearRoomLayout(window)end
   self.frame=nil;self.roomFrame=nil;self.configuredType=nil;self.pendingClearDraft=nil

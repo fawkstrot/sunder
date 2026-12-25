@@ -383,6 +383,24 @@ local function orderedPeople(self,preview,list,tabs)
 end
 
 local layout=W.LayoutPeopleRows
+-- Match the message to the available column instead of breaking a long
+-- word in half when the player narrows the sidebar or enlarges titles.
+function W:LayoutEmptyPeople()
+  local empty=self.peopleEmpty
+  if not empty or not empty:IsShown() then return end
+  local width,filter=self:TabWidth(),self.peopleFilter
+  empty:SetWidth(width)
+  local _,size=empty:GetFont()
+  local narrow=width<8*(size or self:ConversationFontSize())
+  if filter=="unread" then
+    empty:SetText(narrow and L("All read.") or L("No unread whispers."))
+  elseif filter=="favorites" then
+    empty:SetText(narrow and L("No stars yet.") or L("No favorites yet.\nStar a conversation to save it here."))
+  else
+    empty:SetText(narrow and L("No chats yet.") or L("Your conversations appear here."))
+  end
+end
+
 function W:LayoutPeopleRows(preview,reflow)
   if not self:UsesUnifiedPeople() then
     self.peopleRows=nil
@@ -426,11 +444,11 @@ function W:LayoutPeopleRows(preview,reflow)
   if preview then retireSavedRows(self,0) else self:RefreshSavedPeopleRows() end
   if not self.peopleEmpty then self.peopleEmpty=child:CreateFontString(nil,"OVERLAY","SunderChatDockFont") end
   local empty=self.peopleEmpty;empty:SetParent(child);empty:ClearAllPoints();empty:SetPoint("TOPLEFT",child.rowInset,-pad)
-  empty:SetWidth(self:TabWidth());empty:SetJustifyH("LEFT");empty:SetTextColor(.48,.53,.61)
+  empty:SetJustifyH("LEFT");empty:SetTextColor(.48,.53,.61)
   self:ApplyConversationFont(empty)
   empty:SetWordWrap(true)
-  empty:SetText(filter=="unread" and L("No unread whispers.") or filter=="favorites" and L("No favorites yet.\nStar a conversation to save it here.") or L("Your conversations appear here."))
   empty:SetShown(#rows==0)
+  self:LayoutEmptyPeople()
   self:UpdatePeopleScrollIndicator(scroll,child)
 end
 local reveal=W.RevealPerson

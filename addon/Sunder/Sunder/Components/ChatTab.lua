@@ -59,7 +59,7 @@ local ChatTabMixin = {}
 
 if Menu and Menu.ModifyMenu and MenuUtil and ToggleChannelFrame then
   Menu.ModifyMenu("MENU_FCF_TAB", function (owner, rootDescription)
-    if owner and owner.slidingMessageFrame then
+    if owner and (owner.slidingMessageFrame or owner.groupFrame) then
       local function insertBefore(text, button)
         local insertionIndex
         for index, description in rootDescription:EnumerateElementDescriptions() do
@@ -71,9 +71,8 @@ if Menu and Menu.ModifyMenu and MenuUtil and ToggleChannelFrame then
         rootDescription:Insert(button, insertionIndex)
       end
 
-      local chatFrameName = owner:GetName():gsub("Tab$", "")
-      local chatFrame = _G[chatFrameName]
-      if chatFrame and not chatFrame.isDocked and FCF_MinimizeFrame then
+      local chatFrame = owner.groupFrame or _G[(owner:GetName():gsub("Tab$", ""))]
+      if chatFrame and not owner.groupFrame and not chatFrame.isDocked and FCF_MinimizeFrame then
         insertBefore(DISPLAY, MenuUtil.CreateButton(MINIMIZE, function ()
           FCF_MinimizeFrame(chatFrame, string.upper(chatFrame.buttonSide or "right"))
         end))
@@ -278,12 +277,15 @@ function ChatTabMixin:UpdateTextLayout()
   fitTab(self)
 end
 
--- Counts messages that arrive while a docked tab is not selected; selecting it clears the count.
+-- A parked native tab still receives through its existing renderer.
 function ChatTabMixin:AddUnreadMessage()
   if self.sunderWhisperManaged then return end
-  if not (Core.db.profile.tabUnreadCount or self.sunderWhisperBadge) or not self.chatFrame.isDocked or self:IsSelected() then return end
+  if not (Core.db.profile.tabUnreadCount or self.sunderWhisperBadge)
+    or not (self.chatFrame.isDocked or self.sunderGroupHost) or self:IsSelected() then return end
   self:SetUnreadCount((self.sunderUnreadCount or 0) + 1)
-  if self.unreadText and self.unreadText:IsShown() then Core.Components.WindowManager:PulseUnreadText(self.unreadText) end
+  if not self.sunderGroupHost and self.unreadText and self.unreadText:IsShown() then
+    Core.Components.WindowManager:PulseUnreadText(self.unreadText)
+  end
 end
 
 function ChatTabMixin:SetUnreadCount(count)
@@ -298,6 +300,10 @@ function ChatTabMixin:SetUnreadCount(count)
   end
   Core.Components.WindowManager:StyleUnreadText(self.unreadText, shown and count or 0)
   self.unreadText:SetShown(shown)
+  if self.sunderGroupHost then
+    Core.Components.WindowManager:GroupRefresh(self.sunderGroupHost)
+    return
+  end
   self:StyleTabText()
 
   -- Equal-width changes do not schedule a dock refit. Refresh an open
@@ -318,6 +324,8 @@ function ChatTabMixin:SetUnreadCount(count)
 end
 
 function ChatTabMixin:IsSelected()
+  local host = self.sunderGroupHost
+  if host and host.tabGroup then return host.tabGroup.active == host and not host.minimized end
   local dock = _G.GENERAL_CHAT_DOCK
   if dock and self.chatFrame.isDocked then
     return not Core.Components.WindowManager.activeRoomTab and dock.selected == self.chatFrame
@@ -380,6 +388,7 @@ function ChatTabMixin:ClearBackgroundTextures()
 end
 
 function ChatTabMixin:Init(slidingMessageFrame, dock)
+  self.sunderGroupHost,self.sunderSoloHidden = nil,nil
   self.sunderWhisperManaged, self.sunderWhisperBadge = false, nil
   if self.unreadText then self:SetUnreadCount(0) end
   self.slidingMessageFrame = slidingMessageFrame
@@ -488,6 +497,9 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
   -- Pooled temporary tabs can be initialized again; retain native handlers once.
   if not self.sunderDragHandlersSaved then
     self.sunderDragHandlersSaved = true
+    self:HookScript("OnShow", function(tab)
+      if tab.sunderSoloHidden and not tab.chatFrame.isDocked then tab:Hide() end
+    end)
     -- Keep native double-click minimization on detached tabs.
     self:HookScript("OnDoubleClick", function(tab, button)
       if button ~= "LeftButton" or tab.chatFrame ~= _G.ChatFrame1 or not tab.chatFrame.isDocked
@@ -514,7 +526,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
     if not tab.chatFrame.isDocked then
       -- Always consume detached drags: native handlers bypass Sunder's lock.
       tab.sunderWindowDragTarget = parent
-      if parent.StartWindowDrag then parent:StartWindowDrag() end
+      if parent.StartWindowDrag then parent:StartWindowDrag(true) end
       return
     end
     if not Core.Components.WindowManager:CanMove(Core.Components.WindowManager:Settings("main")) then
@@ -526,7 +538,8 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
       dock:GetScript("OnDragStart")(dock, button)
       return
     end
-    if not dock:StartTabDrag(tab, button) and originalOnDragStart then
+    tab.sunderConsumedDrag = dock:StartTabDrag(tab, button)
+    if not tab.sunderConsumedDrag and originalOnDragStart then
       originalOnDragStart(tab, button)
     end
   end)
@@ -538,10 +551,14 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
       if target == dock then
         dock:GetScript("OnDragStop")(dock, button)
       elseif target.StopWindowDrag then
-        target:StopWindowDrag()
+        target:StopWindowDrag(true)
       end
     elseif dock.tabDrag and dock.tabDrag.tab == tab then
+      tab.sunderConsumedDrag = nil
       dock:StopTabDrag(tab)
+    elseif tab.sunderConsumedDrag then
+      -- The release driver may finish before Blizzard sends OnDragStop.
+      tab.sunderConsumedDrag = nil
     elseif originalOnDragStop then
       originalOnDragStop(tab, button)
     end
@@ -623,6 +640,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
         ) then
           self:UpdateTextLayout()
           dock:UpdateTabOrder()
+          if self.sunderGroupHost then Core.Components.WindowManager:GroupRefresh(self.sunderGroupHost) end
         end
 
         if key == "tabTextColor" or key == "tabHighlightTextColor" or key == "windowFrameStyle" then

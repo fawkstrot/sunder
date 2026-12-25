@@ -147,6 +147,7 @@ function ChatDockMixin:FilterOverflowList(list)
     rows[#rows+1] = roomChoice(list, index, source)
   end
   for index = #rooms+1, #list.roomButtons do list.roomButtons[index]:Hide() end
+  if self.OrderMainOverflow then self:OrderMainOverflow(rows) end
   list.sunderRows = rows
   if list.numTabs then list.numTabs:SetText(L("Chat windows")) end
 end
@@ -156,6 +157,10 @@ end
 local function sameOverflow(dock, list)
   local rows = list.sunderRows
   if not rows or #rows ~= #dock.hiddenNativeTabs + #dock.hiddenRoomTabs then return false end
+  if dock.MainOverflowCurrent then
+    local current=dock:MainOverflowCurrent(rows)
+    if current~=nil then return current end
+  end
   for index, frame in ipairs(dock.hiddenNativeTabs) do
     if rows[index].chatFrame ~= frame then return false end
   end
@@ -561,9 +566,10 @@ function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
       hidden[#hidden+1] = frame
     end
   end
+  if self.PositionMainTabs then self:PositionMainTabs(first,span,drag) end
   local shortcut = Core.Components.WindowManager.roomShortcut
   if shortcut and shortcut:GetParent()==self then
-    local x = self.nativeTabOffsets[_G.ChatFrame1]
+    local x = self.mainGeneralX or self.nativeTabOffsets[_G.ChatFrame1]
     shortcut:SetShown(not drag and x and x>=first and x+shortcut:GetWidth()<=first+span+.5 or false)
   end
   local count = #hidden+#rooms
@@ -625,7 +631,7 @@ function ChatDockMixin:GetDropIndex(cursorX, orderedFrames)
   for index, chatFrame in ipairs(orderedFrames) do
     local tab = _G[chatFrame:GetName().."Tab"]
     local center = tab and tab:GetCenter()
-    if center and cursorX < center then
+    if (not canaccessvalue or canaccessvalue(center)) and center and cursorX < center then
       return index
     end
   end
@@ -657,14 +663,29 @@ function ChatDockMixin:AutoScrollTabDrag(cursorX, elapsed)
   end
 end
 
+local function dragX()
+  local x,scale=GetCursorPosition(),UIParent:GetEffectiveScale()
+  if canaccessvalue and (not canaccessvalue(x) or not canaccessvalue(scale)) then return end
+  if type(x)=="number" and type(scale)=="number" and scale>0 then return x/scale end
+end
+
 function ChatDockMixin:UpdateTabDrag(elapsed)
   local drag = self.tabDrag
   if drag == nil then
     return
   end
 
-  local cursorX = GetCursorPosition() / UIParent:GetScale()
+  local cursorX = dragX()
+  if not cursorX or InCombatLockdown() then self:StopTabDrag(drag.tab,true);return end
+  if drag.transfer then
+    local manager=Core.Components.WindowManager
+    if not manager:GroupDropCurrent(drag.drop) then self:StopTabDrag(drag.tab,true);return end
+    drag.drop = manager:UpdateGroupDrop(drag,false)
+    self.insertHighlight:Hide()
+    if not drag.drop or drag.drop.target then return end
+  end
   self:AutoScrollTabDrag(cursorX, elapsed)
+  if drag.keepSlots then return end
   local dropIndex = self:GetDropIndex(cursorX, drag.remainingFrames)
   if dropIndex ~= drag.dropIndex then
     drag.dropIndex = dropIndex
@@ -674,6 +695,7 @@ function ChatDockMixin:UpdateTabDrag(elapsed)
     })
   end
 
+  if drag.transfer then return end
   local insertHighlight = self.insertHighlight
   insertHighlight:ClearAllPoints()
   local targetFrame = drag.remainingFrames[drag.dropIndex]
@@ -689,6 +711,7 @@ function ChatDockMixin:UpdateTabDrag(elapsed)
 end
 
 function ChatDockMixin:StartTabDrag(tab, button)
+  if InCombatLockdown() then return true end
   if self.tabDrag then
     return false
   end
@@ -708,6 +731,7 @@ function ChatDockMixin:StartTabDrag(tab, button)
 
   local left = tab:GetLeft()
   local bottom = tab:GetBottom()
+  if canaccessvalue and (not canaccessvalue(left) or not canaccessvalue(bottom)) then return true end
   if draggedFrame == nil or left == nil or bottom == nil then
     return false
   end
@@ -716,7 +740,12 @@ function ChatDockMixin:StartTabDrag(tab, button)
     _G.SELECTED_CHAT_FRAME = draggedFrame
     FCF_SelectDockFrame(draggedFrame)
   end
+  local manager=Core.Components.WindowManager
+  local serials=Core.db.char and Core.db.char.nativeGroupSerials
   self.tabDrag = {
+    profile = Core.db.profile,
+    serial = serials and serials[draggedFrame:GetName()],
+    transfer = manager.CanDetachGroupFrame and manager:CanDetachGroupFrame(draggedFrame),
     button = button or "LeftButton",
     dropIndex = draggedIndex,
     draggedFrame = draggedFrame,
@@ -724,10 +753,22 @@ function ChatDockMixin:StartTabDrag(tab, button)
     tab = tab,
   }
 
-  self:LayoutDockedTabs(remainingFrames, false, {
-    index = draggedIndex,
-    width = tab:GetWidth(),
-  })
+  if self.tabDrag.transfer and self.mainTabRanks then
+    -- Leave the gap at the old mixed slot. Rebuilding a native-only
+    -- placeholder would move room targets under the held pointer.
+    self.tabDrag.keepSlots=true
+    local shortcut=manager.roomShortcut
+    if shortcut and shortcut:GetParent()==self then shortcut:Hide() end
+    if self.overflowButton then
+      self.overflowButton.list:Hide()
+      self.overflowButton:Hide()
+    end
+  else
+    self:LayoutDockedTabs(remainingFrames, false, {
+      index = draggedIndex,
+      width = tab:GetWidth(),
+    })
+  end
 
   tab:SetMovable(true)
   tab:SetParent(UIParent)
@@ -736,6 +777,10 @@ function ChatDockMixin:StartTabDrag(tab, button)
   tab:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
   tab:StartMoving()
   tab:LockHighlight()
+  if not tab.sunderCancelDrag then
+    tab.sunderCancelDrag=true
+    tab:HookScript("OnHide",function(b)self:StopTabDrag(b,true)end)
+  end
 
   tab:SetScript("OnUpdate", function (_, elapsed)
     local drag = self.tabDrag
@@ -754,24 +799,28 @@ function ChatDockMixin:StartTabDrag(tab, button)
   return true
 end
 
-function ChatDockMixin:StopTabDrag(tab)
+function ChatDockMixin:StopTabDrag(tab,cancel)
   local drag = self.tabDrag
   if drag == nil or drag.tab ~= tab then
     return
   end
 
-  local cursorX = GetCursorPosition() / UIParent:GetScale()
-  drag.dropIndex = self:GetDropIndex(cursorX, drag.remainingFrames)
-  local orderedFrames = {}
-  for index = 1, #drag.remainingFrames + 1 do
-    if index == drag.dropIndex then
-      table.insert(orderedFrames, drag.draggedFrame)
-    end
-    if drag.remainingFrames[index] then
-      table.insert(orderedFrames, drag.remainingFrames[index])
-    end
+  local manager=Core.Components.WindowManager
+  local cursorX=dragX()
+  local serials=Core.db.char and Core.db.char.nativeGroupSerials
+  cancel=cancel or not cursorX or InCombatLockdown() or Core.db.profile~=drag.profile
+    or not manager:CanMove(manager:Settings("main")) or not drag.draggedFrame.isDocked
+    or drag.serial~=(serials and serials[drag.draggedFrame:GetName()])
+  local drop,blocked
+  if drag.transfer and not manager:GroupDropCurrent(drag.drop) then cancel=true end
+  if drag.transfer and not cancel then
+    drop,blocked=manager:UpdateGroupDrop(drag,false)
+    cancel=blocked
   end
+  if drag.transfer then manager:ClearGroupDrop(drag) end
+  if not cancel and not drag.transfer then drag.dropIndex=self:GetDropIndex(cursorX,drag.remainingFrames) end
 
+  self.tabDrag = nil
   tab:StopMovingOrSizing()
   tab:SetScript("OnUpdate", nil)
   tab:SetMovable(false)
@@ -783,8 +832,14 @@ function ChatDockMixin:StopTabDrag(tab)
   tab:ClearAllPoints()
   tab:SetPoint("LEFT", self.scrollFrame.child, "LEFT", 0, 0)
 
-  self.tabDrag = nil
-  self:SaveTabOrder(orderedFrames)
-  self:LayoutDockedTabs(orderedFrames, true)
-  self:UpdateTabVisualStates()
+  if not cancel then
+    if drag.transfer then
+      if drop then manager:CommitGroupDrop(drag,drop,false)
+      else manager:SeparateDraggedTab(drag) end
+    else
+      table.insert(drag.remainingFrames,drag.dropIndex,drag.draggedFrame)
+      self:SaveTabOrder(drag.remainingFrames)
+    end
+  end
+  self:UpdateTabOrder()
 end

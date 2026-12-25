@@ -912,11 +912,12 @@ function Manager:StartNativeMove(owner,frame,update,stop)
     if not IsMouseButtonDown("LeftButton")then stop(true)end
   end)
 end
-function Manager:StopNativeMove(owner,frame)
+function Manager:StopNativeMove(owner,frame,deferStop)
   frame.windowMoveStop=nil;owner.windowMoveTarget=nil
+  if owner.windowMoveDriver then owner.windowMoveDriver:SetScript("OnUpdate",nil);owner.windowMoveDriver:Hide()end
+  if deferStop then return end
   frame:StopMovingOrSizing()
   self:UpdateChatWindowOpacity(frame)
-  if owner.windowMoveDriver then owner.windowMoveDriver:SetScript("OnUpdate",nil);owner.windowMoveDriver:Hide()end
 end
 
 -- Only intentional title drops qualify. Crossing the message area while
@@ -956,7 +957,9 @@ function Manager:UpdateRoomDrop(host)
   end
   if hint.owner~=host or hint.target~=target then
     hint.owner,hint.target=host,target
-    hint:ClearAllPoints();hint:SetAllPoints(target)
+    hint:ClearAllPoints()
+    hint:SetPoint("TOP",target,"BOTTOM",0,-2)
+    hint:SetSize(math.min(target:GetWidth(),math.max(155,self:WindowTitleSize()*12)),self:HeaderRowHeight())
     hint.rule:SetColorTexture(host:InterfaceAccent())
     self:ApplyWindowTitle(hint.label);hint:Show()
   end
@@ -1263,7 +1266,12 @@ function Manager:CreateNativeHeader(header,options)
     return button
   end
   add("Settings","settings",options.settingsAction)
-  add("Dock","dock",options.dockAction)
+  local dockAction=add("Dock","dock",options.dockAction)
+  if dockAction and options.collapseHost then
+    dockAction.windowAvailable=function() return not host.tabGroup end
+    local minus=add("Minimize","minimize",function()self:MinimizeGroup(host)end)
+    minus.windowAvailable=function() return host.tabGroup~=nil end
+  end
   if options.host then
     local pop=add("PopOut","popOut",function()
       local room=mountedRoom()
@@ -1315,6 +1323,7 @@ function Manager:CreateNativeHeader(header,options)
     local span=self:LayoutHeaderActions(host,controls,2,reserve)
     controls:SetWidth(span)
     header.windowActionWidth=span+6
+    if host.tabGroup then self:GroupHeaderChanged(host) end
   end
   controls.fitMainActions()
   self:BindDrag(header,options.start,options.stop)
@@ -1388,7 +1397,10 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   local y = self.hub:GetTop() - UIParent:GetTop() * scale
   self.hub:ClearAllPoints()
   self.hub:SetPoint(anchor, UIParent, anchor, left - UIParent:GetLeft() * scale, y)
-  local _,restoreHeight=Manager:ClampWindowSize(self:HubSettings().hubWidth,self:HubSettings().hubHeight,self)
+  local settings=self:HubSettings()
+  local group=self.tabGroup
+  local _,restoreHeight=Manager:ClampWindowSize(group and group.rect.width*scale or settings.hubWidth,
+    group and group.rect.height*scale or settings.hubHeight,self)
   local target = minimized and self:HeaderHeight() or restoreHeight
   local from = self.hub:GetHeight()
   -- Animate only while transitioning; no idle per-frame handler or new frames.
@@ -1529,6 +1541,9 @@ end
 
 local litTabs={}
 local watchingMotion
+-- Keep the number legible against its own warm pool of light even with
+-- motion off. The existing atlas follows the digits without reserving space.
+local TAB_REST=.55
 local function refreshTabPulse(label)
   local title=label.unreadTitle
   local parent=label:GetParent()
@@ -1536,13 +1551,16 @@ local function refreshTabPulse(label)
     or (parent.IsEnabled and not parent:IsEnabled()) or label.headerUnreadCount==0
     or (Core.GetChatMotion and Core:GetChatMotion()~="normal") then
     stopPulse(label.tabPulse)
+    if litTabs[label] and label.headerUnreadCount>0 and label.unreadGlow then
+      label.unreadGlow:SetAlpha(TAB_REST)
+    end
     return
   end
   local pulse=label.tabPulse
   if not pulse then
     local glow=label.unreadGlow
     if not (glow and glow.CreateAnimationGroup) then return end
-    pulse=repeatingLight(glow,UNREAD_REST,.90)
+    pulse=repeatingLight(glow,TAB_REST,.90)
     pulse.tabBadge=label
     label.tabPulse=pulse
     if title and title.CreateAnimationGroup then
@@ -1564,6 +1582,10 @@ end
 local function clearTabPulse(label)
   if not litTabs[label] then return end
   stopPulse(label.tabPulse)
+  if label.unreadGlow then
+    label.unreadGlow:SetVertexColor(.57,.345,.02)
+    label.unreadGlow:SetAlpha(UNREAD_REST)
+  end
   if label.unreadTitleGlow then label.unreadTitleGlow:Hide() end
   litTabs[label],label.unreadTitle,label.unreadPulse=nil,nil,label.arrivalPulse
 end
@@ -1594,6 +1616,10 @@ function Manager:StyleUnreadTab(label,title,setColor)
   end
   if not litTabs[label] then
     stopPulse(label.arrivalPulse)
+    if label.unreadGlow then
+      label.unreadGlow:SetVertexColor(.88,.33,.025)
+      label.unreadGlow:SetAlpha(TAB_REST)
+    end
     litTabs[label],label.unreadTitle=true,title
     if not label.tabPulseHooks then
       label.tabPulseHooks=true
@@ -1705,6 +1731,7 @@ end
 function Manager:CanUseAction(button)
   local host,id=button.windowHost,button.windowAction
   if id=="Close" and not self:CanCloseWindow(host) then return false end
+  if (id=="Minimize" or id=="Maximize") and host.tabGroup and not self:CanGroup(host,true) then return false end
   if button.windowAvailable and not button.windowAvailable() then return false end
   if button.windowEnabled then return button.windowEnabled() end
   local enabled=self.windowActions[id].enabled
@@ -1774,7 +1801,11 @@ function Manager:RefreshRoomActions(host)
       local spec=self.windowActions[id]
       button.actionKey=spec.icon;button.windowTooltip=button.windowTooltipOverride and L(button.windowTooltipOverride) or spec.tooltip
       if button.windowEnabled then button:SetEnabled(button.windowEnabled())elseif spec.enabled then button:SetEnabled(spec.enabled(host))end
-      if id=="Maximize" and host.maximized then button.actionKey="restore-size";button.windowTooltip=L("Restore window size") end
+      if id=="Minimize" and host.tabGroup then
+        button.windowTooltip=L("Minimize all tabs to General")
+        button:SetEnabled(not self:GroupLocked(host))
+      end
+      if id=="Maximize" and self:IsWindowMaximized(host) then button.actionKey="restore-size";button.windowTooltip=L("Restore window size") end
       if (id=="CollapseTop" or id=="CollapseBottom") and host.minimized then
         button.actionKey=self:CollapseEdge(host)=="BOTTOM" and "collapse-up" or "collapse-down"
         button.windowTooltip=L("Restore window")
@@ -1795,6 +1826,7 @@ end
 local headerOrder={"Close","Dock","PopOut","Minimize","CollapseBottom","CollapseTop","Lock","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
 local foldOrder={"Search","Roster","Dock","CollapseTop","CollapseBottom","Minimize"}
 function Manager:LayoutHeaderActions(host,parent,right,reserved)
+  if host.tabGroup then reserved=math.max(128,reserved or 0) end
   self:RefreshRoomActions(host)
   local size,gap=self:HeaderButtonSize(),self:HeaderButtonGap()
   local actions,span={},right
@@ -1862,8 +1894,13 @@ function Manager:MaximizedSize(minWidth,minHeight)
   local width,height=self:MinimumWindowSize()
   return math.max(width,minWidth or 0,math.min(1100,UIParent:GetWidth()-32)), math.max(height,minHeight or 0,math.min(720,UIParent:GetHeight()-64))
 end
+function Manager:IsWindowMaximized(host)
+  if host.tabGroup then return not not host.tabGroup.restoreRect end
+  return not not host.maximized
+end
 function Manager:ToggleMaximized(host,storage)
   if host.inMain then return end
+  if host.tabGroup then return self:ToggleGroupMaximized(host) end
   if not self:CanMove(host:HubSettings())then return end
   if host.finishCollapse then host.finishCollapse()end
   if host.minimized then host:SetMinimized(false,true)end
@@ -2039,14 +2076,14 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
   end
   if actions.CollapseTop then
     local layout=menu:CreateButton(L("Arrange window"))
-    local collapsed,maximized=not not host.minimized,not not host.maximized
+    local collapsed,maximized=not not host.minimized,self:IsWindowMaximized(host)
     local bottom=self:CollapseEdge(host)=="BOTTOM"
     local function unchanged()
       return collapsed==(not not host.minimized) and bottom==(self:CollapseEdge(host)=="BOTTOM")
     end
     if actions.Maximize and self:CanMove(host:HubSettings()) then
       add(maximized and L("Restore window size") or L("Maximize window"),"Maximize",
-        function()return maximized==(not not host.maximized)end,layout)
+        function()return maximized==self:IsWindowMaximized(host)end,layout)
     end
     if collapsed then
       add(L("Expand window"),bottom and "CollapseBottom" or "CollapseTop",unchanged,layout)
@@ -2054,7 +2091,7 @@ function Manager:AddRoomMenuActions(menu,host,window,ownerCurrent)
       add(L("Collapse upward"),"CollapseTop",unchanged,layout)
       add(L("Collapse downward"),"CollapseBottom",unchanged,layout)
     end
-    if not sample then add(L("Minimize to General"),"Minimize",nil,layout) end
+    if not sample then add(host.tabGroup and L("Minimize all tabs to General") or L("Minimize to General"),"Minimize",nil,layout) end
   end
   for _,id in ipairs({"Search","Roster","Dock"}) do
     local button=actions[id]
@@ -2176,6 +2213,7 @@ end
 function Manager:LayoutRoomTitle(host,left,right,limit)
   local title,chrome=host.hubTitle,host.hubChrome
   chrome.titleInsets,chrome.titleLimit=left+right,limit
+  host.headerActionWidth=right
   title:ClearAllPoints()
   title:SetPoint("LEFT",chrome,"LEFT",left,0)
   self:CenterHeaderLabel(title)
@@ -2218,6 +2256,7 @@ function Manager:UpdateRoomTitle(host,text)
   local width=signal and self:TextWidth(title,text,self:WindowTitleSize())
   local star=self:RoomWatchStar(chrome,signal and available>=width+16)
   if star then star:SetPoint("LEFT",title,"LEFT",width+4,0) end
+  if host.tabGroup then self:GroupHeaderChanged(host) end
 end
 function Manager:StyleTitleIcon(icon,hovered,quiet)
   if quiet and not hovered then
@@ -2825,7 +2864,7 @@ function Manager:CreateEmptyConversation(parent,copy,options)
   local label=parent:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   label:SetJustifyH("CENTER");label:SetJustifyV("MIDDLE")
   label:SetPoint("CENTER",0,options.icon==false and 0 or -12);label:SetText(copy);label:SetTextColor(.65,.68,.72)
-  local icon=parent:CreateTexture(nil,"ARTWORK");icon:SetSize(24,24);icon:SetPoint("CENTER",0,30)
+  local icon=parent:CreateTexture(nil,"ARTWORK");icon:SetSize(24,24);icon:SetPoint("BOTTOM",label,"TOP",0,7)
   icon:SetTexture(ICONS.."inbox.tga");icon:SetVertexColor(.84,.66,.38,.55);icon:SetShown(options.icon~=false)
   return label,icon
 end

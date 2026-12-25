@@ -113,10 +113,16 @@ function Manager:SizeOwner(id, axis, windows)
   return source and source.name or L("Unavailable window"), from, false
 end
 
+local function groupEditable(window)
+  local host=Manager:GroupedWindowHost(window)
+  return not host or not Manager:IsParked(host) and not Manager:GroupLocked(host)
+end
+
 function Manager:CanEditSizeAxis(id, axis, fromEllesmere)
   -- Grips also serve search and practice windows, which do not participate.
   local host = type(id) == "table" and id.sunderWindowHost
   if host and host.previewActive and not host.transientSettings then return false end
+  if host and host.tabGroup and (self:IsParked(host) or self:GroupLocked(host)) then return false end
   if type(id) == "table" and not next(self.sessionSizeLinks or {}) and not next(savedLinks() or {}) then
     local ui = Core:GetModule("UIManager",true)
     local name = ui and ui.moverFrame == id and "main" or id.GetName and id:GetName()
@@ -129,7 +135,7 @@ function Manager:CanEditSizeAxis(id, axis, fromEllesmere)
   local windows = self:SizeWindows()
   local window = self:SizeWindow(id, windows)
   if not window then return type(id) ~= "string" end
-  if not self:CanMove(window.settings) then return false end
+  if not self:CanMove(window.settings) or not groupEditable(window) then return false end
   if externalOwner(window, axis) then return not not fromEllesmere end
   return not linkID(window, axis, windows)
 end
@@ -178,6 +184,10 @@ end
 local function preview(target, source, axis, keep, windows, snapshot)
   if not target or not source or source == target then return nil, nil, L("Choose another window.") end
   if not Manager:CanMove(target.settings) then return nil, nil, L("Unlock this window first.") end
+  if not groupEditable(target) then return nil,nil,L("Select this tab and unlock the shared window first.") end
+  local owner=Manager:GroupedWindowHost(target)
+  local peer=Manager:GroupedWindowHost(source)
+  if owner and peer and owner.tabGroup==peer.tabGroup then return nil,nil,L("These tabs already share a window.") end
   if axis ~= "both" and axis ~= "width" and axis ~= "height" then return nil, nil, L("Choose a dimension.") end
   for _, key in ipairs(axes) do
     if axis == "both" or key == axis then
@@ -383,7 +393,7 @@ local function propagate(windows)
     if cache[window] then return cache[window] end
     local original = sizes[window][axis]
     cache[window] = original
-    if not Manager:CanMove(window.settings) or externalOwner(window, axis) then return original end
+    if not Manager:CanMove(window.settings) or not groupEditable(window) or externalOwner(window, axis) then return original end
     local source = Manager:SizeWindow(linkID(window, axis, windows), windows)
     if source and sizes[source] and not matchConflict(window, source, axis, windows) then
       local width, height = Manager:MinimumWindowSize(window.host or window.limits)
@@ -401,7 +411,7 @@ local function propagate(windows)
 end
 
 function Manager:WindowGeometryChanged(id)
-  if applying or Core.sunderEllesmereEditing then return end
+  if applying or self.changingGroups or Core.sunderEllesmereEditing then return end
   local windows = self:SizeWindows()
   if id and not self:SizeWindow(id, windows) then return end
   if next(savedLinks() or {}) or next(self.sessionSizeLinks or {}) then

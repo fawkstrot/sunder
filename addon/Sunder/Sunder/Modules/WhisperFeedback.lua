@@ -59,6 +59,7 @@ function W:QueueMinimizedWhisper(person,sample,text,seed,nativeArgs)
   if (self.whisperToastOffset or 0)>0 then self.whisperToastOffset=self.whisperToastOffset+1 end
   table.insert(self.minimizedWhispers,1,entry)
   while #self.minimizedWhispers>50 do table.remove(self.minimizedWhispers) end
+  if not seed and self.minimizedWhisperTray then self.minimizedWhisperTray.arrival=entry end
   self:UpdateMinimizedWhispers()
 end
 function W:DismissMinimizedWhisper(person,onlyEntry)
@@ -78,6 +79,7 @@ function W:OpenMinimizedWhisper(entry)
     if record~=entry.record or not record or not entry.person.inUse then return self:DismissMinimizedWhisper(entry.person) end
     if InCombatLockdown() and entry.person:IsProtected() then return end
     host=W:HubFor(entry.person)
+    if host and host.tabGroup and InCombatLockdown() then return end
   end
   self:UpdateMinimizedWhispers()
   host.windowManuallyClosed=nil;host.hubOpenedAt=GetTime()
@@ -87,7 +89,10 @@ function W:OpenMinimizedWhisper(entry)
   end
   if entry.sample then
     for i,c in ipairs(host.previewConversations) do if c==entry.person then host:SelectPreviewConversation(i);break end end
-  else W:SelectConversation(entry.person,false) end
+  else
+    W:SelectConversation(entry.person,false)
+    if host.tabGroup and (Core.Components.WindowManager:IsParked(host) or host.selected~=entry.person) then return end
+  end
   host:ScheduleWhisperJump(entry)
   -- Opening a person acknowledges their waiting notifications in every group.
   -- Retain the clicked entry separately so the exact-message jump still works.
@@ -246,6 +251,88 @@ function W:PageWhisperToasts(delta)
   if self.minimizedWhisperTray then self.minimizedWhisperTray.stamp=nil end
   self:UpdateMinimizedWhispers()
 end
+-- The light belongs to the stack. Animating its own passive frame keeps
+-- message colors, controls, the counter and the pager at full opacity.
+local COUNT_SPACE=24
+local function stopLight(pulse)
+  if not pulse then return end
+  if Core.chatTransitions then Core.chatTransitions[pulse]=nil end
+  if pulse:IsPlaying() then pulse:Stop() end
+end
+
+local function refreshLight(tray,arrival)
+  local light,cap=tray.unreadFrame,tray.unreadCount
+  if not light then return end
+  local active=cap.total>0 and tray:IsVisible()
+  cap:SetShown(active and cap.fits)
+  light:SetShown(active)
+  if not active or Core.GetChatMotion and Core:GetChatMotion()~="normal" or not light.CreateAnimationGroup then
+    stopLight(light.pulse)
+    light:SetAlpha(.74)
+    return
+  end
+  local pulse=light.pulse
+  if not pulse then
+    pulse=light:CreateAnimationGroup()
+    light.pulse=pulse
+    pulse:SetLooping("REPEAT")
+    for order=1,2 do
+      local alpha=pulse:CreateAnimation("Alpha")
+      alpha:SetOrder(order);alpha:SetDuration(2);alpha:SetSmoothing("IN_OUT")
+      alpha:SetFromAlpha(order==1 and 1 or .48)
+      alpha:SetToAlpha(order==1 and .48 or 1)
+    end
+  end
+  if arrival then stopLight(pulse) end
+  if not pulse:IsPlaying() then
+    light:SetAlpha(1)
+    if Core.chatTransitions then Core.chatTransitions[pulse]=stopLight end
+    pulse:Play()
+  end
+end
+
+local function createLight(tray)
+  local light=CreateFrame("Frame",nil,tray)
+  tray.unreadFrame=light
+  light:SetAllPoints(tray);light:SetFrameLevel(tray:GetFrameLevel())
+  for _,side in ipairs({"LEFT","RIGHT","TOP","BOTTOM"}) do
+    local vertical=side=="LEFT" or side=="RIGHT"
+    local function edge(depth,inset)
+      local t=light:CreateTexture(nil,"ARTWORK")
+      if vertical then
+        local x=side=="LEFT" and inset or -inset
+        t:SetPoint("TOP"..side,x,-2);t:SetPoint("BOTTOM"..side,x,2);t:SetWidth(depth)
+      else
+        local y=side=="TOP" and -inset or inset
+        t:SetPoint(side.."LEFT",2,y);t:SetPoint(side.."RIGHT",-2,y);t:SetHeight(depth)
+      end
+      return t
+    end
+    edge(1,1):SetColorTexture(1,.73,.16,1)
+    local wash=edge(vertical and 25 or 16,2)
+    if wash.SetGradient and CreateColor then
+      local lit,clear=CreateColor(1,.51,.025,.14),CreateColor(1,.51,.025,0)
+      local reverse=side=="TOP" or side=="RIGHT"
+      wash:SetColorTexture(1,1,1,1)
+      wash:SetGradient(vertical and "HORIZONTAL" or "VERTICAL",reverse and clear or lit,reverse and lit or clear)
+    end
+  end
+  -- Rows clip during entry and exit, so keep the count outside their clip.
+  local cap=CreateFrame("Frame",nil,UIParent)
+  tray.unreadCount=cap;cap.total=0
+  cap:SetFrameStrata(tray:GetFrameStrata());cap:SetFrameLevel(tray:GetFrameLevel())
+  cap:SetHeight(COUNT_SPACE-3)
+  cap.label=cap:CreateFontString(nil,"OVERLAY","SunderMessageFont")
+  cap.label:SetPoint("CENTER");cap.label:SetTextColor(.12,.06,.01);cap.label:SetWordWrap(false)
+  cap:SetPoint("BOTTOMLEFT",tray,"TOPLEFT",0,3)
+  for i=0,2 do
+    local fill=cap:CreateTexture(nil,"BACKGROUND")
+    fill:SetPoint("TOPLEFT",2-i,-i);fill:SetPoint("BOTTOMRIGHT",i-2,i)
+    fill:SetColorTexture(1,.74,.16,1)
+  end
+  tray:SetScript("OnShow",function()refreshLight(tray)end)
+end
+
 function W:EnsureMinimizedWhisperTray()
   if self.minimizedWhisperTray then return end
   local tray=CreateFrame("Frame",nil,UIParent)
@@ -253,6 +340,7 @@ function W:EnsureMinimizedWhisperTray()
   tray:SetPoint("BOTTOMLEFT",self.hub,"TOPLEFT",0,6);tray:SetPoint("BOTTOMRIGHT",self.hub,"TOPRIGHT",0,6)
   tray:SetHeight(1);tray:SetClipsChildren(true);tray:SetClampedToScreen(true)
   tray:SetScript("OnHide",function()
+    refreshLight(tray)
     if Core.chatTransitions then Core.chatTransitions[tray]=nil end
     if tray:GetScript("OnUpdate") then tray:SetScript("OnUpdate",nil);tray.stamp=nil end
   end)
@@ -388,18 +476,26 @@ end
 function W:UpdateMinimizedWhispers()
   local now=GetTime();local cfg=self:Settings()
   local queue=self.minimizedWhispers or {}
+  local unread,seen=0,nil
   for i=#queue,1,-1 do
     local entry=queue[i]
     local record=entry.sample and entry.person or W.records[entry.person]
     local expired=cfg.minimizedPreviewUntilRead==false and now-entry.received>=clamp(tonumber(cfg.minimizedPreviewTime) or 20,5,60)
     local displayed=not entry.sample and W:IsConversationDisplayed(entry.person)
-    if displayed or expired or not record or entry.record and entry.record~=record or entry.sample and not entry.person.host then table.remove(queue,i) end
+    if displayed or expired or not record or entry.record and entry.record~=record or entry.sample and not entry.person.host then
+      table.remove(queue,i)
+    elseif (record.unread or 0)>0 and not (seen and seen[record]) then
+      -- One seeded row may stand for many messages. Repeated receipts and
+      -- off-page rows share the same conversation's live unread count.
+      seen=seen or {};seen[record]=true
+      unread=unread+record.unread
+    end
   end
   local limit=clamp(tonumber(cfg.minimizedPreviewRows) or 5,1,10)
   -- An active hub can remain locally shown while its parent General hides.
   -- The tray is parented to UIParent, so follow the actual anchor instead.
   local anchor=WM:MinimizedToastAnchor(self)
-  local visible=anchor:IsShown() or not self.tabMinimized and self==W and cfg.singleToasterStack
+  local visible=anchor:IsVisible() or not self.tabGroup and not self.tabMinimized and self==W and cfg.singleToasterStack
   local count=cfg.enabled and visible and cfg.minimizedPreviews~=false and math.min(#queue,limit) or 0
   if count==0 and not self.minimizedWhisperTray then return end
   self:EnsureMinimizedWhisperTray()
@@ -413,7 +509,8 @@ function W:UpdateMinimizedWhispers()
   local offset=clamp(self.whisperToastOffset or 0,0,math.max(0,#queue-1))
   local above,below,width=stackSpace(anchor,inset)
   if self.ToastStackSpace then above,below=self:ToastStackSpace(anchor,inset,above,below) end
-  local stamp=count==0 and "hidden" or table.concat({limit,offset,#queue,padding,size,leading,
+  local stamp=count==0 and "hidden" or table.concat({limit,offset,#queue,padding,size,leading,unread,
+    Core.GetChatMotion and Core:GetChatMotion() or "normal",
     Core.messageFontRevision or 0,tostring(profile.messageFont),width,above,below,tostring(anchor),inset},":")
   -- Newer measures the preceding page too. An offscreen favorite can
   -- change its wrapping without changing the visible rows or queue length.
@@ -421,9 +518,16 @@ function W:UpdateMinimizedWhispers()
     local entry=queue[i]
     stamp=stamp..tostring(entry)..tostring(favorite(entry))
   end
-  if count>0 and tray.stamp==stamp then return end
+  if count>0 and tray.stamp==stamp then
+    -- A profile refresh can settle live animations without changing mode.
+    local pulse=tray.unreadFrame.pulse
+    if pulse and tray.unreadCount.total>0 and not pulse:IsPlaying()
+      and (not Core.GetChatMotion or Core:GetChatMotion()=="normal") then refreshLight(tray) end
+    return
+  end
   tray.stamp=stamp
   if not tray.navigation then createNavigation(self,tray) end
+  if not tray.unreadFrame then createLight(tray) end
   local r,g,b=self:InterfaceAccent()
   local lines,navHeight,edge,lower,newer={},0,3,tray.below,0
   if count>0 then
@@ -436,15 +540,6 @@ function W:UpdateMinimizedWhispers()
   end
   self.whisperToastOffset=offset
   tray.pageSize,tray.newer=count,newer
-  if tray.anchorInset~=inset or tray.anchorWindow~=anchor or tray.below~=lower then
-    tray.anchorInset,tray.anchorWindow,tray.below=inset,anchor,lower
-    tray:ClearAllPoints()
-    if lower then
-      tray:SetPoint("TOPLEFT",lower,"BOTTOMLEFT",0,-inset);tray:SetPoint("TOPRIGHT",lower,"BOTTOMRIGHT",0,-inset)
-    else
-      tray:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",0,inset);tray:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,inset)
-    end
-  end
   local nav=tray.navigation
   local fonts=Core:GetModule("Fonts")
   nav:SetShown(navHeight>0)
@@ -489,11 +584,42 @@ function W:UpdateMinimizedWhispers()
     elseif row then row.retiring=row:IsShown();row.fromAlpha=row:GetAlpha();row.entry=nil;row:Disable() end
   end
   target=math.max(1,target)
+  local cap=tray.unreadCount
+  cap.total=count>0 and unread or 0
+  -- Prefer the normal page size. In a tight gap keep every reachable row
+  -- and the pager, omitting only the count rather than covering the room.
+  local available=lower and below or above
+  cap.fits=cap.total>0 and target+COUNT_SPACE<=available
+  if cap.total>0 then
+    local text=Core.Locale and not Core.Locale:match("^en") and WM:UnreadMessageText(unread)
+      or unread.." "..L("Unread"):lower()
+    local fontSize=clamp(size,11,14)
+    fonts:ApplyLabel(cap.label,fontSize,"messageFont")
+    cap.label:SetText(text)
+    local span=WM:TextWidth(cap.label,text,fontSize)+22
+    if span>width then
+      cap.label:SetText(tostring(unread))
+      span=WM:TextWidth(cap.label,tostring(unread),fontSize)+22
+    end
+    cap:SetWidth(span)
+  end
+  local gap=inset+(lower and cap.fits and COUNT_SPACE or 0)
+  if tray.anchorGap~=gap or tray.anchorWindow~=anchor or tray.below~=lower then
+    tray.anchorInset,tray.anchorGap,tray.anchorWindow,tray.below=inset,gap,anchor,lower
+    tray:ClearAllPoints()
+    if lower then
+      tray:SetPoint("TOPLEFT",lower,"BOTTOMLEFT",0,-gap);tray:SetPoint("TOPRIGHT",lower,"BOTTOMRIGHT",0,-gap)
+    else
+      tray:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",0,gap);tray:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,gap)
+    end
+  end
   local from=tray:GetHeight()
-  if navHeight>0 then from=target end
+  if navHeight>0 or from+(cap.fits and COUNT_SPACE or 0)>available then from=target end
   local fromAlpha=tray:GetAlpha();local elapsed=0
   WM:UpdateScrollRail(tray,navHeight>0,math.min(from,target)-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset)
   tray:Show()
+  refreshLight(tray,tray.arrival==queue[1] and tray.arrival)
+  tray.arrival=nil
   local function advance(_,delta)
     elapsed=elapsed+delta;local t=math.min(1,elapsed/.18);local eased=t*t*(3-2*t)
     tray:SetHeight(from+(target-from)*eased)

@@ -51,6 +51,91 @@ do
  assert(first:WorkspaceName()=="Trade" and second:WorkspaceName()=="trade" and W:WorkspaceName()=="Trade")
  wm.chatRooms,W:HubSettings().name,ChatFrame3Tab=rooms,oldName,oldTab
  ui.state.windows.ChatFrame8,FCF_GetChatWindowInfo,ChatFrame8Tab=nil,oldInfo,oldExtra
+ local refresh=ui.RefreshChatFrameLayout
+ ui.RefreshChatFrameLayout=function()end
+ first:OpenMessages();second:OpenMessages()
+ local left,bottom=UIParent.GetLeft,UIParent.GetBottom
+ function UIParent:GetLeft()return 0 end
+ function UIParent:GetBottom()return 0 end
+ for _,host in ipairs({first,second})do
+   local f=host.hub
+   f:ClearAllPoints();f:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",100,800)
+   function f:GetLeft()return (select(4,self:GetPoint()))end
+   function f:GetTop()return select(5,self:GetPoint())+(self:GetPoint()=="BOTTOMLEFT" and self:GetHeight() or 0)end
+ end
+ second.hub:SetSize(570,320);second:SaveHubGeometry()
+ local solo=first:HubSettings()
+ solo.hubPoint,solo.hubX,solo.hubY="CENTER",35,45
+ assert(wm:JoinWindows(first,second))
+ local group=first.tabGroup
+ local p=a.loadPosition()
+ assert(p and p.point=="TOPLEFT" and p.relPoint=="BOTTOMLEFT" and p.x==group.rect.left and p.y==group.rect.top,
+   "deferred resize replayed the active tab's solo anchor")
+ a.applyPosition()
+ assert(first.hub:GetPoint()=="TOPLEFT" and not a.isHidden() and b.isHidden() and not b.loadPosition())
+ local function stale(element,host)
+   local w,h,point=host.hub:GetWidth(),host.hub:GetHeight(),{host.hub:GetPoint()}
+   element.setWidth(element.key,745);element.setHeight(element.key,499)
+   element.savePosition(element.key,"CENTER","CENTER",29,45);element.clearPosition();element.applyPosition();element.onLiveMove()
+   assert(host.hub:GetWidth()==w and host.hub:GetHeight()==h and host.hub:GetPoint()==point[1] and select(4,host.hub:GetPoint())==point[4])
+ end
+ eui:OnEllesmereEditSession(true)
+ assert(not eui.editSession.views[second] and not second.hub:IsVisible() and not eui:WindowMatchKey(second.hub))
+ stale(b,second)
+ second:HubSettings().movementLocked=true
+ stale(a,first)
+ second:HubSettings().movementLocked=nil
+ a.setHeight(a.key,428);a.setWidth(a.key,650)
+ a.savePosition(a.key,"BOTTOMLEFT","BOTTOMLEFT",225,130)
+ assert(group.rect.height==428 and group.rect.width==650 and group.rect.left==225 and group.rect.top==558)
+ assert(wm:SelectGroupTab(second,true))
+ assert(a.isHidden() and not a.loadPosition() and not b.isHidden() and second.hub:GetHeight()==428)
+ stale(a,first)
+ eui:RefreshEditElements()
+ first:HubSettings().movementLocked=true
+ eui:OnEllesmereEditSession(false,"discard")
+ assert(first:HubSettings().movementLocked)
+ first:HubSettings().movementLocked=nil
+ assert(second.hub:GetHeight()==320 and second.hub:GetWidth()==570 and group.rect.height==320 and group.rect.width==570
+   and group.rect.left==100 and group.rect.top==800,
+   "discard lost the shared rectangle after a tab switch")
+ eui:OnEllesmereEditSession(true)
+ b.setHeight(b.key,396)
+ b.savePosition(b.key,"BOTTOMLEFT","BOTTOMLEFT",152,156)
+ eui:OnEllesmereEditSession(false,"save")
+ assert(wm:SelectGroupTab(first,true) and first.hub:GetHeight()==396 and group.rect.height==396)
+ assert(first.hub:GetLeft()==152 and first.hub:GetTop()==552)
+ assert(solo.hubPoint=="CENTER" and solo.hubX==35 and solo.hubY==45)
+ wm:RemoveGroupMember(first)
+ UIParent.GetLeft,UIParent.GetBottom=left,bottom
+ -- A native tab keeps its real frame and its header allowance. Parked
+ -- callbacks cannot move the real slot, or persist a group's solo position.
+ local frame,layout=real.chatFrame,real.detachedLayout
+ local root=layout.container
+ local dock=CreateFrame("Frame",nil,root)
+ local host={nativeHeader=dock,nativeSource=function()return frame end,HubSettings=function()return wm:Settings("ChatFrame3")end}
+ layout.dock,dock.collapseHost=dock,host
+ local tab=CreateFrame("Button","ChatFrame3Tab",dock)
+ local renderer=CreateFrame("Frame",nil,root)
+ real.tab,real.slidingMessageFrame,dock.tab=tab,renderer,tab
+ tab.chatFrame,tab.slidingMessageFrame,renderer.chatFrame,renderer.detachedContainer=frame,renderer,frame,root
+ function root:GetHeight()return frame:GetHeight()+28 end
+ function root:GetWidth()return frame:GetWidth()end
+ local saved=FCF_SavePositionAndDimensions
+ FCF_SavePositionAndDimensions=function()error("group overwrote native slot")end
+ assert(wm:NativeGroupValid(host))
+ local pair={members={host,first},active=first}
+ first.tabGroup,host.tabGroup=pair,pair
+ assert(native.isHidden() and not native.loadPosition() and not eui:WindowMatchKey(frame))
+ stale(native,{hub=frame})
+ pair.active=host
+ assert(not native.isHidden() and a.isHidden())
+ native.setHeight(native.key,344)
+ assert(frame:GetHeight()==344 and pair.rect.height==372 and native.getFrame()==frame)
+ first.tabGroup,host.tabGroup=nil,nil
+ ChatFrame3Tab,FCF_SavePositionAndDimensions=oldTab,saved
+ real.tab,real.slidingMessageFrame,layout.dock=nil,nil,nil
+ ui.RefreshChatFrameLayout=refresh
  local preview=W.PreviewSettingsChanged
  W.PreviewSettingsChanged=preview or function()end
  W:RemoveWorkspace(first.hostId);W:RemoveWorkspace(second.hostId)

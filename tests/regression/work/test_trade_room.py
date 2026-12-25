@@ -575,15 +575,47 @@ T:CloseRoom()
 
 
 # Fresh controller sessions restore only a previously opened shell.
-for mode in ("tab", "collapsed", "floating"):
+for mode in ("tab", "collapsed", "floating", "clickFirst", "restoreFirst", "close", "disable", "profile"):
     lua.execute("T={};Core.db.profile.tradeChat.enabled=true")
     for name in ("TradeChannel", "TradeChat", "TradeTools", "TradeGuild", "TradeArrival", "TradeActions", "TradeView"):
         lua.execute(root.joinpath('Modules', name+'.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
     lua.execute("""
     local mode=...
+    local wm=Core.Components.WindowManager
+    combat=mode~="tab" and mode~="collapsed" and mode~="floating"
+    local scenario=mode
+    if combat then mode="tab" end
     Core.db.char.tradeChat={open=true,tabMinimized=mode=="tab",minimized=mode=="collapsed",
       roomGeometry={hubWidth=570,hubHeight=270,hubPoint="CENTER",hubX=20,hubY=8,minimizeEdge="TOP"}}
     T:OnEnable()
+    if combat then
+      assert(not T.room,"Trade created a shell in combat")
+      local restore=assert(T.restoreEvents)
+      local other=assert(wm.activeRoomTab==W.workspaces.group3 and W.workspaces.group4 or W.workspaces.group3)
+      local previous=wm.activeRoomTab
+      wm:SelectRoomTab(other)
+      assert(wm.pendingRoomAction and wm.pendingRoomAction.host==other)
+      if scenario=="close" then T:CloseRoom()
+      elseif scenario=="disable" then T:OnDisable()
+      elseif scenario=="profile" then Core.db.profile=clone(Core.db.profile);switchProfile() end
+      combat=false
+      local events=wm.tabStateEvents
+      local function click()events:GetScript("OnEvent")(events,"PLAYER_REGEN_ENABLED")end
+      if scenario~="restoreFirst" then click() end
+      if restore.events.PLAYER_REGEN_ENABLED then
+        restore:GetScript("OnEvent")(restore,"PLAYER_REGEN_ENABLED")
+      end
+      if scenario=="restoreFirst" then click() end
+      assert(not restore.events.PLAYER_REGEN_ENABLED and not restore:GetScript("OnEvent"),
+        "Trade kept its startup listener")
+      local expected=scenario=="profile" and previous or other
+      assert(wm.activeRoomTab==expected,"wrong foreground room after "..scenario)
+      if scenario~="clickFirst" and scenario~="restoreFirst" then
+        assert(not T.room and not T:IsTradeOpen(),"stale restore after "..scenario)
+        return
+      end
+      assert(T:IsTradeOpen(),"a deferred click cancelled Trade startup")
+    end
     local h=T.room
     assert(T:IsTradeOpen() and h and not T.frame)
     assert(h.hub:IsShown()==(mode~="tab"))

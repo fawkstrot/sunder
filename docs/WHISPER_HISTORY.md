@@ -26,7 +26,7 @@ Each filter uses one people list. Confirmed-online contacts are bright and offli
 
 To delete a custom whisper group, open it from **Chat → Whispers → Whisper groups…**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts.
 
-Use **Minimize to General** for the main Whispers window or for Guild while you’re a member. Closing an individual conversation still saves its history. **Close** remains available for Party and Trade.
+Sharing a floating tab bar changes where you read. It leaves conversation ownership, drafts and saved history intact. The minus button returns all its tabs to General and forgets that floating arrangement. Popping out Whispers later brings back Whispers alone. Your named whisper groups still exist.
 
 History belongs to the current character. Closing a conversation hides its pane and keeps its transcript. Closed conversations with retained messages remain discoverable in All. Contact-only favorites remain in Favorites until real messages exist. Reopening does not send a message or focus an editor automatically. New incoming whispers can reopen their existing archived transcript.
 
@@ -92,7 +92,7 @@ User reported “Worked great!” after the durable-history deployment and reque
 Whispers now shares the Guild room's neutral one-pixel outline, darker compact people column, inset divider and shared draggable scrollbars. Rows have a font-aware 26 px minimum and selection follows the configured accent. A lower-right corner handle resizes the room directly; collapse and native scroll/editor easing remain cancelable. These presentation changes do not alter archive storage or retention policy.
 
 
-Whispers title text and empty headers now drag like Guild Chat, with a persistent per-window position lock. All / Unread / Favorites occupy a separate full-width row above both columns. Horizontal edge fades paint above body backing. Archive behavior is unchanged.
+All / Unread / Favorites occupy a separate full-width row above both columns. Horizontal edge fades paint above body backing. Archive behavior is unchanged.
 
 
 ### Reusable window theming
@@ -103,10 +103,7 @@ Whispers now uses the same WindowManager surface as Guild and native chat. Its f
 Saved/archived people now have a real star button beside the name. Favorite actions update archive metadata and saved contacts together and refresh the active filter in place. Open-conversation stars also refresh after state changes and rebind their current frame callback on reuse; unfavoriting clears archived metadata so it cannot resurrect the favorite.
 
 
-Whispers shows unread messages in the title, the Unread filter, the people list and the conversation picker. Hover the title count to see the number of open conversations. A soft gold glow behind the digits brightens on an arrival. Read rows hide the count. Only the Unread filter keeps a visible zero. Live and sample rows share their selection fill and highlight. Selected stars and pins stay filled after hover.
-
-
-Use the chevron to collapse Whispers toward the saved edge or to expand it. While expanded, open the window menu and choose **Arrange window → Collapse upward** or **Collapse downward** to change direction. Double-click an unlocked title to maximize or restore its size. The General and Combat Log dock has its own collapse and maximize actions.
+Whispers shows unread messages in the title, the Unread filter, the people list and the conversation picker. A soft gold glow sits behind unread tab numbers. Read rows hide the count. Only the Unread filter keeps a visible zero. Live and sample rows share their selection fill and highlight. Selected stars and pins stay filled after hover.
 
 ## People-list presentation — 2026-11-13
 
@@ -136,13 +133,11 @@ All-chat timestamps are enabled by default, including existing profiles through 
 
 Rendered Whispers use Name: message for incoming lines and message-only dim styling for outgoing lines. Shared TextProcessing owns this presentation; original native/history strings and identity/link payloads remain unchanged. Localized native templates and recorded directions determine labels, never body substring guesses.
 
-WhisperWorkspace owns the open/minimized checkpoint for each workspace. Startup shows the remembered shell before applying collapse geometry and leaves the active native editor and conversation acknowledgement alone. Explicit Close records a closed window. A temporary hide of an open shell retains its checkpoint so a notification can show it in the same state when incoming visibility or keep-open is enabled. The shared tray still supports notifications above a closed workspace and acknowledges the sender when clicked.
+Whispers remembers whether each window was open or minimized. Collapsing upward or downward keeps its tabs together. Restoring the layout at startup leaves the active editor and unread state alone. Temporarily hiding an open window keeps its saved state, so an incoming message can reveal it again when your visibility settings allow.
 
 Use `/sunder practice` and choose Whispers for a short, repeatable two-person exchange with quiet intervals, a background toaster, collapse and detachment. Use the labeled practice reply field for local drafts. For the separate five-minute preview, open **Help & about → Practice**.
 
-Click the single speech bubble beside Whispers to find a conversation or expand a collapsed window. With unread messages, a gold count appears between the icon and the name. The count is clickable. A new unread whisper starts two swells of gold light over two seconds. A burst shares one cycle. If icons are hidden and the count is clear, click the title to find a conversation. Hover for the total number of conversations and any unread conversations outside the visible list. Sample conversations have a separate count. Drag the title or empty header space to move the window.
-
-The [notification stack](../addon/Sunder/WHISPERS.md#manage-windows-and-alerts) shows whole rows. Scroll or use the arrows for more. Clicking a notification opens the matching conversation and jumps to the exact message if available, even when the text repeats. In **Normal** motion, an amber line briefly marks the message. **Reduced** and **Off** keep the unread glow steady and skip the marker.
+The [notification stack](../addon/Sunder/WHISPERS.md#recent-whisper-notifications) counts unread messages for the conversations it represents. Its gold frame and count disappear when you dismiss the last notification. The messages remain unread and saved. Clicking a notification opens that conversation and jumps to the exact message if available, even when the text repeats.
 
 Battle.net conversation labels resolve the current online WoW character through the account and game-session APIs and refresh on friend presence events. If several WoW sessions are active, the received character GUID can identify the sender. Offline, ambiguous and other-game accounts use the BattleTag label. Naming changes preserve the Battle.net recipient and stable archive key. Character and Battle.net conversations remain distinct routes.
 
@@ -156,9 +151,7 @@ Whispers and each custom group remember separate people list widths for the main
 
 The body starts directly below WindowManager’s fixed title bar, with content padding inside the body. Shared minimum dimensions apply to normal and detached windows, restore and edit-mode sizing. Content may require additional room. Collapsed title bars keep their fixed height.
 
-Click a Whispers or group name beside General to show that room in the main window. A gray name with no icon opens a closed room. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) keeps its icon and shows unread messages in gold. Empty groups stay off the row. Main Whispers includes saved conversations in **All**, excluding conversations already open elsewhere. Right-click the bubbles for the full room list. Notifications sit above General when there’s space and below it near the top of the screen.
-
-Choose **Pop out room** to float the room again. To put it back on the row, use the minus button, drag its unlocked title to General’s header or choose **Arrange window → Minimize to General**. Each character keeps this choice across reloads. Ending a simulation restores the previous tab state.
+Main Whispers includes saved conversations in **All**, excluding conversations already open elsewhere. Each character remembers which rooms were [minimized to General](../addon/Sunder/WHISPERS.md#read-beside-general) across reloads. Ending a simulation restores the previous tab state.
 
 ## Verifying whisper delivery on Forever
 

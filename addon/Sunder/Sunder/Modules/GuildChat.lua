@@ -649,6 +649,7 @@ function G:Open(passive)
   if frame.isDocked then FCF_UnDockFrame(frame)end
   frame:Show();state().open=true
   local h=self:EnsureRoom();h.windowManuallyClosed=false
+  if h.tabGroup and not passive and not Core.Components.WindowManager:SelectGroupTab(h,true) then return end
   if not passive and self.infoMode then self:DismissGuildInfo() end
   if inMain then return Core.Components.WindowManager:SelectRoomTab(h,passive)end
   Core.Components.WindowManager:RemoveMinimizedTab(h)
@@ -671,6 +672,7 @@ function G:OnWindowClosed(frame)
   self.historyGeneration=(self.historyGeneration or 0)+1
   self.rosterGeneration=(self.rosterGeneration or 0)+1
   state().open=false;state().frameID=nil
+  if self.room and self.room.tabGroup then Core.Components.WindowManager:RemoveGroupMember(self.room) end
   if self.room then Core.Components.WindowManager:RemoveMinimizedTab(self.room);self.room.hub:Hide()end
   if self.panel then self.panel:Hide();self.column:Hide();self.surface:Hide()end
   local window=Core:GetModule("UIManager"):GetChatWindow(frame)

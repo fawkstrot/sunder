@@ -233,7 +233,16 @@ function Core.Components.CreateNativeCombatLog(parent, native)
     Core:Subscribe(Constants.EVENTS.EDIT_BOX_LAYOUT_CHANGED, function() self:RefreshLayoutGeometry() end),
     Core:Subscribe(Constants.EVENTS.EDIT_BOX_VISIBILITY_CHANGED, function() self:RefreshLayoutGeometry() end),
     Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function(key)
-      if key == "combatLogVisibility" then self:ApplyCombatLogVisibility()
+      if key == "combatLogVisibility" then
+        local tab = _G.ChatFrame2Tab
+        local host = tab and tab.sunderGroupHost
+        if Core.db.profile.combatLogHidden and host and host.tabGroup then
+          WM:RemoveGroupMember(host)
+        end
+        self:ApplyCombatLogVisibility()
+        if not Core.db.profile.combatLogHidden and not native.isDocked and WM.ScheduleGroupRestore then
+          WM:ScheduleGroupRestore()
+        end
       elseif key == "scrollbackLines" then native:SetMaxLines(Helpers.getScrollbackLimit())
       elseif key == "frameWidth" or key == "frameHeight" or key == "bodyPadding"
         or key == "combatLogBarLayout" or key == "font"

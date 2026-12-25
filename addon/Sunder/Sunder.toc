@@ -60,11 +60,16 @@ Sunder\Components\ResizeHandle.lua
 Sunder\Components\GradientBackground.lua
 Sunder\Components\WindowManager.lua
 Sunder\Components\RoomAccess.lua
+Sunder\Components\GroupTabs.lua
+Sunder\Components\GroupDrag.lua
+Sunder\Components\WindowGroups.lua
+Sunder\Components\NativeGroups.lua
 Sunder\Components\PeopleDivider.lua
 Sunder\Components\WindowSizing.lua
 Sunder\Components\WindowMatching.lua
 Sunder\Components\WindowPosition.lua
 Sunder\Components\ChatDock.lua
+Sunder\Components\MainTabOrder.lua
 Sunder\Components\ChatDockTabs.lua
 Sunder\Components\DetachedChatDock.lua
 Sunder\Components\ChatTab.lua

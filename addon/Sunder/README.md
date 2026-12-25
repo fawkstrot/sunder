@@ -24,6 +24,8 @@ You can reset Item Protection, Fishing or Auctions on its settings page. For Stu
 
 ## Chat shortcuts
 
+Drag a live room tab, a floating title or a secondary WoW tab onto a floating header. Drop at the gold line to share the window. Drag a tab out to separate it. Drag the blank header to move everything together. The minus returns the whole set to General and clears the grouping. You can then pop out just one room. General stays in the main window.
+
 Use the up or down chevron to collapse toward that edge. The remaining arrow expands the window. Choose **Minimize to General** or drag a room title onto General’s header. Click the room name to read it there, or choose **Pop out room** to float it again. The three-dot menu shows how many tabs don’t fit and lists them with their unread counts. Click the bubbles beside General for the next unread room or right-click for the room list. The bubbles beside **Whispers** open the conversation picker.
 
 Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Click a whisper notification to find the matching message.

@@ -1703,6 +1703,58 @@ W.WorkspaceName=originalWorkspaceName
 """)
 print("Minimized tabs passed: shared actions, remembered state, hover typography, Guild tooltip, General toast anchor, single-row bounds, priority, overflow pulse, long names, combat deferral, exact restoration and cleanup.")
 
+lua.execute("""
+local wm,guild=Core.Components.WindowManager,Core:GetModule("GuildChat").room
+local pointer=mouseDown
+Party:Open(false,true)
+local room=Party.room
+local original={}
+for _,owner in ipairs({room,guild}) do
+ original[owner]={owner.hub:GetWidth(),owner.hub:GetHeight(),owner.hub:GetPoint(1)}
+end
+assert(wm:JoinWindows(room,guild))
+local settings=guild:HubSettings()
+local lock=settings.movementLocked
+settings.movementLocked=true
+local bar=room.hubChrome
+local function begin()
+ mouseDown=true
+ bar:GetScript("OnDragStart")(bar,"LeftButton")
+end
+begin()
+assert(not room.hubMoving and not room.hub.moving,"blank header moved a group with a locked background member")
+settings.movementLocked=false
+begin()
+assert(room.hubMoving and room.hub.moving)
+local saved=room.tabGroup.rect
+local point,_,_,x,y=room.hub:GetPoint(1)
+room.hub:ClearAllPoints();room.hub:SetPoint("TOPLEFT",UIParent,"TOPLEFT",240,-120)
+settings.movementLocked=true
+room.hubMoveDriver:GetScript("OnUpdate")()
+local after,_,_,ax,ay=room.hub:GetPoint(1)
+assert(not room.hubMoving and not room.hub.moving and room.tabGroup.rect==saved)
+assert(point==after and x==ax and y==ay,"lock did not restore the original group position")
+settings.movementLocked=false
+begin()
+local oldProfile=Core.db.profile
+Core.db.profile=clone(oldProfile)
+bar:GetScript("OnDragStop")(bar,"LeftButton")
+Core.db.profile=oldProfile
+assert(not room.hubMoving and room.tabGroup.rect==saved,"a stale press saved geometry into the new profile")
+settings.movementLocked=lock
+mouseDown=pointer
+assert(wm:SeparateTab(room,300,400))
+for owner,rect in pairs(original) do
+ owner.hub:SetSize(rect[1],rect[2])
+ owner.hub:ClearAllPoints();owner.hub:SetPoint(unpack(rect,3))
+ owner:SaveHubGeometry();owner:LayoutHub()
+end
+Party:CloseRoom()
+""")
+
+from work.window_group_cases import verify_window_groups
+verify_window_groups(lua)
+
 from work.room_access_cases import verify_room_access
 verify_room_access(lua)
 

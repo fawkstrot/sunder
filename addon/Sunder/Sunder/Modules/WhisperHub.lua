@@ -245,6 +245,7 @@ function W:CreateHubOverlay()
   local function canResize()
     return not self.tabMinimized and not self.dockTransition and not self.minimized
       and not self.collapseAnimation and self.hub:IsShown()
+      and (not self.tabGroup or self.tabGroup.active==self and WM:CanGroup(self,true))
   end
   local function beginResize()
     self:StopHubMove()
@@ -253,7 +254,7 @@ function W:CreateHubOverlay()
   local function applyResize(width, height)
     if not canResize() then return end
     local wm = Core.Components.WindowManager
-    if self.maximized then wm:ClearMaximized(self) end
+    if self.maximized and not self.tabGroup then wm:ClearMaximized(self) end
     self.hub:SetSize(wm:ClampWindowSize(width, height, self))
     self:LayoutHub()
   end
@@ -278,13 +279,15 @@ function W:BeginHubMove(always)
   if self.tabMinimized or WM:UsesMainGeometry(self) then return end
   if not Core.Components.WindowManager:CanMove(self:HubSettings()) or (not always and not Core.sunderMoverUnlocked) or self.hubMoving then return end
   if self.finishCollapse then self.finishCollapse() end
+  local gesture=WM:BeginGroupMove(self,always)
+  if not gesture then return end
   self.hub:SetClipsChildren(false)
   Core.Components.WindowManager:SetChatWindowBaseAlpha(self.hub, 1)
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
   local x, y = GetCursorPosition()
   local scale = self.hub:GetEffectiveScale()
-  self.hubMoving = {x = x, y = y, left = self.hub:GetLeft(), top = self.hub:GetTop(), scale = scale, always = always}
-  if always then self.hubMoving.anchor={self.hub:GetPoint(1)} end
+  self.hubMoving = {x = x, y = y, left = self.hub:GetLeft(), top = self.hub:GetTop(), scale = scale,
+    always = always, gesture=gesture, anchor={self.hub:GetPoint(1)}}
   -- Let the engine move the whole frame tree and invalidate its clipping regions.
   -- Reanchoring the root every tick leaves stale child scissors on this client.
   if self.hub.StartMoving and self.hub.StopMovingOrSizing then
@@ -306,8 +309,11 @@ function W:UpdateHubMove()
   if not state then return end
   if WM:UsesMainGeometry(self) or not state.always and not Core.sunderMoverUnlocked then self:StopHubMove(); return end
   local manager=Core.Components.WindowManager
-  if not self.hub:IsVisible() or not manager:CanMove(self:HubSettings()) then self:StopHubMove();return end
-  if state.always then state.drop=manager:UpdateRoomDrop(self) end
+  if not self.hub:IsVisible() or not manager:GroupMoveCurrent(state.gesture)
+    or not manager:CanMove(self:HubSettings()) then self:StopHubMove();return end
+  if state.gesture.offer and IsMouseButtonDown("LeftButton") then
+    state.gesture.drop=manager:UpdateGroupDrop(self,true)
+  end
   if state.native then
     self:RefreshWorkspaceClipRects()
     return
@@ -323,21 +329,22 @@ function W:UpdateHubMove()
 end
 
 function W:StopHubMove(released)
-  if released then self:UpdateHubMove() end
   local state=self.hubMoving
   if not state then return end
   self.hubMoving = nil
   local manager=Core.Components.WindowManager
-  if state.always then manager:ClearRoomDrop(self) end
+  local current,same=manager:GroupMoveCurrent(state.gesture)
+  if state.always then manager:ClearGroupDrop(self) end
   if state.native then manager:StopNativeMove(self,self.hub) end
   if self.hubMoveDriver then self.hubMoveDriver:SetScript("OnUpdate", nil);self.hubMoveDriver:Hide(); self.hubMoveDriver = nil end
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
-  if WM:UsesMainGeometry(self) then return end
-  if released and state.drop then
+  if not same or WM:UsesMainGeometry(self) then return end
+  local drop=released and state.gesture.drop
+  if not current or not manager:CanMove(self:HubSettings()) or drop then
     -- The strip is a command target. Keep the floating anchor for restore.
     self.hub:ClearAllPoints()
     self.hub:SetPoint(unpack(state.anchor))
-    manager:SetTabMinimized(self,true)
+    if current and drop then manager:CommitGroupDrop(self,drop,true) end
     return
   end
   self:SaveHubGeometry()
@@ -365,6 +372,7 @@ end
 
 function W:SaveHubGeometry()
   if WM:UsesMainGeometry(self) then return end
+  if self.tabGroup then WM:GroupGeometryChanged(self);return end
   if not self.hub or (self.previewWindowState or W.startingSimulation) and not self.previewActive then return end
   local cfg = self:HubSettings()
   local point, _, _, x, y = self.hub:GetPoint(1)
@@ -552,14 +560,32 @@ function W:RefreshConversationEmptyState()
   if not self.hubEmpty then return end
   local frame=self.selected
   local empty=not frame or not W:HasConversationHistory(frame)
-  if empty then
-    local sidebar=self.IsConversationList and self:IsConversationList() and self:ConversationBodyLeft() or 0
-    self.hubEmpty:SetWidth(math.max(1,self.hub:GetWidth()-sidebar-2*self:BodyPadding()))
-    self.hubEmpty:SetWordWrap(true)
-    self.hubEmpty:SetText(frame and L("No messages yet.\n\nPress Enter to start a conversation.") or EMPTY_CONVERSATION)
+  local visible=empty and not self.previewActive
+  local mark=false
+  if visible then
+    local list=self.IsConversationList and self:IsConversationList()
+    local sidebar=list and self:ConversationBodyLeft() or 0
+    local padding=self:BodyPadding()
+    local label=self.hubEmpty
+    label:SetWidth(math.max(1,self.hub:GetWidth()-sidebar-2*padding))
+    label:SetWordWrap(true)
+    label:SetText(frame and L("No messages yet.\n\nPress Enter to start a conversation.") or EMPTY_CONVERSATION)
+    -- Keep the icon and its gap clear of the filter rule. A compact viewport
+    -- needs the full message area for the prompt, especially after wrapping.
+    -- The list renderer extends behind the title bar. Center the prompt
+    -- only in the space below its filters, even before anchors settle.
+    local covered=(list or self:SingleRowHeader()) and self:HeaderHeight() or 0
+    local height=math.min(self.hubContent:GetHeight(),self.hub:GetHeight()-self:ContentTop())-covered
+    local textHeight=label.GetStringHeight and label:GetStringHeight() or label:GetHeight()
+    mark=height>=math.max(148,textHeight+32+2*math.max(6,padding))
+    if height>0 and textHeight>height-2*padding then
+      label:SetText(frame and L("Press Enter to start a conversation.") or L("Select a conversation to view its messages."))
+    end
+    label:ClearAllPoints()
+    label:SetPoint("CENTER",0,-covered/2-(mark and 16 or 0))
   end
-  self.hubEmpty:SetShown(empty and not self.previewActive)
-  self.hubEmptyIcon:SetShown(empty and not self.previewActive)
+  self.hubEmpty:SetShown(visible)
+  self.hubEmptyIcon:SetShown(mark)
 end
 function W:LayoutHubTabs()
   if not self.hub then return end
@@ -719,6 +745,7 @@ end
 function W:OpenMessages()
   if not W:Settings().enabled then return false end
   self:EnsureHub()
+  if self.tabGroup and not WM:SelectGroupTab(self,true) then return false end
   if self.tabMinimized then return Core.Components.WindowManager:SelectRoomTab(self) end
   self:SetMinimized(false, true)
   self.windowManuallyClosed = false

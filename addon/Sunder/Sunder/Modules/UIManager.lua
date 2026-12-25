@@ -87,6 +87,21 @@ local function parkEditor(input)
   if input:IsShown() then input:Hide() end
 end
 
+function UIManager:ParkNativeGroupEditor(window)
+  local input = self:GetLayoutEditBox(window)
+  if input and input.sunderParent == window.detachedLayout.container then parkEditor(input) end
+  if self.inputFrame == window.chatFrame then self.inputFrame = nil end
+end
+
+-- The focused editor may be a borrowed native reply box. Retire it while
+-- its current owner is still visible, before IM's OnHide can erase text.
+function UIManager:ParkGroupMessageInput(frame)
+  local window = self:GetChatWindow(frame)
+  local input = window and self:GetLayoutEditBox(window)
+  if input then parkEditor(input) end
+  self:ReleaseMessageInput(frame)
+end
+
 -- Keep the native receiver and selected dock frame intact. Only the
 -- presentation directly parented to main chat yields to a room.
 function UIManager:RefreshRoomTabPresentation()
@@ -246,6 +261,7 @@ function UIManager:IsMessageInputAvailable(frame)
   if room then
     local host=room.room
     return host and host.hub:IsShown() and not host.minimized
+      and not (host.tabGroup and Core.Components.WindowManager:IsParked(host))
       and (not host.tabMinimized or host==Core.Components.WindowManager.activeRoomTab)
       and (not room.CanSend or room:CanSend())
   end
@@ -373,15 +389,16 @@ function UIManager:ReleaseMessageInput(frame)
   end
 end
 
-function UIManager:DockWindow(frame)
+function UIManager:DockWindow(frame,passive)
   if not frame or frame.isDocked then return end
   if Core.Components.WindowManager:NativeCombatBlocked(frame)then
     Core:GetModule("Config"):Print(L("Return this window to General after combat."));return
   end
   if not FCF_DockFrame then Core:GetModule("Config"):Print(L("This client cannot dock this window."));return end
   FCF_DockFrame(frame)
-  if frame.isDocked then Core.Components.WindowManager:ForgetWindowSize(frame:GetName()) end
-  if FCF_SelectDockFrame then FCF_SelectDockFrame(frame)end
+  if not frame.isDocked then return end
+  Core.Components.WindowManager:ForgetWindowSize(frame:GetName())
+  if not passive and FCF_SelectDockFrame then FCF_SelectDockFrame(frame)end
   self:ScheduleChatFrameLayout(frame)
 end
 
@@ -502,6 +519,10 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   local wm = Core.Components.WindowManager
   local room=wm:GetChatRoom(chatFrame)
   local layout = window.detachedLayout
+  local host = layout and layout.dock.collapseHost
+  if host and host.tabGroup and (chatFrame.isDocked or room or not wm:NativeGroupValid(host)) then
+    wm:RemoveGroupMember(host)
+  end
   if layout and chatFrame.isDocked and layout.container.mainBodyClipped then layout.dock:ResetDetachedCollapse() end
   if room and room.LayoutWindow and room:LayoutWindow(window) then
     if layout then wm:RegisterChatOpacity(layout.container) end
@@ -515,6 +536,11 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   local slidingMessageFrame = window.slidingMessageFrame
   local editBox = self:GetLayoutEditBox(window)
   if chatFrame.isDocked then
+    if window.tab then
+      local hidden = window.tab.sunderSoloHidden
+      window.tab.sunderGroupHost,window.tab.sunderSoloHidden = nil,nil
+      if hidden then window.tab:Show() end
+    end
     if layout and wm.ForgetWindowSize then wm:ForgetWindowSize(chatFrame:GetName()) end
     if layout then wm:RegisterChatOpacity(layout.container) end
     if editBox then
@@ -557,6 +583,12 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   )
   if self.combatLogBar and self.combatLogBar.slidingMessageFrame == slidingMessageFrame then
     self.combatLogBar:SetSunderParent(layout.container, true, layout.dock)
+  end
+  local detached = layout.dock.collapseHost
+  if detached and detached.tabGroup then
+    wm:GroupRefresh(detached)
+  elseif detached and wm.ScheduleGroupRestore and wm:NativeGroupValid(detached) then
+    wm:ScheduleGroupRestore()
   end
   self.dock:UpdateTabOrder()
 end
@@ -931,6 +963,8 @@ function UIManager:HookChatWindowLifecycle()
         return
       end
     end
+    local wm = Core.Components.WindowManager
+    if wm.CloseNativeGroupFrame then wm:CloseNativeGroupFrame(chatFrame) end
     self:ReleaseMessageInput(chatFrame)
     self.hooks["FCF_Close"](chatFrame)
     Core.Components.WindowManager:ForgetWindowSize(chatFrame:GetName())
@@ -950,6 +984,13 @@ function UIManager:HookChatWindowLifecycle()
   hookLayoutChange("FCF_DockFrame")
   hookLayoutChange("FCF_UnDockFrame")
   hookLayoutChange("FCF_StopDragging")
+  if FCF_SetWindowName and not self:IsHooked("FCF_SetWindowName") then
+    self:SecureHook("FCF_SetWindowName",function(frame)
+      local window = self:GetChatWindow(frame)
+      local host = window and window.tab and window.tab.sunderGroupHost
+      if host and host.tabGroup then Core.Components.WindowManager:GroupRefresh(host) end
+    end)
+  end
 end
 
 function UIManager:OnEnable()

@@ -179,7 +179,7 @@ function ui.dock:UpdateTabOrder() end
 function ui.dock:UpdateTabVisualStates() self.visualRefreshes=(self.visualRefreshes or 0)+1 end
 ''')
     lua.execute('Core:GetModule("Config").Pages={messages=function() return {args={section1={args={}}}} end}')
-    for name in ['utils.lua','Components/WindowManager.lua','Components/RoomAccess.lua','Components/PeopleDivider.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
+    for name in ['utils.lua','Components/WindowManager.lua','Components/RoomAccess.lua','Components/GroupTabs.lua','Components/GroupDrag.lua','Components/WindowGroups.lua','Components/NativeGroups.lua','Components/PeopleDivider.lua','Components/WindowSizing.lua','Components/WindowMatching.lua','Components/WindowPosition.lua','Components/ResizeHandle.lua','Modules/Whispers.lua','Modules/WhisperWorkspace.lua','Modules/WhisperHub.lua','Modules/WhispersOptions.lua','Modules/UIManager.lua']:
         lua.execute(root.joinpath(name).read_text(encoding='utf-8'), 'Sunder', lua.globals().vars)
     lua.execute('''
 Core.db.profile.whispers=clone(Core.defaults.profile.whispers)

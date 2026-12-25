@@ -95,6 +95,30 @@ local selected=W.selected
 W.selected=nil;W:RefreshConversationEmptyState()
 assert(W.hubEmpty:IsShown() and W.hubEmpty.wrap and W.hubEmpty:GetWidth()<=W.hub:GetWidth()-2*W:BodyPadding(),
  "empty message has no usable wrapping width")
+local align,relative,edge,_,space=W.hubEmptyIcon:GetPoint()
+assert(align=="BOTTOM" and relative==W.hubEmpty and edge=="TOP" and space>=5,
+ "the empty icon can overlap the first line after wrapping")
+local height,measure=W.hubContent.GetHeight,W.hubEmpty.GetStringHeight
+W.hubContent.GetHeight=function()return 141 end
+W.hubEmpty.GetStringHeight=function()return 105 end
+W:RefreshConversationEmptyState()
+assert(not W.hubEmptyIcon:IsShown() and W.hubEmpty:IsShown(),"short Whispers icon intruded on the filter rule")
+-- A list transcript starts behind the header. Only 141 of 169 units are visible.
+local list,bodyLeft=W.IsConversationList,W.ConversationBodyLeft
+W.IsConversationList=function()return true end
+W.ConversationBodyLeft=function()return 105 end
+W.hubContent.GetHeight=function()return 141+W:HeaderHeight() end
+W.hubEmpty.GetStringHeight=function()return 76 end
+W:RefreshConversationEmptyState()
+assert(not W.hubEmptyIcon:IsShown(),"empty-state clearance counted the covered header as usable space")
+local _,_,_,_,offset=W.hubEmpty:GetPoint()
+assert(offset==-W:HeaderHeight()/2,"compact empty copy was not centered below the filters")
+W.hubContent.GetHeight=function()return 250 end
+W:RefreshConversationEmptyState()
+assert(W.hubEmptyIcon:IsShown(),"empty mark did not return after expansion")
+W.hubContent.GetHeight,W.hubEmpty.GetStringHeight=height,measure
+W.IsConversationList,W.ConversationBodyLeft=list,bodyLeft
+
 W.selected=selected;W:RefreshConversationEmptyState()
 local previous=cfg.previewConversations
 cfg.previewConversations=20;W:StartPreview()
@@ -123,3 +147,29 @@ assert(picker:IsShown() and not picker.rows[1]:IsShown(),"empty search activated
 picker:Hide();W:StopPreview();cfg.previewConversations=previous
 """)
 print("Whispers empty-state wrapping, picker Enter after wheel scroll, single match and zero results passed.")
+
+lua.execute("""
+local wm=Core.Components.WindowManager
+local tab=CreateFrame("Button",nil,UIParent)
+local title,badge=tab:GetFontString(),tab:CreateFontString()
+local motion=Core.GetChatMotion
+for _,mode in ipairs({"off","reduced"}) do
+ Core.GetChatMotion=function()return mode end
+ local width=wm:UpdateUnreadBadge(badge,4,13,true,tab)
+ local glow=badge.unreadGlow
+ local ordinary=glow:GetAlpha()
+ assert(wm:StyleUnreadTab(badge,title))
+ assert(glow:GetAlpha()>=.4 and glow:GetAlpha()>ordinary and glow.tint[1]>glow.tint[2],
+  "steady unread tab lacks a warm halo behind the number")
+ assert(glow.points.LEFT.relative==badge and glow.points.RIGHT.relative==badge and
+  badge:GetAlpha()==1 and badge:GetWidth()==width and not badge.unreadPulse)
+ wm:UpdateUnreadBadge(badge,12,13,true,tab)
+ wm:StyleUnreadTab(badge,title)
+ assert(badge.unreadGlow==glow and badge:GetText()=="12" and glow:IsVisible())
+ wm:StyleUnreadText(badge,0)
+ assert(not wm:StyleUnreadTab(badge,title) and not glow:IsShown() and glow:GetAlpha()==ordinary,
+  "read or recycled tab kept its halo")
+end
+Core.GetChatMotion=motion
+tab:Hide()
+""")

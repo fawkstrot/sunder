@@ -78,8 +78,16 @@ end
 -- A title click has no native recipient on this read-only board.
 function T:SelectInput()end
 
+local function cancelRestore(self)
+  if not self.restoreEvents then return end
+  self.restoreEvents:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  self.restoreEvents:SetScript("OnEvent",nil)
+  self.restoreEvents=nil
+end
+
 local close=T.CloseRoom
 function T:CloseRoom()
+  cancelRestore(self)
   if wm.pendingRoomAction and wm.pendingRoomAction.owner==self then wm.pendingRoomAction=nil end
   self:AcknowledgeMessages()
   close(self)
@@ -100,6 +108,7 @@ function T:Open(passive)
   end
   local h=self:EnsureRoom()
   h.windowManuallyClosed=false
+  if h.tabGroup and not passive then return wm:SelectGroupTab(h) end
   if inMain or h.tabMinimized and not passive then return wm:SelectRoomTab(h,true) end
   if h.tabMinimized then wm:RemoveMinimizedTab(h)end
   h:SetMinimized(false,true)
@@ -183,7 +192,17 @@ function T:OnEnable()
       h:LayoutHub()
     end
   end
-  if InCombatLockdown() then wm:DeferRoomAction(nil,restore,self)else restore()end
+  if not InCombatLockdown() then return restore() end
+  -- Passive startup must survive a later click in another room. Only
+  -- explicit selections compete for the shared pending room action.
+  local current=Core.db.profile
+  local events=CreateFrame("Frame")
+  self.restoreEvents=events
+  events:SetScript("OnEvent",function()
+    cancelRestore(self)
+    if not self.disabled and Core.db.profile==current and Core.db.char.tradeChat==saved then restore() end
+  end)
+  events:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 
 Core:RegisterFeature("tradeChat",{name="Trade",order=14,buildOptions=function()

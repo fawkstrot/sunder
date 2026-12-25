@@ -1,13 +1,21 @@
 # Party Chat
 
-Click **Party** or **Raid** beside General, type `/sunder party` or `/sunder raid`, or use **Chat → Party & Raid → Open Party Chat**. The command and shortcut also work solo for reading past messages.
+Click **Party** or **Raid** beside General, type `/sunder party` or `/sunder raid`, or use **Chat → Party & Raid → Open Party Chat**. These shortcuts also work solo for reading past messages. Right-click the bubbles beside General for the full room list.
 
 - **Login and reload** keep the room hidden while solo. The dim Party shortcut shows the pair icon from the start when title icons are on. When already grouped, the last open, collapsed, tabbed or closed state takes precedence over roster changes and native slot recovery.
 - **Joining or forming a group** opens Party Chat by default in its previous place. A tab comes back beside General with its bright title and icon. A separate window returns at its saved position and size, including a collapsed header if you left it collapsed. Enable **Only open the room manually** in **Chat → Party & Raid** to suppress automatic opening, including pending requests during combat. Explicit requests to open the room or its history remain available.
-- **Close** returns normal delivery to General for this group. A message, roster change or reload won’t reopen it. The next group still remembers its placement. Automatic opening never takes editor focus. While grouped, the Party or Raid name stays bright even after Close or a manual-only join. The pair changes to crossed swords in a raid. Right-click the bubbles to check the room’s current state.
+- **Close** returns normal delivery to General for this group. A message, roster change or reload won’t reopen it. A later join remembers whether you used a tab or a separate window. Automatic opening never takes editor focus. While grouped, the Party or Raid name stays bright even after Close or a manual-only join. The pair changes to crossed swords in a raid. Right-click the bubbles to check the room’s current state.
 - **Leaving** makes an existing room read-only. A Party tab dims while solo and brightens on hover or selection. The shortcut still opens your previous group history.
 
 Choose **Chat → Party & Raid → Browse previous groups** in settings or **Show previous groups** in the room menu. Opening the archive waits for the room to become available and leaves unread live messages and drafts alone. The settings buttons are disabled while the room is turned off. If the client offers a reserved General or Combat Log slot, Sunder leaves it intact and reports why opening failed.
+
+## Move or collapse Party Chat
+
+Outside combat, drag the unlocked title of a separate Party or Raid window onto another floating chat header to [share a floating window](WINDOW_MANAGEMENT.md#share-a-floating-window). Release at the insertion mark. Drag a tab to move it alone or drag empty header space to move the whole window. Party and Raid use the same tab when your group converts.
+
+The up and down arrows collapse the window toward either edge. One reverse arrow expands it. If space is tight, choose a direction in **Window menu → Arrange window**.
+
+General stays in the main window. Drop the Party tab on General’s header to move just that tab there. The rightmost minus returns **all** tabs in the floating window to General and forgets their shared layout. Select **Party** or **Raid** beside General and choose **Pop out room** to float only that room. History and duplicate suppression stay active while the room is tabbed.
 
 ## Party messages in Raid Chat
 
@@ -48,7 +56,7 @@ WindowManager registers room controllers. UIManager, native renderer saves, favo
 
 In **Previous groups**, each date has a single line for names. Hover over a shortened preview to see the group. If the list changes under the pointer while you hold a click, release and select the intended group again.
 
-The floating header shows two people for Party and crossed swords for Raid. The icon changes when your group converts. A number appears between the icon and name only when there are unread messages. Click the icon or the number to restore the collapsed room. An incoming message makes the light behind the visible gold count swell twice. A burst shares one pulse. It counts messages received while the room is hidden, minimized, or showing archived history. It excludes the player’s own messages and unrelated group channels, clears on expanded viewing or restore, and displays 99+ above 99. General and other windows keep their own filters and input routing.
+The icon changes from two people to crossed swords when a party converts to a raid. Incoming messages count as unread while the room is collapsed, behind another tab or showing **Previous groups**. The gold count displays **99+** above 99. With **Normal** motion, the visible name and count pulse together until you view live chat. **Reduced** and **Off** keep them steady. Your own messages and unrelated channels do not count.
 
 The recent native-recall store retains up to 200 lines / 512 KiB for the current session. PartyHistory accumulates older groups until the player confirms clearing group room histories in settings. An estimated 4 MiB triggers a review reminder. The group browser pages long transcripts and recycles visible group rows. /sunder history separately records delivered group conversation events even with the room closed. Choose **Show previous groups** in the window menu to browse the archive, with dates, member previews, hover member lists, message counts and a read-only transcript. **Back to live chat** returns to the untouched live conversation. The archive never replaces the native receiving frame; incoming messages continue and accumulate unread while browsing. Disabling recording keeps existing saved conversations. The archive migrates any nonempty legacy recent history on refresh; messages already absent from both saved files cannot be recovered.
 
@@ -96,7 +104,7 @@ The Groups chapter of `/sunder practice` runs solo. It includes a previous group
 
 ## Archive roster timeline
 
-The header uses a dedicated archive-box action. Archived names use their observed class colors in the group list, selected group summary, hover lists and roster-change entries, including offline players. Unknown legacy classes remain neutral; class tokens are captured going forward without changing old message text. Historical name versions remain visible.
+Choose **Show previous groups** in the window menu to open the archive. Archived names use their observed class colors in the group list, selected group summary, hover lists and roster-change entries, including offline players. Unknown legacy classes remain neutral; class tokens are captured going forward without changing old message text. Historical name versions remain visible.
 
 PartyHistory saves a timestamped roster baseline and compact join/leave/name-change observations. Simultaneous changes become one muted transcript entry, such as “2 members joined · 1 member left”; hover for class-colored names and rename details. Leaving the group adds an end marker. Repeated refreshes, online/offline presence changes and incomplete roster updates do not create departures. GUIDs distinguish a rename from a replacement player. Earlier roster changes cannot be reconstructed; enabling recording again starts a new baseline. No officer/private profile information is collected.
 
@@ -105,7 +113,3 @@ The archive merges messages and roster entries chronologically, caches the merge
 Archive member previews, selected-group summaries and preview tooltips omit the viewing character. Display counts include only other names seen. GUID matching also hides the player’s former names; legacy records fall back to realm-aware exact character names. Saved rosters, messages and chronological roster events remain complete. Self-only snapshots show “No other members recorded.”
 
 Archive surfaces inherit the Party root’s body backing and edge fade. PartyHistory supplies archive sidebar and toolbar geometry through RoomSurfaceLayout, including later appearance refreshes. The archive toolbar remains above the transcript fade. The **Previous groups** member preview always uses automatic width. The fixed header and expanded-window minimums use the same WindowManager geometry as General, Combat Log, Guild and Whispers.
-
-Click **Party** or **Raid** beside General to show the room in the main window, even when the name is dim. Right-click the bubbles for the full room list. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) follows group changes and shows an unread count. History and duplicate suppression remain active while tabbed. A later join preserves the tab.
-
-Choose **Pop out room** to float the room. To put it back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. The arrow collapses the window in place.

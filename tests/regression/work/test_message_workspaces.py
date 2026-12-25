@@ -74,7 +74,16 @@ assert(not one.hubOverlay:IsShown() and not two.hubOverlay:IsShown())
 assert(not one.hubMoving and one:HubSettings().hubX==40,"locking did not finish/save a group move")
 one.hub:SetSize(700,450);one:SaveHubGeometry()
 assert(one:HubSettings().hubWidth==700 and two:HubSettings().hubWidth~=700)
-local id=one.hostId;W:RemoveWorkspace(id)
+local id=one.hostId
+local layouts,order=Core.db.char.chatWindowGroups,Core.db.char.chatMainOrder
+local other={active=id,members={id,"guild","whispers"}}
+Core.db.char.chatWindowGroups={Other={other},Another={{active="party",members={"party",id}}}}
+Core.db.char.chatMainOrder={Other={"guild",id,"whispers"}}
+W:RemoveWorkspace(id)
+assert(other.active=="guild" and table.concat(other.members,",")=="guild,whispers"
+  and #Core.db.char.chatWindowGroups.Another==0 and table.concat(Core.db.char.chatMainOrder.Other,",")=="guild,whispers",
+  "Deletion left a reusable workspace ID in another profile")
+Core.db.char.chatWindowGroups,Core.db.char.chatMainOrder=layouts,order
 assert(W.records[bob].workspace=="messages" and not W.workspaces[id] and not Core.db.char.messageWorkspaces[id])
 local recycled=W:CreateWorkspace("Reused")
 assert(recycled==one,"removed group leaked a replacement shell")
@@ -102,3 +111,102 @@ for _,host in pairs(W.workspaces) do assert(not host.hub:IsShown()) end
 assert(bob.isDocked and cara.isDocked and erin.isDocked,"disable stranded conversations in groups")
 ''')
 print('Workspace checks passed: independent windows/selection/editors, moving and detaching with scrollback, persistent favorites/contact roster, per-window geometry, unified locks, safe group removal/frame reuse, protected moves and feature disable.')
+
+# Exercise the full reply and toast adapters without changing the legacy fixture above.
+from work.room_fixture import create_room
+create_room().execute("""
+local wm=Core.Components.WindowManager
+cfg.conversationLayout="tabs";W:RefreshHubStyle()
+local person,target=conversation("ChatFrameWindowGroupPeer","Peer-Realm")
+W:OnWindowOpened(person);drain();W:MoveToWorkspace(person,"messages")
+local other=W:CreateWorkspace("Team")
+assert(W:SingleRowHeader())
+assert(wm:JoinWindows(other,W))
+assert(wm:SelectGroupTab(other) and wm:IsParked(W))
+assert(not W:IsReading(person) and not W:IsConversationDisplayed(person,true),"Parked member retained input or read eligibility")
+-- A temporary window can already be visible before its first placement.
+local unplaced,native=conversation("ChatFrameBeforePlace","Early-Realm")
+unplaced.isDocked=false
+W:Record(unplaced)
+assert(native.slidingMessageFrame:IsVisible() and not W:IsReading(unplaced) and not W:IsConversationDisplayed(unplaced),
+  "First whisper acknowledged before reaching its parked workspace")
+W:OnWindowClosed(unplaced)
+cfg.autoSelect,cfg.showOnIncoming,cfg.minimizedPreviews=true,true,true
+W.minimizedWhispers={}
+target.editBox:SetText("Waiting draft")
+W:OnNativeMessage(person,ChatTypeInfo.WHISPER.id,{nil,"Incoming"})
+W:Tick()
+assert(wm:IsParked(W) and wm:GroupTabInfo(W).unread==1 and #W.minimizedWhispers==1)
+assert(target.editBox:GetText()=="Waiting draft" and W.hub:IsShown() and not W.hub:IsVisible())
+local _,source=conversation("ChatFrameWindowGroupSource","General","SAY")
+local box=source.editBox
+box.focus=true;box:SetText("Draft")
+function box:GetChatType() return "WHISPER" end
+function box:GetTellTarget() return "Peer-Realm" end
+function source.slidingMessageFrame:SetTyping(value) self.typing=value end
+combat=true;W:RouteReplyEditor(box)
+assert(wm:IsParked(W) and box:GetParent()==ui.container and not target.replyEditBox and not wm.pendingRoomAction)
+combat=false;W:RouteReplyEditor(box)
+assert(not wm:IsParked(W) and target.replyEditBox==box and box:GetParent()==W.hubContent)
+assert(not W:SingleRowHeader() and W:ContentTop()==W:HeaderHeight() and not W.conversationNavigation:IsShown(),
+  "Conversation controls overlap shared window tabs")
+assert(box:HasFocus() and box:GetText()=="Draft")
+box.focus=false;W:ReleaseReplyEditor(box,true);W:Tick()
+assert(#W.minimizedWhispers==0 and W.records[person].unread==0 and target.editBox:GetText()=="Waiting draft")
+assert(wm:SelectGroupTab(other))
+W:OnNativeMessage(person,ChatTypeInfo.WHISPER.id,{nil,"Next"})
+W:OpenMinimizedWhisper(W.minimizedWhispers[1])
+assert(not wm:IsParked(W) and #W.minimizedWhispers==0 and W.records[person].unread==0)
+local methods=getmetatable(UIParent).__index
+function methods:SetAutoFocus(value) self.autoFocus=value end
+function methods:SetMaxLetters(value) self.maxLetters=value end
+function methods:SetFocus() self.focus=true end
+function methods:ClearFocus() self.focus=false end
+local function clickWhispers()
+  local tab=W.groupTabButton
+  assert(tab:IsVisible())
+  tab:GetScript("OnClick")(tab,"LeftButton")
+end
+W:SetMinimized(true,true)
+clickWhispers()
+assert(not W.minimized and not (W.conversationPicker and W.conversationPicker:IsShown()),"First click should only expand")
+clickWhispers()
+local picker=assert(W.conversationPicker,"The selected Whispers tab did not open the conversation picker")
+assert(picker:IsVisible() and select(2,picker:GetPoint())==W.groupTabButton and picker.rows[1].entry.value==person,
+  "Picker did not use the visible grouped title and live person")
+picker:Hide()
+local left,right=W:CreateWorkspace("Left"),W:CreateWorkspace("Right")
+assert(wm:JoinWindows(left,right) and wm:SelectGroupTab(other))
+W:StartPreview()
+assert(W.previewActive and not W.tabGroup and other.hub:IsVisible())
+assert(wm:SelectGroupTab(right),"Could not change the independent window during preview")
+W:OnNativeMessage(person,ChatTypeInfo.WHISPER.id,{nil,"While previewing"})
+assert(not W.previewActive and W.tabGroup and W.tabGroup==other.tabGroup and wm:IsParked(W),
+  "Preview did not immediately return the borrowed workspace to its background tab")
+assert(wm:GroupTabInfo(W).unread==1 and #W.minimizedWhispers==1 and not W:IsReading(person),
+  "Incoming whisper was acknowledged before the background tab was restored")
+assert(right.tabGroup.active==right and target.editBox:GetText()=="Waiting draft")
+drain()
+assert(wm:IsParked(W) and W.records[person].unread==1,"Deferred restore changed the unread conversation")
+W:StartPreview()
+assert(W.previewActive and not W.tabGroup)
+combat=true
+W:OnNativeMessage(person,ChatTypeInfo.WHISPER.id,{nil,"During combat"})
+assert(not W.previewActive and not W:IsReading(person) and W.records[person].unread==2,
+ "Ending a preview in combat lost the hidden whisper")
+combat=false
+drain()
+wm:RestoreWindowGroups()
+assert(wm:IsParked(W) and W.records[person].unread==2)
+-- Whole groups keep their internal order on merging. Dragging one out
+-- must neither revive the old group nor transfer another person's draft.
+assert(wm:JoinWindows(right,other,other,true))
+local merged=other.tabGroup
+assert(#wm.windowGroups==1 and #merged.members==4 and merged.active==right)
+assert(merged.members[1]==W and merged.members[2]==right and merged.members[3]==left and merged.members[4]==other)
+assert(wm:SeparateTab(left,450,500) and wm:SeparateTab(right,320,280))
+assert(not left.tabGroup and not right.tabGroup and W.tabGroup==other.tabGroup and W.records[person].unread==2)
+assert(target.editBox:GetText()=="Waiting draft")
+cfg.mode="inline";W:ApplySettings(true,"mode")
+assert(not W.tabGroup and not other.tabGroup and W:SingleRowHeader() and person.isDocked,"Inline routing stranded a floating member")
+""")

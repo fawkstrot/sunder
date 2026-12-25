@@ -38,6 +38,30 @@ assert(W.whisperSurface.fill.paint.a==Core.db.profile.chatBackgroundColor.a)
 assert(W.hubBackground.paint.a==0)
 W:SetMinimized(true,true);assert(not W.whisperSurface:IsShown() and not rail:IsShown())
 local first,second,third,fourth=unpack(W.previewConversations)
+local m=getmetatable(UIParent).__index
+local oldGroup,oldGradient,oldMode,oldTransitions=m.CreateAnimationGroup,m.SetGradient,Core.GetChatMotion,Core.chatTransitions
+local oldColor=CreateColor
+CreateColor=function(...)return {...}end
+function m:SetGradient(axis,a,b)self.gradient={axis,a,b}end
+function m:CreateAnimationGroup()
+ local group={plays=0}
+ function group:SetLooping(mode)self.loop=mode end
+ function group:CreateAnimation(kind)
+  assert(kind=="Alpha")
+  local a={}
+  for _,key in ipairs({"FromAlpha","ToAlpha","Duration","Order","Smoothing"}) do
+   a["Set"..key]=function(self,v)self[key]=v end
+  end
+  self[#self+1]=a;return a
+ end
+ function group:Play()self.plays=self.plays+1;self.playing=true end
+ function group:IsPlaying()return self.playing end
+ function group:Stop()self.playing=false end
+ return group
+end
+local motion="normal"
+Core.GetChatMotion=function()return motion end
+Core.chatTransitions={}
 first.unread=1
 for _,c in ipairs({first,second,third,fourth}) do W:QueueMinimizedWhisper(c,true,'A whisper from '..c.name) end
 local tray=W.minimizedWhisperTray
@@ -51,6 +75,35 @@ local function inline(row)
  return (text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("|T.-|t *",""))
 end
 local row=tray.rows[1]
+do
+ local glow=assert(tray.unreadFrame,"missing whisper notification glow")
+ local pulse=assert(glow.pulse)
+ local cap=tray.unreadCount
+ local total=first.unread+second.unread+third.unread+fourth.unread
+ assert(cap:IsShown() and cap.label:GetText()==total.." unread","unread total omitted an off-page person")
+ assert(pulse:IsPlaying() and pulse.loop=="REPEAT" and #pulse==2 and pulse[1].FromAlpha==1 and pulse[1].ToAlpha>0
+   and pulse[1].ToAlpha<1 and pulse[2].ToAlpha==1 and pulse[2].Smoothing=="IN_OUT" and pulse[1].Duration>=1.5)
+ local plays=pulse.plays
+ first.unread=first.unread+7;W:UpdateMinimizedWhispers()
+ assert(cap.label:GetText():find(tostring(total+7),1,true) and pulse.plays==plays,"count refresh restarted pulse or used cached queue length")
+ first.unread=first.unread-7
+ motion="reduced";assert(Core.chatTransitions[pulse])(pulse);W:UpdateMinimizedWhispers()
+ assert(not pulse:IsPlaying() and glow:IsShown() and not Core.chatTransitions[pulse])
+ motion="off";W:UpdateMinimizedWhispers();assert(not pulse:IsPlaying())
+ motion="normal";W:UpdateMinimizedWhispers();assert(pulse:IsPlaying())
+ tray:Hide();assert(not pulse:IsPlaying() and not cap:IsShown() and not Core.chatTransitions[pulse])
+ tray:Show();assert(pulse:IsPlaying() and cap:IsShown())
+ local oldSpace=W.ToastStackSpace
+ local space=tray.rows[1]:GetHeight()+tray.navigation:GetHeight()+1
+ function W:ToastStackSpace()return 0,space end
+ W:UpdateMinimizedWhispers()
+ assert(tray.below and tray.pageSize==1 and tray.navigation:IsShown() and not cap:IsShown(),
+   "a count in a cramped gap would cover the room")
+ space=space+24;W:UpdateMinimizedWhispers()
+ assert(cap:IsShown() and tray.anchorGap==tray.anchorInset+24 and cap.points.BOTTOMLEFT.relative==tray,
+   "below-room stack did not reserve a separate count above the rows")
+ W.ToastStackSpace=oldSpace;W:UpdateMinimizedWhispers()
+end
 assert(not row.name and inline(row)==fourth.name..": A whisper from "..fourth.name,"notification must show sender and message inline")
 assert(tray.windowSurface and tray.windowSurface.bodyTop==0 and not row.fill and not tray.rows[2].fill,
  "notifications need a single shared surface without a title band")
@@ -67,6 +120,7 @@ Core.db.profile.bodyPadding=19;W:UpdateMinimizedWhispers();assert(tray.rows[1].s
 Core.db.profile.bodyPadding=oldPadding
 local original=#W.minimizedWhispers
 W:QueueMinimizedWhisper(fourth,true,'Updated whisper');assert(#W.minimizedWhispers==original+1)
+assert(tray.unreadCount.total==first.unread+second.unread+third.unread+fourth.unread,"duplicate stacked sender counted twice")
 assert(tray.rows[1]==row and inline(row)==fourth.name..': Updated whisper' and row.entry.text=='Updated whisper')
 do
  -- Model native unwrapped width and a same-size font swap on a recycled row.
@@ -100,11 +154,19 @@ do
  local small=row:GetHeight()
  p.messageFontSize=24
  check()
+ local cap=tray.unreadCount
+ assert(select(2,cap.label:GetFont())==14 and cap:GetWidth()>=cap.label:GetUnboundedStringWidth()+20,
+   "large message type clipped the unread capsule")
  local single=row:GetHeight()
  assert(single>small,"font growth did not resize the notification")
  p.messageFont="Second.ttf"
  check()
  W.hub:SetWidth(200);W:UpdateMinimizedWhispers()
+ local oldUnread=fourth.unread
+ fourth.unread=100000;W:UpdateMinimizedWhispers()
+ assert(cap:GetWidth()<=200 and cap:GetWidth()>=cap.label:GetUnboundedStringWidth()+20,
+   "wide unread count overflowed the narrow stack")
+ fourth.unread=oldUnread;W:UpdateMinimizedWhispers()
  assert(tray.navigation:IsShown() and tray.scrollRail:IsShown(),"narrow notifications lost their pager or rail")
  assert(row.snippet.maxLines==2 and row:GetHeight()>single and row:GetHeight()<=single*2,
    "narrow notification should wrap once")
@@ -125,6 +187,14 @@ assert(#W.minimizedWhispers==remaining and W.previewTabs[W.previewSelected].pinR
 W.minimizedWhispers={};cfg.minimizedPreviews=false;W:SetMinimized(true,true);W:QueueMinimizedWhisper(first,true,'hidden');assert(#W.minimizedWhispers==0)
 cfg.minimizedPreviews=true;first.unread=7;W:QueueMinimizedWhisper(first,true,'expires');now=GetTime()+21;W:UpdateMinimizedWhispers()
 assert(#W.minimizedWhispers==0 and first.unread==7)
+assert(not tray.unreadFrame.pulse:IsPlaying() and not tray.unreadCount:IsShown(),"expired tray kept pulsing")
+W:QueueMinimizedWhisper(first,true,'seed',true)
+W:QueueMinimizedWhisper(first,true,'seed',true)
+assert(#W.minimizedWhispers==1 and tray.unreadCount.total==7,"one seed must represent the full unread conversation")
+W:DismissMinimizedWhisper(first)
+assert(not tray.unreadCount:IsShown() and not tray.unreadFrame.pulse:IsPlaying() and first.unread==7)
+m.CreateAnimationGroup,m.SetGradient,Core.GetChatMotion,Core.chatTransitions=oldGroup,oldGradient,oldMode,oldTransitions
+CreateColor=oldColor
 -- The detached sample queues clear alongside all test content.
 W:PreviewAction('Detach',second);local detached=second.host;detached:SetMinimized(true,true)
 detached:QueueMinimizedWhisper(second,true,'detached test');assert(#detached.minimizedWhispers>=1)
@@ -133,6 +203,9 @@ W:ClearPreviewData();assert(#detached.minimizedWhispers==0)
 W:OpenMessages();local real=conversation('ChatFramePreviewReal','PreviewReal-Realm')
 W:OnWindowOpened(real);drain();W:MoveToWorkspace(real,'messages');W:SetMinimized(true,true)
 W.records[real].unread=1;W:QueueMinimizedWhisper(real,false,'A real incoming whisper')
+local priorTotal=tray.unreadCount.total
+W.records[real].unread=4;W:UpdateMinimizedWhispers()
+assert(tray.unreadCount.total==priorTotal+3,"a native whisper must use the live record")
 local realRow=W.minimizedWhisperTray.rows[1]
 assert(inline(realRow)==realRow.entry.name..": A real incoming whisper")
 do
@@ -153,6 +226,7 @@ do
 end
 realRow:GetScript('OnClick')()
 assert(not W.minimized and W.selected==real)
+assert(tray.unreadCount.total==priorTotal-1,"opening a conversation left its unread messages in the count")
 for _,entry in ipairs(W.minimizedWhispers) do assert(entry.person~=real) end
 local f=W.hub:GetScript('OnUpdate');if f then f(W.hub,.3) end
 local window=Core:GetModule('UIManager'):GetChatWindow(real)

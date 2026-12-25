@@ -60,34 +60,86 @@ function DetachedChatDockMixin:WindowSettings()
   local frame=self.tab and self.tab.chatFrame
   return Core.Components.WindowManager:Settings(frame and frame:GetName() or "detached")
 end
-function DetachedChatDockMixin:StartWindowDrag()
+function DetachedChatDockMixin:StartWindowDrag(title)
   local frame = self.tab and self.tab.chatFrame
-  if not frame or frame.isDocked or not Core.Components.WindowManager:CanMove(self:WindowSettings()) then
+  local wm,host = Core.Components.WindowManager,self.collapseHost
+  if not frame or frame.isDocked or self.pendingDragStop or not wm:CanMove(self:WindowSettings()) then
     return false
   end
   if Core.Components.WindowManager:NativeCombatBlocked(frame) then
     return false
   end
   if self.dragFrame then return true end
+  local gesture=host and wm:BeginGroupMove(host,title)
+  if host and not gesture then return false end
+  if gesture then gesture.anchor={frame:GetPoint(1)} end
   self.dragFrame = frame
   self.dragWasMovable = frame:IsMovable()
   frame:SetMovable(true)
-  Core.Components.WindowManager:StartNativeMove(self,frame,nil,function()self:StopWindowDrag()end)
+  self.groupDrag=gesture
+  local function update()
+    if wm:NativeCombatBlocked(frame) or gesture and (not wm:GroupMoveCurrent(gesture) or not wm:CanMove(self:WindowSettings())) then
+      self:StopWindowDrag()
+    elseif gesture and gesture.offer and IsMouseButtonDown("LeftButton") then
+      gesture.drop=wm:UpdateGroupDrop(host,true)
+    end
+  end
+  wm:StartNativeMove(self,frame,update,function(released)self:StopWindowDrag(released)end)
   self:QuickShow()
   return true
 end
 
-function DetachedChatDockMixin:StopWindowDrag()
+function DetachedChatDockMixin:StopWindowDrag(released)
   local frame = self.dragFrame
   if not frame then return end
-  self.dragFrame = nil
-  Core.Components.WindowManager:StopNativeMove(self,frame)
-  frame:SetMovable(self.dragWasMovable)
-  self.dragWasMovable = nil
+  local wm,gesture = Core.Components.WindowManager,self.groupDrag
+  local host = gesture and gesture.host
+  local movable,blocked=self.dragWasMovable,wm:NativeCombatBlocked(frame)
+  self.dragFrame,self.groupDrag,self.dragWasMovable=nil,nil,nil
+  if host then wm:ClearGroupDrop(host) end
+  wm:StopNativeMove(self,frame,blocked)
+  local function restore()
+    if gesture and gesture.anchor[1] then
+      frame:ClearAllPoints()
+      frame:SetPoint(unpack(gesture.anchor))
+    end
+  end
+  if blocked then
+    -- Retire pointer work now. Only the original detached slot may receive
+    -- the deferred native stop. Never replay a drop or save this move.
+    local driver,tab=self.windowMoveDriver,self.tab
+    self.pendingDragStop=true
+    driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+    driver:SetScript("OnEvent",function()
+      if InCombatLockdown() then return end
+      driver:UnregisterEvent("PLAYER_REGEN_ENABLED")
+      driver:SetScript("OnEvent",nil)
+      self.pendingDragStop=nil
+      if not tab or self.tab~=tab or tab.chatFrame~=frame or frame.isDocked or self.collapseHost~=host then return end
+      if gesture and not select(2,wm:GroupMoveCurrent(gesture)) then return end
+      wm:StopNativeMove(self,frame)
+      frame:SetMovable(movable)
+      restore()
+      self:UpdateAutomaticVisibility()
+    end)
+    return
+  end
+  frame:SetMovable(movable)
+  local current,same=true,true
+  if gesture then current,same=wm:GroupMoveCurrent(gesture) end
+  local drop=released and gesture and gesture.drop
+  if not same or not self.tab or self.tab.chatFrame~=frame or frame.isDocked then return end
+  if gesture and (not current or not wm:CanMove(self:WindowSettings()) or drop) then
+    restore()
+    if current and drop and wm:CommitGroupDrop(host,drop,true) then return end
+    self:UpdateAutomaticVisibility()
+    return
+  end
   if not frame.isDocked and not frame.isTemporary and FCF_SavePositionAndDimensions then
     FCF_SavePositionAndDimensions(frame)
   end
-  Core.Components.WindowManager:WindowPositionChanged()
+  if self.collapseHost and self.collapseHost.tabGroup then wm:GroupGeometryChanged(self.collapseHost) end
+  wm:WindowPositionChanged()
   self:UpdateAutomaticVisibility()
 end
 
@@ -237,7 +289,9 @@ function DetachedChatDockMixin:CreateMoverOverlay(parent)
     settings=function()return self:WindowSettings()end,
     allowed = function ()
       local frame = self.tab and self.tab.chatFrame
+      local host=self.collapseHost
       return frame and not frame.isDocked
+        and (not host or not host.tabGroup or host.tabGroup.active==host and Core.Components.WindowManager:CanGroup(host,true))
         and not (InCombatLockdown() and frame:IsProtected())
     end,
     begin = function ()
@@ -256,6 +310,9 @@ function DetachedChatDockMixin:CreateMoverOverlay(parent)
       local frame = self.tab and self.tab.chatFrame
       if frame and not frame.isDocked and not frame.isTemporary and FCF_SavePositionAndDimensions then
         FCF_SavePositionAndDimensions(frame)
+      end
+      if self.collapseHost and self.collapseHost.tabGroup then
+        Core.Components.WindowManager:GroupGeometryChanged(self.collapseHost)
       end
     end,
   }
@@ -310,7 +367,8 @@ function DetachedChatDockMixin:SetTab(tab)
       local frame=self.tab and self.tab.chatFrame
       if frame then Core:GetModule("ChatCopy"):ShowSearch(frame) end
     end,
-    start=function()self:StartWindowDrag()end,stop=function()self:StopWindowDrag()end,
+    start=function()self:StartWindowDrag(true)end,stop=function()self:StopWindowDrag(true)end,
+    onLockChanged=function()self:StopWindowDrag()end,
   })
   tab:ClearAllPoints()
   tab:SetPoint("LEFT", self, "LEFT", self.windowTitleInset, 0)
@@ -319,11 +377,15 @@ function DetachedChatDockMixin:SetTab(tab)
   if tab.UpdateVisualState then
     tab:UpdateVisualState()
   end
+  if self.collapseHost.tabGroup then wm:SetNativeGroupTabs(self.collapseHost,not wm:IsParked(self.collapseHost)) end
   if Core.Components.WindowManager:IsChatIdleDimEnabled(self) then self:QuickShow() end
 end
 
 function DetachedChatDockMixin:Init(parent)
-  parent:HookScript("OnHide",function()self:ResetDetachedCollapse()end)
+  parent:HookScript("OnHide",function()
+    self:StopWindowDrag()
+    self:ResetDetachedCollapse()
+  end)
   self.editBoxVisible = false
   self.mouseOver = false
   self.typing = false

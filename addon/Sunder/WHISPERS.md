@@ -20,9 +20,9 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 
 - **All** includes open conversations and closed ones with saved messages. A starred contact with no messages appears only in **Favorites** until your first exchange.
 - The thin colored edge marks the person you’re reading. A gold badge counts unread messages, even on other rows.
-- **Unread** shows people with unread messages. Its label and count pulse gold together until you catch up. The count beside a person pulses twice on arrival. Reduced and Off keep the gold steady.
+- **Unread** shows people with unread messages. In Normal motion its label and the light behind its count pulse together until you catch up. The count beside a person pulses twice on arrival.
 - **Favorites** also opens with `/sunder favorites` in the people layout. Star a person here, in Guild Chat or in Party Chat to save a character contact on this character. Starring never sends a message, moves a conversation or marks it read.
-- In a floating Whispers window, click the speech bubble or the count beside it to find an open conversation. Type part of a name or BattleTag, scroll and click a result or press Enter for the highlighted row. If the window is collapsed, the first click expands it.
+- In a standalone Whispers window, click the speech bubble or its gold count to find an open conversation. If both are hidden, click the title. The first click expands a collapsed window. Type part of a name or BattleTag, then click a result or press Enter for the highlighted row.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
 
 Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
@@ -43,25 +43,47 @@ Choose **New whisper group** from the Whispers window menu. Once you have a grou
 
 ## Manage windows and alerts
 
-Drag the title or empty header space to move a window. Drag the lower-right corner to resize. Double-click the title to maximize or restore. The lock protects both position and size. Use `/sunder lock` to start or finish editing the chat layout. If the main Whispers window is hard to find, use **Window settings → Reset position**. Unlock the window first.
+### Arrange floating windows
 
-The arrow collapses the room to its title. Choose the fixed edge under **Window behavior** for Whispers or **Whisper groups…** for each custom group.
+Drag a standalone title or empty header space to move a window. Drag the lower-right corner to resize. Double-click an unlocked standalone title to maximize or restore. The lock protects both position and size. If you lose track of Whispers, unlock it and choose **Window settings → Position and collapse → Reset position**.
 
-Click **Whispers** or a group name beside General to show that room in the main window. Minimized rooms keep their icons. A gray name without an icon opens a closed room. Click **General** to switch back. Choose **Pop out room** to return to a floating window.
+The up and down arrows collapse the window to its top or bottom edge. Click the remaining arrow to expand it again. Both directions are also in **Arrange window**. In **Chat → Whispers**, set a preferred edge under **Window behavior → Collapse Whispers toward**. For a named group, open **Whisper groups…** and choose **Collapse group toward**.
 
-Whispers appears when it has a conversation. In list view, a saved conversation in **All** also counts. A favorite with no conversation does not. Each custom group appears when it has a conversation of its own. Right-click the bubbles to open an empty room. Its tab stays visible while selected and disappears when you leave it empty.
+Outside combat, drag an unlocked window’s title onto another floating chat header. Release at the insertion marker to share one window. For example, Whispers and Trade can share a tab bar while each keeps its own contents. This leaves the named whisper groups you use to organize people intact.
 
-To put a floating room back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. Whispers and each group remember separate people list widths for the two layouts.
+- Click a tab to switch rooms. Drag a tab to reorder it, move it to another header or pull it into open space to float it alone.
+- Drag empty header space to move the whole window. Collapse keeps the tabs together.
+- The **minus** button or **Arrange window → Minimize all tabs to General** sends every tab to General and forgets the floating group. Choose **Pop out room** on a selected room in General to float just that room again.
 
-In **Normal** motion, unread names and counts pulse gold together on tabs and floating room headers until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**.
+### Read beside General
 
-Click the main window’s bubbles for the next unread room. Whispers visits one conversation at a time and keeps your place while you read older messages. Right-click for the full room list. It also opens when there’s nothing unread. Gold digits beside the bubbles count unread messages in rooms that don’t fit.
+For a single floating room, click **minus**, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**. Click **Whispers** or a named whisper group beside General to read there. Click **General** to switch back. A gray name opens a closed room. Whispers and each named group remember separate people list widths for the main and floating layouts.
+
+Whispers appears when it has a conversation. In list view, a saved conversation in **All** also counts. A favorite with no conversation does not. Each custom group appears when it has a conversation of its own. Open an empty room from the room list. Its tab stays visible while selected and disappears when you leave it empty.
+
+Click the bubbles beside **General** for the next unread room. Whispers visits one conversation at a time and keeps your place while you read older messages. Right-click the bubbles for the full room list. It also opens when there’s nothing unread or you’re in combat. Gold digits beside the bubbles count unread messages and new offers in hidden rooms.
+
+Unread tab numbers sit over a soft gold glow. In **Normal** motion the glow and title pulse together while the digits stay legible. Choose **Reduced** or **Off** under **Chat → Visibility → Motion** for steady gold on tabs and notifications.
+
+### Recent whisper notifications
 
 Under **Chat → Appearance**, the title settings control Whispers filters, their count and the conversation tabs when matching chat. The member settings control names in the list. Notifications use your message font, message size and body padding. Each preview starts with the sender and message together and can wrap onto a second line.
 
-Under **Window behavior**, the recent whisper navigator holds up to 50 waiting notifications, with up to five visible by default. The stack fits as many whole rows as space allows. Scroll or use the arrows for older entries. Click a notification to open its conversation and clear that person's waiting alerts. If the message is still available, Sunder jumps to it. In Normal motion, a brief amber marker shows the line.
+In **Chat → Whispers → Window behavior**, enable **Show recent whisper notifications**. The stack follows Whispers even when another tab in its floating window is selected. When Whispers is minimized to General, the stack follows General. It sits above the window or below it near the top of the screen.
 
-Dismissing a notification leaves the message unread. Open **Notification options…** and turn off **Keep recent whispers until dismissed** to expire them after a delay, initially 20 seconds. An already displayed conversation gets no pop-up, even while you scroll back. The number beside **Jump to latest** shows how many new messages arrived while you were reading back. Choose **First new** to resume at the divider marking the first new message still in chat or **Jump to latest** to skip to the bottom.
+The gold frame brightens on arrival. In Normal motion it gently pulses while unread notifications are visible, even after you return from being away. The text and controls stay steady.
+
+The gold count above the stack totals unread messages in the conversations represented across all pages. Each conversation contributes its unread count once. The pager counts notification rows, so **6 unread** can appear above **1–3 / 5**. If space is tight the count can hide to keep the rows and pager clear.
+
+The stack holds up to 50 notifications and shows up to five whole rows by default. Change **Visible notifications** under **Notification options…**. Scroll or use the arrows for older entries.
+
+Click a row to open its conversation and clear that person’s waiting alerts. If Whispers shares a floating tab bar, wait until combat ends before opening the notification. Sunder jumps to the message if it’s still available. In Normal motion a brief amber marker shows the line.
+
+Click **×** to dismiss just one notification. For automatic dismissal, turn off **Keep recent whispers until dismissed** in **Notification options…**. The default delay is 20 seconds. Neither dismissal nor expiry marks a message read.
+
+An already displayed conversation gets no pop-up, even while you scroll back. The number beside **Jump to latest** shows how many new messages arrived while you were reading back. Choose **First new** to resume at the divider marking the first new message still in chat or **Jump to latest** to skip to the bottom.
+
+### Window opacity
 
 Use `/sunder opacity` to change whole-window dimming. Defaults are 100% active, 35% idle and 5% in combat. Outside combat a new message brightens its window until you interact there. To use timed hiding instead, turn off idle dimming for that window, clear its keep-open option where applicable and choose **Use inactivity timer** under **Window behavior → Idle timer…**. The default delay is 90 seconds. Choose collapse or fade. Hovering, typing, pins and optionally unread conversations keep the window visible.
 

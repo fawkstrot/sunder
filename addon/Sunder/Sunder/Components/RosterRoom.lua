@@ -53,6 +53,8 @@ local function chatCovered()
   return G.GuildInfoFullWidth and G:GuildInfoFullWidth() or G.LayoutGuildInfo and G.column and not G.column:IsShown()
 end
 function G:IsRoomConversationVisible()
+  local manager=Core.Components.WindowManager
+  if manager.changingGroups or manager:IsParked(self.room) then return false end
   local h=self.room
   if not h or h.minimized or h.collapseAnimation or h.dockTransition or self.historyMode or chatCovered() or not h.hub:IsVisible() then return false end
   if not h.inMain then return true end
@@ -73,6 +75,7 @@ end
 function G:CloseRoom()
   self:CancelRoomOpen()
   if not self.room then return end
+  if self.room.tabGroup then Core.Components.WindowManager:RemoveGroupMember(self.room) end
   Core.Components.WindowManager:RemoveMinimizedTab(self.room)
   if self.SaveHistory then self:SaveHistory(true)end
   self.room.windowManuallyClosed=true;self.room:StopHubMove()
@@ -148,7 +151,8 @@ function G:EnsureRoom()
     if G.LayoutGuildInfo then self.restoringGuildChat=not value and not self.dockTransition and not self.inMain and not self.tabMinimized end
     Core.Components.SetRoomMinimized(self,value,instant)
     -- Restoring a read-only archive leaves the live conversation unseen.
-    if G.AcknowledgeMessages and not G.LayoutGuildInfo and not value and not self.tabMinimized and not G.historyMode then
+    if G.AcknowledgeMessages and not G.LayoutGuildInfo and not value and not self.tabMinimized and not G.historyMode
+      and not Core.Components.WindowManager.changingGroups and not Core.Components.WindowManager:IsParked(self) then
       G:AcknowledgeMessages()
     end
   end
@@ -279,6 +283,7 @@ function G:EnsureRoom()
   hub:SetScript("OnShow",function()
     if h.tabMinimized and not h.inMain and not h.dockTransition then hub:Hide();return end
     self:SaveRoomState()
+    if not options.isolated and not h.tabGroup and not h.inMain then Core.Components.WindowManager:ScheduleGroupRestore() end
     if options.roster then self:ScheduleRoster(true)end
     if not options.isolated then Core.Components.WindowManager:RefreshMinimizedTabs()end
   end)

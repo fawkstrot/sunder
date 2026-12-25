@@ -2,6 +2,23 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Floating chat tabs and whisper alerts
+
+The December 25 review used synthetic rooms in the Forever simulator at 1× in standalone and Ellesmere. The player’s examples showed General’s bubbles stranded before Combat Log and a local Trade line beside similar posts in other channels. The routing decision is covered by [event tests](TESTING.md#floating-chat-tabs-and-whisper-alerts).
+
+| View | Observation and check to repeat |
+| --- | --- |
+| Header order | Bubbles move with General, including directly after Combat Log. A lone title keeps the divider. A selected filter below it retains its own rule. Expanded headers show paired directional arrows and a folded header has one restore arrow. |
+| Two floating groups | Switch Party to Guild and Trade to Combat Log. Check that each active tab has one underline and the visible body owns its controls. The insertion marker fits between Trade and Combat Log. With Whispers deliberately behind that header, the line stayed on the foreground header in both styles. Try a large title size at compact width and compare the dots count with the menu. |
+| Shared names | With icons off, a native Trade tab kept **Trade** beside **Trade board**, including the compact case where one was in overflow. A native Whispers tab and **Sunder · Whispers** also stayed distinct. |
+| Fold and move | A folded Party strip moved but disappeared on a direct switch to Guild in both styles. After the correction, the two strip positions matched the upper and lower edges of the restored Guild body. Neither neighboring window moved. |
+| Delayed Party | When Party appeared after a whole-window merge, the visible order was Trade, Party, Guild, Whispers, Combat Log. Only Guild had the selection line. Party’s unread count was visible and General stayed in its own window. |
+| Return and split | After the group minus, check Trade and Combat Log together on the main row. Pop out Trade. Combat Log must stay in General. Leaving one tab behind removes its underline. |
+| Empty Whispers | The first 315 × 201 capture exposed a symbol touching the bottom of the filters. Counting only the area below the title and filters leaves a centered prompt without the symbol at that height. A taller window shows it again. |
+| Pending whispers | Three incoming messages from two synthetic people produced a gold frame with three rows, favorite marks and a separate **3 unread** above the frame. The Whispers tab showed **3** with a soft halo, independent of Party’s **4**. With the window near the top of the screen, the total and pager cleared the window below it. Dismissal removed the frame and count. |
+
+The parked simulator pointer explains the overflow menu at the lower edge of some captures. Inspect real pointer position, input, scale and movement in Forever separately. Isolated notification previews use their own queue. Use the incoming-message scenario to compare the tab and stack counts.
+
 ## Guild Overview charts
 
 The December 25 Guild review compares `fb49742` with the local Overview build in standalone and Ellesmere. Captures use a synthetic 14-member roster with 11 online. See [Guild Chat](GUILD_CHAT.md#overview) for the interactions.

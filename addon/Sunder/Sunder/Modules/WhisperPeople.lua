@@ -31,7 +31,7 @@ function W:ResizePeoplePane()
       local tab = self.hubTabs[frame]
       if tab and tab:IsShown() then self:StyleConversationTab(tab) end
     end
-    if self.peopleEmpty then self.peopleEmpty:SetWidth(self:TabWidth()) end
+    if self.peopleEmpty then self:LayoutEmptyPeople() end
     self.savedFirst = nil
   end
   self:RefreshConversationNavigation(not not self.previewActive)

@@ -6,13 +6,21 @@ Pressing Enter with Guild Chat selected starts in Guild every time, including af
 
 ## The room
 
-On Forever, Guild can restore even when the game returns an empty realm name. If you left Guild selected, look for the castle, member list and **Pop out room** in General. Your existing Guild history stays with that character and guild.
+On Forever, Guild can restore even when the game returns an empty realm name. If you left Guild selected in General, look for its castle, member list and **Pop out room** there. Your existing Guild history stays with that character and guild.
 
-The room owns one native chat slot named Guild Chat and receives GUILD messages there. If a saved room loses its Guild subscription, Sunder repairs it on open and after native chat settings refresh. While the room is open, including when minimized, General hides duplicate Guild messages only while the room's receiver is ready. General keeps its saved subscriptions and resumes displaying Guild messages when the room is disabled or cannot receive them. Other windows keep their own filters and delivery. Native rendering, hyperlinks, commands and sending remain in charge. Creating a new slot or attaching protected geometry waits for combat to finish. An existing unprotected room can open during combat.
+Guild Chat receives guild messages through one dedicated native chat slot named Guild Chat. If a saved room loses its Guild subscription, Sunder repairs it on open and after native chat settings refresh. While the room is open, including when minimized, General hides duplicate Guild messages only while the room's receiver is ready. General keeps its saved subscriptions and resumes displaying Guild messages when the room is disabled or cannot receive them. Other windows keep their own filters and delivery. Native rendering, hyperlinks, commands and sending remain in charge. Creating a new slot or attaching protected geometry waits for combat to finish. An existing unprotected room can open during combat.
 
-Floating Guild Chat uses the same header controls as Whispers. When you select Guild beside General, the main window supplies the header and its menu includes Guild actions. In a floating window, drag the title or an empty part of the title bar. The header offers the roster, window menu, collapse and Minimize to General. Use **Chat**, **Overview**, **Members** and **Activity** in both floating and docked Guild Chat. Use the window menu for settings. **Arrange window** contains minimize, directional collapse and maximize or restore size. Collapse uses WindowManager's shared cancelable geometric clip and preserves the expanded geometry. The shared corner resize handle is available outside global edit mode. A window lock prevents both movement and resizing, including maximize. The room is hard-clamped to screen. Ellesmere Edit UI registers this actual room root once, with size/position save/discard, minimized-state restoration and a Guild Chat settings link. The hidden native slot is excluded from duplicate movers. Shared fonts, accent, horizontal background fades and the 8 px body inset apply. Header metrics remain separate. One continuous body surface spans the message and roster columns.
+Outside combat, drag the unlocked title of a separate Guild window onto another floating chat header to [share a floating window](WINDOW_MANAGEMENT.md#share-a-floating-window). Release at the insertion mark. Drag a tab to move just that room, or drag empty header space to move the whole window. Guild’s **Chat**, **Overview**, **Members** and **Activity** stay together inside the Guild tab. Incoming messages still count as unread while another tab covers Guild Chat.
 
-Use the minus button to put Guild on a live tab beside General. Click **Guild** to return or **Pop out room** to restore the floating window. Guild has no X or **Close room** command during membership. A previously closed Guild window with a valid saved chat slot returns as a minimized tab once membership is available. If Guild was selected, it returns to the main window with its castle, four tabs and member list. Sunder respects the member list and title icon settings. A tab you choose while Guild loads stays selected. Leaving the guild removes it. A short delay reading the guild name keeps the current chat and your place. A profile with Guild disabled hides the room, just like turning the setting off. **Collapse upward** and **Collapse downward** keep the header interactive. After maximizing, choose **Restore window size** to return to the previous dimensions. Room position, expanded size, minimized/maximized status and restore geometry are stored per character. The native tab is parked out of the visible dock. If the managed source is externally docked, layout returns it to the room. Keep the managed slot and its name reserved for Guild Chat. When a saved mapping exists, Sunder verifies the slot name and subscriptions. After a rename or lost mapping, recovery requires a single open Guild-only slot. A custom channel, another message group or an ambiguous match prevents takeover. Delayed chat settings can identify an existing slot after the first restore attempt.
+The up and down arrows collapse the window toward the top or bottom. One reverse arrow restores it. Use **Window menu → Arrange window** for either direction when space is tight, or to maximize and restore the window. The corner handle resizes the window outside edit mode. Locking prevents movement, resizing and maximizing.
+
+General stays in the main window. Drop the Guild tab on General’s header to move just Guild there. The rightmost minus returns **all** tabs in the floating window to General and forgets their shared layout. Select **Guild** beside General to use the main header and its Guild menu actions. **Pop out room** floats only the selected room.
+
+Ellesmere Edit UI registers the Guild room once with size and position controls, save and discard, minimized-state restoration and a settings link. The native slot has no duplicate mover. Shared fonts, accent, horizontal fades and the default 8 px body inset apply. Header metrics remain separate. One continuous body surface spans the message and roster columns.
+
+Guild has no X or **Close room** command during membership. A previously closed Guild window with a valid saved chat slot returns as a minimized tab once membership is available. If Guild was selected in General, it returns to the main window with its castle, four tabs and member list. Sunder respects the member list and title icon settings. A tab you choose while Guild loads stays selected. Leaving the guild removes it. A short delay reading the guild name keeps the current chat and your place. A profile with Guild disabled hides the room, just like turning the setting off. The collapsed header stays interactive.
+
+Room position, expanded size, minimized/maximized status and restore geometry are stored per character. The native tab is parked out of the visible dock. If the managed source is externally docked, layout returns it to the room. Keep the managed slot and its name reserved for Guild Chat. When a saved mapping exists, Sunder verifies the slot name and subscriptions. After a rename or lost mapping, recovery requires a single open Guild-only slot. A custom channel, another message group or an ambiguous match prevents takeover. Delayed chat settings can identify an existing slot after the first restore attempt.
 
 ## A living roster
 
@@ -139,17 +147,9 @@ Both room types now share subtle neutral perimeter/header rules, a distinct side
 
 Drag the subtle lower-right corner of either room to resize without entering unlock mode. Guild expanded view caps at 1100 × 720 UI units for readable ultrawide layouts; normal saved bounds restore afterward. Scroll tracks remain subtle and thumbs only appear with overflow. Existing global unlock/Ellesmere workflows remain available.
 
-Drag the title or empty title bar to move. The per-room lock prevents movement, resizing and maximize. The continuous room backing is painted beneath the shared horizontal edge fade.
-
-
-Drag the title or an empty part of the header when unlocked. Shared edge fades paint above continuous body backing.
-
-
 ### Quiet minimized Guild activity
 
-The chevron collapses Guild Chat toward the saved edge and points back to expand it. To choose a direction, open the window menu while expanded and select **Arrange window → Collapse upward** or **Collapse downward**.
-
-The gold count tracks incoming guild messages when you can’t see the conversation, including when Guild info covers it. In **Normal** motion the name and count glow together while unread. **Reduced** and **Off** keep the glow steady. Click the tower or number on a collapsed header to restore chat. Your own messages are excluded when the client identifies you. The count resets on reload or guild change.
+The gold count tracks incoming guild messages when you can’t see the conversation, including when Guild info covers it. In **Normal** motion the name and count glow together while unread. **Reduced** and **Off** keep the glow steady. Click the reverse arrow on a collapsed header to expand the window. Your own messages are excluded when the client identifies you. The count resets on reload or guild change.
 
 Common action rendering and position-lock policy now come from Components/WindowManager.lua. Native chat adapters preserve native tabs and combat filters; Guild extends the common controls with roster, collapse direction, expanded view and unread behavior.
 
@@ -161,10 +161,10 @@ Guild no longer owns a separate body treatment. Main chat, detached native chat,
 
 The window audit removed the duplicate Guild surface application: roster width is supplied through its geometry adapter in the initial shared update. Stable surface updates reuse a scalar appearance/geometry cache; resized or changed-color surfaces repaint. Native legacy separator paints are retired so their rule cannot overlap the shared header rule.
 
-Guild and Whispers share the WindowManager transition. Downward collapse moves the header as the room shrinks, then retains the bottom anchor. Both rooms use General’s title inset and underline.
+Guild and Whispers share the WindowManager transition. Downward collapse moves the header as the room shrinks, then retains the bottom anchor. The selected tab has an underline only when there is more than one tab, including tabs in overflow.
 
 
-Guild and Whispers now use the same semantic header command set and transition/maximize implementation. One chevron collapses and restores. Use the member icon for the roster and the menu for window actions. Return to General is reserved for native docking. Roster visibility has persistent selected feedback and a state-specific tooltip.
+Guild and Whispers now use the same semantic header command set and transition/maximize implementation. Use the member icon for the roster and the menu for window actions. Roster visibility has persistent selected feedback and a state-specific tooltip.
 
 
 The message indicator uses the exact Whispers header icon/label geometry and idle/unread opacity policy. Roster selected feedback refreshes immediately after hide/show. Guild body backing shrinks through WindowManager with opaque, clipped content; it hides only at collapse completion.
@@ -205,8 +205,6 @@ Guild recall stores each available original receipt time. Native entries with a 
 Guild Info scroll content is nested inside an explicit clipped viewport, shared by the dashboard and member-card body. Partially visible pooled rows must remain clipped at both viewport edges. Overview places totals above or beside their labels as space allows.
 
 Click **Guild** beside General to show Guild Chat in the main window, even when the name is dim. Guild Chat must be enabled and you must belong to a guild. The [live tab](WINDOW_MANAGEMENT.md#minimize-to-general) shows unread messages in gold. Hover for online and offline totals. Right-click the bubbles for the full room list.
-
-Choose **Pop out room** to float Guild Chat. To put it back on the row, click the minus button, drag its unlocked title onto General’s header or choose **Arrange window → Minimize to General**.
 
 Viewport bottom-right anchors use positive Y for inward body/footer padding. Negative bottom Y extends content below the drawer even when clipping is enabled. Keep dashboard and member-card scroll bounds inside the drawer on refresh and tab changes.
 

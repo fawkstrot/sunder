@@ -155,6 +155,8 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
     local pane, dockedPane, layout = cfg.peoplePaneWidth, cfg.dockedPeoplePaneWidth, cfg.conversationLayout
     local cursor, pressed = GetCursorPosition, IsMouseButtonDown
     local enabled, mouseOver = settings.enabled, ui.dock.IsMouseOver
+    local oldOrder = core.db.char.chatMainOrder
+    core.db.char.chatMainOrder = nil
     local editor = ui:GetChatWindow(ChatFrame1).editBox
     local draft, caret = editor:GetText(), editor:GetCursorPosition()
     local archive = core.db.char.whisperArchive
@@ -262,12 +264,19 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
         assertEquals(181, cfg.peoplePaneWidth)
         assertEquals(181, host:ConversationListWidth())
 
-        -- Only the pointer hit is synthetic. Exercise the actual room move and release path.
+        -- Drop after the native titles. An unspecified X can now insert
+        -- Whispers before General and leave that order for unrelated tests.
         ui.dock.IsMouseOver = function() return true end
+        local edge, anchor = ui.dock.scrollFrame:GetRight(), ui.dock:GetTop()
+        local scale = ui.dock:GetEffectiveScale()
+        GetCursorPosition = function() return (edge-2)*scale, (anchor-10)*scale end
+        IsMouseButtonDown = function(button) return button == "LeftButton" end
         host:BeginHubMove(true)
         host:UpdateHubMove()
         assertTrue(wm.roomDropHint and wm.roomDropHint:IsVisible())
+        IsMouseButtonDown = function() return false end
         host:StopHubMove(true)
+        IsMouseButtonDown = pressed
         assertTrue(host.tabMinimized and not wm.roomDropHint:IsShown())
         checkInline(host.minimizedTab)
         ui:SetMainMinimized(true, true)
@@ -285,6 +294,7 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
     GetCursorPosition, IsMouseButtonDown = cursor, pressed
     core.db.char.whisperArchive = archive
     ui.dock.IsMouseOver = mouseOver
+    core.db.char.chatMainOrder = oldOrder
     if (ui.mainControls.minimized or false) ~= collapsed then ui:SetMainMinimized(collapsed, true) end
     if host.hubMoving then host:StopHubMove() end
     if host.tabMinimized then host:CloseMessages() end

@@ -78,8 +78,22 @@ end
 
 -- Every size is the outer, expanded, unmaximized rectangle. In particular,
 -- collapse animation clips the visible root and must not be sampled as height.
+-- Group controls always apply to the visible host. The inactive frames
+-- may have stale coordinates and still own separate pop-out defaults.
+function Manager:GroupedWindowHost(window)
+  local detached=window.window and window.window.detachedLayout
+  local host=window.host or detached and detached.dock.collapseHost
+  if host and host.tabGroup then return host end
+end
+
 function Manager:ReadWindowSize(window)
   local host, frame = window.host, window.frame
+  local grouped=self:GroupedWindowHost(window)
+  if grouped then
+    local rect=grouped.tabGroup.restoreRect or grouped.tabGroup.rect
+    local factor=UIParent:GetEffectiveScale()/self:GroupRoot(grouped):GetEffectiveScale()
+    return rect.width*factor,rect.height*factor
+  end
   if window.kind == "main" then
     local profile = Core.db.profile
     local restore = profile.mainChatRestore
@@ -155,6 +169,25 @@ end
 function Manager:WriteWindowSize(window, width, height, following)
   local host, settings, state = window.host, window.settings, window.state
   if not self:CanMove(settings) then return end
+  local grouped=self:GroupedWindowHost(window)
+  if grouped then
+    if self:IsParked(grouped) or not self:CanGroup(grouped,true) then return end
+    stop(window)
+    local group=grouped.tabGroup
+    local factor=self:GroupRoot(grouped):GetEffectiveScale()/UIParent:GetEffectiveScale()
+    if following and group.restoreRect then
+      group.restoreRect.width,group.restoreRect.height=width*factor,height*factor
+      self:SaveWindowGroups()
+      return
+    end
+    if grouped.minimized then
+      if grouped.nativeHeader then grouped.nativeHeader:SetDetachedMinimized(false,nil,true)
+      else grouped:SetMinimized(false,true) end
+    end
+    local rect=group.restoreRect or group.rect
+    self:RestoreGroupGeometry(group,{left=rect.left,top=rect.top,width=width*factor,height=height*factor})
+    return
+  end
   stop(window)
   local ui = Core:GetModule("UIManager")
   if window.kind == "main" then
@@ -235,6 +268,12 @@ function Manager:SetWindowLocked(id, locked)
   if not window then return false end
   window.settings.movementLocked = not not locked
   stop(window)
+  local grouped=self:GroupedWindowHost(window)
+  if grouped and self:IsParked(grouped) then
+    local active=grouped.tabGroup.active
+    local owner=self:SizeWindow(active.nativeHeader and active.nativeSource() or active)
+    if owner then stop(owner);refreshHeader(owner) end
+  end
   local host = window.host
   local dock = window.window and window.window.detachedLayout.dock
   local button = host and host.movementLockButton or dock and dock.windowControls and dock.windowControls.lock

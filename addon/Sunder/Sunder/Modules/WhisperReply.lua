@@ -54,12 +54,13 @@ function W:RouteReplyEditor(box)
   local source
   for _,window in pairs(ui.state.windows) do if window.editBox==box then source=window;break end end
   if not source then return end
+  if host and not host:SelectWorkspaceRecipient(frame) then return end
   self.replyEditors=self.replyEditors or {}
   self.replyEditors[box]={target=target,source=source,generation=1}
   target.replyEditBox=box
   local height=target.slidingMessageFrame.config and target.slidingMessageFrame.config.height
   if host then
-    host.windowManuallyClosed=false;host.hubOpenedAt=GetTime();host.selected=frame
+    host.windowManuallyClosed=false;host.hubOpenedAt=GetTime()
     if host.tabMinimized then
       if not Core.Components.WindowManager:SelectRoomTab(host,true) then
         self:ReleaseReplyEditor(box,true)

@@ -72,6 +72,9 @@ local function waitForCombat(manager)
       for owner,wanted in pairs(pending or {}) do
         if available(owner) then manager:SetTabMinimized(owner,wanted) end
       end
+      local placements=manager.pendingGroupPlacements
+      manager.pendingGroupPlacements=nil
+      for _,apply in pairs(placements or {}) do apply() end
       if action and action.profile==Core.db.profile then action.run() end
       if drafts then for _,finish in pairs(drafts) do finish() end end
     end)
@@ -84,6 +87,12 @@ end
 function Manager:DeferNativeDraft(editor,finish)
   self.pendingNativeDrafts=self.pendingNativeDrafts or {}
   self.pendingNativeDrafts[editor]=finish
+  waitForCombat(self)
+end
+
+function Manager:DeferGroupPlacement(host,apply)
+  self.pendingGroupPlacements=self.pendingGroupPlacements or {}
+  self.pendingGroupPlacements[host]=apply
   waitForCombat(self)
 end
 
@@ -197,7 +206,8 @@ function Manager:RemoveMinimizedTab(host)
   end
   self:RefreshMinimizedTabs()
 end
-function Manager:SetTabMinimized(host,value)
+function Manager:SetTabMinimized(host,value,passive)
+  if host and host.tabGroup and value then return self:MinimizeGroup(host) end
   if not host or not host.hub or value and (host.previewActive or host.isolatedRoom) then return end
   if InCombatLockdown() then
     local action=self.pendingRoomAction
@@ -227,8 +237,13 @@ function Manager:SetTabMinimized(host,value)
       host.hub:SetPoint(cfg.hubPoint,UIParent,cfg.hubPoint,cfg.hubX,cfg.hubY)
     end
     host.hub:Show();self:SetChatWindowBaseAlpha(host.hub, 1);host:LayoutHub()
-    if host.roomController then host.roomController:SelectInput()
-    elseif host.selected then Core:GetModule("Whispers"):SelectConversation(host.selected,false)end
+    if not passive then
+      if host.roomController then host.roomController:SelectInput()
+      elseif host.selected then Core:GetModule("Whispers"):SelectConversation(host.selected,false)end
+    end
+  end
+  if not passive and not self.changingGroups and not host.tabGroup and not host.transientSettings then
+    self:RetirePendingSeat(self:GroupID(host))
   end
   host:SaveMessageWindowState();self:RefreshMinimizedTabs()
   if host.UpdateMinimizedWhispers and not host.roomController then host:UpdateMinimizedWhispers()end
@@ -236,6 +251,7 @@ end
 
 function Manager:SelectRoomTab(host,skipInput)
   if not host or not host.hub or host.previewActive or host.transientSettings or host.isolatedRoom then return false end
+  if host.tabGroup then return self:SelectGroupTab(host,skipInput) end
   local ui=Core:GetModule("UIManager")
   local root,hub=ui.container,host.hub
   if not root or not ui.dock or not available(host) then return false end
@@ -471,7 +487,9 @@ function Manager:WindowChoices(options)
   for _,host in ipairs(options and options.samples or {}) do
     if host.sampleGroup and host.previewActive then used[host:WorkspaceName():lower()]=true end
   end
-  local full=qualified(MAIN_LABEL,primary)
+  -- A native Whispers tab needs a distinct room label without repeating
+  -- the default name. Preserve the normal prefix for renamed workspaces.
+  local full=not keepDefault and primary:lower()==default and ("Sunder · "..primary) or qualified(MAIN_LABEL,primary)
   if not keepDefault and (reserved(used,primary) or prefixed(GROUP_LABEL,primary) or prefixed(DETACHED_LABEL,primary)) then
     primary=self:UniqueWindowLabel(full,used)
   end
@@ -523,9 +541,10 @@ end
 
 -- Give the native tabs and built-in rooms first choice, even though
 -- Whispers is listed before Party and Trade. Keep a lone tab short.
-local function namedRooms(manager,dock,includeOpen)
+local function namedRooms(manager,dock,includeOpen,used)
   local list,groups=rooms(manager,includeOpen)
-  local used={[L("General"):lower()]=true}
+  used=used or {}
+  used[L("General"):lower()]=true
   for frame in pairs(dock and dock.nativeTabOffsets or {}) do
     used[Utils.chatWindowLabel(frame):lower()]=true
   end
@@ -551,6 +570,31 @@ local function namedRooms(manager,dock,includeOpen)
     end
   end
   return list
+end
+
+-- Floating windows use exactly the same live owners and labels as General.
+function Manager:GroupRoomIndex(members)
+  local index,native,used={},{},{}
+  for _,member in ipairs(members or {}) do
+    if member.nativeHeader then
+      local info=self:NativeGroupInfo(member)
+      if info then
+        native[member]=info
+        used[info.label:lower()]=true
+      end
+    end
+  end
+  for _,room in ipairs(namedRooms(self,nil,true,used)) do
+    if room.host then index[room.host]=room end
+  end
+  return index,native
+end
+function Manager:GroupRoomInfo(host,index)
+  local room=(index or self:GroupRoomIndex())[host]
+  if not room then return end
+  local _,count=roomState(room)
+  return {label=room.label,roomID=room.id,controller=room.controller,unread=count,
+    watchSignal=room.controller and room.controller.watchSignal}
 end
 
 -- Resolve the owner again at click time. A profile, workspace or room may
@@ -663,7 +707,18 @@ local function tooltip(button)
     end
     if button.unreadCount>0 then GameTooltip:AddLine(Manager:UnreadMessageText(button.unreadCount,button.roomID),1,.8,.4) end
     if hints then
-      GameTooltip:AddLine(L("Select room"),.75,.8,.85)
+      local member=button.host
+      if button.selectedGroupTab and member.minimized then
+        GameTooltip:AddLine(L("Click to expand this window"),.75,.8,.85)
+      elseif button.selectedGroupTab and not member.roomController and not member.nativeHeader and #(member.hubOrder or {})>0 then
+        GameTooltip:AddLine(L("Click to find a conversation"),.75,.8,.85)
+      elseif not button.selectedGroupTab then
+        GameTooltip:AddLine(button.groupFrame and L("Select tab") or L("Select room"),.75,.8,.85)
+      end
+      if member and not InCombatLockdown() and Manager.CanGroup and Manager:CanGroup(member)
+        and (not member.tabMinimized or Manager:CanMove(Manager:Settings("main"))) then
+        GameTooltip:AddLine(L("Drag to another header or into open space."),.75,.8,.85)
+      end
       if button.unreadCount>0 then
         Manager:WatchCombatTooltip(button,tooltip)
         Manager:ShowRoomShortcutHint(_G.ChatFrame1Tab)
@@ -681,7 +736,7 @@ local function styleTab(button)
   local label=button:GetFontString()
   local hover=button.hovered
   local accent=Core.GetThemeColor and Core:GetThemeColor("tabHighlightTextColor")
-  local active=button.host and button.host.inMain and not button.launcher
+  local active=button.host and (button.host.inMain or button.selectedGroupTab) and not button.launcher
   -- For membership rooms the color answers "am I in this group?".
   local quiet=button.launcher
   if button.roomID=="party" and button.controller then
@@ -724,6 +779,10 @@ local function newTab(parent,launcher)
   return button
 end
 
+function Manager:CreateRoomTabButton(parent)
+  return newTab(parent,false)
+end
+
 local function prepareTab(manager,room,parent,size)
   local host=room.host
   local populated,unread=roomState(room)
@@ -738,8 +797,14 @@ local function prepareTab(manager,room,parent,size)
     manager.roomLaunchers[room.id]=button
   else
     button=host.minimizedTab or newTab(parent,false)
+    if not host.minimizedTab and manager.BindGroupDrag then manager:BindGroupDrag(button,host) end
     host.minimizedTab=button
   end
+  return manager:PrepareRoomTabButton(button,room,size,unread,launcher)
+end
+
+function Manager:PrepareRoomTabButton(button,room,size,unread,launcher)
+  local manager,host=self,room.host
   local label,openLabel=room.label,room.hint
   local revision=manager.roomTabFontRevision
   local renamed=button.roomLabel~=label
@@ -787,7 +852,12 @@ local function placeTab(manager,button,x,parent,markWidth)
       button.roomMark=button:CreateTexture(nil,"ARTWORK")
     end
     local size=manager:TitleIconSize()
-    manager:ApplyRoomIcon(button.roomMark,button.host,button.roomID,button.controller)
+    if button.groupFrame then
+      button.roomMark:SetTexture(manager:NativeGroupIcon(button.groupFrame))
+      button.roomMark.roomGlyph=nil
+    else
+      manager:ApplyRoomIcon(button.roomMark,button.host,button.roomID,button.controller)
+    end
     if button.roomMark:GetWidth()~=size then button.roomMark:SetSize(size,size) end
     button.roomMark:Show()
   elseif button.roomMark then button.roomMark:Hide() end
@@ -824,6 +894,8 @@ local function placeTab(manager,button,x,parent,markWidth)
   return x+width
 end
 
+Manager.PlaceRoomTabButton=placeTab
+
 local function createShortcut(manager,dock)
   -- The bubbles move with General but keep a separate hit target.
   -- Blizzard still owns native tab selection, modifiers, menus and dragging.
@@ -846,7 +918,7 @@ local function shortcutSize(manager,dock,button,size,tab)
   local icon,gap=manager:TitleIconSize(),manager:HeaderIconGap(false)
   -- The first tab can use the dock inset for the edge of its hit target.
   -- After a reorder the entire target has to clear the preceding label.
-  local first=tab and dock.nativeTabOffsets[tab.chatFrame]==0
+  local first=tab and not dock.mainTabRanks and dock.nativeTabOffsets[tab.chatFrame]==0
   local left=first and math.max(-manager:HeaderTitleInset(),math.min(0,pad+icon+gap-manager:HeaderButtonSize())) or 0
   pad=pad-left
   local lead=math.max(icon+gap,manager:HeaderButtonSize()-pad)
@@ -937,6 +1009,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
         button.selectedRoom=not button.launcher and button.host.inMain
       end
     end
+    if dock.OrderMainRooms then dock:OrderMainRooms(prepared) end
     dock.preparedRoomTabs=prepared
   end
   local list=prepared
@@ -1100,6 +1173,8 @@ function Manager:EnableRoomTabs()
 end
 
 function Manager:RefreshMinimizedTabs()
+  if self.changingGroups then return end
+  if self.windowGroups and #self.windowGroups>0 then self:RefreshWindowGroups() end
   if not self.roomShortcut or not self.roomNativeWidth then return end
   local host=self.activeRoomTab
   if host and host.tabMinimized and not host.dockTransition and not available(host) then
@@ -1115,7 +1190,7 @@ function Manager:RefreshMinimizedTabs()
   local more=dock.overflowButton
   local moreWidth=more and more.width
   local lead=self:LayoutRoomTabs(dock,self.roomNativeWidth,self.roomAvailable)
-  if dock.LayoutTabViewport and (nativeWidth~=self.roomNativeWidth or previous~=lead or actions~=dock.windowActionWidth or overflow~=dock.roomOverflow
+  if dock.LayoutTabViewport and (dock.mainTabRanks or nativeWidth~=self.roomNativeWidth or previous~=lead or actions~=dock.windowActionWidth or overflow~=dock.roomOverflow
     or overflow and width~=overflow.tabWidth or hidden~=#dock.hiddenRoomTabs
     or more and (moreWidth~=more.width or more.list:IsShown())) then
     dock:LayoutTabViewport(lead,not dock.tabDrag)
@@ -1123,6 +1198,7 @@ function Manager:RefreshMinimizedTabs()
 end
 
 function Manager:MinimizedToastAnchor(host)
+  if host.tabGroup then return self:GroupRoot(host.tabGroup.active) end
   if host.tabMinimized then return Core:GetModule("UIManager").container end
   return host.hub
 end

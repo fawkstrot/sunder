@@ -39,6 +39,37 @@ test("Whispers filters keep their title font across mouse and selection states",
     assert(ok, failure)
 end)
 
+test("Whispers keeps the empty prompt clear of filters in short and tall rooms", function()
+    local w = core:GetModule("Whispers")
+    local cfg, profile = w:Settings(), core.db.profile
+    local layout, match, minW, minH = cfg.conversationLayout, cfg.hubMatchChat, profile.windowMinWidth, profile.windowMinHeight
+    local open, selected = w.hub and w.hub:IsShown(), w.selected
+    local width, height
+    local ok, failure = pcall(function()
+        cfg.conversationLayout, cfg.hubMatchChat = "list", true
+        profile.windowMinWidth, profile.windowMinHeight = 280, 160
+        w:OpenMessages()
+        width, height = w.hub:GetSize()
+        w.selected = nil
+        for _, size in ipairs({201, 380, 201}) do
+            w.hub:SetSize(315, size)
+            w:LayoutHub()
+            local bar = w.peopleFilters
+            assertTrue(w.hubEmpty:IsVisible() and bar:IsVisible(), "Missing empty prompt or filter bar")
+            assertEquals(size > 201, w.hubEmptyIcon:IsShown())
+            local top = size > 201 and w.hubEmptyIcon:GetTop() or w.hubEmpty:GetTop()
+            assertTrue(top <= bar:GetBottom() - 5, "Prompt touches filter rule")
+            assertTrue(w.hubEmpty:GetBottom() > w.hub:GetBottom(), "Prompt runs outside room")
+        end
+    end)
+    w.selected = selected
+    cfg.conversationLayout, cfg.hubMatchChat = layout, match
+    profile.windowMinWidth, profile.windowMinHeight = minW, minH
+    if width then w.hub:SetSize(width, height); w:LayoutHub() end
+    if not open then w:CloseMessages() end
+    assert(ok, failure)
+end)
+
 local function samplePulse(button, label, burst, finish)
     local light, pulse = label.unreadGlow, label.unreadPulse
     local width, text = button:GetWidth(), label:GetText()
@@ -139,15 +170,20 @@ local function sampleRoomPulse(tab, refresh, finish)
             peak, trough = math.max(peak, light), math.min(trough, light)
             lowTitle, highTitle = math.min(lowTitle, alpha), math.max(highTitle, alpha)
             lowBack, highBack = math.min(lowBack, back:GetAlpha()), math.max(highBack, back:GetAlpha())
-            if light > .75 then synced = synced and alpha > .85 and back and back:GetAlpha() > .45 end
-            if light < .25 then synced = synced and alpha < .75 and alpha >= .5 and back and back:GetAlpha() < .2 end
+            -- The unread count now has a warm floor. Compare the whole cycle
+            -- against the same easing as the title and its background.
+            local phase = (light - .55) / .35
+            synced = synced and math.abs(alpha - (.58 + phase * .42)) < .06
+                and math.abs(back:GetAlpha() - (.08 + phase * .52)) < .06
+            if light > .83 then synced = synced and alpha > .85 and back:GetAlpha() > .45 end
+            if light < .62 then synced = synced and alpha < .75 and alpha >= .5 and back:GetAlpha() < .2 end
         end
         if elapsed < 3.4 then return end
         sampler:SetScript("OnUpdate", nil)
         sampler:Hide()
         finish(function()
             assertTrue(steady, "Room pulse stopped, lost gold or shifted the tab")
-            assert(synced and peak > .75 and trough < .25,
+            assert(synced and peak > .86 and trough >= .54 and trough < .59,
                 ("Pulse mismatch: count %.3f–%.3f, text %.3f–%.3f, light %.3f–%.3f"):format(
                     trough, peak, lowTitle, highTitle, lowBack, highBack))
         end)
@@ -211,7 +247,7 @@ async_test("A new whisper keeps the visible room title and badge pulsing togethe
                             assertFalse(pulse:IsPlaying())
                             assertFalse(pulse.titlePulse:IsPlaying() or pulse.lightPulse:IsPlaying())
                             assertTrue(tab.badge.unreadGlow:IsVisible() and tab:GetFontString():GetAlpha() == 1)
-                            assertTrue(math.abs(tab.badge.unreadGlow:GetAlpha() - .15) < .001)
+                            assertTrue(math.abs(tab.badge.unreadGlow:GetAlpha() - .55) < .001)
                             assertTrue(math.abs(tab.badge.unreadTitleGlow:GetAlpha() - .08) < .001)
                         end
                         core:SetChatMotion("normal")

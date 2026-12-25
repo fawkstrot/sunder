@@ -91,6 +91,12 @@ A feature opts into a visible reset with `resetOptions`, `resetPrompt` and an op
 
 `python tools/sunder.py package` creates deterministic ZIPs and SHA-256 file hashes under ignored `dist/`. CI tests and builds the same artifacts. Publishing is a separate deliberate step.
 
+## Chat tab ownership
+
+Start with [the player gestures](WINDOW_MANAGEMENT.md#share-a-floating-window) and [the window invariants](AGENT_INVARIANTS.md#floating-chat-tabs). `WindowGroups.lua` changes membership and records shared rectangles in UIParent units. Measure native content and its title in their own scales. The active member supplies the visible root. `GroupTabs.lua` presents the row, `GroupDrag.lua` validates the drop and `NativeGroups.lua` handles WoW docking. Use `MainTabOrder.lua` to insert a returned set into the main row without reordering unrelated tabs. RoomAccess keeps the room inventory and selection policy.
+
+Check a draft in a parked native editor and a temporary IM editor. Test late native setup, failed undock and partial return, a different tab selection during restoration, and a locked member in Edit UI. Use the [focused checks](TESTING.md#floating-chat-tabs-and-whisper-alerts) and [visual comparison](INTERFACE_REVIEW.md#floating-chat-tabs-and-whisper-alerts) before recording the gain.
+
 ## Interface checks
 
 Use `WindowManager:BindTextFeedback` for text actions and `BindFilterButton` for selectors. Keep action eligibility and the press target with the feature. After a color reset, call `RefreshTextFeedback` to preserve a stationary hover. Clear feedback before assigning a different record. Do not replace the feedback scripts with a new press handler.
