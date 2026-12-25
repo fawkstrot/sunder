@@ -278,10 +278,13 @@ do
  v.filters.all:GetScript("OnClick")(v.filters.all)
  watch(4)
  assert(h.minimizedTab.watchStar:IsShown())
+ local indicator=Core.db.profile.chatSelectionIndicator
+ Core.db.profile.chatSelectionIndicator=false
  wm:PopOutRoomTab(h)
- assert(h.hubChrome.watchStar:IsVisible() and h.hubMark.roomGlyph=="trade")
+ assert(h.hubChrome.watchStar:IsVisible() and h.hubMark.roomGlyph=="trade" and not h.hubChrome.selectionLine)
  T:ToggleWatchedItem(19)
  assert(not h.hubChrome.watchStar:IsShown())
+ Core.db.profile.chatSelectionIndicator=indicator
  T:GetBoard():Remove("mira oak")
  wm:SelectRoomTab(h)
 end
@@ -366,10 +369,11 @@ assert(h.hub:IsShown() and not h.tabMinimized and h.hubMark.roomGlyph=="trade")
 assert(h.hub.chatOpacityState.id=="trade")
 local function checkTradeHeader()
  local a=h.hubActionButtons
- local arrow=a.CollapseTop:IsShown() and a.CollapseTop or a.CollapseBottom
+ local arrow=a.CollapseBottom
+ assert(a.CollapseTop:IsShown() and arrow.points.RIGHT.x-a.CollapseTop.points.RIGHT.x==wm:HeaderButtonSize()+wm:HeaderButtonGap())
  assert(not a.Close:IsShown() and a.Minimize:IsShown() and arrow:IsShown(),"Trade must have collapse and minimize without X")
  assert(a.Minimize.points.RIGHT.x-arrow.points.RIGHT.x==wm:HeaderButtonSize()+wm:HeaderButtonGap() and
-   arrow.points.RIGHT.x>a.Windows.points.RIGHT.x,"wrong Trade header order")
+   a.CollapseTop.points.RIGHT.x>a.Windows.points.RIGHT.x,"wrong Trade header order")
 end
 checkTradeHeader()
 local function leaveCombat()

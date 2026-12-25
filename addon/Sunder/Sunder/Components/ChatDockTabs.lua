@@ -63,7 +63,7 @@ function ChatDockMixin:FitTabActions(available, needed, lead, selection, more)
   if not selection then
     local frame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     local tab = frame and self.nativeTabOffsets[frame] and _G[frame:GetName().."Tab"]
-    selection = tab and naturalWidth(tab) or 0
+    selection = tab and naturalWidth(tab)-(tab.sunderRoomLead or 0) or 0
   end
   local manager = Core.Components.WindowManager
   local inset = self.windowTitleInset or manager:HeaderTitleInset()
@@ -500,7 +500,27 @@ local function nativeSpan(dock, width, room)
   return first, math.min(width, last-first), omitted
 end
 
--- An unread total beside the fixed bubbles can change the viewport without
+-- Updating the room counter can widen General without a native reorder.
+-- Move only the affected suffix. Reparenting during a Blizzard update can
+-- produce an anchor cycle.
+function ChatDockMixin:SetGeneralLead(tab, lead)
+  local previous = tab.sunderRoomLead or 0
+  if previous == lead then return end
+  local delta = lead-previous
+  tab.sunderRoomLead = lead
+  tab:UpdateTextLayout()
+  self.nativeTabWidth = self.nativeTabWidth+delta
+  local offsets = self.nativeTabOffsets
+  for _, frame in ipairs(self.nativeTabFrames) do
+    if offsets[frame] > offsets[tab.chatFrame] then
+      offsets[frame] = offsets[frame]+delta
+      local nextTab = _G[frame:GetName().."Tab"]
+      nextTab:SetPoint("LEFT", self.scrollFrame.child, "LEFT", offsets[frame], 0)
+    end
+  end
+end
+
+-- An unread total beside the bubbles can change the viewport without
 -- reparenting Blizzard tabs in the middle of a native update.
 function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
   local viewport, button = self.scrollFrame, self.overflowButton
@@ -540,6 +560,11 @@ function ChatDockMixin:LayoutTabViewport(lead, keepSelectedVisible)
     if start >= first+span or start+_G[frame:GetName().."Tab"]:GetWidth() <= first then
       hidden[#hidden+1] = frame
     end
+  end
+  local shortcut = Core.Components.WindowManager.roomShortcut
+  if shortcut and shortcut:GetParent()==self then
+    local x = self.nativeTabOffsets[_G.ChatFrame1]
+    shortcut:SetShown(not drag and x and x>=first and x+shortcut:GetWidth()<=first+span+.5 or false)
   end
   local count = #hidden+#rooms
   local list = button.list

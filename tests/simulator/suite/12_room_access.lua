@@ -9,6 +9,49 @@ local function resize(width)
     ui.dock:UpdateTabOrder()
 end
 
+local function checkBubbles(combatFirst)
+    local bubbles, log = wm.roomShortcut, ChatFrame2Tab.titleIcon
+    assert(bubbles:IsVisible() and bubbles.icon:IsVisible() and bubbles:IsEnabled(), "Missing General picker")
+    assert(log and log:IsVisible() and log.sunderTitleKey == "combat-log", "Missing Combat Log icon")
+    assert(log:GetLeft() >= ChatFrame2Tab:GetLeft() - .5 and log:GetRight() <= ChatFrame2Tab.Text:GetLeft(),
+        "Combat Log icon outside its title")
+    assert(math.abs(bubbles.icon:GetRight() + wm:HeaderIconGap(false) - ChatFrame1Tab.Text:GetLeft()) < 1,
+        "Bubbles detached from General")
+    if combatFirst then
+        assert(ChatFrame2Tab:GetRight() <= bubbles:GetLeft() + .5, "Bubbles covered the leading Combat Log")
+    else
+        assert(ChatFrame1Tab:GetRight() <= ChatFrame2Tab:GetLeft() + .5, "General did not lead Combat Log")
+    end
+end
+
+local function checkArrows(room)
+    local buttons = room.hubActionButtons
+    local up, down, minus = buttons.CollapseTop, buttons.CollapseBottom, buttons.Minimize
+    assert(up:IsVisible() and down:IsVisible(), "Expanded header needs both collapse directions")
+    assert(up.actionKey == "collapse-up" and down.actionKey == "collapse-down")
+    assert(up:GetLeft() > buttons.Windows:GetRight() and down:GetLeft() > up:GetRight(), "Wrong arrow order")
+    assert(up:GetWidth() >= 24 and down:GetWidth() >= 24, "Small collapse target")
+    if room ~= ui.mainControls then
+        assert(minus:IsVisible() and minus:GetLeft() > down:GetRight(), "Minimize must follow both arrows")
+    end
+end
+
+local function exerciseArrows(room)
+    local buttons = room.hubActionButtons
+    local up, down = buttons.CollapseTop, buttons.CollapseBottom
+    for _, button in ipairs({up, down}) do
+        checkArrows(room)
+        button:Click()
+        assert(room.minimized and room:HubSettings().minimizeEdge == (button == up and "TOP" or "BOTTOM"))
+        assert(up:IsVisible() ~= down:IsVisible(), "Expected one restore arrow")
+        local restore = up:IsVisible() and up or down
+        assertEquals(button == up and "collapse-down" or "collapse-up", restore.actionKey)
+        restore:Click()
+        assert(not room.minimized, "Restore left the room collapsed")
+    end
+    checkArrows(room)
+end
+
 local function checkInline(button)
     local viewport = ui.dock.scrollFrame
     assertTrue(button:GetParent() == viewport.child, "Room tab is outside the native tab row")
@@ -130,6 +173,8 @@ test("Closed Whispers shares the main body with General and Combat Log and pops 
         root:ClearAllPoints()
         root:SetPoint("TOP", UIParent, "TOP", 0, -1)
         resize(900)
+        checkBubbles(false)
+        checkArrows(host)
         local floatingWidth, floatingHeight = host.hub:GetWidth(), host.hub:GetHeight()
         host:CloseMessages()
         local shortcut = assert(wm.roomLaunchers and wm.roomLaunchers.whispers, "Missing Whispers shortcut")
@@ -490,15 +535,17 @@ end)
 test("Trade keeps Minimize at the edge and Close in the floating and mounted menus", function()
     local trade = core:GetModule("TradeChat")
     local width, saved = ui.container:GetWidth(), core.db.char.tradeChat
+    local motion, edge = core.db.profile.chatMotion, ui.mainControls:HubSettings().minimizeEdge
+    core.db.profile.chatMotion = "off"
     core.db.char.tradeChat = {}
     local ok, failure = pcall(function()
         resize(900)
+        exerciseArrows(ui.mainControls)
         assertTrue(trade:Open())
         local room = trade.room
         local buttons = room.hubActionButtons
-        local arrow = buttons.CollapseTop:IsVisible() and buttons.CollapseTop or buttons.CollapseBottom
-        assert(not buttons.Close:IsVisible() and buttons.Minimize:IsVisible() and arrow:IsVisible())
-        assert(buttons.Minimize:GetLeft() > arrow:GetRight() and arrow:GetLeft() > buttons.Windows:GetRight())
+        assert(not buttons.Close:IsVisible())
+        exerciseArrows(room)
         local fonts, close = core:GetModule("Fonts")
         local original = fonts.CreateContextMenu
         function fonts:CreateContextMenu(owner, build)
@@ -524,6 +571,8 @@ test("Trade keeps Minimize at the edge and Close in the floating and mounted men
         command()
         assert(not trade:IsTradeOpen() and not tab:IsVisible() and not wm.activeRoomTab)
     end)
+    if ui.mainControls.minimized then ui:SetMainMinimized(false, true) end
+    core.db.profile.chatMotion, ui.mainControls:HubSettings().minimizeEdge = motion, edge
     trade:CloseRoom()
     core.db.char.tradeChat = saved
     resize(width)
@@ -549,6 +598,7 @@ test("More preserves saved native order across resize and excludes disabled Comb
         resize(900)
         assertFalse(more:IsVisible(), "More persisted at full width")
         assert(inside(ChatFrame2Tab) and inside(ChatFrame1Tab))
+        checkBubbles(true)
         assert(ChatFrame2Tab:GetRight() <= ChatFrame1Tab:GetLeft() + .5, "Reordered native tabs")
         assertEquals("ChatFrame2,ChatFrame1", table.concat(profile.tabOrder, ","))
     end
@@ -563,6 +613,13 @@ test("More preserves saved native order across resize and excludes disabled Comb
         trade.room.hubActionButtons.Minimize:Click()
         trade.room.minimizedTab:Click()
         checkWide()
+        local original, owner = wm.ShowRoomMenu
+        function wm:ShowRoomMenu(button) owner = button end
+        local clicked, err = pcall(wm.roomShortcut.Click, wm.roomShortcut, "RightButton")
+        wm.ShowRoomMenu = original
+        assert(clicked, err)
+        assert(owner == wm.roomShortcut and wm.activeRoomTab == trade.room,
+            "Reordered bubbles did not open the picker independently of tab selection")
         -- Derive the expected omissions from the full row, independently of the picker.
         local rooms = {}
         for _, button in ipairs({viewport.child:GetChildren()}) do
@@ -574,6 +631,7 @@ test("More preserves saved native order across resize and excludes disabled Comb
             resize(240)
             assert(inside(trade.room.minimizedTab), "Selected Trade lost its place")
             assert(not inside(ChatFrame2Tab) and not inside(ChatFrame1Tab))
+            assert(not wm.roomShortcut:IsVisible() or (wm.roomShortcut:GetParent() == viewport.child and not inside(wm.roomShortcut)), "Bubbles remained when General was omitted")
             if not showLog then assertFalse(ChatFrame2Tab:IsShown()) end
             local native = showLog and {ChatFrame2, ChatFrame1} or {ChatFrame1}
             local omitted = {}

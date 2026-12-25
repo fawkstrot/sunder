@@ -133,6 +133,8 @@ test("Hiding the selected Combat Log switches to General and hides the filter ba
     local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     local docked, shown, locked = ChatFrame2.isDocked, ChatFrame2:IsShown(), ChatFrame2.isLocked
     local previous, enabled = SELECTED_CHAT_FRAME, visible.get()
+    local wm, whispers = core.Components.WindowManager, core:GetModule("Whispers"):Settings()
+    local controllers, whisperEnabled = wm.chatRooms, whispers.enabled
     local function checkSelection(active, inactive)
         local edge, clip = ui.container.windowSurface.headerRule, ui.dock.scrollFrame
         local line, light = active.selectionLine, active.selectionLight
@@ -171,11 +173,22 @@ test("Hiding the selected Combat Log switches to General and hides the filter ba
         checkSelection(ChatFrame1Tab, ChatFrame2Tab)
         assertFalse(ui.combatLogBar:IsShown())
 
+        -- Remove room choices too. General alone has a divider but no selected accent.
+        wm.chatRooms, whispers.enabled = {}, false
+        ui.dock:UpdateTabOrder()
+        assertTrue(ChatFrame1Tab:IsVisible() and ui.container.windowSurface.headerRule:IsVisible())
+        assertFalse(ChatFrame1Tab.selectionLine:IsShown(), "General alone kept its underline")
+        assertFalse(ChatFrame1Tab.selectionLight:IsShown(), "General alone kept its glow")
         visible.set(nil, true)
+        ui.dock:UpdateTabOrder()
+        assertTrue(ChatFrame1Tab.selectionLine:IsVisible(), "Reopening Combat Log lost the selection")
+        checkSelection(ChatFrame1Tab, ChatFrame2Tab)
         assertTrue(ChatFrame2Tab:IsVisible())
         assertFalse(ChatFrame2Tab.selectionLine:IsShown())
         assertFalse(ui.combatLogBar:IsShown())
     end)
+    wm.chatRooms, whispers.enabled = controllers, whisperEnabled
+    ui.dock:UpdateTabOrder()
     if visible.get() ~= enabled then visible.set(nil, enabled) end
     FCF_SelectDockFrame(selected)
     SELECTED_CHAT_FRAME = previous

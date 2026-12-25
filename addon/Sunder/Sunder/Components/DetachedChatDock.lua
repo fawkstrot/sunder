@@ -24,6 +24,7 @@ end
 
 function DetachedChatDockMixin:UpdateAutomaticVisibility()
   if Core.db.profile.chatAlwaysVisible or self.typing or self.keepRoomVisible or self.dragFrame
+    or (self.collapseHost and self.collapseHost.clipped)
     or Core.Components.WindowManager:IsChatIdleDimEnabled(self) then
     self:QuickShow()
   else
@@ -137,9 +138,69 @@ function DetachedChatDockMixin:SetEditMode(unlocked)
     if self.resizeHandle then self.resizeHandle:FinishResize() end
   end
   local frame = self.tab and self.tab.chatFrame
-  self.moverOverlay:SetShown(self.editMode and frame ~= nil and not frame.isDocked)
-  if self.roomResize then self.roomResize:SetShown(not self.editMode and frame~=nil and not frame.isDocked)end
-  if self.editMode and frame and not frame.isDocked then self:UpdateMoverBounds() end
+  local expanded=frame and not frame.isDocked and not (self.collapseHost and self.collapseHost.clipped)
+  self.moverOverlay:SetShown(self.editMode and expanded)
+  if self.roomResize then self.roomResize:SetShown(not self.editMode and expanded)end
+  if self.editMode and expanded then self:UpdateMoverBounds() end
+end
+
+-- Only the presentation shell collapses. The native frame remains the
+-- expanded geometry and docking owner, including for Combat Log.
+function DetachedChatDockMixin:SetDetachedMinimized(minimized, edge, instant)
+  local host,root,frame=self.collapseHost,self:GetParent(),self.tab.chatFrame
+  local wm=Core.Components.WindowManager
+  local bar=Core:GetModule("UIManager").combatLogBar
+  local from=root:GetHeight()
+  local target=Constants.DOCK_HEIGHT+(minimized and 0 or frame:GetHeight())
+  root:SetScript("OnUpdate",nil)
+  if Core.chatTransitions then Core.chatTransitions[root]=nil end
+  self:StopWindowDrag()
+  self.resizeHandle:FinishResize()
+  self.roomResize:FinishResize()
+  if minimized then
+    host.collapsedEdge=edge
+    local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    if focus and focus.sunderParent==root and focus.ClearFocus then focus:ClearFocus() end
+  end
+  host.minimized=minimized
+  host.clipped=true
+  root.mainBodyClipped,root.mainBodyHidden=true,false
+  root:SetClipsChildren(true)
+  self:SetEditMode(self.editMode)
+  self:QuickShow()
+  self.windowControls.fitMainActions(true)
+  if not frame.isDocked and self.tab.UpdateTitleDecoration then self.tab:UpdateTitleDecoration() end
+  local function refresh()
+    if bar and bar.sunderParent==root then bar:UpdateVisibility() end
+    wm:ApplyNativeSurface(root,self)
+  end
+  local function finish()
+    if not minimized then
+      root:ClearAllPoints()
+      root:SetPoint("TOPLEFT",frame,"TOPLEFT",0,Constants.DOCK_HEIGHT)
+      root:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT")
+      host.collapsedEdge=nil
+    end
+    host.clipped=minimized
+    root.mainBodyClipped,root.mainBodyHidden=minimized,minimized
+    root:SetClipsChildren(minimized)
+    self:SetEditMode(self.editMode)
+    refresh()
+    if not minimized then self:UpdateAutomaticVisibility() end
+  end
+  if instant and not minimized then finish();return end
+  local pin=host.collapsedEdge=="BOTTOM" and "BOTTOM" or "TOP"
+  local offset=pin=="TOP" and Constants.DOCK_HEIGHT or 0
+  root:ClearAllPoints()
+  root:SetPoint(pin.."LEFT",frame,pin.."LEFT",0,offset)
+  root:SetPoint(pin.."RIGHT",frame,pin.."RIGHT",0,offset)
+  root:SetHeight(from)
+  refresh()
+  wm:AnimateHeight(root,from,target,function(height)root:SetHeight(height)end,finish)
+end
+
+function DetachedChatDockMixin:ResetDetachedCollapse()
+  if self.collapseHost and self.collapseHost.clipped then self:SetDetachedMinimized(false,nil,true) end
 end
 
 function DetachedChatDockMixin:CreateMoverOverlay(parent)
@@ -223,11 +284,19 @@ function DetachedChatDockMixin:SetTab(tab)
   tab:SetFrameStrata(self:GetFrameStrata());tab:SetFrameLevel(self:GetFrameLevel()+2)
   local wm = Core.Components.WindowManager
   local function source() return self.tab and self.tab.chatFrame end
+  self.collapseHost=self.collapseHost or {}
   local function enabledClose(frame)
     if not InCombatLockdown() and wm:CanMove(self:WindowSettings()) then return nativeClose(frame) end
   end
   wm:CreateNativeHeader(self,{
     source=source,
+    collapseHost=self.collapseHost,
+    collapse=function(edge)
+      local frame=source()
+      if frame and not frame.isDocked and not InCombatLockdown() then
+        self:SetDetachedMinimized(not self.collapseHost.minimized,edge)
+      end
+    end,
     closeAvailable=function()return nativeClose(source()) ~= nil end,
     closeEnabled=function()return enabledClose(source()) ~= nil end,
     closeAction=function()
@@ -254,6 +323,7 @@ function DetachedChatDockMixin:SetTab(tab)
 end
 
 function DetachedChatDockMixin:Init(parent)
+  parent:HookScript("OnHide",function()self:ResetDetachedCollapse()end)
   self.editBoxVisible = false
   self.mouseOver = false
   self.typing = false
@@ -281,6 +351,7 @@ function DetachedChatDockMixin:Init(parent)
       self:UpdateAutomaticVisibility()
     end),
     Core:Subscribe(EDIT_BOX_VISIBILITY_CHANGED, function (visible, editBox)
+      if visible and editBox and editBox.sunderParent==parent then self:ResetDetachedCollapse() end
       if not editBox or editBox.sunderParent == self:GetParent() then self:SetTyping(visible) end
     end),
     Core:Subscribe(UPDATE_CONFIG, function (key)

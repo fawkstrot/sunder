@@ -48,18 +48,53 @@ local function sameChannel(id,a,b)
   return #a>0 and b:sub(1,#a+3)==a.." - " and b:sub(#a+4):match("^%S.- %d+$")~=nil
 end
 
+-- Forever displays the city on local Trade. The event or the native record
+-- may use just the base. Never equate two different city names.
+local localBase="TRADE (LOCAL)"
+local function localTradeName(name)
+  if not readable(name) or type(name)~="string" then return end
+  name=upper(name)
+  if name==localBase or name:match("^TRADE %(LOCAL%) %- %S") then return name end
+end
+
+local function localTradeRecord(info,name)
+  local zone=info.zoneChannelID
+  if zone<=0 or not readable(info.channelType) or type(info.channelType)~="number"
+    or info.channelType~=Enum.PermanentChatChannelType.Zone then return false end
+  local a,b=localTradeName(info.name),localTradeName(name)
+  if not a or not b then return false end
+  if a~=b then
+    if a~=localBase and b~=localBase then return false end
+    -- A language and shard can look like a city. Only a regional slot may
+    -- omit that suffix, even if the event uses a known Trade zone ID.
+    local suffix=(a==localBase and b or a):sub(#localBase+4)
+    if suffix:find("%d") and not sameChannel(info.localID,a,b) then return false end
+    if suffix:find(" - ",1,true) or suffix:find("%s$") then return false end
+  end
+  if C_ChatInfo.GetGeneralChannelID then
+    local general=C_ChatInfo.GetGeneralChannelID()
+    if not readable(general) or general==zone then return false end
+  end
+  return true
+end
+
 local function isTrade(zone,id,name)
   if not readable(zone) then return false,"unknown" end
   if tradeZone(zone) then return true end
-  if type(zone)=="number" and zone>0 then return false,"other" end
+  if type(zone)~="number" or zone<0 then return false,"unknown" end
+  if zone>0 and not localTradeName(name) then return false,"other" end
   -- Native channel routing also matches the base name when arg7 is zero.
   -- Require the current official zone record for that same slot and name.
-  if zone~=0 or not readable(id) or type(id)~="number" or id<=0
+  if not readable(id) or type(id)~="number" or id<=0
     or not readable(name) or type(name)~="string" or name=="" then return false,"unknown" end
   local info = channelInfo(id,name)
-  if not info or not readable(info.name) or type(info.name)~="string" or not sameChannel(id,info.name,name)
+  if not info then return false,"unknown" end
+  if zone~=0 and zone~=info.zoneChannelID then return false,"other" end
+  if localTradeName(name) then return localTradeRecord(info,name),"other" end
+  if not tradeZone(info.zoneChannelID) then return false,"other" end
+  if not readable(info.name) or type(info.name)~="string" or not sameChannel(id,info.name,name)
     or not readable(info.channelType) or type(info.channelType)~="number" then return false,"unknown" end
-  if not tradeZone(info.zoneChannelID) or info.channelType~=Enum.PermanentChatChannelType.Zone then return false,"other" end
+  if info.channelType~=Enum.PermanentChatChannelType.Zone then return false,"other" end
   return true
 end
 
@@ -72,7 +107,7 @@ local function channelStatus()
     local info = channelInfo(id,list[i+1])
     if not info then
       uncertain = true
-    elseif tradeZone(info.zoneChannelID) and not disabled then
+    elseif not disabled and (tradeZone(info.zoneChannelID) or localTradeRecord(info,list[i+1])) then
       if not C_ChatInfo.IsChannelRegional or not C_ChatInfo.IsChannelRegional(id)
         or C_ChatInfo.IsRegionalServiceAvailable() then return "joined" end
     end
@@ -182,7 +217,7 @@ local function receive(frame,event,text,name,_,_,_,_,zone,id,base,_,line,guid)
     if open then T:TradeBoardChanged(seller,post,kind,previous) end
     entry.accepted = true
     counts.accepted = counts.accepted+1
-    if zone==0 then counts.resolved = counts.resolved+1 end
+    if not tradeZone(zone) then counts.resolved = counts.resolved+1 end
     if not open then return false,"closed" end
     if cfg.moveToTrade~=true then return false,"off" end
     return true,"moved"

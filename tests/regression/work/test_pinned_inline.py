@@ -11,7 +11,7 @@ assert(W.previewTabScroll.points.TOPLEFT.y==-3 and W.previewTabScroll.points.TOP
 assert(W.previewTabScroll.points.TOPRIGHT.x==-W.headerActionWidth)
 assert(W.previewBody.points.TOPLEFT.y==-W:HeaderHeight()-W:BodyPadding())
 assert(not W.hubActionButtons.Detach:IsShown() and W.hubActionButtons.Search:IsShown() and W.hubActionButtons.Search.disabled)
-assert(W.hubActionButtons.Windows:IsShown() and W.hubActionButtons.CollapseTop:IsShown()~=W.hubActionButtons.CollapseBottom:IsShown())
+assert(W.hubActionButtons.Windows:IsShown() and W.hubActionButtons.CollapseTop:IsShown() and W.hubActionButtons.CollapseBottom:IsShown())
 local width=W.hub:GetWidth()
 W.hub:SetWidth(370);W:RefreshHubStyle()
 local tabSpace=W.hub:GetWidth()-W.headerTitleEnd-W.headerActionWidth

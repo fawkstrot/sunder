@@ -268,5 +268,74 @@ lock.scripts.OnClick();assert(not testDock:WindowSettings().movementLocked)
 assert(Core.Components.WindowManager:CreateNativeHeader(testDock,{})==testDock.windowControls,"toolbar duplicated on reattach")
 testDock:SetEditMode(false)
 assert(not testDock.moverOverlay.shown)
+
+-- The native Combat Log keeps its full height and selected frame throughout.
+local host=close.windowHost
+local up,downward=host.hubActionButtons.CollapseTop,host.hubActionButtons.CollapseBottom
+assert(up and downward and up:IsShown() and downward:IsShown() and not host.isMainHeader and not host.hubActionButtons.Maximize)
+local wm=Core.Components.WindowManager
+local oldModule,oldSubscribe,oldDefaults=Core.GetModule,Core.Subscribe,Core.defaults
+local root=MakeFrame()
+root.height=228
+function root:GetHeight()return self.height end
+function root:SetHeight(value)self.height=value;self.scripts.OnSizeChanged()end
+function root:HookScript(name,callback)self.scripts[name]=callback end
+function root:SetClipsChildren(value)self.clipped=value end
+function root:ClearAllPoints()self.first=nil end
+function root:SetPoint(point,target)assert(target==frame);self.first=self.first or point;self.last=point end
+function testDock:GetParent()return root end
+function frame:GetHeight()return 200 end
+local logBar={sunderParent=root,UpdateVisibility=function(self)self.hidden=root.mainBodyClipped end}
+local ui={combatLogBar=logBar}
+function Core:GetModule(name)if name=="UIManager" then return ui end end
+Core.defaults={profile={}}
+Core.Subscribe=noop
+wm:RegisterNativeSurface(root,testDock)
+local body=root.windowSurface.bodyFrame
+function body:SetHeight(height)self.height=height end
+function root.windowSurface.body:SetColorTexture(_,_,_,alpha)body.alpha=alpha end
+local editor={sunderParent=root,ClearFocus=function(self)self.cleared=true end}
+function GetCurrentKeyBoardFocus()return editor end
+Core.chatTransitions={}
+combat=true
+controls.scripts.OnEvent(controls,"PLAYER_REGEN_DISABLED")
+assert(up.enabled==false and downward.enabled==false)
+up.scripts.OnClick(up)
+assert(not host.minimized)
+combat=false
+controls.scripts.OnEvent(controls,"PLAYER_REGEN_ENABLED")
+assert(up.enabled and downward.enabled)
+for _,b in ipairs({up,downward})do
+  b.scripts.OnClick(b)
+  assert(host.minimized and root.clipped and body:IsShown() and not testDock.roomResize:IsShown() and logBar.hidden)
+  assert(root.first==(b==up and "TOPLEFT" or "BOTTOMLEFT"))
+  root.scripts.OnUpdate(root,.12)
+  assert(root.height==128 and body:IsShown() and body.height==100 and frame:GetHeight()==200)
+  root.scripts.OnUpdate(root,.12)
+  assert(root.height==28 and not body:IsShown() and b:IsShown() and up:IsShown()~=downward:IsShown())
+  assert(b.actionKey==(b==up and "collapse-down" or "collapse-up"))
+  b.scripts.OnClick(b)
+  root.scripts.OnUpdate(root,.12)
+  assert(root.height==128 and body:IsShown() and body.height==100 and body.alpha==.425 and root.clipped)
+  root.scripts.OnUpdate(root,.12)
+  assert(not host.minimized and not root.clipped and root.height==228 and not logBar.hidden)
+  assert(root.first=="TOPLEFT" and root.last=="BOTTOMRIGHT" and testDock.roomResize:IsShown())
+  assert(up:IsShown() and downward:IsShown())
+end
+assert(editor.cleared)
+editor.sunderParent=nil;editor.cleared=nil
+up.scripts.OnClick(up)
+root.scripts.OnUpdate(root,.12)
+up.scripts.OnClick(up)
+root.scripts.OnUpdate(root,.12)
+assert(root.height==178 and not host.minimized)
+downward.scripts.OnClick(downward)
+assert(host.collapsedEdge=="BOTTOM" and root.first=="BOTTOMLEFT")
+frame.isDocked=true
+testDock:ResetDetachedCollapse()
+assert(not editor.cleared and not root.clipped and not root.scripts.OnUpdate and not Core.chatTransitions[root])
+frame.isDocked=false
+Core.GetModule,Core.Subscribe,Core.defaults=oldModule,oldSubscribe,oldDefaults
+GetCurrentKeyBoardFocus=nil
 ''')
 print(f'Lua 5.1 syntax passed for {len(files)} files; unified lock, overlays, dragging, and tab lifecycle checks passed.')

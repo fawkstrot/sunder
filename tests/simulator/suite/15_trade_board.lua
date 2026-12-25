@@ -59,7 +59,11 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
         core.Components.WindowManager:SetTabMinimized(trade.room, true)
         assertTrue(send(113, 2, 7, sale, nil, channel))
         assertEquals(0, trade.unread or 0, "Exact repost alerted")
+        local city, syntheticZone = "Trade (Local) - Ironforge", 9901
         C_ChatInfo.GetChannelInfoFromIdentifier = function(id)
+            if id == "5" then
+                return {name=city, localID=5, zoneChannelID=syntheticZone, channelType=Enum.PermanentChatChannelType.Zone}
+            end
             if id == "7" then
                 return {name=channel, localID=7, zoneChannelID=2, channelType=Enum.PermanentChatChannelType.Zone}
             end
@@ -83,6 +87,10 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
         assertTrue(send(125, 2, 2, request, nil, channel))
         assertTrue(send(126, 2, 2, request, nil, channel))
         assertEquals(5, trade.unread, "Trade and Services should move once per distinct offer")
+        assertFalse(send(128, 1, 5, "WTB Trade (Local) supplies", nil, "General"))
+        assertTrue(send(129, syntheticZone, 5, "WTB linen", nil, "Trade (Local)"))
+        assertTrue(send(130, 0, 5, "WTB linen", nil, city))
+        assertEquals(6, trade.unread, "Local Trade should count a distinct offer once")
         assertTrue(core.Components.WindowManager:SelectRoomTab(trade.room))
         assertEquals(0, trade.unread, "Reading Trade kept its unread count")
         trade:CloseRoom()

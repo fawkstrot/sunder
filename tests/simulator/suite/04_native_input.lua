@@ -140,6 +140,15 @@ test("Open chat titles and member rows follow messages and independent size choi
         local function near(a, b, message)
             assertTrue(math.abs(a - b) < 1, message)
         end
+        local function checkSingleTitle()
+            local header = host.hubChrome
+            assertTrue(header:IsVisible() and host.hubTitle:IsVisible())
+            assertFalse(header.selectionLine and header.selectionLine:IsShown() or false, "Floating title kept its underline")
+            assertFalse(header.selectionLight and header.selectionLight:IsShown() or false, "Floating title kept its glow")
+            local edge = host.hub.windowSurface.headerRule
+            assertTrue(edge:IsVisible() and math.abs(header:GetBottom()-edge:GetBottom()) < .01,
+                "Whispers lost the divider beneath its title")
+        end
         local function verify(title, member)
             local face = SunderMessageFont:GetFont()
             local function check(label, expected)
@@ -164,18 +173,11 @@ test("Open chat titles and member rows follow messages and independent size choi
             assertTrue(action:IsVisible() and action:IsEnabled(), "Bubbles lost the picker")
             near(action:GetLeft(), mark:GetLeft(), "Click target missed the icon")
             near(action:GetRight(), mark:GetRight(), "Click target crossed the title")
-            local line = host.hubChrome.selectionLine
-            assertTrue(line:IsVisible())
-            near(line:GetLeft(), mark:GetLeft(), "Underline missed the icon")
-            near(line:GetRight(), host.hubTitle:GetLeft()+host.hubTitle:GetUnboundedStringWidth(), "Underline missed the text")
-            near(line:GetBottom()-host.hubChrome:GetBottom(), ChatFrame1Tab.selectionLine:GetBottom()-dock:GetBottom(), "Underline baseline differs")
-            local edge = host.hub.windowSurface.headerRule
-            assertTrue(edge:IsVisible() and math.abs(line:GetBottom()-edge:GetBottom()) < .01,
-                "Whispers selection missed its divider")
+            checkSingleTitle()
             local filters = host.peopleFilters
             assertTrue(math.abs(filters.buttons[1].indicator:GetBottom()-filters.rule:GetBottom()) < .01,
                 "All filter moved off its divider")
-            assertTrue(host.hubChrome.selectionLight:IsVisible())
+            assertTrue(filters.buttons[1].indicator:IsVisible(), "Active All filter lost its underline")
             check(row:GetFontString(), member)
             assertTrue(select(2, row.personDetails:GetFont()) < member)
             assertEquals(core.Components.WindowManager:PersonRowHeight(), row:GetHeight())
@@ -203,9 +205,7 @@ test("Open chat titles and member rows follow messages and independent size choi
             near(action:GetLeft(), host.hubMark:GetLeft(), "Unread detached from bubbles")
             near(action:GetFontString():GetLeft(), host.hubMark:GetRight()+3, "Count overlapped bubbles")
             near(action:GetRight()+3, host.hubTitle:GetLeft(), "Count overlapped name")
-            local line = host.hubChrome.selectionLine
-            near(line:GetRight(), host.hubTitle:GetLeft()+host.hubTitle:GetUnboundedStringWidth(), "Count left a short underline")
-            assertTrue(math.abs(line:GetBottom()-host.hub.windowSurface.headerRule:GetBottom()) < .01)
+            checkSingleTitle()
         end
         host.previewConversations[1].unread = 0
         host:RefreshConversationNavigation(true)

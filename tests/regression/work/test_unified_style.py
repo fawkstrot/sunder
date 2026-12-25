@@ -58,7 +58,7 @@ assert(W.previewTabs[1]:GetFontString().wrap==false)
 assert(W.previewTabs[1].selection.rgba[4]==0 and W.previewTabs[1].underline:GetHeight()==1)
 assert(W.previewNavigation.all:GetHeight()==22 and not W.previewNavigation.all.icon)
 local arrow=W.hubActionButtons.CollapseTop
-assert(not W.hubActionButtons.Close:IsShown() and arrow:IsShown())
+assert(not W.hubActionButtons.Close:IsShown() and arrow:IsShown() and W.hubActionButtons.CollapseBottom:IsShown())
 assert(arrow.plate.rgba[4]==0 and arrow.icon:GetAlpha()>=.8 and Core.db.profile.chatTitleIconOpacity==.4)
 assert(arrow:GetHeight()==24 and arrow.points.RIGHT.y==0)
 assert(not W.hubGrip and W.hubTitle.justifyV=="MIDDLE")

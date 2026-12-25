@@ -70,7 +70,8 @@ do
   h:WorkspaceMenu(h.hub)
   local buttons=h.hubActionButtons
   assert(not buttons.Close:IsShown() and actions["Close window"],"Party Close belongs in the menu")
-  assert(buttons.Minimize:IsShown() and buttons.Minimize.points.RIGHT.x>buttons.CollapseTop.points.RIGHT.x)
+  assert(buttons.Minimize:IsShown() and buttons.CollapseTop:IsShown() and buttons.CollapseBottom:IsShown()
+    and buttons.Minimize.points.RIGHT.x>buttons.CollapseBottom.points.RIGHT.x and buttons.CollapseBottom.points.RIGHT.x>buttons.CollapseTop.points.RIGHT.x)
   local history=assert(actions["Show previous groups"])
   h.minimized=true
   history()
@@ -1354,9 +1355,7 @@ end
 assert(not party.unreadBadge.icon and party.unreadBadge.points.LEFT.relative==party.hubChrome)
 local previous=Party.unread
 Party:AcknowledgeMessages()
-assert(party.hubMark.points.LEFT.x==12 and party.hubTitle.points.LEFT.x==30 and party.hubChrome.selectionLine:IsShown())
-local start=party.hubChrome.selectionLine.points.BOTTOMLEFT
-assert(start.relative==party.hubChrome and start.rpoint=="LEFT" and start.x==12 and start.y==-14)
+assert(party.hubMark.points.LEFT.x==12 and party.hubTitle.points.LEFT.x==30 and not party.hubChrome.selectionLine and not party.hubChrome.selectionLight)
 assert(party.unreadBadge.points.LEFT.x==12 and not party.unreadBadge:GetFontString():IsShown())
 Party.unread=1;Party:UpdateUnread()
 local headerPulse=checkPulse(party.unreadBadge:GetFontString(),party.hubTitle)

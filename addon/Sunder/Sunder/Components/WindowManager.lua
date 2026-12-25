@@ -1226,7 +1226,7 @@ function Manager:CreateNativeHeader(header,options)
     if w and w.StyleWindowIcon then w:StyleWindowIcon(b)else self:StyleHeaderAction(b)end
   end
   controls.style=style
-  local host=options.host or {}
+  local host=options.host or options.collapseHost or {}
   if not host.HubSettings then function host:HubSettings()return settings()end end
   host.nativeHeader=header
   host.nativeSource=options.source
@@ -1237,8 +1237,22 @@ function Manager:CreateNativeHeader(header,options)
     controls.fitMainActions(true)
   end,style)
   host.movementLockButton=controls.lock
-  if options.host then
+  if options.collapse then
     self:CreateCollapseActions(controls,host,options.collapse,style)
+    local up,down=host.hubActionButtons.CollapseTop,host.hubActionButtons.CollapseBottom
+    local function enabled()return not InCombatLockdown()end
+    up.windowEnabled,down.windowEnabled=enabled,enabled
+    -- UIManager already refreshes all main controls on combat changes.
+    if not host.isMainHeader then
+      controls:RegisterEvent("PLAYER_REGEN_DISABLED")
+      controls:RegisterEvent("PLAYER_REGEN_ENABLED")
+      controls:SetScript("OnEvent",function()
+        up:SetEnabled(enabled())
+        down:SetEnabled(enabled())
+      end)
+    end
+  end
+  if options.host then
     host.hubActionButtons.Maximize=self:CreateWindowAction(controls,"Maximize",host,options.maximize,style)
   end
   local function add(id,field,command)
@@ -1736,7 +1750,7 @@ local function primary(host,id,button)
   if id=="Minimize" and host.previewActive then return false end
   if id=="Close" and not Manager:CanCloseWindow(host) then return false end
   if id=="CollapseTop" or id=="CollapseBottom" then
-    return (id=="CollapseBottom")==(Manager:CollapseEdge(host)=="BOTTOM")
+    return not host.minimized or (id=="CollapseBottom")==(Manager:CollapseEdge(host)=="BOTTOM")
   end
   if id=="Lock" then return not host.hubActionButtons.Windows or host:HubSettings().movementLocked==true end
   if button.windowAvailable and not button.windowAvailable() then return false end
@@ -1778,7 +1792,7 @@ end
 
 -- Rightmost first. Fold less frequent commands into the menu before
 -- sacrificing text, pointer targets or the native tab's drag region.
-local headerOrder={"Close","Dock","PopOut","Minimize","CollapseTop","CollapseBottom","Lock","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
+local headerOrder={"Close","Dock","PopOut","Minimize","CollapseBottom","CollapseTop","Lock","Windows","Roster","Search","Settings","Maximize","Info","Archive","Detach","Reply"}
 local foldOrder={"Search","Roster","Dock","CollapseTop","CollapseBottom","Minimize"}
 function Manager:LayoutHeaderActions(host,parent,right,reserved)
   self:RefreshRoomActions(host)
@@ -1806,11 +1820,15 @@ function Manager:LayoutHeaderActions(host,parent,right,reserved)
     local available=(host.nativeHeader or host.hub):GetWidth()-reserved
     -- The minimum covers essential controls. Addition of an optional
     -- action must never force a wider chat window during a responsive pass.
+    local foldArrows
     for _,id in ipairs(foldOrder)do
       local action=actions[id]
       if action then
         minimum=minimum-size-gap-action.extra
-        action.button.headerFolded=span>available
+        -- Both directions move into Arrange together. A collapsed window
+        -- has only one restore action and can fit into a smaller space.
+        if id=="CollapseTop" then foldArrows=span>available end
+        action.button.headerFolded=span>available or (id=="CollapseBottom" and foldArrows==true)
         action.button:SetShown(not action.button.headerFolded)
         if action.button.headerFolded then span=span-size-gap-action.extra end
       end
@@ -2115,10 +2133,9 @@ function Manager:LayoutTitleLead(parent,indicator,mark)
     indicator.headerIconWidth=icon
     width=self:LayoutUnreadIndicator(indicator)
   end
-  parent.titleStart=start
-  parent.titleLeadWidth=(icon>0 and icon+self:HeaderIconGap(width>0) or 0)
+  local lead=(icon>0 and icon+self:HeaderIconGap(width>0) or 0)
     +(width>0 and width+self.HEADER_TITLE_GAP or 0)
-  return start+parent.titleLeadWidth,start
+  return start+lead,start
 end
 function Manager:StyleTitleLine(parent,selected,left,right,r,g,b)
   local line=parent.selectionLine
@@ -2132,7 +2149,7 @@ function Manager:StyleTitleLine(parent,selected,left,right,r,g,b)
   if light then light:SetShown(visible) end
   if not visible then return line end
 
-  -- A native tab and a room title share a centerline but have different
+  -- A native tab and a room tab share a centerline but have different
   -- heights. Keep the accent inside their common header's bottom edge.
   local bottom=-self:HeaderHeight()/2
   SizeHeaderStroke(line)
@@ -2197,12 +2214,8 @@ function Manager:UpdateRoomTitle(host,text)
   if chrome.titleLimit then available=math.min(available,chrome.titleLimit) end
   title:SetWidth(available)
   self:StyleUnreadTitle(host)
-  local line=self:StyleTitleLine(chrome,text~="",chrome.titleStart,nil,host:InterfaceAccent())
-  if not line:IsShown() then return end
-  local lead=chrome.titleLeadWidth
-  local width=math.min(available,self:TextWidth(title,text,self:WindowTitleSize()))
-  line:SetWidth(lead+width)
   local signal=host.roomController and host.roomController.watchSignal
+  local width=signal and self:TextWidth(title,text,self:WindowTitleSize())
   local star=self:RoomWatchStar(chrome,signal and available>=width+16)
   if star then star:SetPoint("LEFT",title,"LEFT",width+4,0) end
 end

@@ -693,7 +693,7 @@ local function styleTab(button)
     Manager:StyleTitleIcon(button.roomMark,hover,quiet)
   end
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
-  Manager:StyleTitleLine(button,active,padding,padding,
+  Manager:StyleTitleLine(button,active and not button.singleTitle,padding,padding,
     accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
   button.hoverWash:SetShown(Core.db.profile.chatHoverWash and hover or false)
   if Manager:StyleUnreadTab(button.badge,label) then return end
@@ -825,7 +825,7 @@ local function placeTab(manager,button,x,parent,markWidth)
 end
 
 local function createShortcut(manager,dock)
-  -- The bubbles are a control, independent of the scrolling native labels.
+  -- The bubbles move with General but keep a separate hit target.
   -- Blizzard still owns native tab selection, modifiers, menus and dragging.
   local button=CreateFrame("Button",nil,dock)
   button.icon=button:CreateTexture(nil,"ARTWORK")
@@ -841,15 +841,21 @@ local function createShortcut(manager,dock)
   return button
 end
 
-local function shortcutSize(manager,dock,button,size)
-  local start=(dock.windowTitleInset or manager:HeaderTitleInset())+manager:HeaderTextPadding()
-  local icon,hit=manager:TitleIconSize(),manager:HeaderButtonSize()
-  local left=math.max(0,start-(hit-icon)/2)
-  local lead=math.max(icon+manager:HeaderIconGap(false),left+hit-start)
-  if button.markStart~=start or button.iconSize~=icon then
-    button.markStart,button.iconSize=start,icon
-    button:ClearAllPoints();button:SetPoint("LEFT",dock,"LEFT",left,0)
-    button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",button,"LEFT",start-left,0)
+local function shortcutSize(manager,dock,button,size,tab)
+  local pad=manager:HeaderTextPadding()
+  local icon,gap=manager:TitleIconSize(),manager:HeaderIconGap(false)
+  -- The first tab can use the dock inset for the edge of its hit target.
+  -- After a reorder the entire target has to clear the preceding label.
+  local first=tab and dock.nativeTabOffsets[tab.chatFrame]==0
+  local left=first and math.max(-manager:HeaderTitleInset(),math.min(0,pad+icon+gap-manager:HeaderButtonSize())) or 0
+  pad=pad-left
+  local lead=math.max(icon+gap,manager:HeaderButtonSize()-pad)
+  local start=pad+lead-gap-icon
+  local anchor=tab or dock
+  if button.markStart~=start or button.iconSize~=icon or button.tabAnchor~=anchor or button.markLeft~=left then
+    button.markStart,button.iconSize,button.tabAnchor,button.markLeft=start,icon,anchor,left
+    button:ClearAllPoints();button:SetPoint("LEFT",anchor,"LEFT",left,0)
+    button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",button,"LEFT",start,0)
     button.icon:SetSize(icon,icon)
   end
   if button.titleSize~=size or button.fontRevision~=manager.roomTabFontRevision then
@@ -858,7 +864,7 @@ local function shortcutSize(manager,dock,button,size)
     button.unreadCount=nil
   end
   manager:StyleTitleIcon(button.icon,button.hovered)
-  return lead,start-left
+  return lead,pad
 end
 
 -- Always retain the selection. Take the longest prefix of the remaining
@@ -912,7 +918,10 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   self.roomNativeWidth,self.roomAvailable=nativeWidth,available
   local parent=dock.scrollFrame.child
   local size,gap=self:WindowTitleSize(),self.MINIMIZED_TAB_GAP
-  local lead,inset=shortcutSize(self,dock,shortcut,size)
+  local general=dock.nativeTabOffsets and dock.nativeTabOffsets[_G.ChatFrame1] and _G.ChatFrame1Tab
+  if not dock.SetGeneralLead or not (general and general.UpdateTextLayout) then general=nil end
+  if general then nativeWidth=nativeWidth-(general.sunderRoomLead or 0) end
+  local lead,inset=shortcutSize(self,dock,shortcut,size,general)
   -- Room and badge changes refresh synchronously. Only the explicit dock
   -- width notification may reuse the last complete set of prepared buttons.
   local prepared=dock.preparedRoomTabs
@@ -931,6 +940,15 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     dock.preparedRoomTabs=prepared
   end
   local list=prepared
+  local frames=dock.nativeTabFrames
+  local single=frames and #frames+#list<=1 or false
+  if dock.singleTitle~=single then
+    dock.singleTitle=single
+    for _,frame in ipairs(frames or {}) do
+      local tab=_G[frame:GetName().."Tab"]
+      if tab and tab.UpdateTitleDecoration then tab:UpdateTitleDecoration() end
+    end
+  end
   -- A Guild, Party or Trade controller can have a shortcut before it has
   -- a window. Keep its mark on that first layout, even on a dim tab.
   -- Reserve the entire label, icon and count before admitting any tab.
@@ -961,7 +979,6 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   -- that extra width when the actual omitted suffix requires it.
   if more>0 then
     local hidden=#list-admitted-(selection and 1 or 0)
-    local frames=dock.nativeTabFrames
     if selection and frames and #frames>0 then
       local lastWidth=nativeWidth-dock.nativeTabOffsets[frames[#frames]]
       if lastWidth+selection+gap+lead+badgeWidth>available then hidden=hidden+#frames end
@@ -983,6 +1000,11 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   end
   -- Admission changes under pressure, but a tab never jumps to the left
   -- of another visible room just because it changed from closed to open.
+  if general then
+    dock:SetGeneralLead(general,lead)
+    nativeWidth=nativeWidth+lead
+    self.roomNativeWidth,lead=nativeWidth,0
+  end
   local x=nativeWidth
   for _,button in ipairs(list) do
     if not visible[button] then
@@ -1006,6 +1028,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
         end
         dock.roomOverflow=button
       end
+      button.singleTitle=single
       x=placeTab(self,button,x+gap,parent,markWidth)
     end
   end
@@ -1085,13 +1108,14 @@ function Manager:RefreshMinimizedTabs()
   end
   local dock=self.roomShortcut:GetParent()
   local previous,overflow=self.roomLead,dock.roomOverflow
+  local nativeWidth=self.roomNativeWidth
   local width=overflow and overflow.tabWidth
   local hidden=#(dock.hiddenRoomTabs or {})
   local actions=dock.windowActionWidth
   local more=dock.overflowButton
   local moreWidth=more and more.width
   local lead=self:LayoutRoomTabs(dock,self.roomNativeWidth,self.roomAvailable)
-  if dock.LayoutTabViewport and (previous~=lead or actions~=dock.windowActionWidth or overflow~=dock.roomOverflow
+  if dock.LayoutTabViewport and (nativeWidth~=self.roomNativeWidth or previous~=lead or actions~=dock.windowActionWidth or overflow~=dock.roomOverflow
     or overflow and width~=overflow.tabWidth or hidden~=#dock.hiddenRoomTabs
     or more and (moreWidth~=more.width or more.list:IsShown())) then
     dock:LayoutTabViewport(lead,not dock.tabDrag)

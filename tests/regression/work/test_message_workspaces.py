@@ -79,19 +79,18 @@ assert(W.records[bob].workspace=="messages" and not W.workspaces[id] and not Cor
 local recycled=W:CreateWorkspace("Reused")
 assert(recycled==one,"removed group leaked a replacement shell")
 assert(recycled.hubTitle:GetText()=="Reused","Reused window retained its old title: "..tostring(recycled.hubTitle:GetText()))
-local line=recycled.hubChrome.selectionLine
-local before=line:GetWidth()
+assert(not recycled.hubChrome.selectionLine and not recycled.hubChrome.selectionLight)
 recycled:RenameWorkspace("Renamed")
 assert(recycled.hubTitle:GetText()=="Renamed","Renaming an empty group left its visible title stale")
-assert(line:GetWidth()>before,"empty group underline missed a rename")
+assert(not recycled.hubChrome.selectionLine,"rename created a floating selection line")
 local oldWidth=recycled.hub:GetWidth()
 recycled.hub:SetWidth(320)
 recycled:RenameWorkspace(string.rep("W",32))
 local left=recycled.hubTitle.points.LEFT.x
 local available=recycled.hub:GetWidth()-left-recycled.headerActionWidth
-assert(recycled.hubTitle:GetWidth()<=available and line:GetWidth()<=available+left-recycled.hubMark.points.LEFT.x,
- ("long group title reached the action buttons (title %s, left %s, available %s, line %s, frame %s)"):format(
- recycled.hubTitle:GetWidth(),left,available,line:GetWidth(),recycled.hub:GetWidth()))
+assert(recycled.hubTitle:GetWidth()<=available and not recycled.hubChrome.selectionLine,
+ ("long group title reached the action buttons (title %s, left %s, available %s, frame %s)"):format(
+ recycled.hubTitle:GetWidth(),left,available,recycled.hub:GetWidth()))
 recycled.hub:SetWidth(oldWidth)
 recycled:RenameWorkspace("Reused")
 combat=true;local originalGroup=W.records[erin].workspace

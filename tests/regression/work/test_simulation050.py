@@ -10,8 +10,11 @@ assert(not favorite.previewBody:IsShown() and not favorite.hubContent:IsShown())
 local sum=0;for _,c in ipairs(favorite.previewConversations) do sum=sum+c.unread end
 assert(favorite.previewNavigation.unreadTotal==sum)
 assert(favorite.previewNavigation.all:GetText()~=nil)
-assert(favorite.hubActionButtons.Windows:IsShown() and not favorite.hubActionButtons.Settings:IsShown() and (favorite.hubActionButtons.CollapseTop:IsShown() ~= favorite.hubActionButtons.CollapseBottom:IsShown()))
+local actions=favorite.hubActionButtons
+assert(actions.Windows:IsShown() and not actions.Settings:IsShown())
+assert(actions.CollapseTop:IsShown() ~= actions.CollapseBottom:IsShown())
 favorite:SetMinimized(false,true)
+assert(actions.CollapseTop:IsShown() and actions.CollapseBottom:IsShown())
 -- Header stays interactive; opaque body is clipped as size interpolates.
 W:SetMinimized(true)
 local update=W.hub:GetScript('OnUpdate');assert(update)

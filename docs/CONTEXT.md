@@ -1,3 +1,11 @@
+# Chat headers and local Trade — 2026-12-25
+
+The [shared window plan](superpowers/plans/2026-12-25-chat-groups.md) builds on the verified Forever install of `b7faeee`. The first pass changes directional controls, the singleton title and General’s room picker. Both arrows are available while expanded. A collapsed window has one restore direction. A detached native chat shell clips independently of its receiving frame. General’s bubbles, hit target and hidden-room count occupy its own measured tab slot. A sole title retains the divider without a selection line. The Whispers filters and other sub-navigation have their own selection.
+
+[Trade](TRADE.md) checks an official channel record for Trade (Local) as seen in Ironforge. The [Forever chat API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua) supplies a channel record for a slot. No verified numeric local Trade ID was available. The fallback requires a positive Zone record, corroborating slot and ID information and the matching English name. Other city channels, Yell and ordinary General are independent of the content.
+
+Thirteen focused roots, all 49 full roots and 57 named simulator cases passed. The simulator originally reproduced the detached bubbles and extra underline. The second pass corrected first-position hit padding while keeping the reordered bubbles clear of the preceding tab. Deployment follows the combined review. Live regional event metadata, input, scaling and protected behavior still need in-game observation.
+
 # Combined Forever build and Trade routing — 2026-12-25
 
 This handoff combines the interface audit at `fb49742`, the Guild Overview at `edc7205` and the following fixes. It supersedes the package-only status of those two entries. The user authorized [keeping local master and Forever together](DEVELOPMENT.md#local-addon-delivery) by default. Fast-forward only a clean, reviewed result. Back up and verify the installed files against both package sources before requesting an in-game check. The release label remains Alpha 8. There is no new public release.

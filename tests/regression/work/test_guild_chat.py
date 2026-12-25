@@ -1044,7 +1044,7 @@ for _,host in ipairs({W,G.room})do
  assert(actions.Maximize.actionKey=="maximize" and actions.CollapseTop.actionKey=="collapse-up" and actions.CollapseBottom.actionKey=="collapse-down")
  local lock=host.movementLockButton
  assert(not actions.Settings:IsShown() and not actions.Maximize:IsShown() and not lock:IsShown())
- assert(actions.CollapseTop:IsShown() and not actions.CollapseBottom:IsShown() and actions.Minimize:IsShown())
+ assert(actions.CollapseTop:IsShown() and actions.CollapseBottom:IsShown() and actions.Minimize:IsShown())
  assert(not actions.Close:IsShown() and not wm:CanUseAction(actions.Close) and actions.Windows:IsShown() and actions.Search:IsShown(),
    "a permanent room can be closed")
  actions.Close.windowCommand()
@@ -1063,17 +1063,22 @@ for _,host in ipairs({W,G.room})do
      end
    end
  end
- assert(primary==(host==W and 4 or 5),"excess primary room actions "..primary)
+ assert(primary==(host==W and 5 or 6),"excess primary room actions "..primary)
  local edgeX=actions.Minimize.points.RIGHT.x
- local function checkPair(arrow)
-   assert(actions.Minimize:IsShown() and actions.Minimize.points.RIGHT.x==edgeX and arrow:IsShown()
-     and edgeX-arrow.points.RIGHT.x==wm:HeaderButtonSize()+wm:HeaderButtonGap()
-     and arrow.points.RIGHT.x>actions.Windows.points.RIGHT.x,"expected collapse immediately left of Minimize")
+ local function checkArrows()
+   local up,down=actions.CollapseTop,actions.CollapseBottom
+   local step=wm:HeaderButtonSize()+wm:HeaderButtonGap()
+   assert(actions.Minimize:IsShown() and actions.Minimize.points.RIGHT.x==edgeX and down:IsShown()
+     and edgeX-down.points.RIGHT.x==step and down.points.RIGHT.x>actions.Windows.points.RIGHT.x,
+     "expected collapse immediately left of Minimize")
+   if not host.minimized then
+     assert(up:IsShown() and down.points.RIGHT.x-up.points.RIGHT.x==step and up.points.RIGHT.x>actions.Windows.points.RIGHT.x)
+   end
  end
- checkPair(actions.CollapseTop)
+ checkArrows()
  assert(wm:SetWindowLocked(host,true))
  assert(not actions.Close:IsShown() and lock:IsShown() and lock.actionSelected and lock.points.RIGHT.x<actions.CollapseTop.points.RIGHT.x)
- checkPair(actions.CollapseTop)
+ checkArrows()
  host:LayoutHeaderStrip()
  assert(not actions.Close:IsShown() and lock:IsShown())
  lock:GetScript("OnClick")(lock)
@@ -1084,12 +1089,13 @@ for _,host in ipairs({W,G.room})do
  assert(host.maximized and actions.Maximize.actionKey=="restore-size" and actions.Maximize.windowTooltip=="Restore window size")
  wm:ToggleMaximized(host)
  assert(not host.maximized and host.hub:GetWidth()==width and host.hub:GetHeight()==height,"restore lost original room dimensions")
- wm:CollapseToward(host,"BOTTOM")
+ actions.CollapseBottom:GetScript("OnClick")(actions.CollapseBottom,"LeftButton")
  assert(host.hubContent:IsShown(),"collapse blinked body off before its fade")
  if host.finishCollapse then host.finishCollapse()end
  assert(not actions.CollapseTop:IsShown() and actions.CollapseBottom:IsShown() and actions.CollapseBottom.windowTooltip=="Restore window" and actions.CollapseBottom.actionKey=="collapse-up")
- checkPair(actions.CollapseBottom)
+ checkArrows()
  host:SetMinimized(false,true)
+ checkArrows()
 end
 do
  local h=G.room
@@ -1213,19 +1219,16 @@ local showMark,size,gap,left,showLine=saved.chatTitleIcons,saved.chatTitleIconSi
 saved.chatTitleIconSize,saved.chatTitleIconGap,saved.textLeftPadding=17,9,2
 G:LayoutRoomChrome()
 assert(room.hubMark.points.LEFT.x==10 and room.hubTitle.points.LEFT.x==36 and counter:GetWidth()==17)
-local line=room.hubChrome.selectionLine
-assert(line and line:IsShown() and line:GetHeight()==1)
-local start=line.points.BOTTOMLEFT
-assert(start.relative==room.hubChrome and start.rpoint=="LEFT" and start.x==10 and start.y==-14)
+assert(not room.hubChrome.selectionLine and not room.hubChrome.selectionLight,"floating Guild appeared selected")
 saved.chatTitleIcons=false;saved.chatSelectionIndicator=false;G:LayoutRoomChrome()
 assert(not counter:IsShown() and room.hubTitle.points.LEFT.x==10,"hidden icon or zero still reserved space")
-assert(not line:IsShown(),"disabled selection line remained")
+assert(not room.hubChrome.selectionLine,"disabled selection line remained")
 G.unread=1;G:UpdateUnread()
 assert(counter:IsShown() and counter.points.LEFT.x==10 and counter:GetFontString().points.LEFT.x==0,"icon-off unread lost")
 assert(room.hubTitle.points.LEFT.x==10+counter:GetWidth()+3)
 G:AcknowledgeMessages()
 saved.chatTitleIcons,saved.chatTitleIconSize,saved.chatTitleIconGap,saved.textLeftPadding,saved.chatSelectionIndicator=showMark,size,gap,left,showLine
-G:LayoutRoomChrome();assert(line:IsShown() and line==room.hubChrome.selectionLine)
+G:LayoutRoomChrome();assert(not room.hubChrome.selectionLine and not room.hubChrome.selectionLight)
 local a=CreateFrame("Frame"):CreateTexture();local b=CreateFrame("Frame"):CreateTexture()
 wm:StyleTitleIcon(a,false);wm:StyleTitleIcon(b,false)
 assert(a:GetAlpha()==b:GetAlpha())

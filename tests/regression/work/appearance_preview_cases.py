@@ -53,12 +53,9 @@ def run():
     local wm=core.Components.WindowManager
     local chrome,mark=view.hubChrome,view.hubMark
     assert(mark and mark.texture==wm.CHAT_TITLE_TEXTURE, "missing live title mark")
-    local line=chrome.selectionLine
     assert(chrome.height==wm:HeaderHeight() and view.title.parent==chrome)
     assert(mark.point[4]==12 and view.title.point[4]==30 and view.title.point[5]==0)
-    assert(line.shown and line.point[2]==chrome and line.point[3]=="LEFT" and line.point[4]==12)
-    assert(line.point[5]==-chrome.height/2 and chrome.selectionLight.shown)
-    assert(line.width==18+view.title:GetStringWidth() and line.fill[1]==view.title.color[1])
+    assert(not chrome.selectionLine and not chrome.selectionLight)
     p.chatTitleIconSize,p.chatTitleIconGap,p.chatTitleIconOpacity=17,10,.32
     change("chatHeaderStyle")
     assert(mark.width==17 and mark.alpha==.32 and view.title.point[4]==39)
@@ -70,12 +67,11 @@ def run():
     assert(mark.tint[1]==.74 and mark.alpha==.32)
     p.chatTitleIcons,p.chatSelectionIndicator=false,false
     change("chatHeaderStyle")
-    assert(not mark.shown and not line.shown and view.title.point[4]==12)
-    assert(not chrome.selectionLight.shown)
+    assert(not mark.shown and not chrome.selectionLine and view.title.point[4]==12)
+    assert(not chrome.selectionLight)
     p.chatTitleIcons,p.chatSelectionIndicator=true,true
     change("chatHeaderStyle")
-    assert(mark.shown and line.shown and chrome.selectionLight.shown and line.point[4]==12)
-    assert(line.width==27+view.title:GetStringWidth())
+    assert(mark.shown and not chrome.selectionLine and not chrome.selectionLight and view.title.point[4]==39)
     assert(view.member and view.member.text=="Mira" and view.member.font=="memberListFont")
     assert(view.member.shown and view.windowSurface.divider.shown)
     local function checkInset(sample, inset)
@@ -134,9 +130,9 @@ def run():
     widget:OnWidthSet()
     assert(view.incoming.width==176)
     widget:SetText(string.rep("Long title ",5))
-    assert(line.width==27+view.title.width and view.title.width+42<=184)
+    assert(not chrome.selectionLine and view.title.width+42<=184)
     widget:SetText("Hi")
-    assert(line.width==27+16)
+    assert(not chrome.selectionLine and view.title:GetStringWidth()==16)
     widget:SetText("Chat preview")
     assert(not view.member.shown and not view.windowSurface.divider.shown)
     view:SetWidth(350)
@@ -151,7 +147,7 @@ def run():
       view:Show()
     end
     assert(#listeners==count)
-    assert(view.hubMark==mark and view.hubChrome.selectionLine==line)
+    assert(view.hubMark==mark and not view.hubChrome.selectionLine)
     assert(not chrome.scripts.OnUpdate and not chrome.scripts.OnMouseDown)
     p.bodyPadding=8
     change("bodyPadding")

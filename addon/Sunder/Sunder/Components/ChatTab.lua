@@ -105,6 +105,11 @@ function ChatTabMixin:GetUnreadWidth()
   return label and label:IsShown() and (label:GetStringWidth() + Core.Components.WindowManager.HEADER_TITLE_GAP) or 0
 end
 
+-- The room picker owns its own mouse buttons, but travels in General's slot.
+local function pickerWidth(tab)
+  return tab.chatFrame.isDocked and tab.sunderRoomLead or 0
+end
+
 -- Whisper tabs carry Blizzard's conversation icon; it takes room before the name.
 function ChatTabMixin:GetIconWidth()
   local icon = self.conversationIcon
@@ -136,21 +141,22 @@ function ChatTabMixin:UpdateTitleDecoration()
       icon.sunderTitleKey = key
     end
     local size = manager:TitleIconSize()
-    icon:SetSize(size, size); icon:ClearAllPoints(); icon:SetPoint("LEFT", getLeftTextPadding(), 0)
+    icon:SetSize(size, size); icon:ClearAllPoints(); icon:SetPoint("LEFT", getLeftTextPadding()+pickerWidth(self), 0)
     manager:StyleTitleIcon(icon,hovered)
     icon:SetShown(enabled)
   end
   if not self.hoverWash then
     self.hoverWash = self:CreateTexture(nil, "BACKGROUND"); self.hoverWash:SetAllPoints()
   end
-  Core.Components.WindowManager:StyleTitleLine(self, selected, getLeftTextPadding(),
+  local multiple = self.chatFrame.isDocked and not (self.sunderDock and self.sunderDock.singleTitle)
+  Core.Components.WindowManager:StyleTitleLine(self, selected and multiple, getLeftTextPadding(),
     Constants.TEXT_RIGHT_PADDING, accent.r, accent.g, accent.b)
   self.hoverWash:SetColorTexture(accent.r, accent.g, accent.b, 0.045)
   self.hoverWash:SetShown(profile.chatHoverWash and hovered or false)
 end
 
 function ChatTabMixin:GetLayoutWidth()
-  local inset = self:GetUnreadWidth() + self:GetIconWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
+  local inset = pickerWidth(self) + self:GetUnreadWidth() + self:GetIconWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
   local title = self.Text.GetUnboundedStringWidth and self.Text:GetUnboundedStringWidth() or self:GetTextWidth()
   if _G.canaccessvalue and not canaccessvalue(title) then title = 96 end
   local width = inset + math.ceil(title)
@@ -251,7 +257,7 @@ function ChatTabMixin:AnchorConversationIcon()
   local hooks = self.sunderHooks.hooks[icon]
   local setPoint = hooks and hooks.SetPoint or icon.SetPoint
   icon:ClearAllPoints()
-  setPoint(icon, "LEFT", self, "LEFT", getLeftTextPadding(), 0)
+  setPoint(icon, "LEFT", self, "LEFT", getLeftTextPadding()+pickerWidth(self), 0)
 end
 
 function ChatTabMixin:UpdateTextLayout()
@@ -259,7 +265,7 @@ function ChatTabMixin:UpdateTextLayout()
   self:AnchorConversationIcon()
   self:UpdateTitleDecoration()
   self.Text:ClearAllPoints()
-  local countInset=leftPadding+self:GetIconWidth()
+  local countInset=leftPadding+pickerWidth(self)+self:GetIconWidth()
   self.Text:SetPoint("LEFT", countInset+self:GetUnreadWidth(), 0)
   self.Text:SetWordWrap(false)
   if self.unreadText then self.unreadText:SetPoint("LEFT", self, "LEFT", countInset, 0) end

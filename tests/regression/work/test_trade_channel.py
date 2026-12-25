@@ -371,6 +371,62 @@ do
  C_ChatInfo.GetChannelInfoFromIdentifier=lookup
  T:ResetTradeChannel()
 end
+do -- Synthetic zone ID. The screenshot establishes only the English channel label.
+ local zone,base=9901,"Trade (Local)"
+ local city=base.." - Ironforge"
+ local info={localID=5,name=city,zoneChannelID=zone,channelType=1}
+ local lookup=C_ChatInfo.GetChannelInfoFromIdentifier
+ C_ChatInfo.GetChannelInfoFromIdentifier=function()return info end
+ GetChannelList=function()return info.localID,city,false end
+ T.room={tabMinimized=true}
+ local function post(line,z,slot,label,event)
+  return filter(ChatFrame1,event or "CHAT_MSG_CHANNEL","WTB Trade (Local) supplies","Sera Lake",
+   "Common",slot..". "..city,"","",z,slot,label,1,line,"Player-8-00ABC123",0,false)
+ end
+ assert(not post(301,1,5,"General") and not post(302,22,5,"LocalDefense"))
+ assert(not post(303,zone,5,city,"CHAT_MSG_YELL") and not post(304,zone+1,5,city))
+ assert(not post(305,zone,4,city) and not post(306,zone,5,base.." - Stormwind"))
+ info.channelType=3;assert(not post(307,zone,5,city));info.channelType=1
+ info.name="Trade (Local) Club";assert(not post(308,zone,5,info.name))
+ info.name=city;info.zoneChannelID=0;assert(not post(309,0,5,city));info.zoneChannelID=zone
+ C_ChatInfo.GetGeneralChannelID=function()return zone end
+ assert(not post(316,zone,5,city) and T:TradeChannelStatus()=="away")
+ C_ChatInfo.GetGeneralChannelID=nil
+ ignored="Player-8-00ABC123";assert(not post(310,zone,5,city));ignored=nil
+ assert(not T:GetBoard():HasOffers(now))
+ assert(post(311,zone,5,city),"verified local Trade was left in General")
+ assert(T:TradeChannelStatus()=="joined")
+ info.localID=8
+ assert(post(312,0,8,base),"native base name after reorder")
+ info.name=base
+ assert(post(313,zone,8,city),"city suffix on the event")
+ cfg.moveToTrade=false;assert(not post(314,zone,8,base));cfg.moveToTrade=true
+ T.room=nil
+ assert(not post(315,zone,8,base))
+ assert(T:GetBoard():Rows("","all",nil,now)[1].post.count==5)
+ T.room={tabMinimized=true}
+ local shard=base.." - English 44"
+ C_ChatInfo.IsChannelRegional=function()return false end
+ local unverified=post(317,0,8,shard)
+ info.name=shard
+ local reversed=post(318,zone,8,base)
+ C_ChatInfo.IsChannelRegional=function(id)return id==8 end
+ local confirmed=post(319,zone,8,base)
+ assert(not post(320,zone,8,base.." - English 43"),"different regional shard")
+ info.name=base
+ C_ChatInfo.IsChannelRegional=nil
+ info.zoneChannelID=2
+ local knownTrade=post(321,0,8,city)
+ info.zoneChannelID=42
+ info.name=city
+ local knownService=post(322,0,8,base)
+ assert(knownTrade and knownService and not unverified and not reversed and confirmed,
+  ("Trade local aliases by ID and regional confirmation: %s %s %s %s %s"):format(
+   tostring(knownTrade),tostring(knownService),tostring(unverified),tostring(reversed),tostring(confirmed)))
+ T.room=nil
+ C_ChatInfo.GetChannelInfoFromIdentifier=lookup
+ T:ResetTradeChannel()
+end
 GetChannelList=function()return 2,"General",false end
 dispatch(nil,"CHANNEL_UI_UPDATE")
 assert(T:TradeChannelStatus()=="away")

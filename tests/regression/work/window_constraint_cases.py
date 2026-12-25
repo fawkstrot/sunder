@@ -86,7 +86,8 @@ G.unread=3
 wm:SetWindowCollapseEdge("guild","BOTTOM")
 assert(h.minimized and not h.hub:IsShown() and G.unread==3 and cfg.minimizeEdge=="BOTTOM",
   "changing direction restored a hidden room or acknowledged its messages")
-assert(h.hubActionButtons.CollapseTop:IsShown(),"restore lost the original collapse edge")
+assert(h.hubActionButtons.CollapseTop:IsShown() and h.hubActionButtons.CollapseTop.actionKey=="collapse-down"
+  and not h.hubActionButtons.CollapseBottom:IsShown(),"restore lost the original collapse edge")
 Core.features.guildChat.buildOptions().args.collapse.set(nil,"TOP")
 assert(h.minimized and not h.hub:IsShown() and G.unread==3 and cfg.minimizeEdge=="TOP")
 ui.mainControls.minimized=true

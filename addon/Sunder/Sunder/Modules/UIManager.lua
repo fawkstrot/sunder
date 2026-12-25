@@ -436,10 +436,12 @@ function UIManager:ReleaseChatWindow(chatFrame)
 
   local slidingMessageFrame = window.slidingMessageFrame
   self.pendingFrames[slidingMessageFrame] = nil
+  local layout=window.detachedLayout
+  if layout and layout.container.mainBodyClipped then layout.dock:ResetDetachedCollapse() end
   self.slidingMessageFramePool:Release(slidingMessageFrame)
-  if window.detachedLayout then
-    window.detachedLayout.container:Hide()
-    Core.Components.WindowManager:RegisterChatOpacity(window.detachedLayout.container)
+  if layout then
+    layout.container:Hide()
+    Core.Components.WindowManager:RegisterChatOpacity(layout.container)
   end
   window.active = false
   Core.Components.WindowManager:ForgetWindowSize(chatFrame:GetName())
@@ -478,6 +480,7 @@ function UIManager:CreateDetachedLayout(window)
   self.container:AddHoverRegion(container)
 
   container:SetScript("OnSizeChanged", function ()
+    if container.mainBodyClipped then return end
     self:RefreshDetachedLayoutSize(window, container:GetWidth(), container:GetHeight())
   end)
   -- The native frame is the size owner. Anchored shell notifications can arrive
@@ -499,6 +502,7 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   local wm = Core.Components.WindowManager
   local room=wm:GetChatRoom(chatFrame)
   local layout = window.detachedLayout
+  if layout and chatFrame.isDocked and layout.container.mainBodyClipped then layout.dock:ResetDetachedCollapse() end
   if room and room.LayoutWindow and room:LayoutWindow(window) then
     if layout then wm:RegisterChatOpacity(layout.container) end
     return
@@ -547,7 +551,7 @@ function UIManager:RefreshChatFrameLayout(chatFrame)
   slidingMessageFrame:SetLayout(
     layout.container,
     layout.container:GetWidth(),
-    layout.container:GetHeight(),
+    layout.container.mainBodyClipped and chatFrame:GetHeight()+Constants.DOCK_HEIGHT or layout.container:GetHeight(),
     editBox or false,
     layout.container
   )
@@ -745,8 +749,6 @@ function UIManager:InstallMainControls()
   })
   self:RefreshMainResizeGrips()
   host.hubActionButtons.Maximize.windowEnabled=function()return not InCombatLockdown() and wm:CanMove(host:HubSettings())end
-  host.hubActionButtons.CollapseTop.windowEnabled=function()return not InCombatLockdown()end
-  host.hubActionButtons.CollapseBottom.windowEnabled=host.hubActionButtons.CollapseTop.windowEnabled
   self.container:RegisterEvent("PLAYER_REGEN_DISABLED")
   self.container:RegisterEvent("PLAYER_REGEN_ENABLED")
   self.container:SetScript("OnEvent",function()
