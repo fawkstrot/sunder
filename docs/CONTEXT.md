@@ -8,6 +8,8 @@ The first dock experiment carried an extra four units into some floating headers
 
 WindowManager now paints press and hover feedback for native and room tabs. Native press hooks attach once, leave selection and unread state alone, and reset on leave, disable, hide or reuse. The tab count uses a smaller light. Recycling restores the ordinary badge shape and finite arrival cue. Neither the pulse cycle nor the motion preferences changed.
 
+[Previous groups](PARTY_CHAT.md) now pages in the toolbar using the same arrow controls as Search. The return action measures its translated label and exposes the full text on hover. The archive leaves the live input, roster and unread policy alone. An empty archive uses one message. The 280-wide view retains one full line below the date at 18-unit type. The shared surface now covers the entire toolbar of opaque, unfaded views. In the Practice simulator the underlying Whispers heading no longer shows through.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

@@ -6,6 +6,10 @@ Use `global_appearance` with the shipped constants, then run the named tests in 
 
 The detached test in `18_window_groups.lua` checks the handoff inset and measures both the tab and its printed title across two shrink and expand cycles. The original text must survive. Check an unavailable saved first member in `main_tab_order_cases.py`.
 
+## Previous groups
+
+Run `test --focus party_chat chat_spacing097`. Exercise 225 entries across three pages with messages 26 through 125 on the middle page. Resize without resetting the page. At 280 × 170 with supporting text and messages both at 18, verify a pair of 24-unit paging targets with the translated **Older** and **Newer** tooltips. Repeat with the Spanish return label and check the full text on hover and when widening. Confirm the button positions, a complete message line below the date divider, a single short conversation, an empty archive and its first saved group. Keep the live draft and unread count. Check the isolated Practice toolbar’s actual backing as well as the transcript fade.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

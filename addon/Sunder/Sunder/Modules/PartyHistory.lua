@@ -183,8 +183,57 @@ function P:RefreshRoster()
 end
 function P:HistoryRecords()return archive()end
 local ARCHIVE_TOOLBAR_HEIGHT=36
+local function toolbarInset()return (ARCHIVE_TOOLBAR_HEIGHT-wm():HeaderRowHeight())/2 end
+local function archiveWidth(self,width)
+  if not self:HistoryRecords()[1] then return 0 end
+  local manager,pad,size=wm(),wm():BodyPadding(),theme():InterfaceTextSize()
+  -- A read-only column needs enough space for the short time and its rail.
+  local minimum=pad+manager:ScrollRightInset(pad)+4*size
+  return manager:SidebarWidth(width,manager:PeopleSidebarWidth(width,self.room),minimum,width,2*pad+7*size)
+end
+local function layoutArchiveHeading(panel)
+  if not panel.headingText or not panel.layoutWidth then return end
+  local label=panel.heading
+  label:SetText(panel.headingText)
+  if wm():TextWidth(label,panel.headingText,theme():InterfaceTextSize()+1)>label:GetWidth() then
+    wm():FitPlainLabel(label,panel.shortHeading,label:GetWidth())
+  end
+end
+local function layoutArchiveTitle(panel)
+  if not panel.layoutWidth then return end
+  local title,manager=panel.title,wm()
+  local size=manager:HeaderFontSize(theme():InterfaceTextSize())
+  local edge=panel.pageText and panel.older or panel.back
+  local available=panel.layoutWidth-toolbarInset()*2-4
+  if panel.pageText then available=available-panel.older:GetWidth()-panel.newer:GetWidth()-6 end
+  -- Page actions use the same fixed targets as Search. Bound the translated
+  -- return label separately so it can never push the pager out of the room.
+  local full=L("Back to live chat")
+  local label=panel.back:GetFontString()
+  theme():WorkspaceFont(label,size,panel.back)
+  label:SetText(full)
+  local reserve=panel.pageText and math.max(44,3*size) or 64
+  local back=math.max(1,math.min(available-reserve,math.max(116,manager:TextWidth(label,full,size)+6)))
+  panel.back:SetSize(back,manager:HeaderRowHeight())
+  manager:FitPlainLabel(label,full,math.max(1,back-6))
+  local shown=label:GetText()
+  manager:SetTextActionLabel(panel.back,shown,nil,shown~=full and full or nil)
+  available=available-back
+  title:ClearAllPoints()
+  title:SetPoint("TOPLEFT",toolbarInset(),-toolbarInset())
+  title:SetPoint("TOPRIGHT",edge,"TOPLEFT",-4,(manager:HeaderRowHeight()-edge:GetHeight())/2)
+  local caption=L("Previous groups")
+  if panel.pageText then
+    caption=caption.." · "..panel.pageText
+    title:SetText(caption)
+    if wm():TextWidth(title,caption,wm():HeaderFontSize(theme():InterfaceTextSize()+1))>available then
+      caption=panel.pageText
+    end
+  end
+  wm():FitPlainLabel(title,caption,math.max(1,available))
+end
 function P:RoomSurfaceLayout()
-  if self.historyMode then return wm():PeopleSidebarWidth(self.room.hub:GetWidth(),self.room),ARCHIVE_TOOLBAR_HEIGHT end
+  if self.historyMode then return archiveWidth(self,self.room.hub:GetWidth()),ARCHIVE_TOOLBAR_HEIGHT end
   return self.panel and self.panel:IsShown() and self.panel:GetWidth() or 0,0
 end
 local function changeLabel(change)
@@ -229,13 +278,22 @@ function P:SelectHistory(key)
   local record;for _,entry in ipairs(self:HistoryRecords())do if entry.key==key then record=entry;break end end
   local panel=self.historyPanel;if not panel then return end
   panel.older:Hide();panel.newer:Hide()
-  if not record then panel.heading:SetText(L("No group selected."));panel.details:SetText(L("Select a previous group to read its conversation."));panel.transcript:SetLines({});return end
+  panel.previousPage,panel.nextPage=nil,nil
+  -- Reserve both positions across page changes so the next click stays put.
+  local timeline=record and self:HistoryTimeline(record)
+  local pageSize=100
+  if not record then
+    panel.pageText,panel.headingText,panel.shortHeading=nil,nil,nil;layoutArchiveTitle(panel)
+    panel.heading:SetText(L("No group selected."));panel.details:SetText(L("Select a previous group to read its conversation."))
+    panel.transcript:SetLines({});return
+  end
   local names={};for _,person in ipairs(otherMembers(record))do names[#names+1]=wm():FormatPersonName(person.name,person) end
-  panel.heading:SetText((record.raid and L("Raid") or L("Party")).." · "..stamp(record.startedAt))
+  local prefix=(record.raid and L("Raid") or L("Party")).." · "
+  panel.headingText=prefix..stamp(record.startedAt)
+  panel.shortHeading=prefix..date("%b %d",record.startedAt or now())
+  layoutArchiveHeading(panel)
   panel.details:SetText(L("%d other names seen · %d messages · Read-only",#names,#record.lines).."\n"..(#names>0 and table.concat(names,", ") or (#record.members>0 and L("No other members recorded.") or L("Members unavailable"))))
   -- Keep native font strings and link handlers bounded while reviewing a long group.
-  local timeline=self:HistoryTimeline(record)
-  local pageSize=100
   local function page(last)
     local first=math.max(1,last-pageSize+1)
     local lines=timeline
@@ -244,16 +302,20 @@ function P:SelectHistory(key)
       for i=first,last do lines[#lines+1]=timeline[i] end
     end
     panel.transcript:SetLines(lines,self.frame)
+    panel.pageText=#timeline>pageSize and (math.ceil(last/pageSize).." / "..math.ceil(#timeline/pageSize)) or nil
+    layoutArchiveTitle(panel)
     panel.older:SetShown(first>1)
     panel.newer:SetShown(last<#timeline)
-    panel.older:SetScript("OnClick",function() page(first-1) end)
-    panel.newer:SetScript("OnClick",function() page(math.min(#timeline,last+pageSize)) end)
+    panel.previousPage=first>1 and function()page(first-1)end or nil
+    panel.nextPage=last<#timeline and function()page(math.min(#timeline,last+pageSize))end or nil
   end
   page(#timeline)
 end
 function P:RenderHistoryList()
   local panel=self.historyPanel;if not panel then return end
   local records=self:HistoryRecords();local width=panel.list:GetWidth()
+  -- A save or clear can change the number of visible columns while browsing.
+  if self.historyMode and panel:IsShown() and panel.empty~=(#records==0) then self:LayoutHistory();return end
   local pad=wm():BodyPadding();local size=theme():InterfaceTextSize()
   local memberSize=wm():MemberListSize()
   local height=math.max(48,pad*2+size+4+math.ceil(memberSize*1.4))
@@ -285,6 +347,7 @@ function P:RenderHistoryList()
           if not row.record then return end
           GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
           GameTooltip:AddLine(L("Previous group"),1,1,1)
+          if row.timestamp~=row.name:GetText() then GameTooltip:AddLine(row.timestamp,.83,.85,.88) end
           for _,person in ipairs(otherMembers(row.record))do
             GameTooltip:AddLine(wm():FormatPersonName(person.name,person),.7,.75,.8)
           end
@@ -302,7 +365,14 @@ function P:RenderHistoryList()
       row.detail:SetHeight(height-pad*2-size-4)
       theme():WorkspaceFont(row.name,size);wm():ApplyMemberFont(row.detail,memberSize)
       row.name:SetPoint("TOPLEFT",pad,-pad);row.detail:SetPoint("TOPLEFT",pad,-pad-size-4)
-      row.name:SetText(stamp(record.startedAt));row.name:SetTextColor(.83,.85,.88)
+      local timestamp=stamp(record.startedAt)
+      local when=record.startedAt or now()
+      -- Use a consistent date format down the column. The tooltip retains the full timestamp.
+      row.name:SetText(textWidth>=size*10 and timestamp or date("%b %d %H:%M",when))
+      if wm():TextWidth(row.name,row.name:GetText(),size)>textWidth then
+        row.name:SetText(date("%H:%M",when))
+      end
+      row.name:SetTextColor(.83,.85,.88)
       wm():RefreshTextFeedback(row)
       local members=otherMembers(record)
       local names={};for _,person in ipairs(members)do names[#names+1]=wm():FormatPersonName(person.name,person) end
@@ -314,18 +384,18 @@ function P:RenderHistoryList()
         wm():FitPlainLabel(row.detail,first and first.name..(#members>1 and "…" or "") or summary,textWidth)
         if first then row.detail:SetText(wm():FormatPersonName(row.detail:GetText(),first)) end
       end
-      if row.summary~=summary then
-        row.summary=summary
+      if row.summary~=summary or row.timestamp~=timestamp or row.displayTime~=row.name:GetText() then
+        row.summary,row.timestamp,row.displayTime=summary,timestamp,row.name:GetText()
         wm():RefreshOwnedTooltip(row,row.ShowHistoryTooltip)
       end
       row.detail:SetTextColor(.55,.6,.67)
       local r,g,b=theme():InterfaceAccent();row.fill:SetColorTexture(r,g,b,self.historySelected==record.key and .09 or 0);row:Show()
     elseif row then
-      row.key,row.record,row.pressedRecord,row.summary=nil,nil,nil,nil
+      row.key,row.record,row.pressedRecord,row.summary,row.timestamp,row.displayTime=nil,nil,nil,nil,nil,nil
       row:Hide()
     end
   end
-  panel.zero:SetShown(#records==0);wm():UpdateListScrollIndicator(panel.list,panel.child,true)
+  wm():UpdateListScrollIndicator(panel.list,panel.child,#records>0)
 end
 function P:EnsureHistory()
   if self.historyPanel then return end
@@ -333,12 +403,19 @@ function P:EnsureHistory()
   panel.title=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.title:SetText(L("Previous groups"))
   panel.back=wm():CreateTextAction(panel,L("Back to live chat"),function()self:ToggleHistory(false)end)
   panel.list=CreateFrame("ScrollFrame",nil,panel);panel.child=CreateFrame("Frame",nil,panel.list);panel.list:SetScrollChild(panel.child);panel.list:SetClipsChildren(true);panel.rows={}
-  panel.zero=panel.list:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.zero:SetText(L("No saved groups yet."));panel.zero:SetTextColor(.6,.65,.7)
+  panel.zero=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.zero:SetText(L("No saved groups yet."));panel.zero:SetTextColor(.6,.65,.7)
+  panel.zero:SetJustifyH("CENTER");panel.zero:SetJustifyV("MIDDLE");panel.zero:SetWordWrap(true)
   panel.list:SetScript("OnVerticalScroll",function() self:RenderHistoryList() end)
   panel.list:EnableMouseWheel(true);panel.list:SetScript("OnMouseWheel",function(_,delta)panel.list:SetVerticalScroll(math.max(0,math.min(math.max(0,panel.child:GetHeight()-panel.list:GetHeight()),panel.list:GetVerticalScroll()-delta*48)));wm():UpdateListScrollIndicator(panel.list,panel.child,true)end)
   panel.heading=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont");panel.details=panel:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-  panel.older=wm():CreateTextAction(panel,L("Older"),function()end)
-  panel.newer=wm():CreateTextAction(panel,L("Newer"),function()end)
+  local target=wm():HeaderButtonSize()
+  panel.older=wm():CreateAction(panel,"left","Older",function()if panel.previousPage then panel.previousPage()end end)
+  panel.newer=wm():CreateAction(panel,"right","Newer",function()if panel.nextPage then panel.nextPage()end end)
+  panel.older:SetSize(target,target);panel.newer:SetSize(target,target)
+  panel.back:SetPoint("TOPRIGHT",-toolbarInset(),-toolbarInset())
+  panel.newer:SetPoint("RIGHT",panel.back,"LEFT",-4,0)
+  panel.older:SetPoint("RIGHT",panel.newer,"LEFT",-2,0)
+  panel.title:SetJustifyH("LEFT");panel.title:SetWordWrap(false)
   panel.older:Hide();panel.newer:Hide()
   panel.transcript=Core.Components.CreateReadOnlyTranscript(panel,self.frame)
   panel:Hide()
@@ -351,18 +428,46 @@ function P:LayoutHistory()
   panel:Show()
   local h=self.room;local pad=theme():BodyPadding();local size=theme():InterfaceTextSize()
   local width,height=self:RoomLayoutSize()
-  local split=wm():PeopleSidebarWidth(width,h)
+  local split=archiveWidth(self,width)
+  panel.empty=split==0
   panel:ClearAllPoints();panel:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",0,-h:HeaderHeight());panel:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT")
-  panel.title:ClearAllPoints();panel.title:SetPoint("TOPLEFT",pad,-pad);theme():WorkspaceFont(panel.title,size+1);panel.title:SetWidth(math.max(1,width-148));panel.title:SetJustifyH("LEFT");panel.title:SetWordWrap(false)
-  panel.back:ClearAllPoints();panel.back:SetPoint("TOPRIGHT",-pad,-pad);panel.back:SetSize(116,22)
+  local manager=wm()
+  panel.title:SetHeight(manager:HeaderRowHeight())
+  theme():WorkspaceFont(panel.title,manager:HeaderFontSize(size+1))
+  panel.layoutWidth=width
+  layoutArchiveTitle(panel)
   h:ApplyRoomStructure(split,ARCHIVE_TOOLBAR_HEIGHT)
-  panel.list:ClearAllPoints();panel.list:SetPoint("TOPLEFT",0,-36);panel.list:SetPoint("BOTTOMLEFT",0,pad);panel.list:SetWidth(split)
-  panel.zero:ClearAllPoints();panel.zero:SetPoint("TOPLEFT",pad,-pad);panel.zero:SetWidth(math.max(1,split-pad*2))
-  panel.heading:ClearAllPoints();panel.heading:SetPoint("TOPLEFT",split+pad,-40);panel.heading:SetWidth(math.max(1,width-split-pad*2));panel.heading:SetJustifyH("LEFT");panel.heading:SetWordWrap(false);theme():WorkspaceFont(panel.heading,size+1)
-  panel.details:ClearAllPoints();panel.details:SetPoint("TOPLEFT",split+pad,-62);panel.details:SetWidth(math.max(1,width-split-pad*2));panel.details:SetHeight(48);panel.details:SetJustifyH("LEFT");panel.details:SetJustifyV("TOP");panel.details:SetWordWrap(true);wm():ApplyPersonDetailFont(theme(),panel.details);panel.details:SetTextColor(.6,.65,.72)
-  panel.newer:ClearAllPoints();panel.newer:SetSize(52,20);panel.newer:SetPoint("TOPRIGHT",-pad,-92)
-  panel.older:ClearAllPoints();panel.older:SetSize(52,20);panel.older:SetPoint("RIGHT",panel.newer,"LEFT",-2,0)
-  panel.transcript:ClearAllPoints();panel.transcript:SetPoint("TOPLEFT",split,-116);panel.transcript:SetPoint("BOTTOMRIGHT",0,0)
+  panel.list:ClearAllPoints();panel.list:SetPoint("TOPLEFT",0,-ARCHIVE_TOOLBAR_HEIGHT);panel.list:SetPoint("BOTTOMLEFT",0,pad);panel.list:SetWidth(math.max(1,split))
+  panel.list:SetShown(not panel.empty);panel.transcript:SetShown(not panel.empty)
+  panel.zero:ClearAllPoints();panel.zero:SetPoint("TOPLEFT",pad,-ARCHIVE_TOOLBAR_HEIGHT-pad);panel.zero:SetPoint("BOTTOMRIGHT",-pad,pad)
+  theme():WorkspaceFont(panel.zero,size);panel.zero:SetShown(panel.empty)
+  -- Keep at least one line of readback at the shortest height. The list
+  -- tooltip still exposes every name when the summary cannot fit.
+  local body=height-h:HeaderHeight()
+  local dates=Core.Components.TranscriptDates
+  local font=tonumber(Core.db.profile.messageFontSize) or 13
+  local reserve=pad*2+math.ceil(font*1.24)+2*font*(tonumber(Core.db.profile.messageLinePadding) or .25)
+    +(dates and dates:PinHeight(body) or 0)
+  local limit=math.max(ARCHIVE_TOOLBAR_HEIGHT,body-reserve)
+  local textWidth=math.max(1,width-split-pad*2)
+  local top=ARCHIVE_TOOLBAR_HEIGHT+4
+  local headingHeight=math.ceil((size+1)*1.3)
+  panel.heading:ClearAllPoints();panel.heading:SetPoint("TOPLEFT",split+pad,-top)
+  panel.heading:SetSize(textWidth,headingHeight);panel.heading:SetJustifyH("LEFT");panel.heading:SetWordWrap(false);theme():WorkspaceFont(panel.heading,size+1)
+  panel.heading:SetShown(not panel.empty and top+headingHeight<=limit)
+  if panel.heading:IsShown() then layoutArchiveHeading(panel);top=top+headingHeight+2 end
+  -- Allow for the leading between wrapped lines. A fractional last row
+  -- otherwise leaves just the tops of its letters above the transcript.
+  local step=math.ceil(manager:PersonDetailSize(theme())*1.3)+2
+  local lines=math.floor(math.min(48,limit-top)/step)
+  local detailHeight=lines*step
+  panel.details:ClearAllPoints();panel.details:SetPoint("TOPLEFT",split+pad,-top)
+  panel.details:SetSize(textWidth,math.max(1,detailHeight));panel.details:SetJustifyH("LEFT");panel.details:SetJustifyV("TOP");panel.details:SetWordWrap(true)
+  wm():ApplyPersonDetailFont(theme(),panel.details);panel.details:SetTextColor(.6,.65,.72)
+  panel.details:SetMaxLines(math.max(1,lines))
+  panel.details:SetShown(not panel.empty and lines>=1)
+  if panel.details:IsShown() then top=top+detailHeight end
+  panel.transcript:ClearAllPoints();panel.transcript:SetPoint("TOPLEFT",split,-math.min(limit,top+4));panel.transcript:SetPoint("BOTTOMRIGHT",0,0)
   self:RenderHistoryList();self.column:Hide()
   self.panel:Hide();self.conversationLabel:Hide();self.motdLabel:Hide();self.captionHelp:Hide()
 end

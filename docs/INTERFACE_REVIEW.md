@@ -17,6 +17,12 @@ In a detached window with 18-unit titles, shrink **Expedition Dispatch** from 65
 
 Compare a press on General, Combat Log, a shortened detached label and a grouped room. Check with hover shading on and off. Keep the underline on the selected tab. Hide a tab while held and bring it back. The earlier highlight could linger. In the 385-unit reversed dock the light behind **99+** measured about 39 × 24 units. It now measures 33 × 20, with the same opaque digits. Check the restored ordinary count on a reused button. Try rapid click, drag and release in Forever.
 
+## Previous groups · 2026-12-26
+
+In a 348 × 253 raid window with 18-unit messages, the two paging buttons overlapped 18 units of the name area. The simulator now puts both beside **Back to live chat** on page 2 of 3. At 280 × 170 the date and a line of text fit in a 77-unit viewport, up from 26. Test a full-size archive, the roster tooltip, 32-unit body padding and the transition back to live chat. At 280 with both messages and supporting text set to 18, check the two paging arrows and **Back to live chat**. Earlier text buttons crossed the left edge by 59 units with the Spanish labels. Hover over a shortened return label to see the full action. The compact view can omit the summary while retaining the roster on hover.
+
+In **Chat practice → Groups**, pause while viewing history. Place another window behind the toolbar. Confirm its labels remain hidden. A normal translucent live conversation should still honor its opacity and fades.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

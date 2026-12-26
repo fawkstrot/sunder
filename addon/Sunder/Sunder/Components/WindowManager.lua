@@ -486,10 +486,13 @@ function Manager:ApplySurface(root,options)
   end
   t.bodyFrame:SetShown(visible)
   -- The animated body frame gates all its paints, including on the first restore tick.
-  t.body:SetColorTexture(color.r,color.g,color.b,alpha*.85)
+  -- The transcript paint starts below a room toolbar. An opaque, unfaded
+  -- view (Practice or Search) needs solid backing there as well.
+  local backing=alpha==1 and options.fade==false and 1 or alpha*.85
+  t.body:SetColorTexture(color.r,color.g,color.b,backing)
   -- Continue the same backing behind the translucent title art. Its tapered
   -- lower edge blends into the window instead of exposing a strip of world.
-  t.headerBacking:SetColorTexture(color.r,color.g,color.b,alpha*.85)
+  t.headerBacking:SetColorTexture(color.r,color.g,color.b,backing)
   -- The fade always overlays the backing, never a second independent column paint.
   local paint=Core.Components.PaintGradientTexture or function(texture,c,a)texture:SetColorTexture(c.r,c.g,c.b,a)end
   -- Keep people columns neutral and uniform; transcript edge fades must not

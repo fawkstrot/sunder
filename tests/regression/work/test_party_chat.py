@@ -825,6 +825,88 @@ local function archiveStillUnread(count)
  assert(editor:GetText()=="Unsent party draft" and cfg.rosterShown==roster and cfg.autoOpen==automatic)
 end
 local function click(button)button:GetScript("OnClick")(button,"LeftButton")end
+do
+ local a,profile=Party.historyPanel,Core.db.profile
+ local original,selected,layout=Party.HistoryRecords,Party.historySelected,Party.RoomLayoutSize
+ local font,padding,tabs=profile.messageFontSize,profile.bodyPadding,profile.tabFontSize
+ local raid={key="long",raid=true,startedAt=1000,members={},lines={}}
+ for i=1,14 do raid.members[i]={name="Member "..i} end
+ for i=1,225 do raid.lines[i]={"Message "..i} end
+ local short={key="short",startedAt=2000,members={},lines={{"Only message"}}}
+ local dates=Core.Components.TranscriptDates
+ Core.Components.TranscriptDates={PinHeight=function()return 26 end}
+ function Party:HistoryRecords()return {} end
+ Party:SelectHistory(nil)
+ Party:LayoutHistory()
+ assert(a.zero:IsShown() and not a.list:IsShown() and not a.heading:IsShown() and not a.details:IsShown()
+   and not a.transcript:IsShown() and Party:RoomSurfaceLayout()==0,
+   "empty archive asked for a nonexistent selection or squeezed the hint into a blank column")
+ function Party:HistoryRecords()return {raid,short} end
+ Party:RenderHistoryList()
+ assert(not a.zero:IsShown() and a.list:IsShown() and a.transcript:IsShown() and Party:RoomSurfaceLayout()>0,
+   "first saved group failed to restore the browser")
+ for _,case in ipairs({{348,253,18,8},{490,253,13,8},{280,160,13,8},{280,170,18,8,18},{302,160,17,32},{760,462,13,0,32}})do
+   local width,height,size,pad,tab=unpack(case)
+   function Party:RoomLayoutSize()return width,height end
+   profile.messageFontSize,profile.bodyPadding,profile.tabFontSize=size,pad,tab or 13
+   -- Spanish at 18 units needs more than 230 units for the two page
+   -- labels alone. The return text must share space with both actions.
+   local long=width==280 and tab==18
+   local label=a.back:GetFontString()
+   function label:GetUnboundedStringWidth()
+     if self:GetText()=="Back to live chat" then return (long and 236 or 138)*select(2,self:GetFont())/18 end
+     return self:GetStringWidth()
+   end
+   Party:LayoutHistory()
+   Party:SelectHistory(raid.key)
+   assert(a.older:IsShown() and not a.newer:IsShown() and a.transcript.lines[1]==raid.lines[126])
+   click(a.older)
+   local page=a.transcript.lines
+   Party:LayoutHistory()
+   assert(a.transcript.lines==page and page[1]==raid.lines[26] and page[100]==raid.lines[125],"layout reset archive readback")
+   assert(a.older:IsShown() and a.newer:IsShown() and a.details:GetText():find("Member 14",1,true))
+   assert(a.newer.points.RIGHT and a.newer.points.RIGHT.relative==a.back and a.older.points.RIGHT.relative==a.newer,"archive pager outside toolbar")
+   assert(a.older.actionKey=="left" and a.newer.actionKey=="right" and
+     a.older:GetWidth()==24 and a.newer:GetWidth()==24,"translated labels displaced the page controls")
+   assert(label:GetUnboundedStringWidth()<=a.back:GetWidth()-6,"archive return clipped")
+   if long then
+     assert(a.back:GetText():find("…",1,true) and a.back.actionDetail=="Back to live chat","return tooltip lost the long label")
+   else assert(a.back:GetText()=="Back to live chat" and not a.back.actionDetail,"stale compact return label") end
+   label.GetUnboundedStringWidth=nil
+   local pagerBottom=-a.back.points.TOPRIGHT.y+a.newer:GetHeight()
+   assert(select(2,a.title:GetFont())<=a.title:GetHeight(),"toolbar title exceeds its row")
+   if height>=253 then assert(a.heading:IsShown() and a.details:IsShown(),"archive hid the group summary") end
+   if width==348 then assert(a.details:GetHeight()>=43,"last name row was cropped below the summary") end
+   assert(pagerBottom<=-a.heading.points.TOPLEFT.y,"archive pager crosses the selected group heading or roster")
+   local right=width+a.back.points.TOPRIGHT.x-a.back:GetWidth()+a.newer.points.RIGHT.x
+   local left=right-a.newer:GetWidth()+a.older.points.RIGHT.x-a.older:GetWidth()
+   assert(a.title.points.TOPRIGHT.relative==a.older and left>a.title.points.TOPLEFT.x and right<=width+a.back.points.TOPRIGHT.x-a.back:GetWidth(),"archive actions overlap")
+   local top=-a.transcript.points.TOPLEFT.y
+   if width<=302 then
+     assert(a.title:GetText():find("2 / 3",1,true),"compact archive cropped its unpaged heading")
+   end
+   assert(top>=pagerBottom and a.rows[1].name:GetWidth()>=4*select(2,a.rows[1].name:GetFont()),
+     "short archive lost a usable time column or exposed a line behind the paging controls")
+   if pad<=8 then
+     assert(height-h:HeaderHeight()-top>=26+pad*2+math.ceil(size*1.24)+size*.5,"date divider crowded out the first line")
+   end
+   assert(not a.details:IsShown() or -a.details.points.TOPLEFT.y+a.details:GetHeight()<=top,"roster crosses transcript")
+   assert(height-h:HeaderHeight()-top>=pad*2+math.ceil(size*1.24),"archive lost the last readable line")
+   click(a.older)
+   assert(not a.older:IsShown() and a.newer:IsShown() and a.transcript.lines[25]==raid.lines[25])
+   if width<=302 then assert(a.title:GetText():find("1 / 3",1,true)) end
+   click(a.newer);click(a.newer)
+   assert(a.transcript.lines[100]==raid.lines[225])
+   if width<=302 then assert(a.title:GetText():find("3 / 3",1,true)) end
+   Party:SelectHistory(short.key)
+   assert(not a.older:IsShown() and not a.newer:IsShown() and a.title.points.TOPRIGHT.relative==a.back
+     and not a.title:GetText():find("3 / 3",1,true),"unused pager space")
+ end
+ profile.messageFontSize,profile.bodyPadding,profile.tabFontSize=font,padding,tabs
+ Core.Components.TranscriptDates=dates
+ Party.HistoryRecords,Party.RoomLayoutSize=original,layout
+ Party:SelectHistory(selected);Party:LayoutHistory()
+end
 archiveStillUnread(5)
 local expanded=h.hub:GetHeight()
 h:SetMinimized(true,true)
@@ -920,6 +1002,7 @@ local function readable(frame)
  local surface=frame.windowSurface
  assert(surface.fade.paint.a==1 and not surface.fade.paint.fade and surface.header.rgba[4]==1,
    "a live window can bleed through the practice window")
+ assert(surface.body.rgba[4]==1 and surface.headerBacking.rgba[4]==1,"underlying labels cross the practice toolbar")
 end
 readable(r.room.hub)
 assert(W.hub.windowSurface.fade.paint.a<1,"private backing changed live Whispers")

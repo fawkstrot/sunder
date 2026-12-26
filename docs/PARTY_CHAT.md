@@ -54,7 +54,9 @@ WindowManager registers room controllers. UIManager, native renderer saves, favo
 
 ## Unread and history
 
-In **Previous groups**, each date has a single line for names. Hover over a shortened preview to see the group. If the list changes under the pointer while you hold a click, release and select the intended group again.
+In **Previous groups**, each date has a single line for names. A narrow column shows a shorter date and 24-hour time or just the time. Hover to see the full date and group. If the list changes under the pointer while you hold a click, release and select the intended group again.
+
+Use the left arrow for **Older** and the right arrow for **Newer** beside **Back to live chat**. Hover for the full label if the window is narrow. The archive opens on its latest page. Page 1 contains the earliest entries. On short windows the roster summary can give way to the conversation. If no groups are saved, one message takes the place of the list and transcript.
 
 The icon changes from two people to crossed swords when a party converts to a raid. Incoming messages count as unread while the room is collapsed, behind another tab or showing **Previous groups**. The gold count displays **99+** above 99. With **Normal** motion, the visible name and count pulse together until you view live chat. **Reduced** and **Off** keep them steady. Your own messages and unrelated channels do not count.
 
