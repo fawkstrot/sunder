@@ -1098,6 +1098,22 @@ while practice.index<#practice.events do
  assert(not r.room.peopleDivider or not r.room.peopleDivider:IsShown(),"practice exposed a live roster divider")
  if practice.lastEvent=="message" and r.kind=="Whispers" and practice.index==5 then
    assert(r.selectedMember=="Elowen" and r.records.Mira.unread==1 and r.room.minimizedWhispers[1].person==r.records.Mira)
+   local mira=r.rows[2]
+   assert(mira.member==r.records.Mira and mira.unread and mira.unread:IsShown() and mira.unread:GetText()=="1",
+     "Mira's sample row has no unread badge on arrival")
+   assert(mira.selection:IsShown() and not mira.underline:IsShown() and not r.rows[1].unread:IsShown(),
+     "unread arrival must distinguish Mira without moving selection")
+   r:ToggleMemberPin(r.records.Mira)
+   assert(r.rows[1].unread:IsShown() and not mira.unread:IsShown(),"sample badge stayed with the recycled row")
+   r:ToggleMemberPin(r.records.Mira)
+   local previousWidth,previousFont=rawget(r.scroll,"GetWidth"),Core.db.profile.memberListFontSize
+   function r.scroll:GetWidth()return 88 end
+   Core.db.profile.memberListFontSize=23
+   r:RenderRoster()
+   assert(r.rowHeight==mira:GetHeight() and -mira.points.TOPLEFT.y==r.rows[1]:GetHeight() and mira.unread:IsShown(),
+     "narrow sample rows overlap at large text sizes")
+   r.scroll.GetWidth,Core.db.profile.memberListFontSize=previousWidth,previousFont
+   r:RenderRoster()
    local tray=r.room.minimizedWhisperTray
    assert(tray:IsShown() and tray.below==roomFrame and tray.pageSize==1,
      "Mira's sample notification overlaps the practice reply field")
@@ -1115,6 +1131,7 @@ while practice.index<#practice.events do
    badge:GetScript("OnClick")(badge)
    assert(r.selectedMember=="Mira" and r.records.Mira.unread==0 and #r.room.minimizedWhispers==0 and badge:GetText()=="0",
      "practice badge left the unread message and notification behind")
+   assert(not mira.unread:IsShown(),"practice acknowledgement left the row badge behind")
    r:ShowMemberCard(r.records.Elowen)
    practice:Apply({0,"message","Mira","Try the notification too."})
    r.room:OpenMinimizedWhisper(r.room.minimizedWhispers[1]);assert(r.selectedMember=="Mira" and r.records.Mira.unread==0)
@@ -1137,9 +1154,14 @@ while practice.index<#practice.events do
  elseif practice.lastEvent=="detach" then
    readable(practice.detached)
    assert(practice.detached.title:GetHeight()==22 and practice.detached.title.points.LEFT.y==0)
-   local header=practice.detached.header
-   header:GetScript("OnDragStart")(header,"LeftButton");assert(practice.detached.windowMoveTarget==practice.detached)
-   header:GetScript("OnDragStop")(header,"LeftButton");assert(not practice.detached.windowMoveTarget)
+   local pane,header=practice.detached,practice.detached.header
+   local original={pane:GetPoint()}
+   header:GetScript("OnDragStart")(header,"LeftButton");assert(pane.windowMoveTarget==pane)
+   pane:ClearAllPoints();pane:SetPoint("TOPLEFT",UIParent,"TOPLEFT",72,-95)
+   header:GetScript("OnDragStop")(header,"LeftButton");assert(not pane.windowMoveTarget)
+   practice:SetDetached(nil);practice:SetDetached(r.records.Mira)
+   assert(leftOf(pane)==72 and select(5,pane:GetPoint())==-95,"replaying detach lost the player's placement")
+   pane:ClearAllPoints();pane:SetPoint(unpack(original))
    assert(practice.detachedTranscript.points.TOPLEFT.y==-28)
  elseif practice.lastEvent=="archive" then assert(r.historyMode and r.historyPanel:IsShown())
  elseif practice.lastEvent=="message" and r.historyMode then
@@ -1149,6 +1171,7 @@ while practice.index<#practice.events do
  end
 end
 assert(not practice.timer and practice.controls.step.disabled)
+assert(not r.room.hubActionButtons.Roster:IsShown(),"a roster-free lesson shows a disabled 0/0 action")
 -- A real incoming group event still belongs to the real controller during practice.
 Party.room.minimized=true;Party:OnGroupMessage("CHAT_MSG_PARTY","OtherGUID")
 assert(Party.unread==realUnread+1)
@@ -1159,6 +1182,7 @@ for _,button in ipairs(controls.chapters) do
 end
 assert(practice.chapter=="Groups" and practice.index==1)
 chapterIs("Groups")
+assert(r.room.hubActionButtons.Roster:IsShown() and not r.rows[1].unread:IsShown(),"group samples lost their roster or reused a badge")
 local groupRow=r.rows[1]
 assert(groupRow:IsVisible() and groupRow.member.name=="Elowen")
 local groupHint=tooltip(groupRow)
@@ -1176,6 +1200,28 @@ selectSample()
 assert(r.selectedMember=="Elowen" and not r.room.minimized)
 local interrupted=practice.timer;practice:Toggle();interrupted.fn()
 assert(not practice.active and not practice.timer and not r.room.hub:IsShown() and #r.archives==0)
+-- At these widths a centered Whispers leaves too little space on either
+-- side. Keep the room grip and the original bottom action-bar area clear.
+do
+ local pane=practice.detached
+ W.hub:Show();W.hub:SetWidth(540)
+ for _,screen in ipairs({{1200,820},{1024,768}}) do
+   UIParent:SetSize(unpack(screen))
+   function W.hub:GetLeft()return (screen[1]-540)/2 end
+   roomFrame:SetWidth(760)
+   practice:Start("Whispers")
+   local start,width=leftOf(roomFrame),roomFrame:GetWidth()
+   while practice.index<5 do practice:Step() end
+   practice:SetDetached(r.records.Mira)
+   assert(pane:IsVisible() and start==leftOf(roomFrame) and width==roomFrame:GetWidth(),"detach moved the lesson")
+   assert(start>=16 and start+width<=leftOf(pane)-16,"detached Mira covers the room grip")
+   local point,_,relative,_,offset=pane:GetPoint()
+   assert(point=="RIGHT" and relative=="RIGHT" and offset==-130,"Mira moved over the bottom buttons")
+   practice:Stop()
+ end
+ W.hub.GetLeft=liveLeft
+end
+
 -- Reopen after a resolution change with no free side. Restricted geometry
 -- must not block practice, and Escape must dismiss the whole session.
 UIParent:SetSize(416,720)

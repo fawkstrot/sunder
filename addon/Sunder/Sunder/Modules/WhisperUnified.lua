@@ -40,7 +40,8 @@ function W:StylePeopleFilter(button)
 end
 local function showFilterTooltip(button)
   local key=button.key
-  GameTooltip:SetOwner(button,"ANCHOR_TOP");GameTooltip:AddLine(button.accessibleLabel,1,1,1)
+  Core.Components.WindowManager:SetVerticalTooltipOwner(button)
+  GameTooltip:AddLine(button.accessibleLabel,1,1,1)
   if key=="unread" then GameTooltip:AddLine(Core.Components.WindowManager:UnreadMessageText(button.unreadTotal),1,.8,.35) end
   GameTooltip:AddLine(key=="all" and L("Open conversations and saved messages. Favorites and pins appear first.") or key=="unread" and L("People with messages you have not read.") or L("Starred people and saved contacts."),.7,.75,.8)
   Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
@@ -76,13 +77,19 @@ local function positionFilter(button)
   local manager=Core.Components.WindowManager
   local label,counter=button:GetFontString(),button.counter
   local available=math.max(1,button:GetWidth()-6)
-  local tail=0
-  if counter then
-    local width=manager:TextWidth(counter,counter:GetText(),size)
-    counter:SetSize(width,size+2)
-    tail=width+5
-  end
   local width=manager:TextWidth(label,button:GetText(),size)+1
+  local tail,gap=0,5
+  if counter then
+    local digits=manager:TextWidth(counter,counter:GetText(),size)
+    counter:SetSize(digits,size+2)
+    -- Recover two units from the gap and one per edge only if the full label fits.
+    local shortfall=width+digits+gap-available
+    if shortfall>0 and shortfall<=4 then
+      gap=3
+      available=available+2
+    end
+    tail=digits+gap
+  end
   local lead=width+17+tail<=available and 17 or 0
   width=math.max(1,math.min(width,available-lead-tail))
   local x=-(lead+width+tail)/2
@@ -90,7 +97,7 @@ local function positionFilter(button)
   button.icon:SetPoint("LEFT",button,"CENTER",x,0)
   label:ClearAllPoints();label:SetPoint("LEFT",button,"CENTER",x+lead,0)
   label:SetSize(width,size+2);label:SetJustifyH("LEFT");label:SetJustifyV("MIDDLE")
-  if counter then counter:SetPoint("LEFT",label,"RIGHT",5,0) end
+  if counter then counter:SetPoint("LEFT",label,"RIGHT",gap,0) end
 end
 function W:RefreshPeopleFilterCounts()
   if not self.peopleFilters then return end

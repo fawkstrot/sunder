@@ -407,6 +407,9 @@ function G:LayoutPresenceCount(available,size)
   self.countHelp:SetSize(countWidth+14,size+4);self.countHelp:Show()
 end
 
+-- Match LayoutPersonRow's narrow mode before computing the visible rows.
+local function rowWidth()return math.max(1,G.scroll:GetWidth()-12)end
+local badgeLayout=options.memberBadges and {TabWidth=rowWidth}
 function G:RenderRoster(scrollOnly)
   if self.renderingRoster then return end
   local wm=Core.Components.WindowManager
@@ -436,7 +439,8 @@ function G:RenderRoster(scrollOnly)
   self.scroll:Show();self.search:SetShown(not options.showSearch or options.showSearch(G))
   local available=math.max(1,self.panel:GetWidth()-2*pad)
   self:LayoutPresenceCount(available,size)
-  local list=self.filtered or {};local rowHeight=wm:PersonRowHeight()
+  local badges=badgeLayout and options.memberBadges()
+  local list=self.filtered or {};local rowHeight=wm:PersonRowHeight(badges and badgeLayout)
   self.rowHeight=rowHeight
   local height=math.max(1,self.scroll:GetHeight());local maximum=math.max(0,#list*rowHeight-height)
   local offset=math.max(0,math.min(maximum,self.scroll:GetVerticalScroll()))
@@ -531,16 +535,18 @@ function G:RenderRoster(scrollOnly)
           wm:SetPersonHover(button,false);button.accent:Hide();wm:HideOwnedTooltip(button)
         end)
       end
-      row.member=member;row:SetSize(math.max(1,self.scroll:GetWidth()-12),rowHeight)
+      row.member=member;row:SetSize(rowWidth(),rowHeight)
       local rowTop=(first+i-2)*rowHeight
       row:ClearAllPoints();row:SetPoint("TOPLEFT",self.child,"TOPLEFT",0,-rowTop)
       local selected=self.selectedMember==member.key and self.selectedGuild==member.guildKey
-      row.selected=selected;row.selectedFill:SetShown(selected);row.accent:SetShown(selected)
+      local unread=badges and member.unread or nil
+      if unread and not row.unread then row.unread=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
+      row.selected=selected;row.selectedFill:SetShown(selected or (unread or 0)>0);row.accent:SetShown(selected)
       -- A held click belongs to this session's actual character. Never add
       -- GUIDs to the saved keys used by pins, favorites or visit snapshots.
       local identity=member.guildKey..":"..member.key..":"..(member.guid or "")
       wm:LayoutPersonRow(theme(),row,{identity=identity,label=row.name,displayName=member.name,person=member,selected=selected,separator=first+i-1<#list,
-        favorite=self:IsMemberFavorite(member),pinned=self:IsMemberPinned(member),
+        unreadCount=unread,unread=unread and unread>0,favorite=self:IsMemberFavorite(member),pinned=self:IsMemberPinned(member),
         onFavorite=function()self:ToggleMemberFavorite(row.member)end,onPin=function()self:ToggleMemberPin(row.member)end})
       local color=Core.Components.WindowManager:PersonColor(member.name,member)
       wm:StylePersonName(row.name,color and color.r or .85,color and color.g or .85,color and color.b or .85,member.online)

@@ -37,6 +37,14 @@ At 900 × 530, inspect both styles at 0, 60, 120, 190 and 240 ms. Repeat from th
 
 For two new whispers 45 ms apart, the first version showed a bright border around an empty tray. Incoming text now stays visible. Inspect a two-line message and the first pager to catch displaced click targets. In General, step the scroll easing clock at 50 and 500 ms and compare the label, arrow and count. Verify live hit testing, clipping and timing separately.
 
+## Names, dividers and sample windows · 2026-12-26
+
+Try rows 99, 100, 110, 125 and 126 units wide at member size 13. Inspect the rightmost pin while pressed, a Trade marker with 99+, a pair of nearly identical names and the first partially scrolled row. At 110 the name allowance grows from 63 to 81 and the two controls each have 18 × 16 units. When the action layout changes, the name can shorten by 17 units for a one-unit increase in row width. A trial positioned the pin hint over the star and unread count. In both themes check hover and hold with the hint beside the column. Widen the pane and check a horizontal tab for a stale side anchor. Check the actual hit area in Forever at fractional scale.
+
+With the window against the top edge, hover over Unread and the menu. The tooltip should leave the hovered control visible. Give the menu 60 units above to check that the hint clears Favorites too. At width 315 with 18-unit titles and 133 sample messages check the final letter of Unread beside 99+.
+
+During an immediate restore the original divider could draw six pixels up into the header. Check both ends of the rule, including the first 25 ms when the filters are taller than the body. Restore an already collapsed Combat Log group on either edge and verify that the open body does not flash. In Practice compare a second whisper, a detached sample and a roster-free chapter at 1200 × 820. Repeat at 1024 × 768 and 1600 × 900. Check the corner grip, Return, replay after dragging and the bottom action bar. Moving a pane or selecting a very large minimum can still cause overlap.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

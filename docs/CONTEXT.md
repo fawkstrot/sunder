@@ -16,6 +16,8 @@ WindowManager now paints press and hover feedback for native and room tabs. Nati
 
 Repeated clicks on a [collapse arrow](WINDOW_MANAGEMENT.md#visibility-and-motion) now reverse from the current height. The original edge and expanded size survive repeated reversals. Changing arrows during expansion carries the current position toward the new edge. Whispers clips the filter strip, sizes the list rail and keeps the resize grip hidden until fully expanded. Height ticks reuse the current list. A new whisper keeps a populated preview stack readable, including a new pager or a wrapped message. History has one footer fade and one reveal per wheel step. Hiding a moving renderer clears its slide without changing the reading position.
 
+[People rows](WINDOW_MANAGEMENT.md) now keep both the star and pin in one column at intermediate widths, gaining 18 units for names and secondary details. The passive divider stops drawing when its anchors cross. A native tab already folded in this session keeps its height while its group is restored. Stacked actions show hints on the right. The common top-edge check reserves less vertical space for a short action than for a multi-line filter. The Unread filter reclaims four units when that suffices to show the whole label. [Practice](DEVELOPMENT.md#chat-practice) shows unread counts on sample rows, drops the empty roster action and reserves space beside the lesson for Mira when the centered layout has room for both panes.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

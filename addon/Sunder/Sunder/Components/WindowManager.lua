@@ -406,8 +406,21 @@ end
 -- anchored through a moving texture can lag behind the list during a drag.
 function Manager:AnchorPeopleDivider(region, root, width, top)
   region:ClearAllPoints()
-  region:SetPoint("TOPLEFT", root, "TOPLEFT", width, -top-6)
-  region:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", width, 7)
+  local start, inset = top + 6, 7
+  region:SetPoint("TOPLEFT", root, "TOPLEFT", width, -start)
+  region:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", width, inset)
+  return start + inset
+end
+
+-- When the room is shorter than the toolbar and the two divider insets,
+-- the anchors cross. Keep the rail mounted without drawing into the title.
+local function UpdateDividerBounds(surface,height)
+  if not surface.dividerInset then return end
+  local inverted=height<=surface.dividerInset
+  if surface.dividerInverted~=inverted then
+    surface.dividerInverted=inverted
+    surface.divider:SetAlpha(inverted and 0 or 1)
+  end
 end
 
 -- One surface implementation for every chat type. Adapters supply geometry only.
@@ -501,7 +514,9 @@ function Manager:ApplySurface(root,options)
   paint(t.fade,color,alpha,options.fade~=false)
   t.sidebar:ClearAllPoints();t.sidebar:SetPoint("TOPLEFT",root,"TOPLEFT",1,-listTop);t.sidebar:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",1,1);t.sidebar:SetWidth(math.max(1,sidebar-1))
   t.sidebar:SetColorTexture(.025,.03,.04,alpha+(1-alpha)*math.min(.4,alpha*.7));t.sidebar:SetShown(sidebar>0)
-  self:AnchorPeopleDivider(t.divider,root,sidebar,listTop);t.divider:SetWidth(1)
+  t.dividerInset=self:AnchorPeopleDivider(t.divider,root,sidebar,listTop)
+  UpdateDividerBounds(t,root:GetHeight())
+  t.divider:SetWidth(1)
   t.divider:SetColorTexture(.64,.69,.76,alpha>0 and .18 or 0);t.divider:SetShown(sidebar>0)
   t.headerBacking:SetShown(top>0);t.header:SetShown(top>0)
   if top>0 then PaintWindowHeader(t,top,bronze,band,headerRed,headerGreen,headerBlue,headerAlpha)
@@ -552,7 +567,9 @@ function Manager:RegisterNativeSurface(root,header)
   root:HookScript("OnSizeChanged",function()
     if root.mainBodyClipped then
       local surface=root.windowSurface
-      surface.bodyFrame:SetHeight(math.max(1,root:GetHeight()-surface.bodyTop))
+      local height=root:GetHeight()
+      surface.bodyFrame:SetHeight(math.max(1,height-surface.bodyTop))
+      UpdateDividerBounds(surface,height)
     else
       update()
     end
@@ -1268,7 +1285,9 @@ function Manager:CreateAction(parent,key,tooltip,action,style)
   icon:SetSize(19,19);icon:SetPoint("CENTER");icon:SetTexture(ICONS..key..".tga");icon:SetVertexColor(.74,.8,.88)
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8");b:GetHighlightTexture():SetVertexColor(.84,.66,.38,.08)
   function b:ShowActionTooltip()
-    GameTooltip:SetOwner(b,"ANCHOR_TOP");GameTooltip:AddLine(type(tooltip)=="function" and tooltip() or L(tooltip),1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
+    if b.tooltipBeside then GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+    else Manager:SetVerticalTooltipOwner(b,48) end
+    GameTooltip:AddLine(type(tooltip)=="function" and tooltip() or L(tooltip),1,1,1);Core:GetModule("Fonts"):StyleTooltip(GameTooltip);GameTooltip:Show()
   end
   b:SetScript("OnEnter",function()b.hovered=true;self:RefreshAction(b);b:ShowActionTooltip()end)
   b:SetScript("OnLeave",function()b.hovered=nil;self:RefreshAction(b);self:HideOwnedTooltip(b)end)
@@ -2283,7 +2302,11 @@ end
 function Manager:UpdateRoomSurfaceGeometry(host)
   if host.inMain then return end
   local surface=host.hub and host.hub.windowSurface
-  if surface then surface.bodyFrame:SetHeight(math.max(1,host.hub:GetHeight()-(surface.bodyTop or host:HeaderHeight())+(surface.bottomExtent or 0)))end
+  if surface then
+    local height=host.hub:GetHeight()
+    surface.bodyFrame:SetHeight(math.max(1,height-(surface.bodyTop or host:HeaderHeight())+(surface.bottomExtent or 0)))
+    UpdateDividerBounds(surface,height)
+  end
 end
 function Manager:PresentRoomSurface(host,shown,alpha)
   if host.inMain then return end
@@ -2690,6 +2713,18 @@ function Manager:HideOwnedTooltip(button)
   end
 end
 
+-- Multi-line hints need 96 UIParent units. Leave a single-line action
+-- above its button when there is space, clear of the next row of controls.
+function Manager:SetVerticalTooltipOwner(button,clearance)
+  local top,rootTop=button:GetTop(),UIParent:GetTop()
+  local scale,rootScale=button:GetEffectiveScale(),UIParent:GetEffectiveScale()
+  local below=readableCoordinate(top) and readableCoordinate(rootTop)
+    and readableCoordinate(scale) and readableCoordinate(rootScale)
+    and top>0 and rootTop>0 and scale>0 and rootScale>0
+    and rootTop-top*scale/rootScale<(clearance or 96)
+  GameTooltip:SetOwner(button,below and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
+end
+
 function Manager:RefreshOwnedTooltip(button, show)
   if not (button and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(button)) then return end
   if not button:IsVisible() then GameTooltip:Hide()
@@ -2933,7 +2968,8 @@ function Manager:LayoutPersonRow(host,row,options)
     self:HideOwnedTooltip(row)
   end
   row.personRowOptions=options
-  local height,size,detail,narrow=memberRowMetrics(self,options.unreadCount and row:GetWidth())
+  local width=row:GetWidth()
+  local height,size,detail,narrow=memberRowMetrics(self,options.unreadCount and width)
   row:SetHeight(height)
   local label=options.label or row:GetFontString()
   if not row.personDetails then row.personDetails=row.details or row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")end
@@ -2953,7 +2989,11 @@ function Manager:LayoutPersonRow(host,row,options)
   row.separator:SetColorTexture(.7,.75,.8,.065);row.separator:SetShown(options.separator~=false)
   -- On a narrow row reserve the first line for the name and unread badge.
   -- The actions share the second line with any available class detail.
-  local compact=row:GetWidth()<48+size*4
+  local compact=width<48+size*4
+  -- At intermediate widths use one action column, leaving both lines wider
+  -- and unknown names centered. Keep at least 16 units per target and hold
+  -- the same positions as counts, metadata and selection change.
+  local singleColumn=not compact and height>=32 and width<48+size*6 and options.onFavorite and options.onPin
   local right=2
   for _,entry in ipairs({{"favoriteButton","favorite","onFavorite","favorite"},{"pinControl","pin","onPin","pinned"}})do
     local field,icon,callback,state=unpack(entry)
@@ -2978,19 +3018,26 @@ function Manager:LayoutPersonRow(host,row,options)
         if current and (pressed==nil or pressed==current.identity) and current[callback]then current[callback]()end
       end)
       control:ClearAllPoints()
+      -- Anchoring over the lower pin would cover the star, count and name.
+      control.tooltipBeside=not not singleColumn
+      local inset=singleColumn and 2 or right
       if compact then
-        control:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",-right,1)
+        control:SetPoint("BOTTOMRIGHT",row,"BOTTOMRIGHT",-inset,1)
         control:SetSize(18,narrow and 18 or height-size-3)
+      elseif singleColumn then
+        local point=icon=="favorite" and "TOPRIGHT" or "BOTTOMRIGHT"
+        control:SetPoint(point,row,point,-inset,0)
+        control:SetSize(18,math.floor(height/2))
       else
-        control:SetPoint("RIGHT",row,"RIGHT",-right,0)
+        control:SetPoint("RIGHT",row,"RIGHT",-inset,0)
         control:SetSize(18,height-2)
       end
       control.icon:SetSize(13,13)
       self:SetActionSelected(control,options[state],icon)
-      right=right+18
+      right=inset+18
     end
   end
-  local detailWidth=math.max(1,row:GetWidth()-(narrow and 2 or right)-9)
+  local detailWidth=math.max(1,width-(narrow and 2 or right)-9)
   self:HighlightText(secondary,false)
   local shown=self:StylePersonDetail(host,secondary,options.person,detailWidth,detail)
   if shown and row.personHovered then self:HighlightText(secondary,true) end
@@ -2998,7 +3045,7 @@ function Manager:LayoutPersonRow(host,row,options)
   if stacked then right=2 end
   if row.unread then
     local count=options.unreadCount or 0
-    local badgeSize=narrow and math.max(8,math.min(detail,math.floor((row:GetWidth()-6)/2.2))) or size
+    local badgeSize=narrow and math.max(8,math.min(detail,math.floor((width-6)/2.2))) or size
     self:ApplyMemberFont(row.unread,badgeSize)
     clearTabPulse(row.unread)
     local badgeWidth=self:UpdateUnreadBadge(row.unread,count,badgeSize,true,options.identity)
@@ -3019,7 +3066,7 @@ function Manager:LayoutPersonRow(host,row,options)
   self:ApplyMemberFont(label,size,not options.label and row)
   -- Native font glyphs sit below their line-box center. Raise the identity block
   -- two pixels so the separator has balanced visible breathing room.
-  local nameWidth=math.max(1,row:GetWidth()-right-9)
+  local nameWidth=math.max(1,width-right-9)
   local action=options.nameAction
   if action then nameWidth=math.max(1,nameWidth-action:GetWidth()-2) end
   label:ClearAllPoints();label:SetPoint("TOPLEFT",row,"TOPLEFT",4,0);label:SetSize(nameWidth,size+2)

@@ -681,9 +681,7 @@ end
 local function tooltip(button)
   local hints=Core.db.profile.chatTabTooltips~=false
   if button~=Manager.roomShortcut and button.launcher and not hints then Manager:HideOwnedTooltip(button);return end
-  local top=button:GetTop()
-  local below=top and UIParent:GetTop()-top*button:GetEffectiveScale()/UIParent:GetEffectiveScale()<96
-  GameTooltip:SetOwner(button,below and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
+  Manager:SetVerticalTooltipOwner(button)
   if button==Manager.roomShortcut then
     Manager:WatchCombatTooltip(button,tooltip)
     GameTooltip:AddLine(L("Chat rooms"),1,1,1)

@@ -325,6 +325,18 @@ for _,b in ipairs({up,downward})do
   assert(up:IsShown() and downward:IsShown())
 end
 assert(editor.cleared)
+-- Recovery re-applies the active native tab's fold before the next draw.
+for _,edge in ipairs({"TOP","BOTTOM"}) do
+  testDock:SetDetachedMinimized(true,edge,true)
+  assert(root.height==28 and root.mainBodyHidden and not body:IsShown()
+    and not root.scripts.OnUpdate and not Core.chatTransitions[root],
+    "instant group recovery exposed a "..root.height.."-unit shell on "..edge)
+  assert(root.first==edge.."LEFT" and frame:GetHeight()==200 and root.clipped)
+  local restore=edge=="TOP" and up or downward
+  restore.scripts.OnClick(restore)
+  root.scripts.OnUpdate(root,.24)
+  assert(root.first=="TOPLEFT" and root.last=="BOTTOMRIGHT" and not root.clipped)
+end
 editor.sunderParent=nil;editor.cleared=nil
 up.scripts.OnClick(up)
 root.scripts.OnUpdate(root,.12)

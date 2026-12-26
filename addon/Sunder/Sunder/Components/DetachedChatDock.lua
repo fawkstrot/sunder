@@ -250,6 +250,7 @@ function DetachedChatDockMixin:SetDetachedMinimized(minimized, edge, instant)
   end
   root:ClearAllPoints()
   anchor()
+  if instant then root:SetHeight(target);finish();return end
   root:SetHeight(from)
   refresh()
   wm:AnimateHeight(root,from,target,function(height)

@@ -1291,6 +1291,8 @@ for _,host in ipairs({W,G.room})do
     assert(surface.bodyFrame:IsShown() and surface.bodyFrame:GetAlpha()==1,"body vanished before transition completed")
     assert(surface.body:IsVisible(),"body fill stayed hidden during expansion")
     assert(surface.sidebar:GetWidth()>1 and surface.sidebar:IsVisible() and surface.divider:IsVisible(),"names pane stayed blank during expansion")
+    local span=host.hub:GetHeight()+surface.divider.points.TOPLEFT.y-surface.divider.points.BOTTOMLEFT.y
+    assert(surface.divider:GetAlpha()==(span>0 and 1 or 0),"people divider drew backwards through the title or toolbar")
     assert(surface.bodyFrame:GetHeight()==math.max(1,host.hub:GetHeight()-surface.bodyTop+(surface.bottomExtent or 0)),"backing escaped the moving bounds")
     assert(host.hubContent:IsShown() and host.hubContent:GetAlpha()==1 and host.hubContent.clipsChildren,"native content was hidden instead of clipped")
     if host==W and host:IsConversationList()then
@@ -1802,6 +1804,64 @@ G.members=members;G.filtered=filtered;GetRealZoneText=zone;G.rosterFilter="all";
 roster=previous
 """)
 print('Guild information passed: compact separators, zone/online/offline-favorite filters, responsive overview/member cards, explicit-only whisper/invite actions, permission guards and clean return to chat.')
+
+lua.execute("""
+local wm=Core.Components.WindowManager
+local saved=Core.db.profile.memberListFontSize
+Core.db.profile.memberListFontSize=13
+-- A default 130-unit pane leaves 110 units after the inset and rail.
+local row=CreateFrame("Button");row:SetWidth(110);row:SetText("Person")
+local label=row:GetFontString()
+function label:GetUnboundedStringWidth()return #self:GetText()*7 end
+local options={identity="guild",displayName="Tala Willow",person={level=59,classFile="MAGE"},
+  onFavorite=function()end,onPin=function()end,favorite=true}
+wm:LayoutPersonRow(W,row,options)
+assert(label:GetText()=="Tala Willow","ordinary surnames clipped beside roster actions")
+assert(row.personDetails:IsShown() and row.personDetails:GetWidth()>=77)
+local star,pin=row.favoriteButton,row.pinControl
+local function checkTooltip(button,beside)
+  local original,anchor=GameTooltip.SetOwner
+  function GameTooltip:SetOwner(target,point,...) anchor=point;return original(self,target,point,...) end
+  button:GetScript("OnEnter")(button)
+  assert(GameTooltip:IsOwned(button) and GameTooltip:IsShown())
+  assert((anchor=="ANCHOR_RIGHT")==beside,"tooltip obscured the column or stayed beside full-height buttons")
+  button:GetScript("OnLeave")(button)
+  assert(not GameTooltip:IsShown())
+  GameTooltip.SetOwner=original
+end
+local function checkActions()
+  checkTooltip(pin,true)
+  checkTooltip(star,true)
+  assert(star.points.TOPRIGHT.x==pin.points.BOTTOMRIGHT.x and star:IsShown() and pin:IsShown())
+  assert(star:GetWidth()>=18 and pin:GetWidth()>=18 and star:GetHeight()>=16 and pin:GetHeight()>=16)
+  assert(star:GetHeight()+pin:GetHeight()<=row:GetHeight() and row:GetHeight()==32)
+end
+checkActions()
+row.unread=row:CreateFontString()
+options.identity="whisper";options.displayName="Jora Moon";options.person=nil
+for _,count in ipairs({1,104,0}) do
+  options.selected=count==0;options.unreadCount=count
+  wm:LayoutPersonRow(W,row,options)
+  checkActions()
+  assert(label.points.LEFT.y==2 and not row.personDetails:IsShown() and row.underline:IsShown()==options.selected)
+  assert(count>1 or label:GetText()=="Jora Moon","unread count cut off a common name")
+  if count>0 then
+    assert(label:GetWidth()+row.unread:GetWidth()+star:GetWidth()<=row:GetWidth()-10)
+    assert(row.unread:GetText()==(count>99 and "99+" or "1"))
+  end
+end
+row:SetWidth(160);wm:LayoutPersonRow(W,row,options)
+assert(star.points.RIGHT and pin.points.RIGHT and star:GetHeight()==30,"wider pane lost full-height actions")
+checkTooltip(pin,false);checkTooltip(star,false)
+row:SetWidth(110)
+Core.db.profile.memberListFontSize=12
+wm:LayoutPersonRow(W,row,options)
+assert(star.points.RIGHT and pin.points.RIGHT,"short rows cannot fit two usable targets vertically")
+Core.db.profile.memberListFontSize=18
+row:SetWidth(138);wm:LayoutPersonRow(W,row,options)
+assert(label:GetWidth()>=108 and star:GetHeight()>=20 and pin:GetHeight()>=20,"large-type sidebar lost the surname")
+Core.db.profile.memberListFontSize=saved
+""")
 
 lua.execute("""
 local wm=Core.Components.WindowManager

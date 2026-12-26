@@ -74,6 +74,7 @@ local function createRoom()
     title=function()return "Practice · "..r.kind end,
     caption=function()return r.caption or r.kind end, subtitle=function()return "" end,
     hasRoster=function()return #r.members>0 end, showSearch=function()return r.kind=="Raid" end,
+    memberBadges=function()return r.kind=="Whispers" end,
     memberAction="Select sample",memberHint="Click to select this sample. Stars and pins stay in practice.",
     unreadHint=function()
       local person=unreadSample()
@@ -191,6 +192,7 @@ local function createRoom()
       end
     end
   end)
+  h.hubActionButtons.Roster.windowAvailable=h.hubActionButtons.Roster.windowEnabled
   h.hubActionButtons.Archive.windowEnabled=function()return #r.archives>0 and not h.minimized end
   -- Only sample entries reach this private tray. Clicks resolve inside the practice roster.
   h.UpdateMinimizedWhispers=C.UpdateWhisperToastTray
@@ -262,6 +264,7 @@ local function message(r,name,body,outgoing,receipt)
     local displayed=p.key==r.selectedMember and not r.room.minimized and r.room.hub:IsShown()
     C.DeliverSampleWhisper(r.room,p,body,displayed)
     r:UpdateUnread()
+    if not displayed and not r.room.minimized then r:RenderRoster() end
   end
   if not r.historyMode and (not whisper or p.key==r.selectedMember) then r.window.readOnlyTranscript:ShowAppendedLines(lines,r.frame) end
 end
@@ -285,6 +288,10 @@ function Practice:RefreshDraft()
   if value~=box:GetText() then box:SetText(value) end
 end
 
+local function detachedSize()
+  return C.WindowManager:ClampWindowSize(370,190)
+end
+
 function Practice:SetDetached(person)
   local previous=self.detachedPerson
   self.detachedPerson=person
@@ -296,7 +303,7 @@ function Practice:SetDetached(person)
   if not self.detached then
     local f=CreateFrame("Frame",nil,UIParent);self.detached=f
     local manager=C.WindowManager
-    f:SetSize(manager:ClampWindowSize(370,190));f:SetPoint("RIGHT",UIParent,"RIGHT",-16,-130);f:SetFrameStrata("DIALOG")
+    f:SetSize(detachedSize());f:SetPoint("RIGHT",UIParent,"RIGHT",-16,-130);f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     manager:ApplySurface(f,privateSurface)
     manager:CreateWindowResizer(f,{
@@ -582,6 +589,18 @@ local function placeRoom(host,bar)
         size=math.min(size,gap)
         x=(left>=right and -1 or 1)*((width-size)/2-margin)
       end
+    end
+  end
+  -- If the room must share the center with live Whispers, keep its left
+  -- edge where possible and leave a lane for the detachable lesson. Do
+  -- this before playback so the main room never jumps on detach.
+  if x==0 then
+    local paneWidth=detachedSize()
+    local edge=width-paneWidth-margin*2
+    if edge>=minimum+margin then
+      local left=math.min((width-size)/2,edge-minimum)
+      size=math.min(size,edge-left)
+      x=left-(width-size)/2
     end
   end
   bar.screenWidth,bar.screenHeight=width,UIParent:GetHeight()

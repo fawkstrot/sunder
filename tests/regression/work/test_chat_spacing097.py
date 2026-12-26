@@ -1824,6 +1824,59 @@ W:RefreshHubStyle();W:LayoutConversationStrip(false)
 local bar=W.peopleFilters
 local lines={}
 function GameTooltip:AddLine(text) lines[#lines+1]=text end
+local function checkAnchors(sample)
+ local manager=Core.Components.WindowManager
+ local owner,anchor=GameTooltip.SetOwner
+ function GameTooltip:SetOwner(button,side,...)
+  anchor=side
+  return owner(self,button,side,...)
+ end
+ local top,scale,access=UIParent.GetTop,UIParent.GetEffectiveScale,canaccessvalue
+ local y,es,rootY,rootScale=1810,.5,1000,1
+ function UIParent:GetTop()return rootY end
+ function UIParent:GetEffectiveScale()return rootScale end
+ local function hover(button,expected)
+  local t,s=button.GetTop,button.GetEffectiveScale
+  function button:GetTop()return y end
+  function button:GetEffectiveScale()return es end
+  anchor=nil
+  button:GetScript("OnEnter")(button)
+  assert(anchor==expected and GameTooltip:IsOwned(button) and GameTooltip:IsShown(),
+   (button.key or button.actionKey).." expected "..expected.." got "..tostring(anchor))
+  button:GetScript("OnLeave")(button)
+  assert(not GameTooltip:IsShown())
+  button.GetTop,button.GetEffectiveScale=t,s
+ end
+ for _,button in ipairs(bar.buttons) do hover(button,"ANCHOR_BOTTOM") end
+ if not sample then
+  local action=manager:CreateAction(W.hub,"menu","Window menu",function()end)
+  -- An ordinary one-line action can still sit clear above both rows.
+  hover(action,"ANCHOR_TOP")
+  y=1906
+  hover(action,"ANCHOR_BOTTOM")
+  y=1904
+  hover(action,"ANCHOR_TOP")
+  y=1808
+  hover(action,"ANCHOR_TOP")
+  local button=bar.buttons[2]
+  hover(button,"ANCHOR_TOP")
+  y,es,rootScale=452.5,1,.5
+  hover(button,"ANCHOR_BOTTOM")
+  for _,blocked in ipairs({y,es,rootY,rootScale}) do
+   canaccessvalue=function(value)return value~=blocked end
+   hover(button,"ANCHOR_TOP")
+  end
+  canaccessvalue=access
+  rootScale=0
+  hover(button,"ANCHOR_TOP")
+  rootScale,es=.5,-1
+  hover(button,"ANCHOR_TOP")
+  es,rootY=1,nil
+  hover(button,"ANCHOR_TOP")
+ end
+ UIParent.GetTop,UIParent.GetEffectiveScale,GameTooltip.SetOwner=top,scale,owner
+end
+checkAnchors(false)
 for i,button in ipairs(bar.buttons) do
  check(button,"windowTitleFont",17,title)
  lines={}
@@ -1838,6 +1891,34 @@ assert(bar.unread:GetText()=="99+" and bar.unread.role=="windowTitleFont" and se
  "narrow count lost title typography or compact total")
 assert(bar.unread:GetWidth()>=Core.Components.WindowManager:TextWidth(bar.unread,"99+",17))
 assert(unread:GetFontString():GetWidth()+5+bar.unread:GetWidth()<=unread:GetWidth())
+do
+ -- Both skins measured 61.74 for Unread and 35 for 99+ at title size 18.
+ local minW,minH=profile.windowMinWidth,profile.windowMinHeight
+ profile.windowMinWidth,profile.windowMinHeight=280,160
+ local label=unread:GetFontString()
+ function label:GetUnboundedStringWidth() return 61.74 end
+ function bar.unread:GetUnboundedStringWidth() return self:GetText()=="99+" and 35 or 11 end
+ profile.windowTitleFontSize=18
+ W.hub:SetSize(315,201)
+ W:LayoutConversationStrip(false)
+ for _,button in ipairs(bar.buttons) do assert(button:GetWidth()==105 and button:GetHeight()==32) end
+ local point,anchor,side,gap=bar.unread:GetPoint()
+ local x=select(4,label:GetPoint())
+ assert(label:GetWidth()>=62 and not unread.icon:IsShown(),"Unread clipped beside 99+ at 315")
+ assert(point=="LEFT" and anchor==label and side=="RIGHT" and gap>=3 and bar.unread:GetWidth()>=35)
+ assert(x>=-50.5 and x+label:GetWidth()+gap+bar.unread:GetWidth()<=50.5,"filter lost its outer inset")
+ W.records[frame].unread=3
+ W:RefreshPeopleFilterCounts()
+ assert(unread.icon:IsShown() and select(4,bar.unread:GetPoint())==5,"roomy count kept compact spacing")
+ W.records[frame].unread=147
+ W:RefreshPeopleFilterCounts()
+ assert(label:GetWidth()>=62 and not unread.icon:IsShown(),"count update clipped Unread")
+ label.GetUnboundedStringWidth,bar.unread.GetUnboundedStringWidth=nil,nil
+ profile.windowTitleFontSize=17
+ profile.windowMinWidth,profile.windowMinHeight=minW,minH
+ W.hub:SetSize(300,320)
+ W:LayoutConversationStrip(false)
+end
 do
  local function change(n)
   lines={}
@@ -1946,6 +2027,7 @@ check(row,"memberListFont",16,member)
 W:StartPreview()
 check(W.previewTabs[1],"memberListFont",16,member)
 check(W.peopleFilters.buttons[1],"windowTitleFont",17,title)
+checkAnchors(true)
 cfg.conversationLayout="tabs";W:RefreshHubStyle()
 check(W.previewTabs[1],"windowTitleFont",17,title)
 local sample=W.previewTabs[1]

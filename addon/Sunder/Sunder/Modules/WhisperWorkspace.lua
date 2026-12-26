@@ -1428,6 +1428,7 @@ function W:StyleConversationTab(tab)
   end
   if tab.pinControl then
     local pin = tab.pinControl
+    pin.tooltipBeside=nil
     pin:ClearAllPoints(); pin:SetPoint("LEFT", pad + icon + 4, 0)
     pin:SetSize(icon + 4, self:ConversationTabHeight() - 4); pin.icon:SetSize(icon, icon)
     self:StyleWindowIcon(pin)
@@ -1435,6 +1436,7 @@ function W:StyleConversationTab(tab)
   end
   if tab.favoriteButton then
     local star = tab.favoriteButton
+    star.tooltipBeside=nil
     star:ClearAllPoints(); star:SetPoint("LEFT", pad, 0)
     star:SetSize(icon + 4, self:ConversationTabHeight() - 4); star.icon:SetSize(icon, icon)
     self:StyleWindowIcon(star)

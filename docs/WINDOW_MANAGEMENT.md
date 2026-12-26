@@ -36,6 +36,8 @@ In Whispers, a custom Whispers group, Guild or Party/Raid, expand the people lis
 
 Each room has separate widths for the main window and its floating window. The main window uses the floating width until you drag the divider there. Double-click the divider in the main window to follow the floating width again. Double-click it in the floating room to restore automatic sizing.
 
+At the usual sidebar width the star sits above the pin. On wider rows the two actions sit side by side. The narrowest rows put them below the name. These positions depend on the available space and type size, so a new unread number does not move either button.
+
 Automatic width starts at 130 UI units and includes an adjustment for larger text. In narrow windows, Sunder reserves 220 units for messages and temporarily narrows the list. Widen the window to recover your preferred width. The main Whispers widths travel with the profile. Custom group, Guild and Party/Raid widths stay with the character. Compact and hidden lists, conversation tabs and the **Previous groups** archive keep their own layouts.
 
 ## Settings, rooms and utility windows

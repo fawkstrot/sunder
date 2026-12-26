@@ -386,6 +386,17 @@ end
 Core.db.profile.chatTabTooltips=false
 shortcut:GetScript("OnEnter")(shortcut);assert(unreadHint and menuHint,"room shortcuts are undiscoverable")
 shortcut:GetScript("OnLeave")(shortcut)
+do
+ local owner,access,anchor=GameTooltip.SetOwner,canaccessvalue
+ function GameTooltip:SetOwner(button,side,...)anchor=side;return owner(self,button,side,...) end
+ local top=shortcut.GetTop
+ function shortcut:GetTop()return 901 end
+ canaccessvalue=function(v)return v~=901 end
+ shortcut:GetScript("OnEnter")(shortcut)
+ assert(anchor=="ANCHOR_TOP","room tooltip used a restricted top")
+ shortcut:GetScript("OnLeave")(shortcut)
+ shortcut.GetTop,GameTooltip.SetOwner,canaccessvalue=top,owner,access
+end
 Core.db.profile.chatTabTooltips=true
 click(shortcut);click(shortcut)
 assert(cycles==2 and selections==0 and menus==0 and not shortcut:GetScript("OnDoubleClick"),"bubble click stole native input")
