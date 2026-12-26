@@ -113,6 +113,50 @@ end
 function query(text)
  v.search:SetText(text);v.search:GetScript("OnTextChanged")(v.search,true)
 end
+-- A board with no readable channel status explains General when space
+-- permits. At minimum size the explanation must fit above the bottom rim.
+do
+ local profile=Core.db.profile
+ local oldPad,oldTitle=profile.bodyPadding,profile.windowTitleFontSize
+ local oldMember,oldMessage=profile.memberListFontSize,profile.messageFontSize
+ T.status="unknown"
+ profile.bodyPadding=32
+ local function fits(expected)
+  assert(v.empty:IsVisible() and v.empty:GetText():find(expected or "Trade"),v.empty:GetText())
+  assert(v.empty:GetStringHeight()+4<=v.empty:GetHeight(),"Trade guidance clipped by compact filters")
+ end
+ resize(280,160)
+ fits()
+ profile.windowTitleFontSize,profile.messageFontSize,profile.memberListFontSize=18,20,32
+ resize(344,172)
+ fits()
+ profile.memberListFontSize,profile.messageFontSize=10,16
+ T.status="away"
+ resize(288,160)
+ fits()
+ T.status="joined"
+ resize(288,160)
+ fits("Waiting")
+ click(v.filters.sell)
+ T:ToggleTradeAge()
+ fits("sellers")
+ assert(v.empty:GetText():find("5"))
+ query("silk")
+ fits("match")
+ assert(v.query=="silk" and v.scope=="sell" and v.clear:IsVisible())
+ T:ToggleTradeAge()
+ click(v.clear)
+ T.status="unknown"
+ profile.memberListFontSize,profile.messageFontSize=32,20
+ resize(680,430)
+ fits()
+ assert(v.empty:GetText():find("General"),"growing Trade lost its channel guidance")
+ query("silk")
+ assert(v.query=="silk" and v.clear:IsVisible() and v.empty:GetText():find("filters"))
+ click(v.clear)
+ profile.bodyPadding,profile.windowTitleFontSize=oldPad,oldTitle
+ profile.memberListFontSize,profile.messageFontSize=oldMember,oldMessage
+end
 T.status="away"
 resize(560,245)
 assert(v.empty:IsVisible() and v.empty:GetText():find("Trade"))

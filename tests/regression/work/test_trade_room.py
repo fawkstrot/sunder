@@ -34,6 +34,8 @@ local wm=Core.Components.WindowManager
 assert(wm.chatRooms.trade==T,"missing slot-free Trade room")
 Core.db.profile.tradeChat=clone(Core.defaults.profile.tradeChat)
 local options=Core.features.tradeChat.buildOptions().args
+assert(options.intro.name:find("offer to whisper") and options.intro.name:find("arrow to see all posts"),
+ "Trade settings must distinguish opening a conversation from expanding posts")
 T:OnEnable()
 assert(filters.CHAT_MSG_CHANNEL and not T.room and not T:IsTradeOpen() and options.moveToTrade.get())
 do

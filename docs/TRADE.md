@@ -10,7 +10,7 @@ Outside combat, drag the unlocked title of a separate Trade window onto another 
 
 General stays in the main window. Drop the Trade tab on General’s header to move just Trade there. The rightmost minus returns **all** tabs in the floating window to General and forgets their shared layout. Select **Trade** beside General and choose **Pop out room** to float only the board.
 
-If you left Trade open, Sunder restores the window or tab on login or reload. If you’re in combat, it waits until combat ends. You can select another room while you wait. Trade still returns in the background without taking over your selection. The board starts empty and collects fresh posts.
+If you left Trade open, Sunder restores the window or tab on login or reload. If you’re in combat, it waits until combat ends. You can select another room while you wait. Trade still returns in the background without taking over your selection. The board starts empty and collects fresh posts. In small windows, a short message tells you whether you’re outside Trade, waiting for offers or looking at an empty set of results. Make the window wider or taller for more detail.
 
 ## New offers
 

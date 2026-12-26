@@ -35,7 +35,11 @@ def check_catalogs():
                     "Keep width in sync with %s", "Keep height in sync with %s",
                     "Link height", "Link width", "Link size", "Width only", "Height only",
                     "%s will resize from %s to %s.", "%s will stay at %s.",
-                    "Test · %d:%02d · %s", "Spell name or ID", "8 hours"} <= keys
+                    "Test · %d:%02d · %s", "Spell name or ID", "8 hours",
+                    "No recent Trade offers.", "Not in Trade.", "Waiting for offers.",
+                    "No matches.", "No sellers in 5m.", "No buyers in 5m.",
+                    "No recent sellers.", "No recent buyers."} <= keys
+            assert any("Click an offer to whisper" in key for key in keys)
         assert set(catalog) == keys, (locale, set(catalog) ^ keys)
         for source, phrase in catalog.items():
             context = locale, source, phrase

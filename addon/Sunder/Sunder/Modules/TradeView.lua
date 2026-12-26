@@ -1004,6 +1004,26 @@ local function create(parent)
   return v
 end
 
+local function emptyNotice(self,v)
+  local search=v.query~="" or v.itemID
+  if v.scope=="sell" or v.scope=="buy" then
+    local sell=v.scope=="sell"
+    if search then
+      return sell and "No sellers match this search." or "No buyers match this search.", "No matches."
+    elseif self.shortTradeAge then
+      if sell then return "No sellers in the last 5 minutes.", "No sellers in 5m." end
+      return "No buyers in the last 5 minutes.", "No buyers in 5m."
+    end
+    if sell then return "No recent sellers. Try All.", "No recent sellers." end
+    return "No recent buyers. Try All.", "No recent buyers."
+  end
+  if search or v.scope~="all" then return "No offers match these filters.", "No matches." end
+  local status=self:TradeChannelStatus()
+  if status=="away" then return "You’re outside the Trade channel.", "Not in Trade." end
+  if status=="joined" then return "Waiting for Trade offers.", "Waiting for offers." end
+  return "No recent offers. New posts will appear here when you receive Trade in General.", "No recent Trade offers."
+end
+
 function T:LayoutTradeBoard()
   local parent=self.room.hubContent
   local v=self.tradeView or create(parent)
@@ -1103,28 +1123,20 @@ function T:LayoutTradeBoard()
       end
     end
     used=#order
-  else
-    if total==0 then
-      local status=self:TradeChannelStatus()
-      if v.scope=="sell" or v.scope=="buy" then
-        local sell=v.scope=="sell"
-        if v.query~="" or v.itemID then
-          v.empty:SetText(sell and L("No sellers match this search.") or L("No buyers match this search."))
-        elseif self.shortTradeAge then
-          v.empty:SetText(sell and L("No sellers in the last 5 minutes.") or L("No buyers in the last 5 minutes."))
-        else
-          v.empty:SetText(sell and L("No recent sellers. Try All.") or L("No recent buyers. Try All."))
-        end
-      elseif v.query~="" or v.itemID or v.scope~="all" then v.empty:SetText(L("No offers match these filters."))
-      elseif status=="away" then v.empty:SetText(L("You’re outside the Trade channel."))
-      elseif status=="joined" then v.empty:SetText(L("Waiting for Trade offers."))
-      else v.empty:SetText(L("No recent offers. New posts will appear here when you receive Trade in General.")) end
-    end
   end
   for i=used+1,#v.posts do retire(v.posts[i]) end
   v.empty:SetShown(total==0)
-  font(v.empty,v.size)
-  box(v.empty,v,pad,strip,w-2*pad,h-strip)
+  if total==0 then
+    -- A complete offer can fit where the longer channel hint cannot.
+    -- Measure after wrapping and try the full text again on each resize.
+    local full,short=emptyNotice(self,v)
+    font(v.empty,v.size)
+    box(v.empty,v,pad,strip,w-2*pad,h-strip)
+    v.empty:SetText(L(full))
+    if v.empty:GetStringHeight()+4>h-strip or v.empty.IsTruncated and v.empty:IsTruncated() then
+      v.empty:SetText(L(short))
+    end
+  end
   v.child:SetSize(width,math.max(1,total))
   if v.scroll.UpdateScrollChildRect then v.scroll:UpdateScrollChildRect() end
   offset(v,v.restore or v.scroll:GetVerticalScroll())

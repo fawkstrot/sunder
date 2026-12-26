@@ -10,6 +10,10 @@ The detached test in `18_window_groups.lua` checks the handoff inset and measure
 
 Run `test --focus party_chat chat_spacing097`. Exercise 225 entries across three pages with messages 26 through 125 on the middle page. Resize without resetting the page. At 280 × 170 with supporting text and messages both at 18, verify a pair of 24-unit paging targets with the translated **Older** and **Newer** tooltips. Repeat with the Spanish return label and check the full text on hover and when widening. Confirm the button positions, a complete message line below the date divider, a single short conversation, an empty archive and its first saved group. Keep the live draft and unread count. Check the isolated Practice toolbar’s actual backing as well as the transcript fade.
 
+## Trade guidance
+
+Use `test --focus trade_view trade_room settings094`. With 32 padding, check unknown status at 280 × 160 and again with title 18, message 20 and member 32 at 344 × 172. Leave four units of clearance in the text box. At 288 × 160 check waiting, away, selling in five minutes and a search. On widening confirm General guidance, then type a query and clear it. Confirm the first matching offer and all posts remain reachable.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

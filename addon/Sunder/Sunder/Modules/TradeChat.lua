@@ -215,7 +215,7 @@ Core:RegisterFeature("tradeChat",{name="Trade",order=14,buildOptions=function()
       end},
     open=T:RoomOpenOption(2),
     intro={type="description",order=2.2,hidden=disabled,
-      name="Use /sunder trade to browse the last 15 minutes. Offers appear first. Find conversations under Other. Click a row for that player’s posts or right-click for actions. Star items to watch them on this character."},
+      name="Use /sunder trade to browse the last 15 minutes. Offers come first. Find conversations under Other. Click an offer to whisper, use the arrow to see all posts, or right-click for actions. Star items to watch them on this character."},
     moveToTrade={type="toggle",name="Move Trade messages to the board",order=3,disabled=disabled,
       desc="Turn this off to keep a copy in General.",
       get=function()return profile().moveToTrade end,set=function(_,value)profile().moveToTrade=value end},

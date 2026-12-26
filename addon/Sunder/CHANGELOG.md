@@ -5,6 +5,7 @@
 - Chat tabs respond as you press them, even with hover shading off. A smaller, softer glow keeps unread numbers distinct from the title.
 - **Previous groups** keeps page arrows beside Back to live chat and shows your page on long conversations. An empty archive shows one clear message.
 - Other windows no longer show through the toolbar in Chat practice.
+- Small Trade windows show a shorter message when the full explanation would clip. Settings now explain how to whisper or expand a seller’s posts.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

@@ -23,6 +23,10 @@ In a 348 × 253 raid window with 18-unit messages, the two paging buttons overla
 
 In **Chat practice → Groups**, pause while viewing history. Place another window behind the toolbar. Confirm its labels remain hidden. A normal translucent live conversation should still honor its opacity and fades.
 
+## Trade guidance · 2026-12-26
+
+Compare the unknown-channel board with 32 padding at minimum size and in a 680 × 430 room. The default text previously lost its top and bottom below the filters. With 20-unit messages the third line was cut off. Check the short message, long message on growth, selected time and category, pasted item, empty query result and first matching offer. Verify the Trade settings description against both the offer and arrow actions.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.
