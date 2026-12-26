@@ -107,3 +107,16 @@ The signed-out browser initially showed 404. At 06:57 UTC the file page offered 
 ### 0.10.0-alpha.9 · Tagged only on 2026-12-26
 
 [Tag v0.10.0-alpha.9](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.9) stays at `fc2d8aa`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/51899856508) and [tag check](https://github.com/fawkstrot/sunder/actions/runs/51899856217) failed because the composer test used the wrong filename case for `utils.lua`. A local installation passed on Windows. No release workflow ran for this tag and no file went to CurseForge. Use the next Alpha for these changes.
+
+### 0.10.0-alpha.10 · 2026-12-26
+
+CurseForge accepted [file 10615679](https://www.curseforge.com/wow/addons/sunder-forever/files/10615679) on the **Alpha** channel for WoW Forever **1.60.1**. [Tag v0.10.0-alpha.10](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.10) points to `b69b126`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/51900976788) and [tag check](https://github.com/fawkstrot/sunder/actions/runs/51900976728) passed. The [rehearsal](https://github.com/fawkstrot/sunder/actions/runs/51901073385) skipped upload. The [publication run](https://github.com/fawkstrot/sunder/actions/runs/51901201549) uploaded the clean package once. The GitHub prerelease remains a draft.
+
+Both GitHub archives matched all tagged package files. The draft used the [curated notes](../addon/Sunder/CHANGELOG.md#0100-alpha10-2026-12-26). The release manifest, notes and both archives matched the rehearsal. The upload log confirmed the clean ZIP hash. The Windows install matched both archives after normalizing line endings in 73 files.
+
+| Archive | Files | SHA-256 |
+| --- | ---: | --- |
+| `Sunder-0.10.0-alpha.10.zip` | 297 | `87144a7105bddb8afeca9148775cd7cbcc20112aecbf24da624eace4b002ca3e` |
+| `Sunder-0.10.0-alpha.10-upgrade.zip` | 298 | `ef3d74f58d78ff1126c664196033edf36a9d04361edb26815ccba88e50ab3249` |
+
+The signed-out file page initially returned 404. At 05:20 UTC on December 26, 2026, it showed **Download** and **Install Via App** for `Sunder-0.10.0-alpha.10.zip`, the Alpha channel, Forever 1.60.1 and the release notes. See [project status](CURSEFORGE.md) and [context](CONTEXT.md) for the local installation and remaining checks.

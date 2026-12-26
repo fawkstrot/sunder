@@ -18,6 +18,10 @@ The five custom fields without a native input template are roster search, Guild 
 
 The first-slot tests restrict fallback to a free permanent Combat Log editor. Never take General for this purpose. Keep a parked draft with its room. On a true slot teardown, prevent the old channel or its text from reaching the next occupant. When a different party forms, retire the previous group’s draft through the actual editor, including when combat defers cleanup. Test a first-use paste, duplicate recipients, slot reuse and a public command from native Reply.
 
+## Delivery record
+
+[Alpha 10](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.10) passed the checks below and was installed on Forever. See the [local record](../../CONTEXT.md), [upload receipt](../../RELEASING.md#upload-history) and [CurseForge file](https://www.curseforge.com/wow/addons/sunder-forever/files/10615679). Native chat input and delivery remain live checks.
+
 ## Execution and checks
 
 1. Drive Enter and Blizzard parsing in an isolated Forever suite with synthetic guild, group, whisper and seller identities. Require visible, focused typing in the intended view. Reproduce stale focus on the base before changing the owner.
