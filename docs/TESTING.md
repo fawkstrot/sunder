@@ -1,5 +1,9 @@
 # Testing Sunder
 
+## Expanded Trade posts
+
+Run the Trade search command below with `sunder_platform` added. In `trade_view`, check a 20-unit inset, its 12-unit compact alternative, right edges, a pooled resize, linked item controls, the next seller and the first line at 346 × 206. `15_trade_board.lua` exercises both widths with the real scroll child. Inspect [seller grouping](INTERFACE_REVIEW.md#expanded-trade-posts) in both themes.
+
 ## Trade search field
 
 ```text

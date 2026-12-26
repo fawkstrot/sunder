@@ -746,3 +746,20 @@ Use synthetic regional Trade messages only. Preserve the retained 15 minutes, ei
 | --- | --- | --- | --- | --- | --- |
 | 0 | 1 / 4 | PASS | - | BASELINE | Existing searches, Compare and Clear work. In both themes the empty hint starts six units from the edge of a dark rectangle with no magnifier or hover. One synthetic search also matched a price check below the two offers as intended. Corrected the visual fixture and verified both themes. 19 focused and 49 full roots pass. Reserve icon, caret and hint space before fitting the label. |
 | 1 | 4 / 4 | PASS | PASS | KEPT | A passive magnifier and a low edge brighten on hover and focus. The hint clears the cursor by four units. A compact pasted item finds exactly two offers. Two passes of 19 focused and 49 full roots, 72 named simulator cases and 16 pairs of images. Six smokes without new errors. Independent code and visual approval on 646748c8. Live input pending. |
+
+## 2026-12-26 · Indented Trade posts
+
+Deliver the approved indented layout A on codex/overnight at e7053e1. Score one per complete case. Use the existing synthetic seller with three different posts at 564 and 352 units and a long offer at 346 × 206 with 32 padding, 32 member text and 20 message text. Allow 0.5 unit for anchors. No new rows, settings, numbering, recipients or altered filters.
+
+1. A 20-unit indent separates the seller from each post, connected by a fine bronze line and a branch beside each age. Restore the left edge at the next seller.
+2. Below 390 units of list width, use a 12-unit indent. Maintain the right edge and lay out the message and actions within the reduced width, including after a resize.
+3. Expanding the long offer in the short test window exposes its first full line while keeping the heading usable. No window enlargement.
+4. Expansion keeps the chosen offer first, protects reading order on arrival, and fits the next seller after the last child. Collapsing releases the group.
+5. Preserve Whisper on the exact post, live links, Compare, Back, Hide, watch, search and unrelated drafts. Preserve the bounded pool and stale-click checks.
+
+Repeat the 20 focused roots and 49 full roots, named Forever simulator tests, smokes against the Blizzard baseline, and paired standalone and Ellesmere inspection. Keep only after independent code and visual approval. No live input.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 2 / 5 | PASS | - | BASELINE | All 20 focused and 49 full roots pass. Order and actions work. At both reference widths posts start flush with the next seller. Both 346 × 206 captures show the age and only a sliver of the pitch. Inset the post before measuring and reserve a readable first line on disclosure. |
+| 1 | 5 / 5 | PASS | PASS | KEPT | Measured the post after indenting by 20 or 12. The compact toolbar revealed the first full line at 346 × 206. The normal and narrow three-post views matched the chosen preview in both themes except for a one-pixel adjustment to center each branch on the timestamp. Two 20-focused and 49-full passes and 72 named simulator cases. Six smokes without new diagnostics. Independent code and visual approval on b01a49e3 with 14 image pairs. Native clicks pending. |

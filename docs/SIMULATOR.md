@@ -2,6 +2,10 @@
 
 Use the simulator for repeatable addon startup, Lua-error discovery, screenshots and interactive experiments without controlling WoW. Its UI is an approximation; protected behavior, nameplate visibility, pointer geometry and combat behavior still need the real Forever client.
 
+## Expanded Trade posts
+
+The offer and chatter case in `15_trade_board.lua` checks both post edges, consecutive rows, Whisper, the pitch and the order of two offers through a wide to narrow resize. [Compare actual captures](INTERFACE_REVIEW.md#expanded-trade-posts) at both widths. Check the return from Compare and verify that the bronze line ends before the next seller. Keep the named checks separate from live clicks.
+
 ## Trade search field
 
 The comparison case in `15_trade_board.lua` checks the real field, magnifier clearance, prompt alignment and search focus through resize. It compares exact links, returns to the prior view, clears the search and checks that General's unsent text survives. Use synthetic data. Inspect both themes with the field empty, hovered, focused, populated, cleared and next to Back, Clear and 5m. Direct field edits exercise search callbacks. They do not validate the system clipboard.

@@ -2,6 +2,12 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Expanded Trade posts
+
+At 564 and 352 units, the original posts started close to the following seller’s name. In the selected layout, the purchase and sale sit under one thin guide. The next name moves back to the list edge. The smaller indent leaves room for Whisper and Hide. Check both themes with three posts, multiple item links, an older timestamp and a hover on the second post.
+
+At 346 × 206 with 32-unit member text and padding, only a sliver of the offer appeared below the time. Reserving room for the first line lets the filter menu replace the extra toolbar row. The seller, actions and first line fit. Long posts still scroll. Verify native wrapping and pointer targeting in Forever separately.
+
 ## Trade search field
 
 The original hint began six units inside a nearly black field. It read like a toolbar label. The first magnifier preview exposed a second problem when the insertion point touched the first letter. The revised field uses a 12-unit magnifier, a one-unit rule, a 24-unit text inset and a 28-unit hint inset. The hint disappears as soon as text or an item appears. The icon, field and neighboring filters stay in place when the pointer enters.

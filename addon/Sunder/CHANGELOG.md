@@ -1,5 +1,9 @@
 # Unreleased
 
+## Trade posts
+
+- Expand a seller to see their posts indented beneath one bronze line. The next seller starts back at the left edge. Short windows make more room for the first line of the offer.
+
 ## Trade search
 
 - Look for the magnifier in the search field. The field brightens on hover and uses your theme color while you type. Click anywhere in it to search offers or paste an item link.

@@ -252,6 +252,8 @@ assert(shown and tips[1]:find("Hide recent posts",1,true))
 row.count:GetScript("OnLeave")(row.count)
 assert(v.search:IsVisible() and row:IsVisible() and v.rows[2]:IsVisible() and v.scroll:GetVerticalScroll()==y+2*v.rowHeight)
 assert(select(5,v.rows[2]:GetPoint())<select(5,v.posts[1]:GetPoint()),"seller history overlapped the next result")
+assert(select(4,v.posts[1]:GetPoint())==20 and select(4,v.rows[2]:GetPoint())==0,
+ "the next seller must return to the list edge")
 press(row)
 local priorProfile=Core.db.profile
 Core.db.profile={}
@@ -315,6 +317,18 @@ do
  local profile=Core.db.profile
  local oldPad,oldTitle,oldMember=profile.bodyPadding,profile.windowTitleFontSize,profile.memberListFontSize
  profile.bodyPadding,profile.windowTitleFontSize=32,18
+ -- A tall heading and generous insets used to expose just the timestamp.
+ local oldMessage=profile.messageFontSize
+ profile.messageFontSize,profile.memberListFontSize=20,32
+ resize(346,206)
+ click(row.count)
+ local first=v.posts[1]
+ local bottom=v.scroll:GetVerticalScroll()+v.scroll:GetHeight()
+ assert(v.gap.top+first.pitchTop+v.size+4<=bottom,
+   "expanding Trade cut off the first line of the post")
+ assert(v.gap.top-v.scroll:GetVerticalScroll()>=18 and row.count:IsVisible())
+ click(row.count)
+ profile.messageFontSize=oldMessage
  for _,member in ipairs({13,24,32}) do
   profile.memberListFontSize=member
   resize(280,160)
@@ -445,6 +459,33 @@ assert(tips[2]=="WTS [Amber] 3g each discord.gg/Example",
 row:GetScript("OnLeave")(row)
 click(row.count)
 assert(v.detail==s and v.posts[1].pitch:GetText():find("3g each") and v.posts[2]:IsShown())
+do
+ local function checkPosts(inset)
+  local bottom=v.gap.top
+  for i,post in ipairs(v.order) do
+   local child=v.posts[i]
+   local _,parent,_,x,y=child:GetPoint()
+   assert(child.post==post and child:IsVisible() and parent==v.child)
+   assert(x==inset and x+child:GetWidth()==v.child:GetWidth(),"post must indent without shifting its right edge")
+   assert(-y==bottom and child.pitch:GetWidth()==child:GetWidth()-10,"posts must reflow in sequence")
+   assert(select(4,child.whisper:GetPoint())+child.whisper:GetWidth()<=child:GetWidth())
+   for _,item in ipairs(child.items) do
+    if item:IsVisible() then
+     assert(select(4,item.watch:GetPoint())+item.watch:GetWidth()<=child:GetWidth())
+    end
+   end
+   bottom=bottom+child:GetHeight()
+  end
+  assert(bottom==v.gap.top+v.gap.height)
+ end
+ checkPosts(20)
+ local first=v.posts[1]
+ resize(352,396)
+ checkPosts(12)
+ resize(560,245)
+ checkPosts(20)
+ assert(first==v.posts[1] and first.post==p and v.match==p)
+end
 assert(v.posts[1].items[1].watch:IsVisible(),"missing individual watch action")
 assert(not v.posts[1].meta:GetText():find("posts"))
 assert(not v.posts[1].meta:GetText():find("WTS"),"the ad already says WTS")

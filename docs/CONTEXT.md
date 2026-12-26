@@ -1,6 +1,12 @@
+# Expanded Trade posts — 2026-12-26
+
+The player chose [the indented layout](superpowers/plans/2026-12-26-trade-posts.md) on top of e7053e1. TradeView reserves the indent before measuring each post. The expanded view makes room for the first line before stacking filters. Search, the 30-second arrival cue and the offer pinned in Whispers keep their existing owners.
+
+See [the interface review](INTERFACE_REVIEW.md#expanded-trade-posts), [test map](TESTING.md#expanded-trade-posts) and corresponding hillclimb entry for simulator observations and checks. Use the main checkout’s `.local/forever-build.json` for the verified installed commit, archive hashes and backup after delivery. Native pointer targeting and actual font rendering remain live checks. Local handoff only.
+
 # Trade search — 2026-12-26
 
-The [search field](superpowers/plans/2026-12-26-trade-search.md) builds on the reviewed room replies at `62057ec` and Trade filters at `034fe4b`. TradeView keeps the same input and item matching. A magnifier and quiet underline mark the field, the hint clears the caret and the active accent follows the host. Search and the expanded seller layouts are separate decisions.
+The [search field](superpowers/plans/2026-12-26-trade-search.md) builds on the reviewed room replies at `62057ec` and Trade filters at `034fe4b`. TradeView keeps the same input and item matching. A magnifier and quiet underline mark the field, the hint clears the caret and the active accent follows the host. The expanded seller layout followed separately.
 
 See [the visual review](INTERFACE_REVIEW.md#trade-search-field), [test scope](TESTING.md#trade-search-field) and the matching hillclimb record for automated and simulator results. The main checkout’s `.local/forever-build.json` records the installed commit and backup after verification. Actual pointer targeting, paste and native message delivery still need in-game observation. Local handoff only.
 
@@ -8,7 +14,7 @@ See [the visual review](INTERFACE_REVIEW.md#trade-search-field), [test scope](TE
 
 The [room reply plan](superpowers/plans/2026-12-26-room-composer.md) continues from Trade commit `034fe4b`. The selected conversation or room supplies the default audience. Sunder now omits the prompt only when that destination is clear. A changed audience, a filtered or scrolled-away name and General keep a label. The native input and cursor stay in use. Parking an unsent whisper preserves its address along with the draft. Opening slash entry in General resumes a parked draft if one exists.
 
-The [interface review](INTERFACE_REVIEW.md#room-reply-fields) covers narrow names, top input placement, two visual styles and motion settings. The [test map](TESTING.md#room-reply-fields) covers destination changes, links, scroll, resize and retained drafts. Use the corresponding hillclimb row for verification. The next local handoff includes the clearer Trade search. The player has two visual options for expanded seller posts. See the main checkout’s `.local/forever-build.json` for the verified installed revision, ZIPs and backup after delivery. Live typing, input restrictions and native cursor timing remain unverified. No remote release.
+The [interface review](INTERFACE_REVIEW.md#room-reply-fields) covers narrow names, top input placement, two visual styles and motion settings. The [test map](TESTING.md#room-reply-fields) covers destination changes, links, scroll, resize and retained drafts. Use the corresponding hillclimb row for verification. The same local handoff included the clearer Trade search. See the main checkout’s `.local/forever-build.json` for the verified installed revision, ZIPs and backup after delivery. Live typing, input restrictions and native cursor timing remain unverified. No remote release.
 
 # Trade filters and freshness — 2026-12-26
 

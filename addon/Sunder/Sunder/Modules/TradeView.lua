@@ -628,8 +628,7 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   v.back:SetShown(v.origin~=nil)
   v.short:SetShown(T.shortTradeAge==true)
   v.clear:SetShown(v.itemID~=nil or v.query~="" or v.scope~="all")
-  local bar=math.max(24,wm:WindowTitleSize()+6,v.size+6)
-  v.control=bar
+  local bar=v.control
   local filters=0
   for _,entry in ipairs(scopes) do
     local key=entry[1]
@@ -742,6 +741,10 @@ local function compareHint(b)
 end
 
 local function detailPost(v,i,p,width,y)
+  -- Inset the entire post before measuring. Its right edge stays aligned
+  -- with the board, including when the message wraps or actions stack.
+  local indent=width<390 and 12 or 20
+  width=width-indent
   local r=v.posts[i]
   if not r then
     r=CreateFrame("Button",nil,v.child)
@@ -776,12 +779,16 @@ local function detailPost(v,i,p,width,y)
     r.meta:SetTextColor(.68,.74,.81)
     local line=r:CreateTexture(nil,"BORDER")
     line:SetPoint("BOTTOMLEFT",8,0);line:SetPoint("BOTTOMRIGHT",-5,0)
-    line:SetHeight(1);line:SetColorTexture(.8,.83,.9,.13)
+    line:SetHeight(1);line:SetColorTexture(.95,.74,.53,.24)
     local edge=r:CreateTexture(nil,"BORDER")
-    edge:SetPoint("TOPLEFT");edge:SetPoint("BOTTOMLEFT")
-    edge:SetWidth(1);edge:SetColorTexture(.97,.65,.3,.63)
+    edge:SetPoint("TOPLEFT",r,"TOPLEFT",-6,0)
+    edge:SetPoint("BOTTOMLEFT",r,"BOTTOMLEFT",-6,0)
+    edge:SetWidth(1);edge:SetColorTexture(.9,.65,.34,.64)
+    local tick=r:CreateTexture(nil,"BORDER")
+    tick:SetPoint("LEFT",r.meta,"LEFT",-13,0)
+    tick:SetSize(8,1);tick:SetColorTexture(.9,.65,.34,.68)
     local wash=r:CreateTexture(nil,"BACKGROUND")
-    wash:SetAllPoints();wash:SetColorTexture(.55,.34,.08,.055)
+    wash:SetAllPoints();wash:SetColorTexture(.55,.34,.08,.037)
     wm:BindTextFeedback(r,r.meta)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
     r:GetHighlightTexture():SetVertexColor(1,.77,.41,.07)
@@ -815,7 +822,7 @@ local function detailPost(v,i,p,width,y)
     box(r.hide,r,x,1,hide,v.control)
     x=x-4
   end
-  local top=math.max(v.metaSize+11,v.control+4)
+  local top=v.postHeading
   r.meta:SetText(age(p))
   local stacked=x-w-14<measure(r.meta)
   local extra=r.hide and x-w<8 and v.control+3 or 0
@@ -861,7 +868,7 @@ local function detailPost(v,i,p,width,y)
     end
   end
   for j=used+1,#r.items do retireItem(r.items[j]) end
-  box(r,v.child,0,y,width,bottom+4)
+  box(r,v.child,indent,y,width,bottom+4)
   r:Show()
   return y+bottom+4
 end
@@ -1042,12 +1049,16 @@ function T:LayoutTradeBoard()
   -- Only the exceptional short view borrows from the lower margin. Keep
   -- the full text inset on both sides and the room's actual size intact.
   local inset=math.min(pad,wm:HeaderTitleInset())
-  local firstLine=v.detail and math.max(minimum,v.metaSize+v.size+15) or minimum
+  v.control=math.max(24,wm:WindowTitleSize()+6,v.size+6)
+  -- Opening a seller needs room for the name, actions and first line of
+  -- the offer. Compact the filters before clipping the selected heading.
+  v.postHeading=math.max(v.metaSize+11,v.control+4)
+  local opening=minimum+(v.detail and v.postHeading+v.size+4 or 0)
   local upper=math.max(0,pad-3)
   local lower=math.max(0,pad-5)
-  local strip=toolbar(v,inset,w,board:HiddenCount(),h+upper+lower-firstLine)
+  local strip=toolbar(v,inset,w,board:HiddenCount(),h+upper+lower-opening)
   box(v.rule,v,inset,strip-3,w-2*inset,1)
-  local needed=strip+firstLine
+  local needed=strip+opening
   if h<needed then
     local above=math.min(upper,needed-h)
     local below=math.min(lower,needed-h-above)
@@ -1061,7 +1072,8 @@ function T:LayoutTradeBoard()
   local step=slots>0 and math.min(minimum+8,math.floor(available/slots)) or minimum
   -- A tall font can leave a strip larger than the usual rounding error.
   -- Clip the list to whole rows, but let expanded posts use every line.
-  if slots>0 and (not v.detail or available-slots*step<=12) then available=slots*step end
+  local fitted=slots*step
+  if slots>0 and (not v.detail or fitted>=opening and available-fitted<=12) then available=fitted end
   if v.restore and step~=v.rowHeight then v.restore=v.restore/v.rowHeight*step end
   v.rowHeight,v.rowInset=step,math.floor((step-minimum)/2)
   box(v.scroll,v,pad,strip,w-pad,available)
