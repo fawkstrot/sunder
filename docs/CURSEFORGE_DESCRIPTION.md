@@ -1,6 +1,6 @@
 # Sunder
 
-> **Listing draft for 0.10.0-alpha.8.** Remove this note before updating the listing.
+> **Listing draft for 0.10.0-alpha.9.** Remove this note before updating the listing.
 
 Sunder brings Whispers, Guild, Party/Raid and Trade together with searchable history and tools for WoW Forever 1.60.1.
 
@@ -8,11 +8,13 @@ Sunder includes the Ace3 libraries it uses. Install Sunder on its own. Ellesmere
 
 ## Sunder Chat
 
+Select a conversation or Guild’s **Chat** tab and press Enter to type. Outside combat, type `/g`, `/party` or `/raid` followed by a space to switch to that room. A confirmed `/w` recipient opens in Whispers. `/say`, `/yell` and numbered channels use General with the destination visible.
+
 Drag the title to move a window or the corner to resize it. Use **Match size** to copy another window’s dimensions or keep them in sync. Drag the divider beside a list of names to make more room for long names. Double-click the divider to reset it.
 
 Drag a tab onto a floating header to read rooms together. You can combine Guild with Party, keep Whispers beside Trade or include Combat Log. Drag a tab into open space to separate it. The minus returns all the tabs to General.
 
-Choose **Minimize to General** to keep a room beside General. Use the three-dot menu to find tabs that don’t fit or **Pop out room** to float the selected room. Click the bubbles in main chat for the next unread room or right-click for the room list.
+Choose **Minimize to General** to keep a room beside General. Use the three-dot menu to find tabs that don’t fit or **Pop out room** to float the selected room. The bubbles count unread messages in hidden rooms. General’s own count follows its name. Click the bubbles for the next unread room or right-click for the room list.
 
 Unread tab names and counts pulse gold together until you catch up. For a steady glow, open `/sunder opacity` and set **Motion** to **Reduced** or **Off**. While reading older messages, choose **First new** to resume where new messages start or **Jump to latest** to catch up immediately.
 
@@ -26,13 +28,15 @@ Use **All**, **Unread** and **Favorites** in one Whispers window. Pin conversati
 
 ## Guild and Party/Raid rooms
 
-Explore classes and locations in Guild **Overview**. Filter **Members** by level, zone or favorites. Open **Activity** for roster changes since your last visit and offers from guildmates. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
+In Guild **Overview**, switch between classes, levels and ranks. Choose a bar and a location to see who matches both. Switch **Locations** to **Favorites** to reach online guildmates you’ve starred. Filter **Members** by level, zone or favorites. Open **Activity** for roster changes since your last visit and offers from guildmates. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
 
 Party Chat opens automatically by default and follows your group into raids. Raid Chat labels subgroup messages **[Party]**. Sending with `/party` still reaches only your subgroup. Choose **Show previous groups** in the room menu to browse saved conversations on this character.
 
 ## Trade
 
-Open `/sunder trade` to compare offers from the last 15 minutes. The Trade tab counts new offers and changed terms while you read another room. Repeated posts stay in one row per player. Click an offer to open the seller’s Whispers conversation. Only you see the terms pinned above the chat. Click the post count to see more listings in Trade. Star a linked item to watch it on this character. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
+Open `/sunder trade` to compare offers from the last 15 minutes. Search by name or paste an item link. **Selling** and **Buying** show each player’s latest matching post. **New** stays visible for 30 seconds. Reposts stay in place. Click the post count to expand that player’s listings, or star a linked item to watch it on this character.
+
+Outside combat, click an offer to start typing a private reply in Whispers. Only you see the terms pinned above the messages. The shop icon hides or restores the pin. The Trade tab counts new offers and changed terms while you read another room. To keep posts in General while Trade is open, turn off **Move Trade messages to the board** under **Chat → Trade**.
 
 ## Item protection
 

@@ -73,11 +73,12 @@ test("A rendered web link opens the copy box with its full address and leaves th
             assert(link, "Missing link in rendered message")
             -- Simulate region-relative bounds for a link in a rendered line.
             row:GetScript("OnHyperlinkEnter")(row, payload, link, row.text, 5, 1, 40, 14)
-            assertTrue(row.linkLine:IsVisible() and row.linkLine:GetWidth() == 40)
+            assertTrue(row.linkHighlight:IsVisible() and row.linkHighlight:GetWidth() == 40)
+            assertTrue(row.linkHighlight:GetHeight() > 1 and row.linkHighlight:GetDrawLayer() == "BORDER")
             assertFalse(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
             assertEquals("Unsent link draft", input:GetText())
             row:GetScript("OnHyperlinkLeave")(row, payload)
-            assertFalse(row.linkLine:IsShown())
+            assertFalse(row.linkHighlight:IsShown())
             row:GetScript("OnHyperlinkClick")(row, payload, link, "LeftButton")
             local box = copy.webBox.editbox
             assertTrue(box:IsVisible() and box:HasFocus())

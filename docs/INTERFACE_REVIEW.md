@@ -2,6 +2,21 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Native editor and input review · 2026-12-26
+
+Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.
+
+| Task | Earlier issue | Check in each style |
+| --- | --- | --- |
+| Enter in docked and floating Guild | The first slot could fall through to Say or show no field. | The room stays selected, the green draft sits under the conversation, and the MOTD and roster stay clear. Check a later slot as well. |
+| Change channels | An explicit channel could leave the previous room in front. | Check Party at 390 units, Raid and Say. Reserve the Party label inside Raid. Compare explicit and implicit destinations. |
+| Start a whisper | Trade could select the seller with no active field. A second cursor mark crossed the text. | Verify the pinned terms, an empty field and a typed reply. Compare a confirmed name and a narrow conversation. Use the native caret only. |
+| Follow links | A lower-edge line struck through an offset URL. | Inspect the background on one line and in a larger three-line message. Compare Guild’s announcement and a Trade link. Click and tooltip behavior must stay intact. |
+| Locate a field | Trade search blended into the background. An early focused search was too bright. | Match the roster tint on the directory, Trade and message search and the practice reply. Keep the Trade magnifier and focus feedback. |
+| Read version history | Players need the new commands and controls. | Check the first block and version number in both styles. |
+
+The simulator supplies synthetic link bounds and draws its own focus rectangle. Verify native pointer bounds, actual fonts and cursor blinking in Forever. No simulated text is sent.
+
 ## General unread counts
 
 With Whispers selected at 506 units, both the standalone and Ellesmere headers previously showed **42 99+ General**. The same captures now show **42 General 99+**. The title separates the two gold glows. The bubbles end at the start of the title and three units separate the title from its count. Combat Log, Whispers and the overflow button keep their places.
@@ -29,7 +44,7 @@ Compare idle, hover, focus and text entry at the same width in standalone and El
 | Manual whisper in Guild | Narrowing the field to 260 units could leave the cursor outside its right edge. | The name uses up to half the padded line and the native cursor stays inside. |
 | Editor at the top | The field could cover filters, the MOTD or group details. | The room strip remains above the input. The pinned offer and transcript begin below it. |
 
-Compare the normal gold accent with Reduced and Off. A capture can confirm its position and color. Use the lifecycle checks for settling and cancellation. A simulator frame cannot establish native blinking or live recipient delivery. The validation record identifies the reviewed build and any outstanding live observations.
+Check a single native caret at the start, middle and end of the field. Compare a short direct reply with an explicit destination. A hovered link must keep the letters clear. A simulator frame cannot establish native blinking or live recipient delivery. The validation record identifies the reviewed build and any outstanding live observations.
 
 ## Trade filters and freshness
 
@@ -99,7 +114,7 @@ The December 25 pass compared the Forever Alpha 8 interface with the working bui
 | Change a font | Hovering **Hide text options** used to cover **Member size** with the same heading. Both the dropdown value and arrow remain visible. **Check bars** still explains its action. | Compare expanded and collapsed sections. Hover a clipped name and a disabled action to check the full guidance. |
 | Pick a person | The selected conversation has a narrow accent alongside its name. Unread counts remain distinct. On Guild member cards the name leads, the pressed action stays legible, and an unavailable Invite stays dim. | Change the member font, recycle a row, then open a public note, Overview and Activity. Return to the same spot. |
 | Read history | Names crossed into the next date in a 680 × 243 previous-groups view. The revised preview ends in an ellipsis within one row. Search and context keep separate controls. | Hover for names, hold a click, scroll and release. Verify copy, context and Back with an unchanged target. |
-| Follow a link | The underline follows the URL in General and Guild information and the linked item on the seller page. The copy hint can be turned off independently. Replacing the line clears both. | Enter and leave several links, change width and compare an unrelated tooltip. Check bounds against a real transcript line. |
+| Follow a link | A soft background follows the URL in General and Guild information and the linked item in Trade. Letters remain clear. The copy hint can be turned off independently. Replacing the line clears both. | Enter and leave several links, change width and compare an unrelated tooltip. Check bounds against a real transcript line. |
 | Switch Combat Log filters | Selecting a filter and showing the floating bar again had restored native offsets. The accent now follows the active filter. Captions stay in place at title sizes 12 and 18 through button and menu selection and fade-in. At 280 units the bar now keeps “My actions” intact and ends the longer label with an ellipsis. After selecting the second filter its caption and selection rule remain visible on the three-dot menu. A temporary unit filter drops the old caption. Reset restores it. | Compare docked and floating. Narrow until a caption shortens, hover it for the full name, then widen again. |
 | Inspect a Trade post | Compare keeps its emphasis after the row is laid out again. Seller links and the watch action remain distinct. The offer and seller move together while the controls stay put. The pulse settles within three seconds. The New label and gold edge clear at 30 seconds in all three motion modes. | Check a burst, steady cues with Reduced and Off, repeat posts, seller details and a filtered empty list. |
 | Review purchases | The explanation used to cut off the third result. The same viewport now shows six complete summaries. Back to results restores the lower item. A very dark theme accent no longer hides the selected summary. | Compare blank, first scan, detail, Recheck and return near the bottom. Inspect the Trade ledger separately. |

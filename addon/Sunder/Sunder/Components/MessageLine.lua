@@ -305,10 +305,10 @@ function MessageLineMixin:Init()
     Core:Dispatch(HyperlinkClick({link, text, button, self.sourceFrame}))
   end)
 
-  self:SetScript("OnHyperlinkEnter", function (_, link, text, region, left, bottom, width)
+  self:SetScript("OnHyperlinkEnter", function (_, link, text, region, left, bottom, width, height)
     retireLink(self)
     if not self.sunderSecretText and isAccessible(link) and isAccessible(text) then
-      Core:Dispatch(HyperlinkEnter({link, text, self, region, left, bottom, width}))
+      Core:Dispatch(HyperlinkEnter({link, text, self, region, left, bottom, width, height}))
     end
   end)
   self:SetScript("OnHyperlinkLeave", retireLink)

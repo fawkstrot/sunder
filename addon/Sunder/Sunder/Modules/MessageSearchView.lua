@@ -441,9 +441,7 @@ local function createView()
 
   local field = CreateFrame("Frame", nil, root)
   view.field = field
-  local fill = field:CreateTexture(nil, "BACKGROUND")
-  fill:SetAllPoints()
-  fill:SetColorTexture(.45, .50, .6, .10)
+  WM:StyleInputFill(field)
   local rule = field:CreateTexture(nil, "BORDER")
   rule:SetPoint("BOTTOMLEFT")
   rule:SetPoint("BOTTOMRIGHT")
@@ -468,6 +466,7 @@ local function createView()
   view.placeholder:SetWordWrap(false)
   local function updateFocus()
     local r, g, b = theme():InterfaceAccent()
+    WM:StyleInputFill(field,input:HasFocus())
     rule:SetColorTexture(r, g, b, input:HasFocus() and .8 or .22)
   end
   input:SetScript("OnEditFocusGained", updateFocus)

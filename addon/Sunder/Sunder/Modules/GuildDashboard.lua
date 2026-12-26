@@ -86,7 +86,7 @@ function G:EnsureGuildDashboard()
   p.sortButtons={};p.dashboardRows={};p.scopes={}
   p.search=CreateFrame("EditBox",nil,p);p.search:SetAutoFocus(false);p.search:SetFontObject("SunderChatDockFont")
   p.search:SetTextInsets(4,4,0,0)
-  p.search.fill=p.search:CreateTexture(nil,"BACKGROUND");p.search.fill:SetAllPoints();p.search.fill:SetColorTexture(.36,.4,.44,.12)
+  wm():StyleInputFill(p.search)
   p.search.rule=p.search:CreateTexture(nil,"BORDER")
   p.search.rule:SetPoint("BOTTOMLEFT");p.search.rule:SetPoint("BOTTOMRIGHT")
   p.search.rule:SetHeight(1);p.search.rule:SetColorTexture(.68,.72,.78,.3)

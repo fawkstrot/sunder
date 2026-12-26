@@ -19,11 +19,12 @@ Run before the full suite. `trade_view` covers the magnifier, label fit, hover, 
 ## Room reply fields
 
 ```text
-python tools/sunder.py test --focus chat_input editors_bounds favorites095 archive chat_spacing097 global_appearance fonts guild_chat party_chat trade_actions trade_view trade_room chat_window_opacity
+python tools/sunder.py test --focus chat_input editors_bounds favorites095 archive chat_spacing097 global_appearance fonts guild_chat guild_return party_chat trade_actions trade_room chat_window_opacity sunder_platform settings094 trade_view message_search entry_points
 ```
 
-- `chat_input` covers private, group and manual audiences through activation, parking, reconfiguration and slash entry. Keep a focused field intact. Distinguish an intentional parked Say draft from an empty editor's stale channel.
-- `chat_spacing097` runs `composer_cases.py` and `caret_cases.py`. Cover real owner versus borrowed editor, exact recipients, protected values, both layouts, hidden names, compact labels, cursor bounds, focus loss and motion. Check top-aligned names, centered names and horizontal tabs at both scroll edges. Repeated navigation with the same audience should leave insets alone.
+- `chat_input` covers private, group and manual audiences through activation, parking, reconfiguration and slash entry. Keep a focused field intact. Distinguish an intentional parked Say draft from an empty editor's stale channel. `channel_command_cases.py` drives resolved commands with no sends. Include a cleared source on first open, a busy spare editor, native Reply, a replaced conversation, duplicate aliases, a changed numbered channel and combat during release. `party_chat` repeats new-group draft cleanup with a borrowed editor.
+- `chat_spacing097` runs `composer_cases.py` and `caret_cases.py`. Cover real owner versus borrowed editor, exact recipients, protected values, both layouts, hidden names, compact labels, focus loss and removal of the second cursor. Check actual insertion and mid-string editing in the simulator. Check top-aligned names, centered names and horizontal tabs at both scroll edges. Repeated navigation with the same audience should leave insets alone.
+- `14_guild_information.lua` runs the actual parser and Enter binding body. Run with Guild first and again in the combined suite. Include a first-use paste, a bare command, a subgroup inside Raid, confirmed and incomplete names, autocomplete, Say, Yell and numbered channels.
 - `19_trade_whispers.lua` exercises the active field, draft, pinned terms, recipient changes, filters and top editor with the native simulator. Check chat, targeting and blinking in Forever separately.
 
 ## Trade replies and window opacity

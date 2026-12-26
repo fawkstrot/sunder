@@ -4,29 +4,27 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[Download 0.10.0-alpha.8 on CurseForge](https://www.curseforge.com/wow/addons/sunder-forever/files/10594672)** · [Release notes](addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25) · [Upload history](docs/RELEASING.md#upload-history)
+**[Sunder on CurseForge](https://www.curseforge.com/wow/addons/sunder-forever)** · [Alpha 9 release notes](addon/Sunder/CHANGELOG.md#0100-alpha9-2026-12-26) · [Upload history](docs/RELEASING.md#upload-history)
 
-Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted and its default Files view hides Alpha builds. Other clients still require testing.
+Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted. In **Files**, enable **Show alpha files** to see prereleases. Other clients still require testing.
 
-The [Unreleased notes](addon/Sunder/CHANGELOG.md#unreleased) cover the new Guild Overview, Trade replies, window dimming, chat feedback, settings and auction navigation.
+## What’s new in Alpha 9
 
-## [What’s new in Alpha 8](addon/Sunder/CHANGELOG.md#0100-alpha8-2026-12-25)
+**Type where you’re reading.** Select **Chat** in Guild and press Enter. From another room, type `/g`, `/party` or `/raid` followed by a space to [switch the conversation and start typing](docs/WINDOW_MANAGEMENT.md#room-reply-fields). A confirmed `/w` recipient opens in Whispers. In Raid, `/party` still addresses only your subgroup.
 
-**Trade counts offers while you read another room.** A new offer and a price change count separately. Reposts, chatter and your own ads stay quiet. Open `/sunder trade` to move accepted posts out of General, including regional Trade when WoW confirms the channel. Close Trade to see new posts in General again.
+**Reply to an offer in Whispers.** Click an offer outside combat to start a private reply with the listing pinned above your messages. You can keep typing a draft for that seller. Click the post count to compare their other offers. **Selling** and **Buying** each show that player’s latest matching post. The **New** label stays for 30 seconds.
 
-**Tabs keep their order and fit more closely.** The number beside the three vertical dots counts hidden tabs, even if there’s only one. Open the menu for each tab’s unread count. Party and Trade show their icons on the first layout.
-
-**Guild Chat restores recent messages after loading screens.** The guild name is easier to spot. Hover over a class bar, location or member action to see what you can click. For older conversations, open `/sunder history`.
+**Share a window.** Drag a tab onto another floating header. For example, Guild and Whispers can share one window while Trade stays beside General. The rightmost minus moves the whole group back to General. **Pop out room** brings back just one room.
 
 ## Chat essentials
 
-Unread tab names and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. Choose **First new** to resume at the first new message still available or **Jump to latest** to go straight to the bottom.
+The number beside General’s bubbles counts unread messages in hidden rooms. General’s own count follows its name. The number beside the three dots counts hidden tabs. Open that menu to see each tab’s unread count. Unread titles and counts pulse gold until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. Choose **First new** to resume at the first new message still available or **Jump to latest** to go straight to the bottom.
 
 In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
 
 In [Guild Chat](docs/GUILD_CHAT.md), open **Overview** to see who's online by class, level or rank. Choose a location and a bar to meet those players. Switch **Locations** to **Favorites** to whisper a starred guildmate. **Members** filters by level, zone and favorites. **Activity** shows online favorites, offers from guildmates and changes since your last visit. **Chat** counts waiting messages. On an offline member’s card, **Notify when online** sets a one-time alert for this session.
 
-Open [Trade](docs/TRADE.md) with `/sunder trade`. New offers appear at the top, repeats stay in place and chatter sits below offers. **Other** shows conversations and unrecognized posts. Click an offer to open the seller’s Whispers conversation with the terms pinned above it. Only you see the pin. Click the post count to read more listings in Trade or right-click the offer for player actions. Star a linked item to watch it on this character. The board keeps 15 minutes of activity. Choose **Last 5 minutes** from its menu for a shorter list.
+Open [Trade](docs/TRADE.md) with `/sunder trade`. New offers appear at the top, repeats stay in place and chatter sits below offers. **Other** shows conversations and unrecognized posts. Right-click an offer for player actions. Star a linked item to watch it on this character. The board keeps 15 minutes of activity. Choose **Last 5 minutes** from its menu for a shorter list.
 
 ## Get started
 
@@ -67,9 +65,9 @@ python -m venv .venv
 .venv/Scripts/python.exe tools/sunder.py test --list
 .venv/Scripts/python.exe tools/sunder.py test --focus entry_points settings094
 .venv/Scripts/python.exe tools/sunder.py test
+.venv/Scripts/python.exe tools/sunder.py package
 .venv/Scripts/python.exe tools/sunder.py deploy --dry-run
 .venv/Scripts/python.exe tools/sunder.py deploy
-.venv/Scripts/python.exe tools/sunder.py package
 ```
 
 Use focused tests during development. The full suite runs up to four workers by default. A dry run checks the source and target. A real deploy repeats full validation, compares the installable files with the initial snapshot, backs up both addon folders under `.local/backups/` and verifies installed hashes. SavedVariables stay untouched. Use `rollback` to restore the last folder backup.

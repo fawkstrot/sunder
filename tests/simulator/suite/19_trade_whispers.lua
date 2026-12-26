@@ -1,6 +1,15 @@
 local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
 local trade, w, ui = core:GetModule("TradeChat"), core:GetModule("Whispers"), core:GetModule("UIManager")
 
+local function checkPrompt(frame, text)
+    local box = ui:GetChatWindow(frame).editBox
+    assert(ui.inputFrame == frame and box:HasFocus() and box:IsVisible()
+        and ChatFrameUtil.GetActiveWindow() == box, "Trade selected the seller without activating the typing field")
+    assertEquals("WHISPER", box:GetChatType())
+    assertEquals(frame.chatTarget, box:GetTellTarget())
+    assertEquals(text, box:GetText())
+end
+
 local function checkStrip(window, terms)
     local strip = assert(window.tradeStrip, "Missing pinned Trade offer for "..terms)
     local renderer = window.slidingMessageFrame
@@ -66,7 +75,7 @@ async_test("Trade row keeps the native draft and reading position through pin, r
         assertEquals(draft, window.editBox:GetText())
         trade:CloseRoom()
         assert(not trade.tradeView:IsVisible(), "Trade stayed open before Back")
-        assertTrue(ui:OpenMessageInput(sender))
+        checkPrompt(sender, draft)
         for _, size in ipairs({{640, 340}, {400, 225}, {400, 225, "ABOVE"}}) do
             core.db.profile.editBoxAnchor = size[3] and {position="ABOVE",yOfs=2} or savedAnchor
             w.hub:SetSize(size[1], size[2])
@@ -178,7 +187,8 @@ async_test("Trade row keeps the native draft and reading position through pin, r
             local strip = checkStrip(window, post.raw)
             assert(strip:GetTop() <= root:GetTop() + 1 and strip:GetBottom() >= root:GetBottom() - 1,
                 "Pinned trade outside the native shell")
-            assert(box:GetText() == draft and not box:HasFocus(), "Native selection changed the draft")
+            checkPrompt(sender, draft)
+            ui:ParkWindowEditor(window)
         end
         for _,edge in ipairs({"TOP", "BOTTOM"}) do
             detached.dock:SetDetachedMinimized(true,edge,true)
@@ -262,6 +272,15 @@ async_test("Trade opens a new recipient on the chosen older terms, offers a filt
         local window=ui:GetChatWindow(frame)
         local strip=checkStrip(window,post.raw)
         assert(w.hubEmpty:IsVisible() and w.hubEmpty:GetText():find(name,1,true),"Prompt does not identify new recipient")
+        checkPrompt(frame, "")
+        local input=window.editBox
+        input:Insert("Unsent test")
+        assertEquals("Unsent test",input:GetText())
+        input:SetText("")
+        ChatFrameUtil.DeactivateChat(input)
+        SunderOpenChatInput(false)
+        checkPrompt(frame, "")
+        ChatFrameUtil.DeactivateChat(input)
         assert(ui:ClaimMessageInput(ChatFrame1))
         w:RefreshConversationEmptyState()
         assert(ui.inputFrame==ChatFrame1 and not w.hubEmpty:GetText():find("Enter",1,true),
@@ -325,6 +344,22 @@ async_test("Trade opens a new recipient on the chosen older terms, offers a filt
             and not w.hubEmpty:GetText():find("Enter",1,true), "Unclaimed input advertised the seller as an Enter target")
         view.search:ClearFocus()
         checkStrip(window,selectedTerms)
+        -- When the board steps aside, it releases its own search field.
+        -- The reply must become actionable without a second selection.
+        local wm=core.Components.WindowManager
+        wm:SetTabMinimized(w,true)
+        wm:SetTabMinimized(trade.room,true)
+        assert(wm:SelectRoomTab(trade.room))
+        view.search:SetFocus()
+        assert(view.search:HasFocus() and view.rows[1]:IsVisible())
+        view.rows[1]:Click()
+        assert(wm.activeRoomTab==w and not view.search:IsVisible() and not view.search:HasFocus())
+        checkPrompt(frame, "")
+        ChatFrameUtil.DeactivateChat(input)
+        SunderOpenChatInput(false)
+        checkPrompt(frame, "")
+        ChatFrameUtil.DeactivateChat(input)
+        wm:SetTabMinimized(w,false,true)
         FCF_Close(frame)
         assert(not trade:TradeOfferFor(frame) and not renderer.transcriptHeader and not window.tradeStrip)
     end

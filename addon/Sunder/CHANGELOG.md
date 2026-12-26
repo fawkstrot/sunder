@@ -1,65 +1,39 @@
 # Unreleased
 
-## General unread counts
+# 0.10.0-alpha.9 (2026-12-26)
 
-- General’s own unread count now follows its name. The number beside the bubbles still counts updates in hidden rooms.
+For WoW Forever 1.60.1.
 
-## Trade posts
+## Type in the room you choose
 
-- Expand a seller to see their posts indented beneath one bronze line. The next seller starts back at the left edge. Short windows make more room for the first line of the offer.
+- Select **Chat** in Guild and press Enter to type. Fixed a case where Guild or Party opened without a usable typing field.
+- Type `/g`, `/party` or `/raid` followed by a space to bring the matching chat forward with the cursor ready. In a raid, `/party` still reaches only your subgroup. Look for the Party label before you send.
+- `/w` opens Whispers once WoW confirms the recipient. `/say`, `/yell` and numbered channels such as `/2` open in General with the destination visible.
+- Replies start at the left edge of the field when the room already identifies the audience. The name returns if the recipient scrolls out of view. Switching tabs preserves the address on an unsent whisper.
+- Typing uses WoW’s own cursor without a second mark over the text. The top typing field stays clear of filters, announcements and pinned offers.
+- Hover over a link in chat, a Guild announcement or a Trade post to see a subtle highlight behind the text when WoW supplies its position. Chat searches now share a lighter field background.
 
-## Trade search
+## Reply to Trade offers
 
-- Look for the magnifier in the search field. The field brightens on hover and uses your theme color while you type. Click anywhere in it to search offers or paste an item link.
+- Outside combat, click an offer to open a private reply in Whispers. The seller’s terms stay pinned above your messages, visible only to you. Type your own reply or continue your draft. Nothing sends automatically.
+- Use the shop icon to hide or restore the offer. Choose **Trade** to return to your place on the board. Click the arrow or post count beside a name to see that player’s other posts indented below it. Choose **Whisper** on an older post to pin those terms.
+- **Selling** and **Buying** recognize more ads, including `[Selling]`, `WTBx5` and “Anyone selling cloth?” Each filter finds the player’s latest matching post. Click the magnifier to search or paste an item link.
+- **New** and the gold edge stay for 30 seconds. The pulse settles within three seconds. Reposts keep the original deadline.
+- With **Move Trade messages to the board** on, an open board also collects verified Trade (Services), Trade (Local) and regional posts. Unverified lines stay in General. A pending Trade tab can now finish opening after combat even if you selected another tab during login.
 
-## Room replies
+## Arrange chat windows
 
-- Start typing directly in Whispers, Guild, Party and Raid. General and changes of audience still show where your message will go. A whisper name returns when the list no longer shows the recipient.
-- A small gold accent follows the typing cursor. Reduced motion keeps it steady. Off leaves the native cursor on its own.
-- Moving between tabs preserves the address on an unsent whisper. A parked General draft takes priority over a fresh slash command.
-- The top input position keeps filters, announcements and pinned offers clear.
+- Drag a tab to another floating header and release at the gold line. Guild and Whispers can share a window with Combat Log or another secondary chat tab. Drag a tab out to separate it. Each character remembers the layout for each profile.
+- The rightmost minus returns the whole group to General in order. **Pop out room** brings back just the selected room. Use the arrows to collapse up or down. A single title has no selection line.
+- The bubbles move with General and count unread messages in hidden rooms. General’s own count follows its name. Tab counts have a soft gold glow. Floating whisper alerts show a gold edge and a total above the stack when space allows.
+- Idle opacity defaults to 85%. Your saved choices stay in effect. Chat fades between idle, active and combat opacity. A gold highlight spreads across the header as chat wakes. Reduced motion keeps alerts steady and shortens fades. Off makes changes immediate.
 
-## Trade filters and new offers
+## Guild Overview and other controls
 
-- **Selling** and **Buying** recognize more ads, including `[Selling]`, `WTBx5`, decorated actions and “Anyone selling?” Each side finds the player’s latest matching offer. Empty results identify a limiting search or the five-minute view.
-- **New** and the gold edge stay for 30 seconds. The short pulse settles after three seconds. Switching filters or scrolling back preserves the remaining time. Identical reposts stay quiet.
-- Compact Trade lists keep the last visible offer clear of the bottom border at larger text sizes.
-
-## Trade replies and chat visibility
-
-- Click an offer to open the seller in Whispers. The exact terms stay above the conversation, visible only to you. Collapse the line to the shop icon, or use **Trade** to return to your place on the board. Your draft stays untouched.
-- The arrow beside a name opens that seller’s recent posts in place. **3 posts** means three different listings or messages. Choose **Whisper** on an older listing to pin those terms.
-- Idle opacity now defaults to 85%. Your saved choices stay in effect. Chat fades smoothly when you hover, type, enter combat or return to idle. A gold highlight spreads along the header as chat wakes. Reduced motion shortens the fades and skips the highlight. Off makes changes immediate.
-
-## Floating chat windows and Trade
-
-- Drag tabs or titles together to share a floating window with other rooms, Combat Log or secondary chat tabs. The gold line shows where a tab will land. Each character remembers the layout for each profile.
-- Drag a tab out to separate it. The minus returns the entire set to General in order. Popping a room out again restores that room alone.
-- Floating whisper previews have a glowing gold edge and a count above the stack when space allows. Unread digits on tabs have a soft gold highlight. Reduced motion and Off keep the accents steady.
-- Selecting another room during combat at login no longer cancels a pending Trade restore.
-- The rightmost minus puts a floating room beside General. The arrows to its left collapse up or down. Detached chat windows have both directions too. Use the window menu to close eligible rooms.
-- The bubbles move with General when tabs are reordered. A single title has no selection line.
-- Trade now includes Trade (Services) and verified Trade (Local) channels and recognizes more regional channel labels, linked professions and enchants. With **Move Trade messages to the board** on, accepted posts stay out of General while the board is open, including as a tab.
-
-## Guild Overview
-
-- Switch between **Classes**, **Levels** and **Ranks**. Choose a location to compare online headcounts there. Click a bar and a location in either order to see matching members.
-- Switch **Locations** to **Favorites** to see who’s online without leaving the chart. Click a name for the member card or the speech bubble to start a whisper.
-- The guild name and roster totals stay above the charts while you scroll. In smaller windows, the charts stack when they no longer fit side by side.
-
-## Chat and controls
-
-- A small accent marks the selected conversation. Hovering or pressing an action keeps the text in place. Hover over a previous group for the roster or a search result for its source. Scrolling to a different record cancels a held click.
-- Point to a link in chat, a Guild announcement or a Trade post to see the target underlined when WoW supplies its bounds. Turning off hover tooltips keeps the underline. Clicking a web address still opens the copy box.
-- Combat Log filters follow **Title bar font** and **Title size**. A thin line marks the active filter. Hover over a shortened caption for its full name. Narrow windows keep the selected filter visible beside the menu dots.
-- Guild member cards emphasize the name. Trade keeps **Compare** highlighted under the pointer, and steady arrival markers no longer run an animation every frame.
-
-## Settings and tools
-
-- Home and the minimap show the shortcuts you can use. Disabled actions on Home explain how to enable them. Settings buttons and section headings keep helpful tooltips and skip repeated titles. Whitelist marks the suggested name and explains how to confirm it.
-- Auction results show more items at once. Click a row for details and use **Back to results** to return to the same item. A refresh that changes the target cancels a held click.
-- Nameplates show which defaults apply. Nameplate and Stun Meters sliders have more room. Narrow stun previews keep the timer legible.
-- Fishing and Item Protection make missing requirements easier to spot. The lure timer clears the default chat header on short screens. Fishing also cleans up safely when settings have already unloaded.
+- Switch the chart between **Classes**, **Levels** and **Ranks**. Choose a location to compare online headcounts there. Select a bar and location in either order to see matching members.
+- Switch **Locations** to **Favorites** to see who’s online beside the chart. Click a name for the member card or the speech bubble to whisper. Smaller windows stack the charts.
+- Hover hints explain unavailable Home shortcuts and show the source of search results. Combat Log filters follow your title font and size.
+- Auction results fit more items. **Back to results** returns to the same item. Nameplate settings show which defaults apply. Narrow Stun Meters previews keep timers legible. Fishing and Item Protection call out missing requirements, and Whitelist highlights the suggested name before you confirm it.
 
 # 0.10.0-alpha.8 (2026-12-25)
 

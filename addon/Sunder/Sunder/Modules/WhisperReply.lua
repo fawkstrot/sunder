@@ -79,6 +79,33 @@ function W:ReplyWindow(box)
     end
   end
 end
+-- Forever may reuse the voice receiver for a normal room. Only lend
+-- the permanent Combat Log editor. General must always be able to open
+-- a slash command, even when a room has a parked draft.
+function W:RoomEditorCandidate()
+  local ui=Core:GetModule("UIManager")
+  local source=ui:GetChatWindow(_G.ChatFrame2)
+  local box=source and source.editBox
+  if not box or box.disableActivate or box:HasFocus() or box.setText==1 or InCombatLockdown()
+    or ui:GetLayoutEditBox(source)~=box then return end
+  local text,kind,sticky=box:GetText(),box:GetChatType(),box:GetStickyType()
+  if accessible(text) and text=="" and accessible(kind) and accessible(sticky) then
+    return box,source,kind,sticky
+  end
+end
+
+function W:BorrowRoomEditor(target)
+  local box,source,kind,sticky=self:RoomEditorCandidate()
+  if not box or box==target.editBox or target.replyEditBox then return end
+  self.replyEditors=self.replyEditors or {}
+  self.replyEditors[box]={target=target,source=source,generation=1,room=true,kind=kind,sticky=sticky}
+  target.replyEditBox=box
+  local ui=Core:GetModule("UIManager")
+  ui:RefreshChatFrameLayout(source.chatFrame)
+  ui:RefreshChatFrameLayout(target.chatFrame)
+  return box
+end
+
 function W:ReleaseReplyEditor(box,immediate)
   local route=self.replyEditors and self.replyEditors[box]
   if not route then return end
@@ -86,6 +113,19 @@ function W:ReleaseReplyEditor(box,immediate)
   local generation=route.generation
   local function release()
     if self.replyEditors[box]~=route or route.generation~=generation or not immediate and box:HasFocus() then return end
+    if route.room then
+      -- Parking a room in IM mode restores its draft after focus loss.
+      -- Leave a parked draft attached to the same room until resumed.
+      local text=box:GetText()
+      if not accessible(text) or box:HasFocus() or text~="" and not route.closed then return end
+      if InCombatLockdown() then
+        Core.Components.WindowManager:DeferNativeDraft(box,release)
+        return
+      end
+      if route.closed and text~="" then box:SetText("") end
+      if route.sticky then box:SetStickyType(route.sticky) end
+      if route.kind then box:SetChatType(route.kind) end
+    end
     self.replyEditors[box]=nil
     if route.target.replyEditBox==box then route.target.replyEditBox=nil end
     local ui=Core:GetModule("UIManager")
@@ -98,10 +138,10 @@ function W:ReleaseReplyEditor(box,immediate)
   if immediate then release() else C_Timer.After(delay+.05,release) end
 end
 function W:RouteReplyEditor(box)
-  if not box or not box:HasFocus() then return end
+  if not box or not box:HasFocus() or box.sunderChatRequest then return end
   local target,frame=self:ReplyWindow(box)
   local old=self.replyEditors and self.replyEditors[box]
-  if old and old.target==target then old.generation=(old.generation or 0)+1;return end
+  if old and (old.target==target or old.room) then old.generation=(old.generation or 0)+1;return end
   if old then self:ReleaseReplyEditor(box,true) end
   if not target or target.editBox==box then return end
   local host=self:IsGrouped(frame) and self:HubFor(frame)
@@ -143,7 +183,7 @@ end
 local apply=W.ApplySettings
 function W:ApplySettings(...)
   if not self:Settings().enabled then
-    local boxes={};for box in pairs(self.replyEditors or {}) do boxes[#boxes+1]=box end
+    local boxes={};for box,loan in pairs(self.replyEditors or {}) do if not loan.room then boxes[#boxes+1]=box end end
     for _,box in ipairs(boxes) do self:ReleaseReplyEditor(box,true) end
   end
   return apply(self,...)
@@ -151,7 +191,16 @@ end
 local closed=W.OnWindowClosed
 function W:OnWindowClosed(frame)
   local boxes={}
-  for box,route in pairs(self.replyEditors or {}) do if route.target.chatFrame==frame or route.source.chatFrame==frame then boxes[#boxes+1]=box end end
+  for box,route in pairs(self.replyEditors or {}) do
+    -- Only a real FCF_Close retires the room. Minimizing or switching
+    -- tabs keeps the draft in place.
+    if route.room and route.target.chatFrame==frame then
+      Core:GetModule("UIManager"):ParkWindowEditor(route.target)
+      route.closed=true
+      route.target.replyEditBox=nil
+    end
+    if route.target.chatFrame==frame or route.source.chatFrame==frame then boxes[#boxes+1]=box end
+  end
   for _,box in ipairs(boxes) do self:ReleaseReplyEditor(box,true) end
   return closed(self,frame)
 end

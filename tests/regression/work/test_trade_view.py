@@ -144,6 +144,8 @@ do
  local width=field:GetWidth()
  local function event(name)field:GetScript(name)(field)end
  local idle,fill,icon=field.underline.rgba[4],field.fill.rgba[4],field.icon.tint[1]
+ assert(field.fill.rgba[1]==1 and field.fill.rgba[2]==1 and field.fill.rgba[3]==1
+   and fill>=.04 and fill<.15,"Trade must use the shared light input background")
  event("OnEnter")
  local hover=field.underline.rgba[4]
  assert(idle>0 and hover>idle and field.icon.tint[1]>icon and field.fill.rgba[4]>fill and not field:HasFocus())
@@ -547,13 +549,13 @@ do
  enter(r,"item:21","[Amber]",r.pitch,15,3,42,14)
  assert(not r.hotLink)
  enter(r,"item:19","[Amber]",r.pitch,15,3,42,14)
- assert(r.linkLine:IsShown() and r.linkLine:GetWidth()==42)
+ assert(r.linkHighlight:IsShown() and r.linkHighlight:GetWidth()==42 and r.linkHighlight:GetHeight()>1)
  local width,size=r.pitch:GetWidth(),Core.db.profile.messageFontSize
  T:LayoutTradeBoard()
- assert(r.linkLine:IsShown(),"regular refresh lost link feedback")
+ assert(r.linkHighlight:IsShown(),"regular refresh lost link feedback")
  Core.db.profile.messageFontSize=size+2
  T:LayoutTradeBoard()
- assert(r.pitch:GetWidth()==width and not r.linkLine:IsShown(),"fixed-width font resize kept stale link bounds")
+ assert(r.pitch:GetWidth()==width and not r.linkHighlight:IsShown(),"fixed-width font resize kept stale link bounds")
  Core.db.profile.messageFontSize=size
  T:LayoutTradeBoard()
  local fonts=Core:GetModule("Fonts")
@@ -564,14 +566,14 @@ do
  end
  enter(r,"item:19","[Amber]",r.pitch,15,3,42,14)
  T:LayoutTradeBoard()
- assert(r.pitch:GetWidth()==width and not r.linkLine:IsShown(),"typeface change kept stale link bounds")
+ assert(r.pitch:GetWidth()==width and not r.linkHighlight:IsShown(),"typeface change kept stale link bounds")
  fonts.ApplyLabel=apply
  T:LayoutTradeBoard()
  enter(r,"sunderweb:discord.gg/Example","discord.gg/Example",r.pitch,67,3,75,14)
  leave(r,"item:19")
- assert(r.linkLine:IsShown() and r.linkLine:GetWidth()==75)
+ assert(r.linkHighlight:IsShown() and r.linkHighlight:GetWidth()==75)
  leave(r,"sunderweb:discord.gg/Example")
- assert(not r.linkLine:IsShown() and not opened and not copied)
+ assert(not r.linkHighlight:IsShown() and not opened and not copied)
  Core.db.profile.mouseOverTooltips=preference
 end
 local activate=r:GetScript("OnHyperlinkClick")
@@ -972,11 +974,11 @@ press(second)
 second:GetScript("OnMouseDown")(second,"RightButton")
 second:GetScript("OnEnter")(second)
 second:GetScript("OnHyperlinkEnter")(second,"item:19","[Amber]",second.pitch,15,3,42,14)
-assert(second.linkLine:IsShown())
+assert(second.linkHighlight:IsShown())
 table.remove(ss.posts,2)
 T:LayoutTradeBoard()
 assert(second.post.items[1].id==21)
-assert(not second.linkLine:IsShown() and not second.hotLink,"link feedback followed the recycled offer")
+assert(not second.linkHighlight:IsShown() and not second.hotLink,"link feedback followed the recycled offer")
 function T:TradePlayerMenu() error("held right click opened a recycled post") end
 second:GetScript("OnClick")(second,"RightButton")
 T.TradePlayerMenu=priorMenu

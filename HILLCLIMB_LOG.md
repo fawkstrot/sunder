@@ -780,3 +780,26 @@ Require two passes of 12 focused and 49 full roots, named Forever cases, baselin
 | --- | --- | --- | --- | --- | --- |
 | 0 | 2 / 5 | PASS | - | BASELINE | 12 focused and 49 full roots pass. Both themes show 42 then 99+ before General, and 99+ remains on the left even alone. Reordering moves both together. Hidden-only and existing click behavior work. Reuse the space already reserved inside General. |
 | 1 | 5 / 5 | PASS | PASS | KEPT | Placing General’s number inside the right edge separates 42 and 99+ without changing tab width. The new harness and simulator checks failed on the old order. The revised order passed 12 focused and 49 full roots twice, plus 72 named cases. Both themes show the three-unit title gap. Six smoke scenarios added no errors. 32 image comparisons plus 120 counter changes per theme. Independent code and visual approval on 7cb3f8b4. Native input pending. |
+
+## 2026-12-26 · Room editors and Alpha 9
+
+Start from cfb891b on codex/overnight. One point per complete behavior below. Exercise the real binding body and parser on synthetic Forever data. Compare a clean first room and later slots, ordinary and compact layouts, standalone and Ellesmere. Require no actual sends, no new client errors and no change to unrelated drafts. Require two passing focused and full test rounds, named simulator cases, fresh smoke comparisons, both visual reviews and independent code review. Release from the reviewed combined master only.
+
+1. Enter in explicitly selected Guild Chat works docked and floating, even when its receiver occupies the voice slot.
+2. Party and Raid have usable input for either startup order without enabling a disabled Blizzard box.
+3. A native guild command switches to the writable Chat view with focus.
+4. Party and Raid commands select the corresponding room, preserving a clearly labeled subgroup audience inside Raid.
+5. A resolved character whisper opens its exact conversation. Never guess from partial names.
+6. Say, Yell and valid numbered channels return to General with their destinations visible.
+7. Explicit Trade contact opens an empty or safely resumable seller prompt, retains context and supports a second Enter.
+8. Preserve native send ownership, draft protections, recipient checks, unrelated focus and passive behavior.
+9. Curate the combined Alpha, synchronize both manifests, player guidance, news, context and checks, and validate the release inputs.
+10. Keep one native cursor and clear the text of extra cursor artwork, including compact Whispers. Added with the live screenshot before the first trial.
+11. Hovered links stay readable without a stroke across the letters in chat, Guild and Trade, including wrapped messages. Added after the follow-up report during implementation.
+12. Consistent, visible field backgrounds across Sunder’s chat searches and practice input, retaining the player’s own message editor choices. Added with the input-field follow-up.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 12 | PASS | - | BASELINE | 15 focused and 49 full roots pass, including existing draft protections. A separate clean Guild scenario fails Enter in slot 3 and all three room commands. With Party first, Guild receives slot 4 and Enter succeeds there. No explicit slash handoff or Trade activation exists. Both manifests still report Alpha 8. The live reports place the cursor decoration and hover rule through text. The base uses a foreground stroke for both. Trade uses a dark fill that blends into the panel, unlike the roster. |
+| 1 | 11 / 12 | PASS | REJECT | REVERTED | Tests, both simulator orders, six smoke scenarios and independent visual checks passed. Release review found a stale underline claim later in the Alpha notes, contradicting the hover fix. Restored only the 50 owned non-log paths. Next, correct the versioned source and check the entire extracted text for retired behavior before freezing. No install or upload. |
+| 2 | 12 / 12 | PASS | PASS | KEPT | Removed the contradictory line and checked the entire versioned changelog in the GitHub and CurseForge outputs and both ZIPs. That check failed on trial 1 and now passes. Only the changelog and log differ from trial 1. Two more 18/18 focused and 49/49 full passes. Identical runtime and fixtures to the 84-case combined and 22-case Guild-first runs, six smoke checks without added errors, and 21 visually inspected pairs. Fresh whole-change and release reviews passed. Both visual approvals cover the identical runtime. Live keyboard, native pointer and sending checks remain. |

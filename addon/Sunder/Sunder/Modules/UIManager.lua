@@ -69,7 +69,7 @@ end
 
 -- IM deactivation clears the draft and can reset a manual /w to the room.
 -- Restore only a cleared field. Never put text into another editor.
-local function saveDraft(input)
+function UIManager:PreserveEditorDraft(input)
   local text=input:GetText()
   if not readable(text) or not text or text=="" then return end
   local kind=inputValue(input,"GetChatType","chatType")
@@ -113,7 +113,7 @@ local function parkEditor(input)
     input.sunderParkedChannel=readable(kind) and kind or nil
   end
   if active then
-    local restore=saveDraft(input)
+    local restore=UIManager:PreserveEditorDraft(input)
     util.DeactivateChat(input)
     if restore then restore() end
   elseif focused then
@@ -216,7 +216,7 @@ end
 function UIManager:PreserveNativeDraft(frame)
   local current,editor=nativeInputGuard(self,frame)
   if not current then return end
-  local restore=saveDraft(editor)
+  local restore=self:PreserveEditorDraft(editor)
   local wm=Core.Components.WindowManager
   local function finish()
     if not current() then return end
@@ -325,11 +325,23 @@ function UIManager:ApplyMessageInputDestination(frame,input,phase)
   return true
 end
 
+function UIManager:NeedsRoomEditor(frame)
+  return frame and frame==_G.ChatFrame3 and Core.Components.WindowManager:GetChatRoom(frame)
+    and (_G.IsVoiceTranscription and IsVoiceTranscription(frame) or frame.editBox and frame.editBox.disableActivate)
+end
+
 function UIManager:ClaimMessageInput(frame)
   local window=self:GetChatWindow(frame)
   local input=window and self:GetLayoutEditBox(window)
-  if not input or input.disableActivate or not self:CanSelectMessageInput()
+  if not input or not self:CanSelectMessageInput()
     or (InCombatLockdown() and input:IsProtected()) then return false end
+  if self:NeedsRoomEditor(frame) then
+    if not self:IsMessageInputAvailable(frame) then return false end
+    -- An explicit click selects the next Enter. Lease only on activation.
+    self.inputFrame=frame
+    return true
+  end
+  if input.disableActivate then return false end
   local applied,policy=self:ApplyMessageInputDestination(frame,input,"claim")
   if not applied then
     if frame.chatType=="BN_WHISPER" then self.inputFrame=frame end
@@ -341,7 +353,7 @@ function UIManager:ClaimMessageInput(frame)
     local util=_G.ChatFrameUtil
     local setLast=util and util.SetLastActiveWindow or _G.ChatEdit_SetLastActiveWindow
     if setLast then
-      local restore=saveDraft(input)
+      local restore=self:PreserveEditorDraft(input)
       setLast(input)
       if restore then restore() end
       if self:GetLayoutEditBox(window)==input then self:ApplyMessageInputDestination(frame,input,"claim") end
@@ -352,7 +364,7 @@ end
 
 function UIManager:IsMessageInputAvailable(frame)
   local window=self:GetChatWindow(frame)
-  if not window or not window.editBox or window.editBox.disableActivate then return false end
+  if not window or not window.editBox or window.editBox.disableActivate and not self:NeedsRoomEditor(frame) then return false end
   if frame==_G.ChatFrame1 then return true end
   local room=Core.Components.WindowManager:GetChatRoom(frame)
   if room then
@@ -372,25 +384,32 @@ end
 function UIManager:OpenMessageInput(frame,command)
   local window=self:GetChatWindow(frame)
   local input=window and window.editBox
-  if not input or input.disableActivate or (InCombatLockdown() and input:IsProtected()) then return false end
+  local voice=self:NeedsRoomEditor(frame)
+  if not input or input.disableActivate and not voice or (InCombatLockdown() and input:IsProtected()) then return false end
   -- ActivateChat deactivates the previous editor, which clears IM drafts.
   local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
   if focus and focus~=self:GetLayoutEditBox(window) then return false end
   local whispers=Core:GetModule("Whispers",true)
+  if voice then
+    if not self:IsMessageInputAvailable(frame) or not whispers or InCombatLockdown() then return false end
+    input=window.replyEditBox or whispers:BorrowRoomEditor(window)
+    if not input or input.disableActivate then return false end
+  end
   if not self:GetLayoutEditBox(window) then
     -- A just-sent General reply can be waiting for the focus-loss fade.
     -- Release only the idle, empty loan before reclaiming slash entry.
     local text=input:GetText()
-    if frame~=_G.ChatFrame1 or input:HasFocus() or not readable(text) or text~="" then return false end
+    if input:HasFocus() or not readable(text) or text~="" then return false end
     whispers:ReleaseReplyEditor(input,true)
-    if input.ResetChatTypeToSticky then input:ResetChatTypeToSticky() end
+    if self:GetLayoutEditBox(window)~=input then return false end
+    if frame==_G.ChatFrame1 and input.ResetChatTypeToSticky then input:ResetChatTypeToSticky() end
   end
   local wm=Core.Components.WindowManager
   if frame==_G.ChatFrame1 and wm.activeRoomTab then
     wm:LeaveRoomTab()
     if wm.activeRoomTab then return false end
   end
-  if window.replyEditBox then
+  if window.replyEditBox and not voice then
     if window.replyEditBox:HasFocus() then return true end
     whispers:ReleaseReplyEditor(window.replyEditBox,true)
   end
@@ -412,7 +431,7 @@ function UIManager:OpenMessageInput(frame,command)
     open(command and "/" or nil,frame)
     return true
   end
-  _G.SELECTED_CHAT_FRAME=frame
+  _G.SELECTED_CHAT_FRAME=voice and input.sunderChatFrame or frame
   activate(input)
   if policy~="preserve" and self:GetLayoutEditBox(window)==input then
     self:ApplyMessageInputDestination(frame,input,"activated")

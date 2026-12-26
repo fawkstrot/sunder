@@ -1,3 +1,15 @@
+# Room input and Alpha 9 · 2026-12-26
+
+[Plan and native references](superpowers/plans/2026-12-26-room-routing.md) · [Player controls](WINDOW_MANAGEMENT.md#room-reply-fields) · [Simulator procedure](SIMULATOR.md) · [Validation log](../HILLCLIMB_LOG.md)
+
+This candidate builds on combined local master `cfb891b`. It includes all eleven changes since `20fe077`, covering interface feedback, Guild charts and favorites, Trade routing and search, grouped tabs and collapse controls, visibility, whisper alerts, pinned offers, expanded posts, draft presentation and the two General counts. The current [changelog](../addon/Sunder/CHANGELOG.md) and both manifests identify 0.10.0-alpha.9 for Forever 1.60.1.
+
+A fresh Guild room can acquire the third receiver even though Forever disables its voice editor. The earlier test had already allocated that slot. Enter now chooses an eligible idle native editor for this case without changing the voice flag or taking General. Room commands use Blizzard’s confirmed chat type, preserve an explicit Party subgroup in Raid and return public channels to General. An addressed whisper requires a confirmed recipient. Selecting a Trade offer focuses the verified seller when safe. See [development notes](DEVELOPMENT.md#first-use-and-command-routing).
+
+A second cursor mark and link underlines could cross the letters. Use only the native caret and a soft background on the actual link bounds. The five custom chat fields share the same light fill as the roster. User-configured live editor colors remain independent.
+
+Automated development checks passed 18 focused roots, 84 combined Forever simulator cases and 22 Guild-first cases with synthetic data. See the hillclimb entry for repeated release checks and independent review. Live keyboard behavior, native protected actions, server delivery and real link hit rectangles remain in-game checks. No live chat, account data or SavedVariables enter the tests. Local deployment and publication are recorded separately after verification.
+
 # General unread counts — 2026-12-26
 
 The [approved arrangement](superpowers/plans/2026-12-26-general-unread.md) builds on `25be30d`. In docked General, the label separates the bubbles’ hidden-room total from General’s own count. `ChatTab.lua` reuses the reserved width. `RoomAccess.lua` retains the bubbles action and overflow total. See [the window guide](WINDOW_MANAGEMENT.md#minimize-to-general), [checks](TESTING.md#general-unread-counts) and [visual review](INTERFACE_REVIEW.md#general-unread-counts).

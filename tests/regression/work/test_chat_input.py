@@ -5,6 +5,8 @@ from xml.etree import ElementTree
 
 from lupa.lua51 import LuaRuntime
 
+from work.channel_command_cases import check_channel_commands
+
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute("""
 ui = {}
@@ -657,9 +659,9 @@ local function newRow()
 end
 local row, other = newRow(), newRow()
 local function allowBounds(target)
-  function target:CreateTexture()
+  function target:CreateTexture(_,layer)
     return {
-      SetColorTexture=function()end,ClearAllPoints=function()end,
+      layer=layer,SetColorTexture=function(self,r,g,b,a)self.opacity=a end,ClearAllPoints=function()end,
       SetPoint=function(self,_,owner,_,x,y)self.owner,self.x,self.y=owner,x,y end,
       SetSize=function(self,w,h)self.width,self.height=w,h end,
       Show=function(self)self.visible=true end,Hide=function(self)self.visible=false end,
@@ -667,6 +669,7 @@ local function allowBounds(target)
   end
   function target.text:GetFont()return "Default.ttf",self.size or 13,"" end
   function target.text:GetWidth()return self.width or 220 end
+  function target.text:GetHeight()return self.height or 48 end
 end
 allowBounds(row)
 allowBounds(other)
@@ -712,16 +715,30 @@ row:OnHyperlinkEnter("item:4","test")
 assert(not GameTooltip.visible)
 do
   row:OnHyperlinkEnter("player:A","[A]",row.text,9,2,30,14)
-  local mark=assert(row.linkLine,"player link lacked hover with tooltips disabled")
-  assert(mark.visible and mark.owner==row.text and mark.width==30 and mark.height==1 and mark.x==9 and mark.y==2)
+  local mark=assert(row.linkHighlight,"player link lacked hover with tooltips disabled")
+  assert(mark.visible and mark.owner==row.text and mark.width==30 and mark.height==14 and mark.x==9 and mark.y==2)
+  assert(mark.layer=="BORDER" and mark.opacity>0 and mark.opacity<.25,"hover ink must stay behind text")
+  row:OnHyperlinkEnter("player:A","[A]",row.text,9,-30,30,14)
+  assert(mark.visible and mark.height==14 and mark.y==18,"wrapped link offset from top")
+  row:OnHyperlinkEnter("player:A","[A]",row.text,9,41,30,14)
+  assert(mark.visible and mark.height==14 and mark.y==34,"hover escaped the label")
+  for _,y in ipairs({secret,0/0,math.huge,-49,50}) do
+    row:OnHyperlinkEnter("player:A","[A]",row.text,9,y,30,14)
+    assert(not mark.visible,"invalid bounds retained the old highlight")
+  end
+  for _,h in ipairs({secret,0/0,math.huge,0,1}) do
+    row:OnHyperlinkEnter("player:A","[A]",row.text,9,2,30,h)
+    assert(not mark.visible,"invalid height produced a stroke")
+  end
+  row:OnHyperlinkEnter("player:A","[A]",row.text,9,2,30,14)
   other:OnHyperlinkEnter("spell:4","[Spell]",other.text,26,1,38,14)
-  assert(not mark.visible and other.linkLine.visible,"hover belongs only to the last link")
+  assert(not mark.visible and other.linkHighlight.visible,"hover belongs only to the last link")
   row:OnHyperlinkLeave("player:A")
-  assert(other.linkLine.visible)
+  assert(other.linkHighlight.visible)
   other:OnHide()
-  assert(not other.linkLine.visible)
+  assert(not other.linkHighlight.visible)
   row:OnHyperlinkEnter("item:4","[Item]",row.text,205,0,48,14)
-  assert(mark.visible and mark.width==15 and not GameTooltip.visible,"underline crossed the visible line")
+  assert(mark.visible and mark.width==15 and not GameTooltip.visible,"highlight crossed the visible line")
   row:OnHyperlinkEnter("item:5","[Item]",row.text,10,0,48,14)
   row:OnHyperlinkLeave("item:4")
   assert(mark.visible and mark.width==48 and mark.x==10)
@@ -734,7 +751,7 @@ do
   row:OnHyperlinkEnter("sunderweb:"..first,markup(second),row.text,4,0,48,14)
   assert(not mark.visible,"decorated mismatched URL")
   row:OnHyperlinkEnter("sunderweb:"..second,markup(second),row.text,4,0,48,14)
-  assert(mark.visible and row.linkLine==mark)
+  assert(mark.visible and row.linkHighlight==mark)
   hints:RefreshLinkHint(row)
   assert(mark.visible)
   row.text.size=18
@@ -774,3 +791,4 @@ assert(copy.webFrame==window and window.visible and focused.selected==second)
 for _,link in ipairs({"player:A","item:5","url:x"}) do click(link,"test"); assert(nativeLink==link) end
 """)
 print("Web address presentation, protected markup, copy selection and native dispatch passed.")
+check_channel_commands()

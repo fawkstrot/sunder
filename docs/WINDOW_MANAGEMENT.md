@@ -2,17 +2,27 @@
 
 ## Room reply fields
 
-Select a conversation or a room and press Enter. The input starts at the usual text inset in the selected whisper, Guild, Party, Raid or instance chat. The name reappears if you filter the selected person out or scroll past them. General, a new whisper to someone else and a subgroup message in Raid retain their destination. Narrow fields can show just the character name, shortened if necessary.
+Select a conversation, Guild’s **Chat** tab or the live group transcript. Press Enter to start typing with WoW’s cursor. Whispers, Guild, Party, Raid and instance chat leave out the destination when the room makes it clear. A whisper name returns if you filter it out or scroll past it. Narrow fields can shorten the name. The top input position sits below the room controls and above the transcript or pinned offer.
 
-A small gold mark beneath the native cursor brightens on movement and settles in 0.2 seconds. Reduced motion uses a steady mark. Off removes it. This also applies to the native reply field beside a pinned Trade offer. Trade itself is a board. Choose an offer to reply privately in Whispers.
+Press **/** to start a command in General. If General already holds a draft, Sunder resumes it first. You can also type a channel command in an open field. Outside combat, add a space after the command to switch to the matching room.
 
-The slash binding opens General. If that field already holds a draft, Sunder resumes it so the slash cannot overwrite your text. The top input position sits below room controls and above the transcript or pinned offer.
+| Command | Where you type |
+| --- | --- |
+| `/g` or `/guild` | **Chat** in the enabled Guild room, including from Overview or Members. |
+| `/party` or `/p` | Your group's live room. In Raid the Party label means only your subgroup will receive the message. |
+| `/raid` | Raid Chat for the whole raid. |
+| `/w` and a full character name | Whispers once WoW resolves the recipient. A partial name stays in the field. |
+| `/say`, `/yell` or a joined channel such as `/2` | General with the destination visible. |
+
+A window switch can stop if the room is unavailable, another field takes focus or an existing draft would be overwritten. Combat blocks automatic switching. Check the active destination before sending. WoW handles sending. Sunder never resends a message.
+
+[Trade](TRADE.md#reply-to-an-offer) has a search field. Click an offer outside combat to type a private reply in Whispers. The pin stays separate from the text you send.
 
 ## Selection and hover
 
 A short vertical accent identifies the selected person. Unread rows keep their count and lighter tint. Hover and press change the emphasis without resizing the target. Moving off a control or hiding the window clears its pressed state and dismisses its tooltip.
 
-Chat, Guild announcements and Trade details underline a hovered link when the client provides the position inside the text. The underline stays available with hover tooltips off. Web links select the address for copying. WoW links keep their native actions.
+In chat, Guild announcements and Trade details, a soft highlight sits behind the link when WoW provides its position. It works with hover tooltips off. Web links select the address for copying. WoW links keep their native actions.
 
 ## Resize a people list
 
@@ -114,7 +124,7 @@ Open **Chat → Appearance → Frames and colors** and choose a **Frame style**.
 
 Aged bronze adds clipped corners, a dark rim and a shallow highlight across General, Combat Log, detached chat, Whispers and its groups, Guild, Party, and message search. One masked background runs behind the body and translucent title art so the lower shadow blends into the window. Warm title glyphs sit directly on the bronze band. Pressed, selected, and disabled feedback use the shared action policy. Body colors, opacity, transcript fades, content padding, window locks, and resize and collapse behavior are preserved.
 
-The selected tab follows the divider along the bottom of the title bar. A soft highlight fades upward from the line and stays still. Whispers, Guild, Party/Raid and the Appearance preview share the same treatment. It follows your accent color. The All, Unread and Favorites filters have a separate divider.
+When a window has more than one tab, a line along the title divider marks the selection. A soft highlight fades upward from the line and stays still. Whispers, Guild, Party/Raid and the Appearance preview share the same treatment. It follows your accent color. The All, Unread and Favorites filters have a separate divider.
 
 Chat windows use one fixed 28-unit title bar with the title, glyphs and controls on the same vertical centerline. Bronze uses the center of the Blizzard quest header artwork when available. Every frame style, including saved custom colors, draws the same lower edge. Choose a [title font and size](TYPOGRAPHY.md#titles-and-member-lists) in **Chat → Appearance → Typography**. Titles stay within 8–18 UI units to fit the fixed row. The title bar has no separate geometry controls, color pickers, icon overrides or presets. Narrow room headers fold commands into the menu before raising the window minimum.
 
@@ -122,7 +132,7 @@ Chat windows use one fixed 28-unit title bar with the title, glyphs and controls
 
 Drag a lone title or unused title-bar space to move an unlocked window. In a [shared window](#share-a-floating-window) a tab moves independently while the blank strip moves the whole group. Drag General's title to move the main window. Other docked tabs retain their reorder and detach behavior. Click the room icon or the unread count to open the conversation picker in Whispers, acknowledge messages in a roster room or restore a collapsed room. With icons turned off and no unread messages, click the Whispers title to open the picker.
 
-Click a chat tab, conversation, or transcript to select its editor for the next Enter. Live Whispers restore their exact recipient and Guild and Party restore their own channel. Enter opens General when there is no available selection. The slash shortcut opens General for commands and keeps any previous room selection for the next Enter. Existing key assignments are honored for both actions.
+Clicking a chat tab, conversation or transcript chooses the next Enter destination without activating the field. Enter uses General when there is no available selection. The slash shortcut starts in General. A [resolved channel command](#room-reply-fields) can then select another destination. Restoring windows or receiving messages leaves Enter alone. Existing key assignments are honored for both actions.
 
 Only the visible chat presentation handles transcript clicks. Sunder retires the stock full-window click target on native frames it replaces, so a parked chat window cannot block world mouse input.
 

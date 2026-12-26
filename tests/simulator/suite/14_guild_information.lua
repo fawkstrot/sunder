@@ -2,7 +2,7 @@ local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
 local address = "discord.gg/Party"
 local announcement = "Sign up at " .. address .. "\nMeet at the bridge.\nBring your key."
 
-local function withGuild(check, restore)
+local function withGuild(check, restore, open)
     local g, copy = core:GetModule("GuildChat"), core:GetModule("ChatCopy")
     local trade = core:GetModule("TradeChat")
     local realm, regional, joined, board = GetRealmName, RegionalUniqueNamesEnabled, IsInGuild, trade.tradeBoard
@@ -51,7 +51,9 @@ local function withGuild(check, restore)
         core.db.char.guildRoomHistory, core.db.char.guildVisit = nil, nil
         g.guildVisit, g.guildReminders = nil, nil
         size.set(nil, 16)
-        if restore then
+        if open then
+            open()
+        elseif restore then
             -- Seed the native cache, without priming Guild via its Open action.
             local frame = assert(FCF_OpenNewWindow("Guild Chat", true))
             assertTrue(frame:GetID() >= 3)
@@ -204,9 +206,10 @@ test("Guild caps the announcement at Chat size and More opens the full copyable 
         local link, payload = markup:match("(|H(sunderweb:.-)|h.-|h)")
         assertEquals("sunderweb:" .. address, payload)
         row:GetScript("OnHyperlinkEnter")(row, payload, link, row.guildWebLabel, 0, 2, 60, 16)
-        assertTrue(row.linkLine:IsVisible())
+        assertTrue(row.linkHighlight:IsVisible())
+        assertTrue(row.linkHighlight:GetHeight() > 1 and row.linkHighlight:GetDrawLayer() == "BORDER")
         row:GetScript("OnHyperlinkLeave")(row)
-        assertFalse(row.linkLine:IsShown())
+        assertFalse(row.linkHighlight:IsShown())
         row:GetScript("OnHyperlinkClick")(row, payload, link, "LeftButton")
         local box = copy.webBox.editbox
         assertTrue(box:IsVisible() and box:HasFocus())
@@ -516,3 +519,206 @@ test("Guild minimizes to a live tab and stays open under General during membersh
         assert(room.hub:IsVisible() and not room.tabMinimized and g.frame == frame)
     end)
 end)
+
+-- Drive the actual Enter binding body and Blizzard parser. Simulator Insert
+-- changes text without dispatching OnSpacePressed. Never submit a message.
+-- Run the client parser and flush only next-frame work. A new private
+-- conversation needs an additional turn for native placement.
+local function typeChannel(box, text, autocomplete, submit)
+    local after, queue = C_Timer.After, {}
+    C_Timer.After = function(delay, run)
+        if delay == 0 then queue[#queue + 1] = run else after(delay, run) end
+    end
+    local ok, err = pcall(function()
+        box:Insert(text)
+        if autocomplete then
+            box.command = "/w"
+            assert(box:customAutoCompleteFunction(text, {name=autocomplete}, autocomplete))
+        elseif submit then
+            box:ParseText(1)
+            box:ClearChat()
+        else
+            box:GetScript("OnSpacePressed")(box)
+        end
+        for tick=1,3 do
+            local due = queue
+            queue = {}
+            for _, run in ipairs(due) do run() end
+        end
+    end)
+    C_Timer.After = after
+    assert(ok, err)
+end
+
+local function checkRoomEditor(g, command, mode)
+    local ui = core:GetModule("UIManager")
+    local party = core:GetModule("PartyChat")
+    local owner = (command == "party" or command == "raid") and party or g
+    local kind = command and command~="g" and command:upper() or "GUILD"
+    local roomKind = mode=="subgroup" and "RAID" or kind
+    local selected, last, claimed = SELECTED_CHAT_FRAME, ChatFrameUtil.GetLastActiveWindow(), ui.inputFrame
+    local source = ChatFrame1EditBox
+    local text, channel, sticky = source:GetText(), source:GetChatType(), source:GetStickyType()
+    local raid, grouped, count, name, guid = IsInRaid, IsInGroup, GetNumGroupMembers, GetUnitName, UnitGUID
+    local prior, channelName = party.frame, GetChannelName
+    local getResults, recipient = C_AutoComplete.GetAutoCompleteResults, "Robin Ash"
+    local regional=RegionalUniqueNamesEnabled
+    local temp
+    local ok, err = pcall(function()
+        if owner == party then
+            IsInRaid = function() return roomKind == "RAID" end
+            IsInGroup = function(category) return category ~= LE_PARTY_CATEGORY_INSTANCE end
+            GetNumGroupMembers = function() return 2 end
+            GetUnitName = function(unit, ...)
+                if unit == "raid1" then return name("player", ...) end
+                if unit == "party1" or unit == "raid2" then return "Maple Stone" end
+                return name(unit, ...)
+            end
+            UnitGUID = function(unit)
+                if unit == "raid1" then return guid("player") end
+                if unit == "party1" or unit == "raid2" then return "Player-1-00001923" end
+                return guid(unit)
+            end
+            party:RefreshRoster()
+            party:Open(false)
+            assert(party:CanSend() and party.channel == roomKind, "Group fixture unavailable")
+        end
+        local host = assert(owner.room)
+        if not host.tabMinimized then host.hubActionButtons.Minimize:Click() end
+        ChatFrame1Tab:Click("LeftButton")
+        source:SetText("")
+        if command then
+            SunderOpenChatInput(false)
+            assert(source:HasFocus(), "General did not receive Enter")
+            if mode=="bare" then typeChannel(source, "/" .. command, nil, true)
+            else typeChannel(source, "/" .. command .. " ") end
+        else
+            host.minimizedTab:Click("LeftButton")
+            assert(core.Components.WindowManager.activeRoomTab == host, "Guild not selected")
+            SunderOpenChatInput(false)
+        end
+        local input = ui:GetLayoutEditBox(ui:GetChatWindow(owner.frame))
+        local active = ChatFrameUtil.GetActiveWindow()
+        if owner.frame == ChatFrame3 then
+            assert(input ~= owner.frame.editBox and not input.disableActivate, "Voice editor must stay inactive")
+            assert(SELECTED_CHAT_FRAME ~= ChatFrame3, "Voice sticky type would override the room")
+        end
+        assert(input == active and input:HasFocus(), kind .. " focused " .. tostring(active and active:GetName()))
+        assert(owner:IsRoomConversationVisible() and input:IsVisible(), kind .. " destination hidden")
+        assertEquals(kind, input:GetChatType())
+        if mode=="subgroup" then
+            assert(not input.sunderImplicitDestination and input.header:IsShown(), "Subgroup lost its Party label")
+        end
+        input:Insert("Unsent check")
+        assertEquals("Unsent check", input:GetText())
+        if input ~= source then assertEquals("", source:GetText()) end
+        assert(not input.sunderCaretAccent, "Sunder drew a second cursor")
+        input:SetCursorPosition(2)
+        input:Insert("X")
+        assertEquals("UnXsent check", input:GetText())
+        assertEquals(3, input:GetCursorPosition())
+        input:SetText("")
+        if mode=="say" or mode=="yell" or mode=="2" then
+            local public = mode=="2" and "CHANNEL" or mode:upper()
+            GetChannelName = function(id)
+                if tonumber(id)==2 then return 2,"Trade",0,false end
+                return channelName(id)
+            end
+            typeChannel(input, "/"..mode.." ")
+            assert(ChatFrameUtil.GetActiveWindow()==source and source:IsVisible() and source:HasFocus(), "General not focused")
+            assert(not core.Components.WindowManager.activeRoomTab and not source.sunderImplicitDestination)
+            assertEquals(public, source:GetChatType())
+            if mode=="2" then assertEquals(2, source:GetChannelTarget()) end
+        elseif mode=="tell" or mode=="completion" then
+            RegionalUniqueNamesEnabled=function()return true end
+            C_AutoComplete.GetAutoCompleteResults = function(value)
+                return value==recipient and {{name=recipient}} or {}
+            end
+            if mode=="tell" then
+                typeChannel(input,"/w Robin ")
+                assert(input:HasFocus() and input:GetText()=="/w Robin ", "Incomplete recipient consumed")
+                typeChannel(input,"Ash ")
+            else
+                typeChannel(input,"/w Rob",recipient)
+            end
+            local whispers=core:GetModule("Whispers")
+            temp=whispers.selected
+            assert(temp and temp.chatTarget==recipient and whispers:IsConversationDisplayed(temp,true), "Whispers did not select the confirmed character")
+            local box=ui:GetLayoutEditBox(ui:GetChatWindow(temp))
+            assert(box and box:IsVisible() and box:HasFocus() and box:GetTellTarget()==recipient, "Whisper prompt missing")
+            assertEquals("",box:GetText())
+        end
+    end)
+    GetChannelName, C_AutoComplete.GetAutoCompleteResults = channelName, getResults
+    RegionalUniqueNamesEnabled=regional
+    local active = ChatFrameUtil.GetActiveWindow()
+    if active then ChatFrameUtil.DeactivateChat(active) end
+    if temp and temp.chatTarget==recipient and temp.inUse then FCF_Close(temp) end
+    ChatFrame1Tab:Click("LeftButton")
+    IsInRaid, IsInGroup, GetNumGroupMembers, GetUnitName, UnitGUID = raid, grouped, count, name, guid
+    if owner == party then
+        party:RefreshRoster()
+        if not prior and party.frame then FCF_Close(party.frame) end
+    end
+    source:SetChatType(channel)
+    source:SetStickyType(sticky)
+    source:SetText(text)
+    if last then ChatFrameUtil.SetLastActiveWindow(last) end
+    SELECTED_CHAT_FRAME, ui.inputFrame = selected, claimed
+    assert(ok, err)
+end
+
+test("A first Guild command keeps text already pasted into General",function()
+    local ui = core:GetModule("UIManager")
+    local source=ChatFrame1EditBox
+    local selected,last,claimed=SELECTED_CHAT_FRAME,ChatFrameUtil.GetLastActiveWindow(),ui.inputFrame
+    local text,channel,sticky=source:GetText(),source:GetChatType(),source:GetStickyType()
+    local ok,err=pcall(function()
+        withGuild(function(g)
+            local input=ui:GetLayoutEditBox(ui:GetChatWindow(g.frame))
+            assert(input and input:IsVisible() and input:HasFocus(), "Cold Guild did not accept focus")
+            assertEquals("GUILD",input:GetChatType())
+            assertEquals("meet at the bank",input:GetText())
+            assertEquals("",source:GetText())
+            input:SetText("")
+            ChatFrameUtil.DeactivateChat(input)
+            ChatFrame1Tab:Click("LeftButton")
+        end,nil,function()
+            IsInGuild=function()return true end
+            ChatFrame1Tab:Click("LeftButton")
+            source:SetText("")
+            SunderOpenChatInput(false)
+            assert(source:HasFocus())
+            typeChannel(source,"/g meet at the bank")
+        end)
+    end)
+    local active=ChatFrameUtil.GetActiveWindow()
+    if active then ChatFrameUtil.DeactivateChat(active) end
+    source:SetChatType(channel)
+    source:SetStickyType(sticky)
+    source:SetText(text)
+    if last then ChatFrameUtil.SetLastActiveWindow(last) end
+    SELECTED_CHAT_FRAME,ui.inputFrame=selected,claimed
+    assert(ok,err)
+end)
+
+test("Enter in docked Guild accepts typing in its own editor", function()
+    withGuild(function(g) checkRoomEditor(g) end)
+end)
+for _, command in ipairs({"guild", "party", "raid"}) do
+    test("General /" .. command .. " opens the room and accepts typing there", function()
+        withGuild(function(g) checkRoomEditor(g, command) end)
+    end)
+end
+
+test("Party inside Raid retains the explicit subgroup destination",function()
+    withGuild(function(g) checkRoomEditor(g, "party", "subgroup") end)
+end)
+test("A bare guild command refocuses after the native edit box clears",function()
+    withGuild(function(g) checkRoomEditor(g, "g", "bare") end)
+end)
+for _, mode in ipairs({"say","yell","2","tell","completion"}) do
+    test("Guild routes a confirmed native destination " .. mode,function()
+        withGuild(function(g) checkRoomEditor(g,nil,mode) end)
+    end)
+end

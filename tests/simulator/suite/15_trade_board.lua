@@ -192,9 +192,10 @@ test("Trade keeps a corrected invite selectable in the expanded seller history",
             local link, payload = row.pitch:GetText():match("(|H(sunderweb:.-)|h.-|h)")
             assertEquals("sunderweb:" .. address, payload)
             row:GetScript("OnHyperlinkEnter")(row, payload, link, row.pitch, 0, 3, 40, 14)
-            assertTrue(row.linkLine:IsVisible())
+            assertTrue(row.linkHighlight:IsVisible())
+            assertTrue(row.linkHighlight:GetHeight() > 1 and row.linkHighlight:GetDrawLayer() == "BORDER")
             row:GetScript("OnHyperlinkLeave")(row, payload)
-            assertFalse(row.linkLine:IsShown())
+            assertFalse(row.linkHighlight:IsShown())
             row:GetScript("OnHyperlinkClick")(row, payload, link, "LeftButton")
             local box = copy.webBox.editbox
             assertTrue(box:IsVisible() and box:HasFocus())

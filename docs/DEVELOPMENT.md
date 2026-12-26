@@ -101,7 +101,7 @@ Check a draft in a parked native editor and a temporary IM editor. Test late nat
 
 Use `WindowManager:BindTextFeedback` for text actions and `BindFilterButton` for selectors. Keep action eligibility and the press target with the feature. After a color reset, call `RefreshTextFeedback` to preserve a stationary hover. Clear feedback before assigning a different record. Do not replace the feedback scripts with a new press handler.
 
-`Hyperlinks` owns the current link, its underline and hint. Validate a feature’s visible content before forwarding the label and native bounds. Retire the cue on reuse and recheck it on font or width changes. Never derive a clickable target from an unreadable value. See [the visual test matrix](INTERFACE_REVIEW.md#interaction-and-legibility).
+`Hyperlinks` owns the current link, the highlight behind the label and its hint. Validate a feature’s visible content before forwarding the label and native bounds. Retire the cue on reuse and recheck it on font or width changes. Never derive a clickable target from an unreadable value. See [the visual test matrix](INTERFACE_REVIEW.md#interaction-and-legibility).
 
 Use `/sunder debug` before a reload to distinguish a missing Guild checkpoint from a cleared native frame or a replay in flight. Record the first stack category and counts for the four Guild Control restrictions without storing a stack or message text. These identify where a restriction surfaced, not its first cause. Avoid automatic shared popup writes and leave deliberate confirmations intact. Register the transcript keyboard handler once and park it in combat.
 
@@ -184,6 +184,14 @@ The newest notification click owns a single jump. Match the native receipt token
 An explicit conversation selection chooses its current layout editor (including a borrowed native reply editor) as the next native Enter destination, even when another chat editor owned focus. Non-chat fields keep their focus. Incoming messages never select or focus an editor by this change. No global native input functions are replaced.
 
 Live regression checklist: receive whispers while minimized; click a person rather than a toaster; confirm only their rows clear; receive another while viewing their pane and while scrolled back; check a second visible workspace and detached conversation; switch from General to Whispers and press Enter on the first selection; repeat with a draft, /reply, a borrowed editor, and an unrelated search field. Confirm recipients and drafts before sending. Mocked checks do not prove native focus behavior in WoW Forever.
+
+### First use and command routing
+
+A native Guild or Party receiver can occupy the third slot even when voice transcription prevents its editor from activating. Leave that receiving slot, its subscriptions and the voice flag intact. Check the real layout via `UIManager:GetLayoutEditBox`. In this case only, `WhisperReply` lends an idle native Combat Log editor on activation. It retains the room draft on parking and restores the donor’s type and sticky type once empty and safe. Preserve General for slash commands. True native teardown and a new Party session must never pass a draft to a new audience.
+
+`EditBoxNative` observes WoW’s resolved command and autocomplete target. `ChatInputRouting` checks the request on the next frame, then uses existing room, General and Whispers controllers. A submitted line remains entirely with Blizzard. A bare room command may reopen its field after the native clear. Verify the source window, focused field, recipient and available draft space before a move. Keep Party in Raid explicit and recheck the channel name behind a number. Cancel ambiguous or superseded requests. `WhisperUnified` confirms the actual seller before offering Trade the selected conversation and opening its native editor.
+
+Use `WindowManager:StyleInputFill` for chat searches and the practice reply. It reuses the roster field background. Search-specific icons, keyboard handling and hints stay with their existing owners. Live messages retain their configured editor colors and the single native caret.
 
 ## Durable message history
 

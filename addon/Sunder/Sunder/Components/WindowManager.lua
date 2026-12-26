@@ -4,6 +4,16 @@ local L = Core.Translate or string.format
 local Manager={}
 Core.Components.WindowManager=Manager
 
+-- Lighten the surface by the same amount on either room style. Each
+-- field keeps its own focus handling, hint, icon and hit target.
+function Manager:StyleInputFill(field,focused,hovered)
+  if not field.fill then
+    field.fill=field:CreateTexture(nil,"BACKGROUND")
+    field.fill:SetAllPoints()
+  end
+  field.fill:SetColorTexture(1,1,1,focused and .07 or hovered and .055 or .04)
+end
+
 function Manager:BodyPadding()
   return math.max(0, math.min(32, tonumber(Core.db.profile.bodyPadding) or 8))
 end

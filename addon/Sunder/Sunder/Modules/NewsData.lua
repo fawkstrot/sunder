@@ -107,3 +107,15 @@ table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.8 (2026-12-25)", 
 - Guild Chat keeps recent messages across loading screens. The guild name is larger, and chart labels light up on hover.
 - Large chat logs offer Review history in chat. You can also open /sunder history at any time.
 ]]}})
+
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.9 (2026-12-26)", items = {[[
+- Select Chat in Guild and press Enter to type. Use /g, /party or /raid followed by a space to switch rooms. In a raid, /party still reaches only your subgroup.
+- /w opens Whispers when WoW confirms the name. /say, /yell and numbered channels take you to General.
+- Click a Trade offer to start a private reply in Whispers. The shop icon hides or restores the offer. Click a seller’s post count to see their other listings.
+- Selling and Buying recognize more ads. New offers keep their gold edge for 30 seconds.
+]], [[
+- Drag a tab onto another floating chat header to share the window. The minus returns the whole group to General.
+- The bubbles count unread messages in hidden rooms. General’s own count comes after its name.
+- Chat uses WoW’s own cursor. Links light up behind the text on hover. Search fields share a subtle background.
+- In Guild Overview, switch between Classes, Levels and Ranks. Open Favorites beside the chart to see who’s online.
+]]}})

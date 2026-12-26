@@ -377,7 +377,9 @@ function Core.Components.InstallRosterRoom(G,options)
   end
   function G:ApplyInputChannel(input,activating)
     local channel=self:GetInputChannel()
-    if not input or not channel then return false end
+    if not input or not channel or input.disableActivate
+      or self.frame==_G.ChatFrame3 and self.frame and input==self.frame.editBox
+        and _G.IsVoiceTranscription and IsVoiceTranscription(self.frame) then return false end
     local ui=Core:GetModule("UIManager")
     local window=self.frame and ui:GetChatWindow(self.frame)
     if window and ui:GetLayoutEditBox(window)~=input then return false end
@@ -675,7 +677,7 @@ function G:CreatePanel(window)
   if self.CreateGuildCaption then self:CreateGuildCaption()end
   self.search=CreateFrame("EditBox",nil,panel);self.search:SetAutoFocus(false);self.search:SetMaxLetters(64)
   self.search:SetFontObject("SunderChatDockFont");self.search:SetTextInsets(6,20,0,0)
-  local searchPlate=self.search:CreateTexture(nil,"BACKGROUND");searchPlate:SetAllPoints();searchPlate:SetColorTexture(1,1,1,.04)
+  Core.Components.WindowManager:StyleInputFill(self.search)
   self.searchPlaceholder=self.search:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
   self.searchPlaceholder:SetPoint("LEFT",6,0);self.searchPlaceholder:SetText(L("Find a member…"));self.searchPlaceholder:SetTextColor(.54,.58,.64)
   self.search:SetScript("OnTextChanged",function(box)self.query=box:GetText();self.searchPlaceholder:SetShown(self.query=="");self:FilterRoster()end)

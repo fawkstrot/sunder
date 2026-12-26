@@ -2,9 +2,9 @@
 
 ## Behavior
 
-Clicking a [Trade offer](TRADE.md#reply-to-an-offer) opens the seller’s character conversation, including any existing messages. The pinned offer is private and lasts only while the listing is available in this session. It adds nothing to your draft or whisper history. The original Trade channel message can still appear in the conversation log.
+Outside combat, click a [Trade offer](TRADE.md#reply-to-an-offer) to open the seller’s character conversation and start typing. A draft for that seller can resume. The pinned terms are private and last only while the listing is available in this session. They add nothing to your draft or whisper history. The original Trade channel message can still appear in the conversation log.
 
-**Unread** filters the list. The conversation you were reading stays open. When you start a reply from that conversation, Sunder returns to **All** and shows the recipient in the editor. Other conversations keep their unread counts.
+**Unread** filters the list. The conversation you were reading stays open. When you start a reply from that conversation, Sunder returns to **All**. Other conversations keep their unread counts.
 
 Whisper previews share a single frame, use message text and wrap once. A gold star in a Battle.net preview can reflect a favorite character verified at delivery. The account keeps its own favorite setting. Switching characters later cannot move the star to another sender. If the game cannot identify the character with confidence, the preview uses only the account favorite.
 
@@ -16,7 +16,9 @@ Live Battle.net routing can use a native recipient that resolves to the same acc
 
 Identified WoW characters appear by character name in Battle.net rows and notifications. The BN prefix is reserved for the fallback account label. Hover the row or open the conversation picker to check the full BattleTag. Character whispers from the same friend have their own recipient, history, favorites and unread state. If the account cannot be verified, reopen it from Friends.
 
-Click a live conversation and press Enter to reply to that person. Sunder uses the conversation's native character or Battle.net recipient even after another command changed the editor's channel. Incoming messages and automatic window restore do not take over Enter.
+Click a live conversation and press Enter to reply to that character or Battle.net account. If the selected name is in view and matches the recipient, the field starts with just WoW’s cursor. The name reappears when it scrolls out of view or the audience changes. Incoming messages and automatic window restore leave Enter alone.
+
+Outside combat, type `/w`, a space, the full character name and another space. Once WoW resolves the recipient, Sunder opens that conversation with the field ready. A partial name stays in the field. If a draft for someone else is waiting, check the recipient and finish that draft first. See [room reply fields](WINDOW_MANAGEMENT.md#room-reply-fields).
 
 When you detach a conversation, you can keep reading it alongside the one in Whispers. Each keeps its own draft. If you’ve scrolled back, detaching preserves the unread count.
 
@@ -24,7 +26,7 @@ Battle.net replies use the current native account name token. When reopening sav
 
 New incoming Battle.net whispers in the dedicated transcript show the sender's online WoW character when Battle.net provides one at receipt. Sunder checks the sender's game session, including when the desktop app is the primary account presence, and uses the event's character GUID when available. The sender link still opens the Battle.net contact. The observed name is retained separately in saved history and across renderer rebuilds. Older lines without an observation and ambiguous or unavailable character presence use the original Battle.net label.
 
-Each filter uses one people list. Confirmed-online contacts are bright and offline or unconfirmed contacts are dim. Presence comes from friend, Battle.net and available guild or group roster updates. Sending a whisper reveals and selects the conversation without opening the editor.
+Each filter uses one people list. Confirmed-online contacts are bright and offline or unconfirmed contacts are dim. Presence comes from friend, Battle.net and available guild or group roster updates. After you send a whisper, Sunder reveals the conversation without opening another field.
 
 To delete a custom whisper group, open it from **Chat → Whispers → Whisper groups…**, then choose **Delete this group** in its window menu. Confirming moves its conversations back to Whispers and keeps their history, favorites, and drafts.
 

@@ -191,12 +191,14 @@ function P:RefreshRoster()
     Core.db.char.partyRoomHistory=nil;self.hasRecentHistory=false;self.selectedMember=nil;self.selectedGuild=nil
     if self.frame then
       self.frame:Clear()
-      local w=Core:GetModule("UIManager"):GetChatWindow(self.frame)
-      if w and w.editBox then
+      local ui=Core:GetModule("UIManager")
+      local w=ui:GetChatWindow(self.frame)
+      local editor=w and ui:GetLayoutEditBox(w)
+      if editor and not editor.disableActivate then
         if InCombatLockdown() then
-          local draft=w.editBox:GetText()
-          self.pendingClearDraft=safe(draft) and {frame=self.frame,editor=w.editBox,value=draft} or nil
-        else w.editBox:SetText("")end
+          local draft=editor:GetText()
+          self.pendingClearDraft=safe(draft) and {frame=self.frame,editor=editor,value=draft} or nil
+        else editor:SetText("")end
       end
       if w and w.slidingMessageFrame.ReloadMessagesFromChatFrame then w.slidingMessageFrame:ReloadMessagesFromChatFrame()end
     end
@@ -254,7 +256,7 @@ function P:ConfigureFrame(frame,created)
   if frame.isDocked then FCF_UnDockFrame(frame)end
   local ui=Core:GetModule("UIManager");local window=ui:GetChatWindow(frame) or ui:CreateChatWindow(frame,false)
   ui:CreateChatEditBox(window)
-  local input=window.editBox
+  local input=ui:GetLayoutEditBox(window)
   if self.configuredType~=self.channel then self:ApplyInputChannel(input)end
   frame.chatType=self.channel;self.configuredType=self.channel;self.pendingConfigure=nil
   state().frameID=frame:GetID()
@@ -448,10 +450,12 @@ function P:OnEnable()
       self:FinishRoomHide()
       local pending=self.pendingClearDraft;self.pendingClearDraft=nil
       if pending and pending.frame==self.frame then
-        local w=Core:GetModule("UIManager"):GetChatWindow(self.frame)
-        if w and w.editBox==pending.editor then
-          local draft=w.editBox:GetText()
-          if safe(draft) and draft==pending.value then w.editBox:SetText("")end
+        local ui=Core:GetModule("UIManager")
+        local w=ui:GetChatWindow(self.frame)
+        local editor=w and ui:GetLayoutEditBox(w)
+        if editor==pending.editor and not editor.disableActivate then
+          local draft=editor:GetText()
+          if safe(draft) and draft==pending.value then editor:SetText("")end
         end
       end
       if self.pendingRestore then self:RestoreWindow()end

@@ -218,8 +218,8 @@ end
 -- A caller attaching live context needs confirmation after native placement.
 -- Never transfer that context (or Enter) to a different use of the slot.
 local selectionRevision=0
-local function confirmContact(frame,pending,selected,defer,sourceInput)
-  if not frame.inUse or frame.chatType~="WHISPER" or not W:Key(frame) then return false end
+local function confirmContact(frame,pending,selected,defer,sourceInput,command)
+  if not frame.inUse or not command and (frame.chatType~="WHISPER" or not W:Key(frame)) then return false end
   local record=W:Record(frame)
   local current=W:ConversationGuard(frame)
   local ui=Core:GetModule("UIManager")
@@ -232,7 +232,11 @@ local function confirmContact(frame,pending,selected,defer,sourceInput)
     local function bound()
       return current() and window.chatFrame==frame and ui:GetChatWindow(frame)==window
     end
-    local claim=W:CanClaimContactInput(window,sourceInput)
+    local claim=not command and W:CanClaimContactInput(window,sourceInput)
+    -- The board can disappear under the new tab. Only its own search
+    -- can yield focus, and only once it has actually left the screen.
+    local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    local searched=sourceInput and sourceInput:HasFocus() and (not focus or focus==sourceInput)
     if not record.placement then
       record.workspace="messages"
       W:Place(frame,"hub",false)
@@ -245,15 +249,32 @@ local function confirmContact(frame,pending,selected,defer,sourceInput)
     W:SelectConversation(frame,false,true)
     if restore then restore() end
     if not bound() or not pending(frame) or not W:IsConversationDisplayed(frame,true) then return false end
-    if claim and W:CanClaimContactInput(window,sourceInput) then
-      ui:ClaimMessageInput(frame)
-    end
+    local activate=(claim or searched and not sourceInput:IsVisible())
+      and W:CanClaimContactInput(window,sourceInput) and ui:ClaimMessageInput(frame)
     selected(frame,bound)
+    if activate and bound() and pending(frame) and ui.inputFrame==frame
+      and W:IsConversationDisplayed(frame,true) and W:CanClaimContactInput(window,sourceInput) then
+      ui:OpenMessageInput(frame)
+    end
     return true
   end
   if not defer then return choose() end
   C_Timer.After(0,choose)
   return true
+end
+
+-- Use the same guarded reveal as an explicit Trade contact. The command
+-- handler already owns the focused editor and its parsed text.
+function W:OpenCommandContact(frame,kind,target,pending,selected)
+  local defer
+  if not frame then
+    if kind~="WHISPER" or not FCF_OpenTemporaryWindow or InCombatLockdown() then return false end
+    local ok,opened=pcall(FCF_OpenTemporaryWindow,kind,target,nil,false)
+    if not ok or not opened or not pending(opened) then return false end
+    frame,defer=opened,true
+  end
+  local record=self.records[frame]
+  return confirmContact(frame,pending,selected,defer or record and record.openScheduled,nil,true)
 end
 
 function W:OpenSavedFavorite(contact,pending,selected)

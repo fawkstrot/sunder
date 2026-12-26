@@ -26,7 +26,7 @@ A new matching offer moves that person to the top automatically, even while you 
 
 The offer comes first, followed by the player’s name in their class color when known. A crest marks a confirmed guildmate. Look beside a name for a down arrow. If there are several posts, the count includes all the seller’s distinct retained posts. A repeat updates the age and the repeat count in the tooltip without moving the row. A changed price, quantity, item variant or web address can create a separate post. Click the arrow or count to expand the player’s recent posts. The offer you chose comes first. A thin bronze line connects the indented posts to the seller, with a short mark beside each time. The next seller returns to the left edge. Click the heading to collapse the posts.
 
-Ordinary spacing and capitalization changes count as repeats. Web addresses and Discord invites keep their exact capitalization. Inside a seller’s posts, hover over a linked item, spell, enchantment or address. Sunder underlines the target when the client supplies its bounds, even with hover tooltips off. Select a recognized address and press **Ctrl+C** to copy it.
+Ordinary spacing and capitalization changes count as repeats. Web addresses and Discord invites keep their exact capitalization. Inside a seller’s posts, hover over a linked item, spell, enchantment or address. Sunder lights up the background behind the target when the client supplies its bounds, even with hover tooltips off. Select a recognized address and press **Ctrl+C** to copy it.
 
 - Click inside the **Search** field, including the magnifier, to type or paste an item link. The field brightens on hover and takes your theme color when focused. Press Escape to stop typing and keep the results. Search looks for every word you type, in any order, in the person’s name and visible post text. Try `ore 20`. An older offer can match even if the person has since advertised something else.
 - **Selling** finds sellers. It recognizes WTS, `[Selling]`, `WTSx10`, a price with OBO and questions like “Anyone buying cloth?” **Buying** finds buyers, including `WTB`, `[Buying]`, `WTBx5` and “Anyone selling cloth?” If one player has ads on both sides, switching filters shows their latest matching post on each side. **Services** uses clues such as “your mats”. An ad can belong to several categories. For example, “WTS ore, also paying for cloth” appears in both lists. A seller adding “buy now” to an offer still appears only in Selling.
@@ -48,7 +48,9 @@ In [Guild → Activity](GUILD_CHAT.md#activity), **View offers** opens Trade out
 
 Outside combat, click an offer to open the seller’s character conversation in [Whispers](WHISPER_HISTORY.md). If you’ve talked before, you’ll see your existing chat. Sunder pins one private line above the messages with the terms you clicked. It sends nothing, adds no message to your history and leaves your draft alone.
 
-If the seller’s window is folded, Sunder expands it. If you’re typing in a search box or another conversation, finish there first. Click the seller’s conversation before pressing Enter to reply.
+The seller’s window expands if it was folded. Start typing right away or continue your draft for that character. If you dismiss the field, press Enter while that conversation is selected to resume.
+
+When switching to Whispers hides Trade’s search field, focus can move directly to the reply. If you’re still typing in a visible search field or another conversation, Sunder leaves it alone. Finish there first, then select the seller and press Enter. Check the recipient of any unsent draft before sending.
 
 For example, if you clicked a listing for 15g and the seller posts a new price of 20g, the pin still shows 15g. To switch offers, click the seller’s post count in Trade and choose **Whisper** on the listing you want. The pin disappears when the offer expires or you hide the seller.
 

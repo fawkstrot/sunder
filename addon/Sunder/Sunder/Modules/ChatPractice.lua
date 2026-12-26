@@ -430,7 +430,7 @@ function Practice:EnsureControls()
   bar.draftHint:SetTextColor(.66,.69,.75)
   local box=CreateFrame("EditBox",nil,body);bar.draft=box
   box:SetAutoFocus(false);box:SetMaxLetters(255);box:SetFontObject("SunderChatDockFont");box:SetTextInsets(5,5,0,0)
-  local plate=box:CreateTexture(nil,"BACKGROUND");plate:SetAllPoints();plate:SetColorTexture(1,1,1,.07)
+  C.WindowManager:StyleInputFill(box)
   local hint=box:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont");bar.placeholder=hint
   hint:SetPoint("LEFT",5,0);hint:SetPoint("RIGHT",-5,0);hint:SetJustifyH("LEFT");hint:SetWordWrap(false)
   hint:SetText("Practice reply (local only)");hint:SetTextColor(.65,.68,.72)

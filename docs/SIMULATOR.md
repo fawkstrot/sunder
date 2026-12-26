@@ -16,6 +16,8 @@ The comparison case in `15_trade_board.lua` checks the real field, magnifier cle
 
 ## Room reply fields
 
+Run `14_guild_information.lua` in isolation as well as in the combined suite. The first available Guild slot may have a voice-only editor. Verify both the active native field and its visible owner, then insert text and move the caret mid-string. The tests drive Enter and WoW’s channel parser with synthetic recipients, flush the next-frame callbacks and never send the message. Check the native receiver and the voice flag separately. A warm slot alone can miss this failure.
+
 The seller conversation case in `19_trade_whispers.lua` checks a matching name, a different recipient, a filter that hides the name, a borrowed box and the top editor above a pinned offer. Compare list and tab layouts, short and wide windows, a large editor font, an empty field, General, Guild, Party and a subgroup override in Raid. Capture both themes with the same synthetic messages. Include a 32-unit selected row with the name scrolled 16 units above the viewport, then bring the name back. Inspect the cursor itself and the line of text. A visible edit box alone does not prove the caret fits. Use native Forever checks for actual sending, IME behavior, protected input and blink timing.
 
 ## Current validation

@@ -1,7 +1,7 @@
 ## Title: Sunder
 ## Plain Title: Sunder
 ## Author: Sunder contributors; based on Glassy by Solessfir and Glass by mixxorz
-## Version: 0.10.0-alpha.8
+## Version: 0.10.0-alpha.9
 ## X-Curse-Project-ID: 1798860
 ## Notes: Modular messaging and quality-of-life tools. Sunder Chat, Whispers, item protection, and optional Ellesmere integration.
 ## IconTexture: Interface\AddOns\Sunder\Media\Brand\SunderIcon
@@ -75,7 +75,6 @@ Sunder\Components\DetachedChatDock.lua
 Sunder\Components\ChatTab.lua
 Sunder\Components\CombatLogBar.lua
 Sunder\Components\EditBox.lua
-Sunder\Components\EditBoxCaret.lua
 Sunder\Components\EditBoxNative.lua
 Sunder\Components\FadingFrame.lua
 Sunder\Components\MainContainerFrame.lua
@@ -113,6 +112,7 @@ Sunder\Modules\NewsData.lua
 Sunder\Modules\News.lua
 Sunder\Modules\TextProcessing.lua
 Sunder\Modules\UIManager.lua
+Sunder\Modules\ChatInputRouting.lua
 Sunder\Modules\WhisperTabs.lua
 
 # Sunder platform and feature registration

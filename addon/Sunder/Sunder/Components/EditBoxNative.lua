@@ -315,8 +315,6 @@ function EditBoxMixin:Init(parent, useParentWidth)
   super(self).HookScript(self,"OnSizeChanged",function ()
     if self:HasFocus() then self:RefreshInputPrompt() end
   end)
-  super(self).HookScript(self,"OnCursorChanged",EditBoxMixin.UpdateCaretAccent)
-  super(self).HookScript(self,"OnEditFocusLost",EditBoxMixin.StopCaretAccent)
   super(self).HookScript(self,"OnAttributeChanged",function (_,attribute)
     if (attribute=="chatType" or attribute=="tellTarget") and self:HasFocus() then
       self:RefreshInputPrompt()
@@ -330,6 +328,17 @@ function EditBoxMixin:Init(parent, useParentWidth)
       end)
     end
   end)
+  local ui=Core:GetModule("UIManager",true)
+  if self.HandleChatType and ui and ui.ObserveChatCommand then
+    self.sunderHooks:SecureHook(self,"HandleChatType",function(box,msg,command,send)
+      ui:ObserveChatCommand(box,msg,command,send)
+    end)
+    if self.SetTellTarget then
+      self.sunderHooks:SecureHook(self,"SetTellTarget",function(box,target)
+        ui:ObserveTellTarget(box,target)
+      end)
+    end
+  end
   local altInputWatcher = CreateFrame("Frame")
   altInputWatcher:Hide()
   altInputWatcher:SetScript("OnUpdate", function (watcher)
@@ -403,7 +412,6 @@ function EditBoxMixin:Init(parent, useParentWidth)
   end)
 
   super(self).HookScript(self, "OnHide", function ()
-    self:StopCaretAccent()
     -- Retail closes the box when Alt-key bindings take focus; the Hide post-hook reopens it.
     if self.sunderClearingFocus then return end
     local whispers=Core:GetModule("Whispers",true)
@@ -443,7 +451,6 @@ function EditBoxMixin:Init(parent, useParentWidth)
   end
 
   Core:Subscribe(UPDATE_CONFIG, function (key)
-    if key=="chatMotion" then self:StopCaretAccent() end
     if key == "font" or key == "editBoxFontSize" or key == "editBoxVerticalPadding" then
       Ypadding = self.header:GetLineHeight() * getVerticalPadding()
       self:SetHeight(self.header:GetLineHeight() + Ypadding * 2)

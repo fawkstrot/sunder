@@ -22,6 +22,24 @@ function GetCurrentKeyBoardFocus()return focus end
                  "Modules/TradeChannel", "Modules/TradeActions"):
         lua.execute((root / (path + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
     lua.execute("""
+local activations={}
+function ChatFrameUtil.ActivateChat(box)
+ assert(not focus,"Trade replaced keyboard focus")
+ assert(not box.disableActivate,"Trade activated an unavailable editor")
+ activations[#activations+1]=box
+ box:Show()
+ box.focus=true
+ focus=box
+end
+local function verifyPrompt(frame,text)
+ local box=frame.editBox
+ assert(#activations==1 and activations[1]==box and focus==box and box:HasFocus(),"No prompt for Trade seller")
+ assert(ui.inputFrame==frame and box.inputType=="WHISPER" and box.inputTarget==frame.chatTarget)
+ assert(box:GetText()==text and not repliedTo,"Opening the prompt overwrote the draft")
+ activations={}
+ box.focus=false
+ focus=nil
+end
 local b=T:GetBoard()
 local s,p=b:Observe("Seller Person","Player-3","WTS ore 5g",now)
 local other=conversation("OtherWindow","Seller Person-Elsewhere")
@@ -96,6 +114,7 @@ for _,global in ipairs({true,false}) do
 end
 box.focus=false
 focus=nil
+assert(#activations==0,"Trade focused a borrowed or parked editor")
 box:SetTellTarget(frame.chatTarget)
 local _,second=b:Observe(s.name,s.guid,"WTS ore 6g",now)
 local function pinned(expected,folded)
@@ -115,6 +134,7 @@ assert(T:ReturnToTrade(frame,p) and T.tradeView:IsVisible() and T.tradeView.quer
 W:Place(frame,"detached",false)
 assert(T:WhisperTradeSeller(s,second))
 assert(W.records[frame].placement=="detached" and ui.inputFrame==frame and frame.editBox:GetText()=="keep")
+verifyPrompt(frame,"keep")
 pinned(second,false)
 assert(not T:ReturnToTrade(frame,p))
 local held=T:TradeWhisperGuard(s)
@@ -213,6 +233,7 @@ FCF_Close(frame)
 FCF_Close(third)
 FCF_Close(other)
 assert(not W.selected and #W.hubOrder==0)
+assert(#activations==0,"An invalid Trade route changed focus")
 assert(T:WhisperTradeSeller(s,p))
 frame.chatTarget="Other Sender"
 drain()
@@ -221,6 +242,9 @@ FCF_Close(frame)
 assert(T:WhisperTradeSeller(s,p))
 drain()
 assert(W.selected==frame and ui.inputFrame==frame and frame.editBox:GetText()=="keep" and not repliedTo)
+verifyPrompt(frame,"keep")
+SunderOpenChatInput(false)
+verifyPrompt(frame,"keep")
 pinned(p,false)
 ui:GetChatWindow(frame).chatFrame=other
 assert(not T:TradeOfferFor(frame),"offer was accessible after the chat window changed owner")
@@ -232,6 +256,7 @@ assert(T:WhisperTradeSeller(s,p))
 drain()
 assert(frame.isDocked and W.records[frame].placement=="main" and GENERAL_CHAT_DOCK.selected==frame)
 assert(ui.inputFrame==frame and frame.editBox.inputTarget==s.name and frame.editBox:GetText()=="keep")
+verifyPrompt(frame,"keep")
 pinned(p,false)
 FCF_Close(frame)
 cfg.mode="hub"
@@ -239,6 +264,7 @@ assert(T:WhisperTradeSeller(s,p))
 assert(T:WhisperTradeSeller(s,second))
 drain()
 assert(W.selected==frame and frame.editBox:GetText()=="keep" and not repliedTo)
+verifyPrompt(frame,"keep")
 pinned(second,false)
 assert(T:WhisperTradeSeller(s,p))
 pinned(p,false)

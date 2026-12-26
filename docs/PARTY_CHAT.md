@@ -19,7 +19,7 @@ General stays in the main window. Drop the Party tab on General’s header to mo
 
 ## Party messages in Raid Chat
 
-Raid Chat shows your subgroup’s messages, including the party leader’s, with **[Party]** before the sender. Use `/party` or `/p` to speak to your subgroup. Use `/raid` for everyone in the raid. The room keeps its usual Raid or Instance channel when you press Enter. In an ordinary party the room already identifies the audience, so Sunder leaves out the extra label.
+Raid Chat shows your subgroup’s messages, including the party leader’s, with **[Party]** before the sender. Outside combat, type `/party` or `/p` followed by a space in another chat to start a subgroup message in the same room. Look for the Party label before you send. Use `/raid` for the whole raid. In an ordinary party, the room identifies the audience and the extra label disappears.
 
 ## Group lifecycle
 
@@ -73,7 +73,7 @@ The old implicit manual default migrates once to automatic opening on future joi
 
 An open Party/Raid room, including a minimized room, hides duplicate messages in General only for channels the room accepts. Closing or disabling it restores General's normal behavior. Other tabs and saved subscriptions are unchanged. A selected room releases Enter to General on close/leave while retaining drafts.
 
-Pressing Enter with the room selected starts chat in the current Party, Raid, or Instance channel. Each activation restores that channel and preserves any draft. Use the slash shortcut to open General for commands.
+Select the live transcript and press Enter to type in the current Party, Raid or Instance channel. A draft keeps its original audience. Press **/** to start a command in General. The [channel command](WINDOW_MANAGEMENT.md#room-reply-fields) chooses the destination once WoW recognizes it. The `/sunder party` and `/sunder raid` shortcuts open the room for reading even when you’re solo.
 
 
 Outside combat, unlock the Party/Raid window and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Party and Raid share one roster width in the main window and a separate width when floating.

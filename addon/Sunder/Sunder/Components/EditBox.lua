@@ -254,7 +254,6 @@ function EditBoxMixin:UpdateAnchor()
 end
 
 function EditBoxMixin:SetSunderParent(parent, useParentWidth, aboveInset)
-  if self.sunderParent~=parent then self:StopCaretAccent() end
   self.sunderParent = parent
   self.sunderUseParentWidth = useParentWidth == true
   self.sunderAboveInset = aboveInset

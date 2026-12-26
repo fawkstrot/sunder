@@ -2,7 +2,9 @@
 
 Open **Chat → Guild** to enable the room, open it or adjust the roster and collapse direction. Looking at the page does not open a room. `/sunder guild` and Ctrl-clicking the minimap button use the same action. If the proposed chat slot belongs to General or Combat Log, Sunder stops before the client changes its filters.
 
-Pressing Enter with Guild Chat selected starts in Guild every time, including after using another channel. The editor keeps its draft. Use the slash shortcut to open General for commands.
+Choose **Chat** and press Enter to write to the guild, whether Guild is a tab in General or a separate window. After a reload, click **Chat** even if it’s already highlighted to choose Guild for the next Enter. Restoring a window or receiving a message leaves your typing alone.
+
+Outside combat, type `/g` or `/guild` followed by a space from another room to bring Guild’s **Chat** tab forward with the field ready. A draft keeps its original audience. See [room reply fields](WINDOW_MANAGEMENT.md#room-reply-fields) for other destinations.
 
 ## The room
 
@@ -51,7 +53,7 @@ Choose **Classes**, **Levels** or **Ranks**. Each bar shows the share of that gr
 
 **Locations** and **Favorites** share the right column. **Favorites** counts all online guildmates you've starred, even when a chart filter is active. In two columns, scroll the list while the chart stays put. In a narrower window, scroll down past the chart to reach the list. Hover over a shortened name or location to see the full details. Click a name for the member card or the speech bubble to open a whisper outside combat. No message is sent. **Back to Overview** brings that guildmate back into view, even if you resized the window. If they went offline, the list keeps your place when possible. Removing a star on the card also removes that favorite in Whispers. For offline favorites, use **Activity → All favorites**.
 
-Overview includes your rank when available. Choose **More** to read the full message of the day. If your guild has a public description, scroll down to **Guild information**. Point to a web address or Discord invite in the expanded message or description to see the link underlined when the client supplies its bounds. Click it to select the address for **Ctrl+C**. Sunder leaves your browser closed.
+Overview includes your rank when available. Choose **More** to read the full message of the day. If your guild has a public description, scroll down to **Guild information**. Point to a web address or Discord invite in the expanded message or description to see a highlight behind the link when the client supplies its bounds. Click it to select the address for **Ctrl+C**. Sunder leaves your browser closed.
 
 ### Activity
 
@@ -119,7 +121,7 @@ Roster events are coalesced over 0.2 seconds, native refresh requests are thrott
 
 ## Message-area clicks
 
-Plain left-clicking a real message row or blank message viewport selects its editor for the next Enter. Selection leaves drafts, focus and modified link actions intact. Hyperlinks and mouse-wheel scrolling use the existing renderer.
+Click **Chat**, a message row or the blank transcript to choose Guild for the next Enter. Selection preserves drafts and unrelated keyboard focus. Modified link clicks and mouse-wheel scrolling keep their usual behavior.
 
 ## Validation and live preview
 
@@ -129,7 +131,7 @@ Live WoW Forever checks remain necessary:
 
 1. Reload and open the room with `/sunder guild`. Compare online count, rank order, class colors and public notes with the native guild roster; confirm full names, search and tooltip truncation handling.
 2. Click a member and confirm selection/card only; use explicit Whisper or double-click to open the recipient without sending. Verify shared favorite/pin states and absence of officer notes.
-3. Check that the title and empty title bar drag without unlock mode. Minimize and restore repeatedly, then maximize and restore size. Click blank space and message text in General, Whispers and Guild Chat, then press Enter. Check the owning editor and channel before sending. Repeat with a General draft, borrowed `/reply` input, player/item links, Shift-click, search focus and scrolling.
+3. Drag the title and blank title bar outside layout editing. Minimize and restore repeatedly, then maximize and restore size. Test Guild as the first room opened after login and again with Party already open. Select **Chat** in docked and floating Guild, press Enter and check that the cursor appears in the guild field. From General type `/g` and a space. Check the destination before sending. Repeat with a General draft, borrowed `/reply` input, player and item links, Shift-click, search focus and scrolling.
 4. Resize in Sunder layout mode and move/resize in Ellesmere with save/discard; check large fonts, narrow/short bounds, compact roster/Show restoration, header controls and reopening.
 5. Exchange guild messages, minimize to General and return to Guild. Separately, reload twice and check recall, timestamps and duplicate messages. Observe guild changes and combat transitions when they occur naturally.
 

@@ -139,31 +139,37 @@ function Hyperlinks:HideLinkHint(row, link)
   if not row or state.row ~= row or not readable(link) or link and row.hotLink ~= link then return end
   local tooltip = state.tooltip
   row.hotLink, state.row, state.tooltip, state.label = nil, nil, nil, nil
-  if row.linkLine then row.linkLine:Hide() end
+  if row.linkHighlight then row.linkHighlight:Hide() end
   -- The native pet panel also anchors through GameTooltip.
   if tooltip and GameTooltip:IsOwned(row) then tooltip:Hide() end
 end
 
--- Forever reports link bounds relative to a specific FontString. Never
--- anchor into a different row or calculate with protected geometry.
-local function markLink(state, row, label, region, left, bottom, width)
-  if not label or not readable(region) or region ~= label
-    or not readable(left) or not readable(bottom) or not readable(width)
-    or type(left) ~= "number" or type(bottom) ~= "number" or type(width) ~= "number"
-    or left < 0 or bottom < 0 or width <= 0 then return end
-  local span = label:GetWidth()
-  if not readable(span) or not span or span <= left then return end
-  if not row.linkLine then
-    row.linkLine = row:CreateTexture(nil, "OVERLAY")
-    row.linkLine:SetColorTexture(1, .93, .76, .95)
+-- The hit rectangle is not a text baseline. A quiet tint behind the
+-- characters stays legible across typefaces and wrapped lines.
+local function finite(n)
+  return readable(n) and type(n)=="number" and math.abs(n)<math.huge
+end
+
+local function markLink(state, row, label, region, left, bottom, width, height)
+  if not label or not readable(region) or region~=label or not finite(left) or not finite(bottom)
+    or not finite(width) or not finite(height) or left<0 or width<=0 or height<3 then return end
+  local span, extent=label:GetWidth(), label:GetHeight()
+  if not finite(span) or not finite(extent) or span<=left or extent<3 then return end
+  -- Native clients can report a negative offset from the top edge.
+  if bottom<0 then bottom=extent+bottom end
+  if bottom<0 or bottom>=extent then return end
+  height=math.min(height,extent)
+  if not row.linkHighlight then
+    row.linkHighlight=row:CreateTexture(nil,"BORDER")
+    row.linkHighlight:SetColorTexture(1,.76,.37,.18)
   end
-  local line = row.linkLine
-  line:ClearAllPoints()
-  line:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT", left, bottom)
-  line:SetSize(math.min(width, span - left), 1)
-  line:Show()
-  state.label, state.width = label, span
-  state.face, state.size, state.flags = label:GetFont()
+  local fill=row.linkHighlight
+  fill:ClearAllPoints()
+  fill:SetPoint("BOTTOMLEFT",label,"BOTTOMLEFT",left,math.min(bottom,extent-height))
+  fill:SetSize(math.min(width,span-left),height)
+  fill:Show()
+  state.label,state.width,state.height=label,span,extent
+  state.face,state.size,state.flags=label:GetFont()
   return true
 end
 
@@ -171,13 +177,14 @@ function Hyperlinks:RefreshLinkHint(row)
   local state = self.state
   if state.row ~= row or not state.label then return end
   local face, size, flags = state.label:GetFont()
-  local span = state.label:GetWidth()
-  if not readable(span) or span ~= state.width or face ~= state.face or size ~= state.size or flags ~= state.flags then
+  local span, extent = state.label:GetWidth(), state.label:GetHeight()
+  if not finite(span) or not finite(extent) or span ~= state.width or extent ~= state.height
+    or face ~= state.face or size ~= state.size or flags ~= state.flags then
     self:HideLinkHint(row)
   end
 end
 
-function Hyperlinks:ShowLinkHint(row, link, text, label, region, left, bottom, width)
+function Hyperlinks:ShowLinkHint(row, link, text, label, region, left, bottom, width, height)
   if not row or not publicString(link) or not publicString(text) then return end
   local kind = link:match("^([^:]+):")
   local web = kind == "sunderweb"
@@ -189,7 +196,7 @@ function Hyperlinks:ShowLinkHint(row, link, text, label, region, left, bottom, w
 
   local state = self.state
   if state.row then self:HideLinkHint(state.row) end
-  local marked = markLink(state, row, label, region, left, bottom, width)
+  local marked = markLink(state, row, label, region, left, bottom, width, height)
   local hint = Core.db.profile.mouseOverTooltips and (web or linkTypes[kind])
   if not marked and not hint then return end
   state.row, row.hotLink = row, link
@@ -258,7 +265,7 @@ function Hyperlinks:OnEnable()
   self:ModifyLinkMenus()
 
   Core:Subscribe(HYPERLINK_ENTER, function (payload)
-    self:ShowLinkHint(payload[3], payload[1], payload[2], payload[3].text, payload[4], payload[5], payload[6], payload[7])
+    self:ShowLinkHint(payload[3], payload[1], payload[2], payload[3].text, payload[4], payload[5], payload[6], payload[7], payload[8])
   end)
 
   Core:Subscribe(HYPERLINK_LEAVE, function (payload)

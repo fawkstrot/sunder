@@ -5,7 +5,10 @@ local wm=Core.Components.WindowManager
 local routes={"Chat","Overview","Members","Activity"}
 
 function G:SelectGuildTab(tab)
-  if tab=="chat" then self:CloseGuildInfo();return end
+  if tab=="chat" then
+    if self.infoMode then self:CloseGuildInfo() else self:SelectInput() end
+    return
+  end
   -- Back keeps the held visit and card position. An explicit tap on a lit
   -- Activity tab goes straight to the new changes, even from a member card.
   if tab=="activity" and self.guildVisit and self.completeRoster and self:HasGuildChanges() then

@@ -25,7 +25,7 @@ In **Chat → Whispers**, choose a **Conversation layout**. **People list** show
 - In a standalone Whispers window, click the speech bubble or its gold count to find an open conversation. If both are hidden, click the title. The first click expands a collapsed window. Type part of a name or BattleTag, then click a result or press Enter for the highlighted row.
 - Bright names indicate confirmed online presence. A dim name can mean offline or unknown. The class and level may be the last ones Sunder saw.
 
-Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
+Select a conversation, then press **Enter** to type, or right-click an open person and choose **Reply**. For a new conversation, type `/w`, the full name and a space. Outside combat Sunder opens Whispers when WoW resolves the recipient. Selecting a saved contact opens the conversation without sending anything. Sending a whisper reveals its conversation. Incoming messages can reveal the window, but automatic selection is off by default. Even with it enabled, incoming messages leave active text fields alone.
 
 A Battle.net conversation may show the friend's current WoW character. Hover the row to check the account. A **BN** label appears when the character is unknown. Replies go to the Battle.net account even when a character name is visible. A direct character whisper to the same friend has separate history, unread counts and favorites. Earlier messages keep the name observed at receipt when available.
 
@@ -33,7 +33,7 @@ When Sunder can verify the character at delivery, the Battle.net notification al
 
 ### Reply to a Trade offer
 
-Open `/sunder trade` outside combat and click an offer to read your conversation with that character. The offer stays on one private line above your messages, even if the seller posts a new price. Nothing is sent, added to your draft or saved in your whispers.
+Open `/sunder trade` outside combat and click an offer to start typing to that character. If a draft for the seller is waiting, you can continue it. An unrelated draft or another focused field stays untouched. Press Enter to resume after dismissing the field. The offer stays on one private line above your messages, even if the seller posts a new price. Nothing is sent, added to your draft or saved in your whispers.
 
 Click the gold shop icon beside the seller’s name to hide or show the offer. You can also hide it with **×**. If a filter hides the seller or the conversation is detached, use the shop icon at the top of the conversation to reopen it. To return to the board, click **Trade** on the offer line or its shop icon in a narrow window. The arrow or post count beside a name on the board expands that seller’s listings.
 

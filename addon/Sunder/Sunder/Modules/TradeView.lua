@@ -523,8 +523,7 @@ local function styleSearch(field)
   local r,g,b=.66,.71,.79
   if focused then r,g,b=Core:GetModule("Whispers"):InterfaceAccent()
   elseif field.hovered then r,g,b=1,.93,.76 end
-  if field.hovered or focused then field.fill:SetColorTexture(.074,.082,.105,.84)
-  else field.fill:SetColorTexture(.045,.052,.07,.68) end
+  wm:StyleInputFill(field,focused,field.hovered)
   field.icon:SetVertexColor(r,g,b)
   field.underline:SetColorTexture(r,g,b,focused and .76 or field.hovered and .5 or .28)
 end
@@ -541,8 +540,6 @@ local function controls(v)
   local search=v.search
   search:SetFontObject("SunderChatDockFont")
   search:SetTextInsets(searchLeft,searchRight,0,0)
-  search.fill=search:CreateTexture(nil,"BACKGROUND")
-  search.fill:SetAllPoints()
   search.icon=search:CreateTexture(nil,"ARTWORK")
   search.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\search.tga")
   search.icon:SetSize(12,12)

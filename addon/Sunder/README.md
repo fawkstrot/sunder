@@ -2,9 +2,9 @@
 
 Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, search and the conversation log. Right-click the emblem for quick actions, Shift-click for Whispers or Ctrl-click for Guild Chat. Drag to reposition it. `/sun` works when another addon hasn't claimed it.
 
-Sunder uses the game language for its settings, window menus, and feedback. Character names, chat titles you create, and profile names keep their original spelling. Type slash commands as shown, even when the surrounding help is translated.
+Sunder uses the game language for its settings, window menus, and feedback. Character names, chat titles you create, and profile names keep their original spelling. Type Sunder commands as shown, even when the surrounding help is translated. WoW recognizes its usual channel aliases.
 
-See [what’s new in 0.10.0-alpha.8](LATEST.md) for WoW Forever 1.60.1.
+See [what’s new in 0.10.0-alpha.9](LATEST.md) for WoW Forever 1.60.1.
 
 ## Find a setting
 
@@ -24,17 +24,29 @@ You can reset Item Protection, Fishing or Auctions on its settings page. For Stu
 
 ## Chat shortcuts
 
+Select a conversation, the **Chat** tab in Guild or the live group transcript and press Enter. The field uses WoW’s cursor. When the room clearly identifies the audience, you can start typing at the left edge. General and replies to a different audience keep a destination label.
+
+Press **/** to start a command in General. An existing General draft resumes first. Outside combat, type a channel command followed by a space to bring up the matching room.
+
+- `/g` opens Guild Chat. `/party` and `/raid` open your live group chat. In a raid, look for the Party label when writing only to your subgroup.
+- `/w` opens Whispers once WoW resolves the full character name.
+- `/say`, `/yell` and joined channels such as `/2` use General.
+
+If another field has focus or a different draft is waiting, check the recipient before sending. Incoming messages and restored windows leave your typing alone.
+
 Drag a live room tab, a floating title or a secondary WoW tab onto a floating header. Drop at the gold line to share the window. Drag a tab out to separate it. Drag the blank header to move everything together. The minus returns the whole set to General and clears the grouping. You can then pop out just one room. General stays in the main window.
 
 Use the up or down chevron to collapse toward that edge. The remaining arrow expands the window. Choose **Minimize to General** or drag a room title onto General’s header. Click the room name to read it there, or choose **Pop out room** to float it again. The three-dot menu shows how many tabs don’t fit and lists them with their unread counts. Click the bubbles beside General for the next unread room or right-click for the room list. The bubbles beside **Whispers** open the conversation picker.
 
-Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Click a whisper notification to find the matching message.
+The count beside General’s bubbles covers unread messages in hidden rooms. General’s own count follows its name. Unread titles and counts pulse gold together until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. While reading older messages, choose **First new** to resume at the first new message still available or **Jump to latest** to go to the bottom. Floating whisper alerts show a gold edge and an unread total when space allows. Click one to find the matching message.
 
 Guild Chat restores recent messages after loading screens when **Remember recent guild messages** is enabled. In **Overview**, choose **Classes**, **Levels** or **Ranks**, then pick a bar and a location to open **Members** with the matching players. Switch **Locations** to **Favorites** for online guildmates you’ve starred. Click a name for their card or the speech bubble for a whisper. **Activity** shows changes since your last visit. Choose **Notify when online** on an offline member’s card for a one-time alert this session.
 
-The board groups offers from Trade, Trade (Services) and verified Trade (Local) channels by player. Click an offer to open that character’s [Whispers conversation](WHISPERS.md#reply-to-a-trade-offer). The terms stay above the messages for your reference. Click the arrow or post count beside the name to see the listings in Trade. Star a linked item and choose **Watched** to find matching offers on this character. The gold count on the open Trade tab tracks new offers and changed terms while you’re away from the board. The rightmost minus keeps the board active beside General. Close Trade from the window menu to see new posts in General, or turn off **Move Trade messages to the board** under **Chat → Trade** to see them in both places.
+Trade groups offers from Trade, Trade (Services) and verified Trade (Local) channels by player. **Selling** and **Buying** show each player’s latest matching offer. Click the magnifier to search or paste an item link. New offers keep their gold edge and **New** label for 30 seconds. Click the arrow or post count beside a name to expand the listings. Star a linked item and choose **Watched** to find matching offers on this character.
 
-If tabs run out of room, the number beside the three dots counts the hidden tabs. Click it to see their names and unread counts.
+Outside combat, click an offer to [reply in Whispers](WHISPERS.md#reply-to-a-trade-offer). The field opens ready to type or resumes your draft for that seller. The terms stay above the messages for your reference. Only you see the pin. Nothing sends automatically.
+
+The gold count on the open Trade tab tracks new offers and changed terms while you’re away from the board. The rightmost minus keeps the board active beside General. Close Trade from the window menu to see new posts in General, or turn off **Move Trade messages to the board** under **Chat → Trade** to see them in both places.
 
 | Command | Action |
 | --- | --- |

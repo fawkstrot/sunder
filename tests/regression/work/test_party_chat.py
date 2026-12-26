@@ -1915,6 +1915,27 @@ startup(false,false,false,false);drain()
 combat=true;partyActive=true;editor:SetText("Old text");event("GROUP_JOINED");drain()
 editor:SetText("New text");combat=false;event("PLAYER_REGEN_ENABLED");drain()
 assert(editor:GetText()=="New text","deferred cleanup deleted current draft")
+-- The first available group receiver can be voice-only. Only its real
+-- editor may contain the previous group's draft.
+do
+ local w=ui:GetChatWindow(frame)
+ local voice={disableActivate=true}
+ function voice:GetText() error("read disabled voice text") end
+ function voice:SetText() error("changed disabled voice text") end
+ for _,joinInCombat in ipairs({false,true}) do
+  startup(false,false,false,false);drain()
+  w.editBox,w.replyEditBox=voice,editor
+  assert(ui:GetLayoutEditBox(w)==editor)
+  combat=joinInCombat;partyActive=true;editor:SetText("Loaned group draft")
+  event("GROUP_JOINED");drain()
+  if combat then
+   assert(editor:GetText()=="Loaned group draft")
+   combat=false;event("PLAYER_REGEN_ENABLED");drain()
+  end
+  assert(editor:GetText()=="","loaned field retained previous group text")
+  w.editBox,w.replyEditBox=editor,nil
+ end
+end
 startup(false,false,false,false);drain()
 combat=true;partyActive=true;event("GROUP_JOINED");drain()
 partyActive=false;combat=false;event("GROUP_LEFT");event("PLAYER_REGEN_ENABLED");drain()
