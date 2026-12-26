@@ -75,9 +75,6 @@ function T:CollapseToward(edge)
   wm:CollapseToward(self:EnsureRoom(),edge)
 end
 
--- A title click has no native recipient on this read-only board.
-function T:SelectInput()end
-
 local function cancelRestore(self)
   if not self.restoreEvents then return end
   self.restoreEvents:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -87,6 +84,7 @@ end
 
 local close=T.CloseRoom
 function T:CloseRoom()
+  self:ParkTradeInput(true)
   cancelRestore(self)
   if wm.pendingRoomAction and wm.pendingRoomAction.owner==self then wm.pendingRoomAction=nil end
   self:AcknowledgeMessages()
@@ -109,17 +107,19 @@ function T:Open(passive)
   local h=self:EnsureRoom()
   h.windowManuallyClosed=false
   if h.tabGroup and not passive then return wm:SelectGroupTab(h) end
-  if inMain or h.tabMinimized and not passive then return wm:SelectRoomTab(h,true) end
+  if inMain or h.tabMinimized and not passive then return wm:SelectRoomTab(h,passive) end
   if h.tabMinimized then wm:RemoveMinimizedTab(h)end
   h:SetMinimized(false,true)
   h.hub:Show()
   h:LayoutHub()
+  if not passive then self:SelectInput() end
   self:SaveRoomState()
   return true
 end
 
 function T:ResetTradeRoom()
   self:CloseRoom()
+  self.tradeDraft,self.tradeCommandDraft=nil,nil
   self.shortTradeAge=nil
   self:ResetTradeChannel()
   self:ResetTradeView()
@@ -216,6 +216,8 @@ Core:RegisterFeature("tradeChat",{name="Trade",order=14,buildOptions=function()
     open=T:RoomOpenOption(2),
     intro={type="description",order=2.2,hidden=disabled,
       name="Use /sunder trade to browse the last 15 minutes. Offers come first. Find conversations under Other. Click an offer to whisper, use the arrow to see all posts, or right-click for actions. Star items to watch them on this character."},
+    posting={type="description",order=2.3,hidden=disabled,
+      name=L("Press Enter in Trade to post to the regular Trade channel.")},
     moveToTrade={type="toggle",name="Move Trade messages to the board",order=3,disabled=disabled,
       desc="Turn this off to keep a copy in General.",
       get=function()return profile().moveToTrade end,set=function(_,value)profile().moveToTrade=value end},

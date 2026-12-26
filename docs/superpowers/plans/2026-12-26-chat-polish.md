@@ -36,9 +36,9 @@ Check late starts, repeated counts, reused labels, restricted channel data, an u
 ## Work
 
 - [x] Reproduce the fast independent starts in `test_party_chat.py`. Update `WindowManager.lua` once for docked tabs, floating names, the Whispers filter and overflow. Keep existing cancellation and avoid per-frame Lua.
-- [ ] Exercise regular Trade, Services and slot reuse in the receiver and room fixtures. Connect the existing input selection, board layout and channel owners. Verify the real native field without delivering a message.
-- [ ] Compare matched normal and compact simulator views, a dimmed header waking, and private inline versus external nearby previews. Record findings and next priorities.
-- [ ] Run the focused and standard suites, named simulator checks, log validation and independent reviews. Verify the combined local commit, ZIPs, backup and installed files. Leave actual game input to the player.
+- [x] Exercise regular Trade, Services and slot reuse in the receiver and room fixtures. Connect the existing input selection, board layout and channel owners. Verify the real native field without delivering a message.
+- [x] Compare matched normal and compact simulator views, a dimmed header waking, and private inline versus external nearby previews. Record findings and next priorities.
+- [x] Run the focused and standard suites, named simulator checks, log validation and independent reviews before accepting the combined work. Follow [local delivery](../../DEVELOPMENT.md#local-addon-delivery) from the verified commit. Keep the machine receipt separate. Leave actual game input to the player.
 
 ## Source checks
 
@@ -47,3 +47,19 @@ The local [Forever mirror](https://github.com/Gethe/wow-ui-source/tree/3d8abb1da
 [SimpleAnimGroup](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SimpleAnimGroupAPIDocumentation.lua#L260-L269) takes a reverse flag and offset. [PowerDependencyLine](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_FrameXMLBase/PowerDependencyLine.lua#L171-L173) multiplies progress by duration to get elapsed seconds. [ElvUI Chat](https://github.com/tukui-org/ElvUI/blob/main/ElvUI/Game/Shared/Modules/Chat/Chat.lua#L2438-L2466) consults the native overflow animation during hover. Preserve active groups and join only on start. The simulator's `animations/play.rs` reads only reverse, so compare staggered arguments directly.
 
 [Forever chat input](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua) updates the header from a current local channel index. Details 20261210, `frames/window_report.lua`, reads joined channels as triples and retains names alongside displayed numbers. Recheck the intended audience when the list changes. Keep native filters and explicit commands under their current owners.
+
+[Forever’s native editor](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua#L295-L325) parses an explicit command, notifies addons, then reads the text and current numeric destination. Check the channel again at that notification, including its regional instance. Abort stale input by emptying the editor before the native read. [Native activation](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua#L531-L570) changes the active and previous editors. Use one lazily created native field inside the board. Save unsent text before IM deactivation, out of saved data.
+
+### Replan after three rejected drafts
+
+The local number alone cannot identify an audience. A group command can name another session, and one regional channel name may contain a shard that the other two omit. Use [Forever’s channel record](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatConstantsDocumentation.lua#L197-L208) alongside the joined list and the native header. Capture scalar fields at selection and compare them again before allowing submission. Exercise each regional name independently, a change in regional status and a reused manual number. Retain the matching group tests.
+
+## Review findings and next priorities
+
+The synthetic before and after views show which room receives Enter. The mounted board used to disappear in favor of General. At 655 units it keeps all seven sample offers over the addressed field. At 466 with large messages it keeps two complete offers. Start live validation with the visible recipient and with a second unread tab joining the first mid-cycle.
+
+1. Disambiguate matching prefixes before a Whisper click. Two people both read “Tala Whiteri…” at standard width. Preserve exact identities and fit a distinguishing suffix.
+2. Reserve neighboring headers when paging long alerts. The preview intersects Party and General’s controls. Compare an arrival edge with the repeating frame and use one persistent count.
+3. Give clipped offers one extra line when there is room. A narrow flask search leaves empty space below both results yet hides 32g and 30g. Keep the original wording and reading position.
+4. Keep a message readable above a draft. Compact Party repeats the group size and leaves room for one wrapped message. Clarify which counters refer to messages and which refer to hidden tabs.
+5. Keep the 240 ms surface wake distinct from the selection underline. Compare shorter travel, a stationary tint and fade alone. For nearby player speech, inline labels preserve order while a temporary strip keeps dates and offers visible. Require free space and exclude Whispers from either design. These are proposals only.

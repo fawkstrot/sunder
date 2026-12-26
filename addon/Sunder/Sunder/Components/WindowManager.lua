@@ -2649,7 +2649,7 @@ end
 
 function Manager:EditorRightInset(box,pad)
   local anchor=Core.db.profile.editBoxAnchor
-  if not anchor or anchor.position~="BELOW" then return pad end
+  if not (box.sunderParent and box.sunderParent.editorAtBottom) and (not anchor or anchor.position~="BELOW") then return pad end
   local grip=windowGrip(box,true)
   if not grip then return pad end
   local left,bottom,right,top,width,height=gripBounds(box,grip)

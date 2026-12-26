@@ -939,6 +939,7 @@ local function releaseView(v)
 end
 local function suspend(v)
   if v.wake then return end
+  T:ParkTradeInput(true)
   v.suspendGeneration=(v.suspendGeneration or 0)+1
   v.wake=true
   v.search:ClearFocus()
@@ -1031,6 +1032,7 @@ function T:LayoutTradeBoard()
   local pad=wm:BodyPadding()
   local top=self.room:HeaderHeight()+pad
   local w,h=parent:GetWidth(),parent:GetHeight()-top-pad
+  h=h-self:LayoutTradeInput(w,pad)
   box(v,parent,0,top,w,h)
   if not v:IsVisible() then suspend(v);return end
   if v.wake then resume(v) end

@@ -120,6 +120,88 @@ function T:TradeChannelStatus()
   return ok and status or "unknown"
 end
 
+-- The board also receives Services and Local. Neither is an outgoing target,
+-- even if a conflicting record reports the regular Trade zone ID.
+local function postName(name)
+  return readable(name) and type(name)=="string" and name:find("%S")
+    and not localTradeName(name) and not upper(name):match("^TRADE %(SERVICES%)")
+end
+
+-- Keep a value snapshot, never the client's mutable record. A regional
+-- shard can be named only in the joined list, the record or the header.
+-- A change in any source requires the player to review the destination.
+local function postTarget(requested,...)
+  local count = select("#",...)
+  if count%3~=0 then return end
+  local slot,joined,record
+  local seen = {}
+  for i=1,count,3 do
+    local id,name,disabled = select(i,...)
+    if not readable(id) or type(id)~="number" or id<=0 or id%1~=0 or seen[id]
+      or not readable(name) or type(name)~="string"
+      or not readable(disabled) or type(disabled)~="boolean" then return end
+    seen[id] = true
+    if not disabled and (not requested or requested==id) then
+      local info = channelInfo(id,name)
+      if info and (requested or info.zoneChannelID==2) then
+        if slot or not readable(info.channelType) or not readable(info.name)
+          or type(info.name)~="string" or not info.name:find("%S") or not sameChannel(id,name,info.name) then return end
+        if not requested and (info.channelType~=Enum.PermanentChatChannelType.Zone
+          or not postName(name) or not postName(info.name)) then return end
+        slot,joined,record = id,name,info
+      end
+    end
+  end
+  if not slot then return end
+  local regional = C_ChatInfo.IsChannelRegional(slot)
+  if not readable(regional) or type(regional)~="boolean" then return end
+  if regional then
+    local available = C_ChatInfo.IsRegionalServiceAvailable()
+    if not readable(available) or available~=true then return end
+  end
+  -- Check the numeric instance against the native header before allowing
+  -- a missing language and shard suffix on a confirmed regional channel.
+  local id,header,instance,community = GetChannelName(slot)
+  if not readable(id) or id~=slot or not readable(header) or type(header)~="string" or not header:find("%S")
+    or not readable(community) or type(community)~="boolean"
+    or not readable(instance) or type(instance)~="number" or instance<0 or instance%1~=0 then return end
+  if not requested and (not postName(header) or community) then return end
+  if not readable(record.instanceID) or (record.instanceID~=nil and record.instanceID~=instance) then return end
+  local name = header
+  if instance>0 then
+    local shard = name:match(" %- %S.- (%d+)$")
+    if shard and tonumber(shard)~=instance then return end
+    if not shard and (upper(name)~=upper(joined) or upper(name)~=upper(record.name)) then
+      name = name.." "..instance
+    end
+  end
+  if not sameChannel(slot,joined,name) or not sameChannel(slot,record.name,name) then return end
+  return {slot=slot, joined=joined, name=record.name, header=header, regional=regional,
+    instance=instance, recordInstance=record.instanceID, community=community,
+    zone=record.zoneChannelID, kind=record.channelType, manual=requested}
+end
+
+local function currentPostTarget(requested)
+  return postTarget(requested,GetChannelList())
+end
+
+-- No argument selects regular Trade. A number is only used for an explicit
+-- /N inside that editor and must still be joined and independently verified.
+function T:TradePostTarget(requested)
+  if not readable(requested) or (requested~=nil and (type(requested)~="number" or requested<=0)) then return end
+  local ok,channel = pcall(currentPostTarget,requested)
+  if ok then return channel end
+end
+
+function T:MatchesPostTarget(saved,id)
+  if not saved or not readable(id) or saved.slot~=id then return false end
+  local live = self:TradePostTarget(saved.manual)
+  return live and live.slot==saved.slot and live.joined==saved.joined
+    and live.name==saved.name and live.header==saved.header and live.regional==saved.regional
+    and live.instance==saved.instance and live.recordInstance==saved.recordInstance
+    and live.community==saved.community and live.zone==saved.zone and live.kind==saved.kind
+end
+
 local function activityChanged(key)
   local guild = Core:GetModule("GuildChat",true)
   if guild and guild.MemberActivityChanged then guild:MemberActivityChanged(key) end
@@ -269,6 +351,7 @@ end
 local function onEvent(_,event,guid)
   if T.disabled or not Core.db.profile.tradeChat.enabled then return end
   if event == "CHANNEL_UI_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "CHAT_REGIONAL_STATUS_CHANGED" then
+    if T.RecheckTradeInput then T:RecheckTradeInput() end
     local status = T:TradeChannelStatus()
     if status == T.lastTradeStatus then return end
     T.lastTradeStatus = status

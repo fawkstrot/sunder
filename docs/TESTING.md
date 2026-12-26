@@ -6,6 +6,12 @@ Run `test --focus party_chat guild_chat favorites095 chat_spacing097 global_appe
 
 In Forever, leave two tabs unread a second apart. Watch the next three peaks, then resize to overflow and back. Compare the floating room and the Whispers Unread filter as well. Check an isolated dim-to-active line against an already bright arrival. A still frame cannot establish synchronization.
 
+## Trade entry and audience
+
+Run `test --focus trade_channel trade_room trade_view trade_entry trade_actions chat_input` and [the native editor scenario](SIMULATOR.md#trade-editor). Exercise unrelated local channel 2, regular Trade at 7 and 4, a disabled or missing target, Services, Local, unavailable regional service, different instances of the same name and inaccessible metadata. Change each regional name independently in the list, record and native header. Both regular Trade and an explicit numeric channel must notice the change. Test a manual group command twice in the same session and once in a new one. Repeat with the same guild command and a different guild identity. Do not transfer any text on the last selection. Also start with an unresolved group, load a new group and check the pre-send block and notice. An incoming offer cannot claim input. Protect focused search and existing General text on explicit selection. Check the mounted and floating board, large type, maximum padding, minimum size, top editor preference, returning from another room and an unavailable notice.
+
+In Forever, select Trade outside combat and press Enter. Check the displayed name and local number against Channels. Type a disposable draft without sending it. Switch tabs and return, then cancel with Escape. Check search, slash entry and an offer's private reply independently. If Trade becomes unavailable, expect an explanation in place of the field. Check the native chat styles and any alternate channel commands with test text only. The simulator does not certify protected input or delivery.
+
 ## Tab spacing and overflow
 
 Room visibility cases in `11_chat_feedback.lua`, `12_room_access.lua` and `18_window_groups.lua` show the parent dock before interaction. The initial hold may expire during earlier tests. Preserve visibility assertions through the interaction and keep the normal idle behavior in the opacity tests.

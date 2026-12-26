@@ -157,6 +157,8 @@ Sunder\Modules\PartyHistory.lua
 Sunder\Modules\TradeBoard.lua
 Sunder\Modules\TradeChannel.lua
 Sunder\Modules\TradeChat.lua
+Sunder\Modules\TradeInput.xml
+Sunder\Modules\TradeInput.lua
 Sunder\Modules\TradeTools.lua
 Sunder\Modules\TradeGuild.lua
 Sunder\Modules\TradeArrival.lua

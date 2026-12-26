@@ -44,6 +44,8 @@ Guild Chat restores recent messages after loading screens when **Remember recent
 
 Trade groups offers from Trade, Trade (Services) and verified Trade (Local) channels by player. **Selling** and **Buying** show each player’s latest matching offer. Click the magnifier to search or paste an item link. New offers keep their gold edge and **New** label for 30 seconds. Click the arrow or post count beside a name to expand the listings. Star a linked item and choose **Watched** to find matching offers on this character.
 
+Select **Trade** and press Enter to post to regular Trade. Check the channel name and number below the offers before sending. If the channel changes, select Trade and press Enter again to review your unsent draft.
+
 Outside combat, click an offer to [reply in Whispers](WHISPERS.md#reply-to-a-trade-offer). The field opens ready to type or resumes your draft for that seller. The terms stay above the messages for your reference. Only you see the pin. Nothing sends automatically.
 
 The gold count on the open Trade tab tracks new offers and changed terms while you’re away from the board. The rightmost minus keeps the board active beside General. Close Trade from the window menu to see new posts in General, or turn off **Move Trade messages to the board** under **Chat → Trade** to see them in both places.
@@ -54,7 +56,7 @@ The gold count on the open Trade tab tracks new offers and changed terms while y
 | `/sunder favorites` | Show favorite contacts in the people list. |
 | `/sunder guild` | Open Guild Chat. |
 | `/sunder party`, `/sunder raid` | Open the same group room. In a raid, **[Party]** marks subgroup messages. |
-| `/sunder trade` | Search recent posts by name or item link. |
+| `/sunder trade` | Open the board to search recent posts or write to regular Trade. |
 | `/sunder search`, `/sunder history` | Search across sources or browse this character's conversation log. |
 | `/sunder debug` | See Guild recall counts, Trade routing totals and any Guild or Discord action warnings recorded for Sunder this session. Check these before reloading. |
 | `/sunder appearance`, `/sunder opacity` | Open fonts and colors or adjust motion and dimming. |

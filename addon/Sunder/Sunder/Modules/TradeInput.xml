@@ -1,0 +1,8 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- The native OnLoad reads chatFrame before reparenting to UIParent. -->
+  <EditBox name="SunderTradeEditBoxTemplate" inherits="ChatFrameEditBoxTemplate" virtual="true">
+    <KeyValues>
+      <KeyValue key="chatFrame" type="global" value="ChatFrame1"/>
+    </KeyValues>
+  </EditBox>
+</Ui>

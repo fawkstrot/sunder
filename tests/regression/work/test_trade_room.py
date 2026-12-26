@@ -24,7 +24,7 @@ function switchProfile()callbacks.OnProfileChanged()end
 local m=getmetatable(UIParent).__index
 function m:SetFocus()self.focus=true end
 """)
-for name in ("Whitelist", "Modules/TradeBoard", "Modules/TradeChannel", "Modules/TradeChat", "Modules/TextProcessing",
+for name in ("Whitelist", "Modules/TradeBoard", "Modules/TradeChannel", "Modules/TradeChat", "Modules/TradeInput", "Modules/TextProcessing",
              "Modules/TradeTools", "Modules/TradeGuild", "Modules/TradeArrival", "Modules/TradeActions",
              "Modules/TradeView", "Modules/ConfigChatPages"):
     lua.execute(root.joinpath(name+'.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
@@ -219,6 +219,7 @@ T:CloseRoom()
 combat=false
 wm.tabStateEvents:GetScript("OnEvent")(wm.tabStateEvents)
 assert(not T.room,"cold menu reopened Trade after Close")
+assert(ui.inputFrame==input and draft:GetText()=="held draft","passive Trade changed input")
 openGroup()
 local custom=W.workspaces.group1
 assert(custom and wm.activeRoomTab==custom and custom:WorkspaceName()=="Trade" and not T.room)
@@ -484,8 +485,11 @@ do
 end
 h.hubActionButtons.Search.windowCommand()
 assert(not h.minimized and T.tradeView.search:HasFocus() and T.unread==0)
-assert(ui.inputFrame==input and draft:GetText()=="held draft")
+assert(ui.inputFrame==h.hub and draft:GetText()=="held draft","explicit Trade selection must leave the native draft alone")
+ui:HandleChatInputBinding(false)
+assert(T.tradeView.search:HasFocus() and not T.tradeInputBar and draft:GetText()=="held draft")
 T:CloseRoom()
+assert(not ui.inputFrame and draft:GetText()=="held draft","closed Trade retained Enter or touched the draft")
 assert(not T:IsTradeOpen() and not Core.db.char.tradeChat.open)
 eui:RefreshEditElements()
 assert(not registry.Sunder_TradeChat)
@@ -589,7 +593,7 @@ T:CloseRoom()
 # Fresh controller sessions restore only a previously opened shell.
 for mode in ("tab", "collapsed", "floating", "clickFirst", "restoreFirst", "close", "disable", "profile"):
     lua.execute("T={};Core.db.profile.tradeChat.enabled=true")
-    for name in ("TradeChannel", "TradeChat", "TradeTools", "TradeGuild", "TradeArrival", "TradeActions", "TradeView"):
+    for name in ("TradeChannel", "TradeChat", "TradeInput", "TradeTools", "TradeGuild", "TradeArrival", "TradeActions", "TradeView"):
         lua.execute(root.joinpath('Modules', name+'.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
     lua.execute("""
     local mode=...

@@ -32,6 +32,7 @@ local page = assert(options.args.chat.args.trade)
 assert(page.args.enabled and page.args.moveToTrade)
 assert(page.args.intro and page.args.intro.name:find("/sunder trade",1,true))
 assert(page.args.routingHelp and page.args.routingHelp.name:find("General",1,true))
+assert(page.args.posting and page.args.posting.name:find("Press Enter in Trade",1,true))
 assert(not page.args.moveToTrade.disabled())
 local guildIntro=options.args.chat.args.guild.args.intro.name
 assert(guildIntro:find("Overview",1,true) and guildIntro:find("Members",1,true)

@@ -24,7 +24,7 @@ end
 function click(b) b:GetScript("OnClick")(b,"LeftButton") end
 function press(b) b:GetScript("OnMouseDown")(b,"LeftButton") end
 """)
-for path in ("Whitelist", "Modules/TextProcessing", "Modules/Hyperlinks", "Modules/TradeTools", "Modules/TradeArrival", "Modules/TradeActions", "Modules/TradeView"):
+for path in ("Whitelist", "Modules/TextProcessing", "Modules/Hyperlinks", "Modules/TradeTools", "Modules/TradeArrival", "Modules/TradeActions", "Modules/TradeInput", "Modules/TradeView"):
     lua.execute((root / (path + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
 lua.execute("""
 Core:GetModule("Hyperlinks"):OnInitialize()

@@ -455,6 +455,11 @@ function UIManager:HandleChatInputBinding(command)
   end
   if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end
   local frame=not command and self.inputFrame or nil
+  local controller=frame and frame.sunderInputController
+  if controller then
+    if controller:IsRoomConversationVisible() then controller:OpenRoomInput();return end
+    self.inputFrame,frame=nil,nil
+  end
   if frame and frame.inUse and frame.chatType=="BN_WHISPER" then
     local whispers=Core:GetModule("Whispers",true)
     if whispers and whispers:IsConversationDisplayed(frame,true) and not whispers:GetInputDestination(frame) then

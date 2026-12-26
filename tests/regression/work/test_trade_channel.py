@@ -446,3 +446,108 @@ C_EventUtils.IsEventValid=function()return false end
 T:InitTradeChannel()
 assert(filter==previous and not events.CHAT_REGIONAL_STATUS_CHANGED)
 """)
+
+lua.execute("""
+-- Outgoing Trade needs stronger evidence than the board's joined indicator.
+local record={localID=7,zoneChannelID=2,name="Handel",channelType=1}
+local channels={2,"Club",false,4,"Trade (Services)",false,7,"Handel",false}
+local native={7,"Handel",0,false}
+function GetChannelList()return unpack(channels)end
+function GetChannelName(slot)
+ if slot==9 then return 9,"Handel",0,false end
+ assert(slot==7);return unpack(native)
+end
+local regional,available=false,true
+function C_ChatInfo.IsChannelRegional()return regional end
+function C_ChatInfo.IsRegionalServiceAvailable()return available end
+function C_ChatInfo.GetChannelInfoFromIdentifier(key)
+ if key=="2" then return {localID=2,name="Club",channelType=0,zoneChannelID=0} end
+ if key=="4" then return {localID=4,name="Trade (Services)",channelType=1,zoneChannelID=42} end
+ if key=="9" then return {localID=9,name="Handel",channelType=1,zoneChannelID=2} end
+ if key=="7" or key=="Handel" then return record end
+end
+local function joined()
+ local post=assert(T:TradePostTarget(),"expected a verified channel")
+ assert(post.instance==native[3],"regional Trade instance lost")
+ assert(post.slot==7 and post.joined==channels[8],"expected current localized Trade slot and raw name")
+ assert(post.header==native[2] and post.name==record.name and post.regional==regional,"incomplete post target")
+ assert(T:MatchesPostTarget(post,7) and not T:MatchesPostTarget(post,2),"unstable post destination")
+ return post
+end
+local function blocked()assert(T:TradePostTarget()==nil,"unverified outgoing channel")end
+joined()
+for _,case in ipairs({
+ {record,"localID",2},{record,"zoneChannelID",42},{record,"zoneChannelID",0},
+ {record,"name","Others"},{record,"name",secret},{record,"channelType",0},
+ {channels,7,2},{channels,7,secret},{channels,8,secret},{channels,9,true},{channels,9,secret},
+ {native,1,2},{native,2,"Others"},{native,2,secret},{native,4,true},{native,4,secret},
+}) do
+ local obj,key,value=unpack(case)
+ local old=obj[key];obj[key]=value;blocked();obj[key]=old
+end
+channels[10],channels[11],channels[12]=9,"Handel",false
+blocked()
+channels[10],channels[11],channels[12]=nil,nil,nil
+for _,label in ipairs({"Trade (Local) - Ironforge","Trade (Services)"}) do
+ channels[8],record.name,native[2]=label,label,label
+ blocked()
+end
+channels[8],record.name,native[2]="Trade - English 44","Trade","Trade"
+blocked()
+regional=true;joined()
+-- Exercise the same source alone, the other two still using the base.
+-- Reuse the same native record table so storing it by reference cannot pass.
+for _,source in ipairs({{channels,8},{record,"name"},{native,2}}) do
+ channels[8],record.name,native[2]="Trade","Trade","Trade"
+ local data,key=unpack(source)
+ data[key]="Trade - English 44"
+ local post=joined()
+ local manual=assert(T:TradePostTarget(7))
+ assert(T:MatchesPostTarget(manual,7))
+ data[key]="Trade - English 45"
+ joined()
+ assert(not T:MatchesPostTarget(post,7) and not T:MatchesPostTarget(manual,7),"shard changed")
+ data[key]="Trade"
+ assert(not T:MatchesPostTarget(post,7),"shard evidence disappeared")
+end
+local post=joined()
+regional=false
+assert(not T:MatchesPostTarget(post,7),"regional status changed")
+regional=true
+record.instanceID=0
+assert(not T:MatchesPostTarget(post,7),"new record instance was ignored")
+record.instanceID=nil
+channels[8]="Trade - English 44"
+native[2]="Trade - English 43";blocked()
+native[2],native[3]="Trade - English",44;joined()
+record.instanceID=43;blocked()
+record.instanceID=secret;blocked()
+record.instanceID=44;joined()
+record.name,channels[8]="Trade - English","Trade - English";joined()
+record.name,channels[8],native[2]="Trade - English 43","Trade - English 43","Trade - English 43"
+blocked()
+record.name,channels[8],native[2]="Trade","Trade - English 44","Trade - English"
+record.instanceID=nil
+native[3]=43;blocked()
+native[2],native[3]="Trade",0
+available=false;blocked()
+available=secret;blocked()
+available=true
+local rechecks=0
+function T:RecheckTradeInput()
+ rechecks=rechecks+1
+end
+dispatch(nil,"PLAYER_ENTERING_WORLD")
+assert(T.lastTradeStatus=="joined")
+record.zoneChannelID=1
+dispatch(nil,"CHANNEL_UI_UPDATE")
+assert(T.lastTradeStatus=="joined" and rechecks==2,"Services concealed regular Trade slot reuse")
+blocked()
+dispatch(nil,"CHAT_REGIONAL_STATUS_CHANGED")
+assert(rechecks==3)
+record.zoneChannelID=2
+GetChannelName=function()error("unavailable")end
+blocked()
+GetChannelList=nil
+blocked()
+""")

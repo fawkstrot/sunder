@@ -1,5 +1,7 @@
 # Unreleased
 
+- Select Trade and press Enter to write to regular Trade below the offers. WoW shows the current channel number. If it changes while you type, reopen the field to review your draft.
+
 - Unread tabs and floating room titles now brighten together every 2.4 seconds, even when messages arrive at different times. Unread numbers stay solid.
 
 - General, Combat Log and room tabs now share even spacing. They tighten together to keep more whole tabs visible before you need **More**.

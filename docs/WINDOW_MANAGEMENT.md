@@ -22,7 +22,7 @@ Press **/** to start a command in General. If General already holds a draft, Sun
 
 A window switch can stop if the room is unavailable, another field takes focus or an existing draft would be overwritten. Combat blocks automatic switching. Check the active destination before sending. WoW handles sending. Sunder never resends a message.
 
-[Trade](TRADE.md#reply-to-an-offer) has a search field. Click an offer outside combat to type a private reply in Whispers. The pin stays separate from the text you send.
+Select **Trade** and press Enter to [post to regular Trade](TRADE.md#post-to-trade). The field sits below the offers and shows WoW’s channel name and number. The magnifier opens search. Click an offer outside combat to [reply privately in Whispers](TRADE.md#reply-to-an-offer). The pin stays separate from the text you send.
 
 ## Selection and hover
 
@@ -236,7 +236,7 @@ Forever native retained lines can have no structured player link. Compact-prefix
 | Whispers previews, including detached samples | EnsurePreviewFrame creates a session-only native ScrollingMessageFrame. RenderPreview fills it with samples. | Workspace metrics position the sample body. PositionConversationBody and the list viewport use the same filter height as the surface fade. | Native sample scrolling and its 200-line cap. Samples have no real recipients or production message pool. |
 | Guild | InstallRosterRoom registers the controller. EnsureRoom and CreatePanel build the shell. LayoutWindow reserves the GuildNavigation strip and assigns the caption, sidebar, optional drawer, editor and transcript column. | The room's size callback lays out chrome and the shared column. Roster refresh recycles visible rows. First ownership binding refreshes retained labels. | Dedicated GUILD receiver, rank/public notes and Guild Info. |
 | Party and Raid | The Party descriptor installs the same RosterRoom implementation. PartyChat supplies the channel, current roster, send capability and caption. | Same shell and renderer path as Guild. Raid search and roster visibility affect the available column width. | One receiver across group channel changes. Solo or ended sessions are read-only. |
-| Trade | TradeChat uses RosterRoom’s InstallRoomShell with a custom layout and search action. TradeChannel reads eligible lines delivered to General. | TradeView lays out the board in the shared room body. TradeArrival moves text inside fixed click targets. The magnifier focuses offer search. | Trade uses no native chat slot or message editor. TradeBoard keeps session offers separately from ConversationLog. |
+| Trade | TradeChat uses RosterRoom’s InstallRoomShell with a custom layout and search action. TradeChannel reads eligible lines delivered to General. | TradeView lays out the board in the shared room body. TradeArrival moves text inside fixed click targets. The magnifier focuses offer search. | TradeInput owns a native editor below the list without allocating a chat slot. TradeBoard keeps session offers separately from ConversationLog. |
 | Previous groups | PartyHistory:EnsureHistory creates a panel inside the Party body and a separate ReadOnlyTranscript. LayoutHistory supplies the transcript's full column bounds. | Width changes schedule one archive row pass per frame. Height-only changes clamp the offset and refresh its indicator. Back to live chat restores the receiving column. | Archive wheel scrolling uses pixel offsets. Rows retain hyperlinks and cannot select an editor. |
 
 ### Where to change shared behavior

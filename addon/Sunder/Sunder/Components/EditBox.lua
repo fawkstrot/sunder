@@ -117,7 +117,7 @@ end
 
 function EditBoxMixin:UpdateMessageSeparator()
   self.messageSeparator:ClearAllPoints()
-  if Core.db.profile.editBoxAnchor.position == "ABOVE" then
+  if Core.db.profile.editBoxAnchor.position == "ABOVE" and not (self.sunderParent and self.sunderParent.editorAtBottom) then
     self.messageSeparator:SetPoint("BOTTOMLEFT")
     self.messageSeparator:SetPoint("BOTTOMRIGHT")
   else
@@ -238,7 +238,7 @@ end
 function EditBoxMixin:UpdateAnchor()
   self:ClearAllPoints()
   if self.sunderParent and self.sunderParent.containsChatEditor then
-    if Core.db.profile.editBoxAnchor.position=="ABOVE" then
+    if not self.sunderParent.editorAtBottom and Core.db.profile.editBoxAnchor.position=="ABOVE" then
       self:SetPoint("TOPLEFT",self.sunderParent,"TOPLEFT",0,-Constants.DOCK_HEIGHT-Core.db.profile.editBoxAnchor.yOfs)
     else
       self:SetPoint("BOTTOMLEFT",self.sunderParent,"BOTTOMLEFT",0,0)

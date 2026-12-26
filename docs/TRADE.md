@@ -12,6 +12,14 @@ General stays in the main window. Drop the Trade tab on General’s header to mo
 
 If you left Trade open, Sunder restores the window or tab on login or reload. If you’re in combat, it waits until combat ends. You can select another room while you wait. Trade still returns in the background without taking over your selection. The board starts empty and collects fresh posts. In small windows, a short message tells you whether you’re outside Trade, waiting for offers or looking at an empty set of results. Make the window wider or taller for more detail.
 
+## Post to Trade
+
+Outside combat, select the **Trade** tab or click the floating board’s title. Press **Enter** to open WoW’s chat field below the offers. Check the channel name and number beside your text. Regular Trade might be channel 7 on your character. The board can display Trade (Services) and Trade (Local) posts. New posts default to regular Trade. Press **Escape** to cancel.
+
+If Sunder can’t verify the channel, it shows **Regular Trade unavailable. Check Channels.** A narrow board can shorten this to **Trade input unavailable.** Open WoW’s Channels list to confirm you’ve joined it. If the channel changes or disappears while you type, Sunder keeps your unsent Trade draft for this session. This also covers a switch to a different regional channel with the same number. Once regular Trade is available, select Trade and press Enter again to review the draft and destination. Your General draft stays separate. Sunder never redirects the post to Say.
+
+The slash key still opens General. If you type a channel command such as `/7` in the Trade field, check the new prompt. An unfinished command draft stays separate. Plain Enter returns to regular Trade. Select the same manual channel again in the empty field to resume its draft. A command for a different party or guild cannot restore a previous group’s text. If the group is unknown or changes while you type, Sunder blocks the message and clears that field. Wait for the roster to load and select the intended group again. Reloading or resetting the profile discards these temporary drafts.
+
 ## New offers
 
 While Trade is open behind another tab or collapsed, the name and gold count pulse for new offers and changed terms. With reduced motion or motion off the count stays steady. Two different prices from the same player can count as two, even when you see one row. Your own offers, identical repeats and **Other** stay quiet. The count drops when offers expire or you hide the seller. Reading or closing Trade clears it. The star for watched items has its own review state.
@@ -89,4 +97,4 @@ The board keeps up to **250 people** and **eight distinct posts per person**. Ea
 
 The separate [conversation log](WHISPER_HISTORY.md) can retain ordinary Trade messages after they leave the board. Hiding a person or clearing the board leaves that history intact. Use `/sunder history` to review saved messages.
 
-Live checks on WoW Forever are pending for channel delivery, filter interaction, link clicks and opening a whisper with a draft already in progress.
+Live checks on WoW Forever are pending for the posting field, channel changes during typing, channel delivery, filter interaction, link clicks and opening a whisper with a draft already in progress.

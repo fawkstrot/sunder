@@ -4,6 +4,288 @@ local bar = "|cff0070dd|Hitem:12360::::::::60:::::|h[Arcanite Bar]|h|r"
 local offer = "WTS " .. bar .. " 16g each"
 local sender = "Mira Emberforge"
 
+test("Enter writes to regular Trade below floating and mounted offers without touching General", function()
+    local ui, wm = core:GetModule("UIManager"), core.Components.WindowManager
+    local list, name = GetChannelList, GetChannelName
+    local info, regional = C_ChatInfo.GetChannelInfoFromIdentifier, C_ChatInfo.IsChannelRegional
+    local general, previous, saved = ChatFrame1EditBox, ChatFrame1EditBox:GetText(), core.db.char.tradeChat
+    local joined, slot, draft = true, 7, "Unsent Trade offer"
+    local instance, club = 0, "LocalClub"
+    local service = C_ChatInfo.IsRegionalServiceAvailable
+    local regionalSlot, labels = nil, {}
+    local function enter(expected)
+        assertFalse(GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or ChatFrameUtil.GetActiveWindow(), "Selecting Trade took focus before Enter")
+        ui:HandleChatInputBinding(false)
+        local box = assert(ChatFrameUtil.GetActiveWindow(), "Enter did not open a native editor")
+        assert(box ~= general and box:HasFocus() and box:IsVisible(), "Enter missed the Trade editor")
+        assertEquals("CHANNEL", box:GetChatType())
+        assertEquals(slot, box:GetChannelTarget())
+        assert(box.header:IsVisible() and box.header:GetText():find("Trade", 1, true), "Missing Trade audience")
+        assertEquals(expected, box:GetText())
+        local view, hub = trade.tradeView, trade.room.hub
+        assert(view.rows[1]:IsVisible() and view.rows[1].post.raw == offer, "Typing hid the offer")
+        assert(box:GetTop() <= view.scroll:GetBottom() + 1 and box:GetBottom() >= hub:GetBottom() - 1
+            and box:GetLeft() >= hub:GetLeft() - 1 and box:GetRight() <= hub:GetRight() + 1,
+            "Trade editor overlaps the list or escapes the room")
+        assertEquals("Unsent General draft", general:GetText())
+        return box
+    end
+    local ok, failure = pcall(function()
+        GetChannelList = function()
+            if slot == 4 then
+                if joined then return 2, "Custom", false, 7, club, false, 4, labels.joined or "Trade", false end
+                return 2, "Custom", false, 7, club, false
+            end
+            if joined then return 2, "Custom", false, slot, "Trade", false end
+            return 2, "Custom", false
+        end
+        GetChannelName = function(id)
+            if slot == 4 and (tonumber(id) == 7 or id == club) then return 7, club, 0, false end
+            if tonumber(id) == slot or id == "Trade" then
+                if joined then return slot, labels.header or "Trade", instance, false end
+                return 0
+            end
+            if tonumber(id) == 2 or id == "Custom" then return 2, "Custom", 0, false end
+            return name(id)
+        end
+        C_ChatInfo.IsChannelRegional = function(id) return id == regionalSlot end
+        C_ChatInfo.IsRegionalServiceAvailable = function() return true end
+        C_ChatInfo.GetChannelInfoFromIdentifier = function(id)
+            if slot == 4 and (tonumber(id) == 7 or id == club) then return {name=labels.club or club, localID=7, zoneChannelID=0} end
+            if joined and (tonumber(id) == slot or id == "Trade") then
+                return {name=labels.record or "Trade", localID=slot, zoneChannelID=2, channelType=Enum.PermanentChatChannelType.Zone}
+            end
+            if tonumber(id) == 2 or id == "Custom" then return {name="Custom", localID=2, zoneChannelID=0} end
+        end
+        core.db.char.tradeChat = {}
+        trade:ResetTradeRoom()
+        ui.dock:QuickShow()
+        ChatFrame1Tab:Click("LeftButton")
+        general:SetText("Unsent General draft")
+        assert(trade:GetBoard():Observe(sender, "Player-1-00000001", offer, GetTime()))
+        assertTrue(trade:Open())
+        assertFalse(trade.room.inMain)
+        local box = enter("")
+        box:Insert(draft)
+        trade.room.hubActionButtons.Minimize:Click()
+        trade.room.minimizedTab:Click()
+        assert(wm.activeRoomTab == trade.room and trade.room.inMain)
+        enter(draft)
+        ChatFrame1Tab:Click("LeftButton")
+        assertFalse(box:HasFocus())
+        trade.room.minimizedTab:Click()
+        box = enter(draft)
+        local anchor = core.db.profile.editBoxAnchor
+        local position = anchor.position
+        anchor.position = "ABOVE"
+        local anchored, reason = pcall(box.UpdateAnchor, box)
+        anchor.position = position
+        assert(anchored, reason)
+        assert(math.abs(box:GetBottom() - trade.room.hub:GetBottom()) <= 1
+            and box:GetTop() <= trade.tradeView.scroll:GetBottom() + 1, "Above-chat preference moved Trade input")
+
+        -- Reuse 7 before the channel event arrives. Run only the native
+        -- pre-send notification, never the send or Enter script.
+        box:SetCursorPosition(6)
+        slot = 4
+        box:OnPreSendText()
+        assertEquals("", box:GetText(), "Slot reuse left text available to the native sender")
+        assert(not box:HasFocus() and not ChatFrameUtil.GetActiveWindow(), "Slot reuse reopened an editor")
+        assert(trade.tradeInputNotice:IsVisible() and trade.tradeNoticeTimer, "Missing retained draft notice")
+        local search = trade.tradeView.search
+        search:SetFocus()
+        ui:HandleChatInputBinding(false)
+        local keptSearch = search:HasFocus() and not ChatFrameUtil.GetActiveWindow()
+        search:ClearFocus()
+        assert(keptSearch, "Enter interrupted Trade search")
+        enter(draft)
+        assert(box.header:GetText():find("4. Trade", 1, true), "Header retained the old channel")
+        assertEquals(6, box:GetCursorPosition(), "Trade lost the insertion point")
+        assert(not trade.tradeInputNotice:IsVisible() and not trade.tradeNoticeTimer, "Retained a stale draft notice")
+        box:OnEscapePressed()
+        assertFalse(box:HasFocus())
+        enter("")
+        box:Insert("Check the region")
+        instance = 44
+        trade:RecheckTradeInput()
+        assert(not box:HasFocus() and box:GetText() == "", "Region changed under an open Trade prompt")
+        enter("Check the region")
+        assert(box.header:GetText():find("Trade 44", 1, true), "Header retained the old instance")
+        box:OnEscapePressed()
+        enter("")
+        -- Commands typed inside the field remain native. A manual channel
+        -- draft belongs only to that channel, never to plain Trade entry.
+        assert(box:HandleChatType("", "/7", 0))
+        box:Insert("Club draft")
+        club = "Replacement"
+        box:OnPreSendText()
+        assert(not box:HasFocus() and box:GetText() == "", "Custom channel changed under a draft")
+        enter("")
+        assert(box:HandleChatType("", "/7", 0))
+        assertEquals("", box:GetText(), "New channel inherited old draft")
+        box:OnEscapePressed()
+        club = "LocalClub"
+        enter("")
+        assert(box:HandleChatType("", "/7", 0))
+        assertEquals("Club draft", box:GetText(), "Matching manual destination lost its draft")
+        box:OnEscapePressed()
+        enter("")
+        box:SetChatType("PARTY")
+        box:SetText("Group draft")
+        ChatFrame1Tab:Click("LeftButton")
+        trade.room.minimizedTab:Click()
+        enter("")
+        -- The same /p in a new group must not recover a draft from the
+        -- previous group. Exercise both a stable recipient and a change.
+        local party, guild = core:GetModule("PartyChat"), core:GetModule("GuildChat")
+        local oldGuildKey, oldInGuild = guild.GuildKey, IsInGuild
+        local beforeGroup, beforeRaid = IsInGroup, IsInRaid
+        local fields = {"grouped", "sessionKey", "channel", "groupInitialized", "waitingForRoster",
+            "leftSinceRefresh", "rosterComplete", "awaitingGroup"}
+        local savedFields = {}
+        for _, key in ipairs(fields) do savedFields[key] = party[key] end
+        local groupOK, why = pcall(function()
+            local guildID = "FirstGuild@Forever"
+            guild.GuildKey = function() return guildID end
+            IsInGuild = function() return true end
+            IsInRaid = function() return party.channel == "RAID" end
+            IsInGroup = function(category)
+                if category == LE_PARTY_CATEGORY_INSTANCE then return party.channel == "INSTANCE_CHAT" end
+                return party.channel ~= "INSTANCE_CHAT"
+            end
+            party.grouped, party.groupInitialized, party.rosterComplete = true, true, true
+            party.waitingForRoster, party.leftSinceRefresh, party.awaitingGroup = nil, nil, nil
+            for _, row in ipairs({{"PARTY","/P"}, {"RAID","/RAID"}, {"INSTANCE_CHAT","/I"}, {"GUILD","/G"}}) do
+                local kind, command = row[1], row[2]
+                party.channel, party.sessionKey = kind, "party:one"
+                local function selectCommand()
+                    assert(box:HandleChatType("", command, 0), command)
+                    assertEquals(kind, box:GetChatType())
+                end
+                selectCommand()
+                box:SetText("For the original audience")
+                trade:ParkTradeInput()
+                enter("")
+                selectCommand()
+                assertEquals("For the original audience", box:GetText(), kind .. " lost the original draft")
+                trade:ParkTradeInput()
+                if kind == "GUILD" then guildID = "SecondGuild@Forever" else party.sessionKey = "party:two" end
+                enter("")
+                selectCommand()
+                assertEquals("", box:GetText(), kind .. " resumed another group's draft")
+                box:Insert("Second audience only")
+                if kind == "GUILD" then guildID = "ThirdGuild@Forever" else party.leftSinceRefresh = true end
+                box:OnPreSendText()
+                assert(not box:HasFocus() and box:GetText() == "", kind .. " retained a stale outgoing audience")
+                party.leftSinceRefresh = nil
+                enter("")
+
+                -- A pending roster or guild lookup is not a recipient. A
+                -- later successful lookup cannot identify the initial group.
+                if kind == "GUILD" then guildID = nil else party.waitingForRoster = true end
+                selectCommand()
+                box:SetText("Written while the roster was loading")
+                if kind == "GUILD" then
+                    guildID = "JoinedGuild@Forever"
+                else
+                    party.waitingForRoster, party.sessionKey = nil, "party:joined"
+                end
+                box:OnPreSendText()
+                assert(not box:HasFocus() and box:GetText() == "", kind .. " accepted an unknown initial audience")
+                assert(trade.tradeInputNotice:IsVisible(), "Missing explanation for unverified audience")
+                assertEquals("Couldn’t verify the group. Nothing sent.", trade.tradeInputNotice.message)
+                enter("")
+                selectCommand()
+                assertEquals("", box:GetText(), kind .. " restored the unverified draft")
+                box:SetText("Verified audience")
+                box:OnPreSendText()
+                assert(box:HasFocus() and box:GetText() == "Verified audience", kind .. " rejected the same group")
+                if kind == "PARTY" then
+                    -- Forever may retarget a Party header to Instance without
+                    -- another command. A header refresh cannot redirect a draft.
+                    party.channel, party.sessionKey = "INSTANCE_CHAT", "party:instance"
+                    box:UpdateHeader()
+                    assertEquals("INSTANCE_CHAT", box:GetChatType())
+                    box:OnPreSendText()
+                    assert(not box:HasFocus() and box:GetText() == "", "Automatic group retarget accepted")
+                else
+                    box:OnEscapePressed()
+                end
+                enter("")
+            end
+        end)
+        guild.GuildKey, IsInGuild = oldGuildKey, oldInGuild
+        IsInGroup, IsInRaid = beforeGroup, beforeRaid
+        for _, key in ipairs(fields) do party[key] = savedFields[key] end
+        assert(groupOK, why)
+        -- The regional suffix may be present in just one source. Keep the
+        -- other two at the base name, including a zero numeric instance.
+        box:OnEscapePressed()
+        instance, regionalSlot = 0, slot
+        for _, source in ipairs({"record", "header", "joined", "regional"}) do
+            labels[source] = "Trade - English 43"
+            enter("")
+            box:SetText("Only for shard 43")
+            box:OnPreSendText()
+            assert(box:HasFocus() and box:GetText() == "Only for shard 43", source .. " stable shard rejected")
+            if source == "regional" then regionalSlot = nil else labels[source] = "Trade - English 44" end
+            box:OnPreSendText()
+            assert(not box:HasFocus() and box:GetText() == "", source .. " changed behind a stable channel number")
+            enter("Only for shard 43")
+            box:OnEscapePressed()
+            labels[source] = nil
+        end
+
+        -- An explicit /7 is also tied to the original channel record.
+        regionalSlot, labels.club = 7, "LocalClub - English 43"
+        enter("")
+        assert(box:HandleChatType("", "/7", 0))
+        box:SetText("Only for the original club")
+        labels.club = "LocalClub - English 44"
+        trade:RecheckTradeInput()
+        assert(not box:HasFocus() and box:GetText() == "", "Manual shard change ignored")
+        enter("")
+        assert(box:HandleChatType("", "/7", 0))
+        assertEquals("", box:GetText(), "Another shard recovered a manual draft")
+        box:OnEscapePressed()
+        labels.club = "LocalClub - English 43"
+        enter("")
+        assert(box:HandleChatType("", "/7", 0))
+        assertEquals("Only for the original club", box:GetText(), "Original shard lost its draft")
+        box:OnEscapePressed()
+        labels.club, regionalSlot = nil, nil
+        enter("")
+        box:SetText("Written for regular Trade")
+        box:SetChannelTarget(7)
+        box:UpdateHeader()
+        box:OnPreSendText()
+        assert(not box:HasFocus() and box:GetText() == "", "A raw target change was mistaken for a manual command")
+        enter("Written for regular Trade")
+        box:OnEscapePressed()
+        enter("")
+        joined = false
+        trade:RecheckTradeInput()
+        assertFalse(box:HasFocus(), "Departed channel kept the active editor")
+        ui:HandleChatInputBinding(false)
+        assertFalse(GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or ChatFrameUtil.GetActiveWindow(), "Unavailable Trade fell through to another editor")
+        assert(trade.tradeInputNotice:IsVisible() and trade.tradeInputNotice:GetText() ~= "")
+        assertEquals("Unsent General draft", general:GetText())
+        ui:HandleChatInputBinding(true)
+        assert(ChatFrameUtil.GetActiveWindow() == general and general:HasFocus(), "Slash missed General")
+        assertEquals("Unsent General draft", general:GetText())
+        assert(general.setText ~= 1, "Slash queued an overwrite of the General draft")
+    end)
+    GetChannelList, GetChannelName = list, name
+    C_ChatInfo.GetChannelInfoFromIdentifier, C_ChatInfo.IsChannelRegional = info, regional
+    C_ChatInfo.IsRegionalServiceAvailable = service
+    local active = ChatFrameUtil.GetActiveWindow()
+    if active then ChatFrameUtil.DeactivateChat(active) end
+    trade:ResetTradeRoom()
+    core.db.char.tradeChat = saved
+    general:SetText(previous)
+    assert(ok, failure)
+end)
+
 -- Use the real Blizzard registry. The simulator may not implement the three
 -- client privacy verdicts, so supply explicit decisions for synthetic lines.
 test("Trade redirects only accepted General deliveries and preserves other tabs", function()
