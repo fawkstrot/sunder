@@ -1,5 +1,9 @@
 # Unreleased
 
+## Trade search
+
+- Look for the magnifier in the search field. The field brightens on hover and uses your theme color while you type. Click anywhere in it to search offers or paste an item link.
+
 ## Room replies
 
 - Start typing directly in Whispers, Guild, Party and Raid. General and changes of audience still show where your message will go. A whisper name returns when the list no longer shows the recipient.

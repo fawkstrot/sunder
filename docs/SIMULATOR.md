@@ -2,6 +2,10 @@
 
 Use the simulator for repeatable addon startup, Lua-error discovery, screenshots and interactive experiments without controlling WoW. Its UI is an approximation; protected behavior, nameplate visibility, pointer geometry and combat behavior still need the real Forever client.
 
+## Trade search field
+
+The comparison case in `15_trade_board.lua` checks the real field, magnifier clearance, prompt alignment and search focus through resize. It compares exact links, returns to the prior view, clears the search and checks that General's unsent text survives. Use synthetic data. Inspect both themes with the field empty, hovered, focused, populated, cleared and next to Back, Clear and 5m. Direct field edits exercise search callbacks. They do not validate the system clipboard.
+
 ## Room reply fields
 
 The seller conversation case in `19_trade_whispers.lua` checks a matching name, a different recipient, a filter that hides the name, a borrowed box and the top editor above a pinned offer. Compare list and tab layouts, short and wide windows, a large editor font, an empty field, General, Guild, Party and a subgroup override in Raid. Capture both themes with the same synthetic messages. Include a 32-unit selected row with the name scrolled 16 units above the viewport, then bring the name back. Inspect the cursor itself and the line of text. A visible edit box alone does not prove the caret fits. Use native Forever checks for actual sending, IME behavior, protected input and blink timing.

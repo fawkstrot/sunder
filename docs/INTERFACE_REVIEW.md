@@ -2,6 +2,12 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Trade search field
+
+The original hint began six units inside a nearly black field. It read like a toolbar label. The first magnifier preview exposed a second problem when the insertion point touched the first letter. The revised field uses a 12-unit magnifier, a one-unit rule, a 24-unit text inset and a 28-unit hint inset. The hint disappears as soon as text or an item appears. The icon, field and neighboring filters stay in place when the pointer enters.
+
+Compare idle, hover, focus and text entry at the same width in standalone and Ellesmere. Check the short hints, the exact item link, Back, Clear and the five-minute view at larger sizes. Check an expanded offer below the toolbar. Confirm that returning from Compare leaves the search usable. Keep native focus decoration separate from the Sunder underline when comparing captures.
+
 ## Room reply fields
 
 | Simulator view | Before | Revised |

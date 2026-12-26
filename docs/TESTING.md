@@ -1,5 +1,13 @@
 # Testing Sunder
 
+## Trade search field
+
+```text
+python tools/sunder.py test --focus chat_input editors_bounds favorites095 archive chat_spacing097 global_appearance fonts guild_chat party_chat trade_actions trade_view trade_room chat_window_opacity trade_board trade_channel trade_entry trade_guild trade_tools trade_arrival
+```
+
+Run before the full suite. `trade_view` covers the magnifier, label fit, hover, theme focus, parent hide, Escape and Clear. `15_trade_board.lua` checks focus through resize, exact item identity, the return from Compare and preservation of a General draft. [Inspect the two styles](INTERFACE_REVIEW.md#trade-search-field) with regular and large text. Native clicks, paste and delivery remain in-game checks.
+
 ## Room reply fields
 
 ```text

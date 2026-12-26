@@ -514,6 +514,24 @@ function T:ShowGuildTradeFilter()
   setSearch(v,"")
   change(v,"","guild")
 end
+-- Keep the native field clickable through the magnifier. Leave four
+-- more units before the empty hint for the insertion point.
+local searchLeft,searchRight=24,6
+local hintLeft=searchLeft+4
+local function styleSearch(field)
+  local focused=field:HasFocus()
+  local r,g,b=.66,.71,.79
+  if focused then r,g,b=Core:GetModule("Whispers"):InterfaceAccent()
+  elseif field.hovered then r,g,b=1,.93,.76 end
+  if field.hovered or focused then field.fill:SetColorTexture(.074,.082,.105,.84)
+  else field.fill:SetColorTexture(.045,.052,.07,.68) end
+  field.icon:SetVertexColor(r,g,b)
+  field.underline:SetColorTexture(r,g,b,focused and .76 or field.hovered and .5 or .28)
+end
+local function leaveSearch(field)
+  field.hovered=nil
+  styleSearch(field)
+end
 local function controls(v)
   v.empty=label(v,"CENTER")
   v.empty:SetWordWrap(true)
@@ -522,9 +540,22 @@ local function controls(v)
   v.rule:SetColorTexture(.78,.57,.31,.42)
   local search=v.search
   search:SetFontObject("SunderChatDockFont")
+  search:SetTextInsets(searchLeft,searchRight,0,0)
   search.fill=search:CreateTexture(nil,"BACKGROUND")
   search.fill:SetAllPoints()
-  search.fill:SetColorTexture(.045,.052,.07,.68)
+  search.icon=search:CreateTexture(nil,"ARTWORK")
+  search.icon:SetTexture("Interface\\AddOns\\Sunder\\Media\\Icons\\search.tga")
+  search.icon:SetSize(12,12)
+  search.icon:SetPoint("LEFT",6,0)
+  search.underline=search:CreateTexture(nil,"ARTWORK")
+  search.underline:SetHeight(1)
+  search.underline:SetPoint("BOTTOMLEFT")
+  search.underline:SetPoint("BOTTOMRIGHT")
+  search:SetScript("OnEnter",function(b)b.hovered=true;styleSearch(b)end)
+  search:SetScript("OnLeave",leaveSearch)
+  search:SetScript("OnHide",leaveSearch)
+  search:SetScript("OnEditFocusGained",styleSearch)
+  search:SetScript("OnEditFocusLost",styleSearch)
   search.hint=label(search)
   search.hint:SetTextColor(.7,.74,.8)
   search:SetScript("OnTextChanged",function(b,userInput)
@@ -635,11 +666,13 @@ local function toolbar(v,pad,w,hidden,roomForBar)
   end
   local searchWidth=space-(stack and 0 or filters+6)
   box(v.search,v,pad+left,0,searchWidth,bar)
-  box(v.search.hint,v.search,6,0,searchWidth-12,bar)
+  styleSearch(v.search)
+  local hintWidth=searchWidth-hintLeft-searchRight
+  box(v.search.hint,v.search,hintLeft,0,hintWidth,bar)
   v.search.hint:SetText(L("Search offers or paste an item"))
-  if measure(v.search.hint)>searchWidth-12 then v.search.hint:SetText(L("Search offers")) end
-  if measure(v.search.hint)>searchWidth-12 then v.search.hint:SetText(L("Search")) end
-  v.search.hint:SetShown(v.query=="" and not v.itemID)
+  if measure(v.search.hint)>hintWidth then v.search.hint:SetText(L("Search offers")) end
+  if measure(v.search.hint)>hintWidth then v.search.hint:SetText(L("Search")) end
+  v.search.hint:SetShown(v.query=="" and not v.itemID and measure(v.search.hint)<=hintWidth)
   local x=pad+left+searchWidth+3
   if clear>0 then box(v.clear,v,x,0,clear-3,bar);x=x+clear end
   local y=stack and bar+1 or 0
@@ -892,6 +925,7 @@ local function refresh(v,board,now,oldHeight)
 end
 
 local function releaseView(v)
+  leaveSearch(v.search)
   if v.pending then v.pending.changed,v.pending.arrivals=nil,nil end
   if v.ticker and v.ticker.Cancel then v.ticker:Cancel() end
   v.pending,v.ticker,v.detail,v.match,v.order=nil,nil,nil,nil,nil
@@ -952,7 +986,6 @@ local function create(parent)
   v.search=CreateFrame("EditBox",nil,v)
   v.search:SetAutoFocus(false)
   v.search:SetMaxLetters(512)
-  v.search:SetTextInsets(6,6,0,0)
   v.posts={};controls(v)
   v.search:SetScript("OnEscapePressed",function(b)b:ClearFocus()end)
   v.search:SetScript("OnEnterPressed",function(b)b:ClearFocus()end)

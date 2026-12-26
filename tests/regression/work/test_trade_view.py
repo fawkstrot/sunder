@@ -16,6 +16,7 @@ function GetUnitName(unit) if unit=="player" then return "Other Hero" end end
 function RegionalUniqueNamesEnabled()return true end
 local m=getmetatable(UIParent).__index
 function m:SetFocus() self.focus=true end
+function m:SetTexture(path) self.texturePath=path end
 function resize(w,h)
  T.room.hubContent:SetSize(w,h)
  T:LayoutTradeBoard()
@@ -131,6 +132,50 @@ send(name,"WTS ore 9g")
 assert(not b:Observe(name,nil,"|Hitem:9|hBroken",clock))
 drain()
 assert(#v.list==24 and not v.search:HasFocus())
+do
+ local field=v.search
+ assert(field.icon and field.icon.texturePath:find([[Sunder\\Media\\Icons\\search.tga]],1,true),
+   "Trade search needs the Sunder magnifier")
+ local left,right=unpack(field.textInsets)
+ assert(select(4,field.icon:GetPoint())+field.icon:GetWidth()<left and field.icon:IsVisible())
+ local start=select(4,field.hint:GetPoint())
+ assert(start==left+4 and field.hint:GetWidth()==field:GetWidth()-start-right,
+   "Trade hint needs space after the caret")
+ local width=field:GetWidth()
+ local function event(name)field:GetScript(name)(field)end
+ local idle,fill,icon=field.underline.rgba[4],field.fill.rgba[4],field.icon.tint[1]
+ event("OnEnter")
+ local hover=field.underline.rgba[4]
+ assert(idle>0 and hover>idle and field.icon.tint[1]>icon and field.fill.rgba[4]>fill and not field:HasFocus())
+ field:SetFocus();event("OnEditFocusGained")
+ event("OnLeave")
+ local r,g,b=Core:GetModule("Whispers"):InterfaceAccent()
+ assert(field.icon.tint[1]==r and field.icon.tint[2]==g and field.icon.tint[3]==b)
+ assert(field.underline.rgba[4]>hover and field:GetWidth()==width and field.textInsets[1]==left)
+ query("ore")
+ assert(field.icon:IsVisible() and not field.hint:IsShown() and v.clear:IsVisible())
+ assert(select(4,field:GetPoint())+field:GetWidth()<select(4,v.clear:GetPoint()))
+ event("OnEscapePressed");event("OnEditFocusLost")
+ assert(field.underline.rgba[4]==idle and not field:HasFocus() and v.query=="ore")
+ click(v.clear)
+ assert(field.hint:IsVisible() and field:GetWidth()==width)
+ event("OnEnter");field:Hide();field:Show()
+ assert(field.underline.rgba[4]==idle,"hidden search retained hover")
+ field:SetFocus();event("OnEditFocusGained");event("OnEnter")
+ v:Hide();v:Show()
+ assert(not field:HasFocus() and field.underline.rgba[4]==idle and field.fill.rgba[4]==fill,
+   "closing Trade retained search focus or hover")
+ local measure=field.hint.GetUnboundedStringWidth
+ function field.hint:GetUnboundedStringWidth()return self:GetText()=="Search" and 40 or 9999 end
+ T:LayoutTradeBoard()
+ assert(field.hint:IsVisible() and field.hint:GetText()=="Search")
+ function field.hint:GetUnboundedStringWidth()return 9999 end
+ T:LayoutTradeBoard()
+ assert(field.icon:IsVisible() and not field.hint:IsShown(),"unfittable hint clips into other controls")
+ field.hint.GetUnboundedStringWidth=measure
+ T:LayoutTradeBoard()
+ assert(field.hint:IsVisible() and field.hint:GetText()=="Search offers or paste an item")
+end
 do
  local profile=Core.db.profile
  local member,size=profile.memberListFontSize,profile.messageFontSize

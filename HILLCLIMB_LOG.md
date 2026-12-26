@@ -730,3 +730,19 @@ Preserve native activation, links, history, input routing, typography and the Tr
 | 0 | 1 / 10 | PASS | - | BASELINE | Default audiences and visible overrides work. At 034fe4b all 13 focused and 49 full roots pass. Both styles currently spend 96 extra units on the selected whisper and 190 on a clipped override. A borrowed box can carry another private draft and the input has no shared caret accent. Derive visibility from the current editor, room and exact target. |
 | 1 | 9 / 10 | FAIL | REJECT | REVERTED | Row-center visibility passed two 13/49 runs, 72 cases, six smokes and 22 visual pairs. Independent review found a 32-unit row scrolled by 16 units hides its entire 15-unit name while leaving the editor unaddressed. Restored only this trial. Check the label itself on both axes. |
 | 2 | 10 / 10 | PASS | PASS | KEPT | Check the name’s own bounds on each axis, including centered names. The selected whisper reclaimed 96 units, 133 at large text. Scrolling a 32-unit row by 16 restores the address without altering the draft. Corrected top placement clears filters and announcements. Repeated 13 focused and 49 total roots, 72 simulator cases, six smokes without added diagnostics and 24 image pairs. Independent code and visual approval on e22cb120. Live input pending. |
+
+## 2026-12-26 · Recognizable Trade search
+
+Make Trade search recognizable before clicking and easy to read while typing, retaining native search, existing results and room behavior. Start from 62057ec on codex/overnight. Score one per complete case. Use the same ten synthetic sellers, name searches, exact item links and a narrow board in both standalone and Ellesmere. Allow 0.5 UI unit for native rounding. No idle animation or extra input surface.
+
+1. A single idle magnifier sits entirely inside the native field with a persistent low-contrast edge and an unobstructed hint.
+2. Hover brightens the field before focus. Focus applies the active theme. Blur, leave and hide release the appropriate state without changing geometry.
+3. The insertion point, typed text and pasted links have dedicated space beyond the icon. The hint leaves the caret four units of clearance, shortens or hides without wrapping.
+4. Word search, exact item comparison, Back, Clear, five-minute views and the matching category remain usable in both wide and compact layouts. Focusing and resizing search preserves an unrelated chat draft.
+
+Use synthetic regional Trade messages only. Preserve the retained 15 minutes, eight distinct posts, duplicate handling, class colors, offer-first sorting, disclosure order, guard against a press moving to another offer, right-click menus and exact Whispers destinations. Keep the 30-second freshness deadline, room-aware prompts and active drafts intact. Require the focused and full suites twice, simulator cases including native delivery, both themes at normal and tight widths and independent review. No message sends, settings changes or new chat event path.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 4 | PASS | - | BASELINE | Existing searches, Compare and Clear work. In both themes the empty hint starts six units from the edge of a dark rectangle with no magnifier or hover. One synthetic search also matched a price check below the two offers as intended. Corrected the visual fixture and verified both themes. 19 focused and 49 full roots pass. Reserve icon, caret and hint space before fitting the label. |
+| 1 | 4 / 4 | PASS | PASS | KEPT | A passive magnifier and a low edge brighten on hover and focus. The hint clears the cursor by four units. A compact pasted item finds exactly two offers. Two passes of 19 focused and 49 full roots, 72 named simulator cases and 16 pairs of images. Six smokes without new errors. Independent code and visual approval on 646748c8. Live input pending. |
