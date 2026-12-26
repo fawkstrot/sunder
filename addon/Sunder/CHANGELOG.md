@@ -16,6 +16,7 @@
 - Read the complete Unread filter beside 99+ at 315 units with 18-unit titles. Hints move clear of stacked controls and open below buttons near the top edge.
 - Whispers shows the recipient beside your draft when two visible names shorten to the same beginning. You can read the conversation picker over busy text. Moving a sample clears its unread count once you see it.
 - Windows and Read are easier to distinguish on small tabs. The Return to General arrow is clearer on floating headers.
+- Auctions gives short watchlist rows more room to click. The Trade log brings rejected entries into view and keeps your selections during background updates.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

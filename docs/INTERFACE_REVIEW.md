@@ -53,6 +53,10 @@ Compare Tala Whiteriver and Tala Whiteridge in a people list and a tab strip. Fo
 
 Compare the two panes and the double check beside real tab names at 10 and 12 units. Inspect the 16-unit Windows shortcut and the inward arrow on a detached Combat Log. Compare all 38 actions against dark and medium backgrounds, both tints, press, hover, disabled and selected variants. Preserve the difference between Windows and Restore size, and between Return to General and Pop out. Recheck texture filtering at the player’s scale in Forever.
 
+## Auction rows and rejected entries
+
+Compare a closed auctioneer, a priced watchlist, details for the first row and the return position of a lower result. Try a small Trade log at 370 × 410. Scroll to the bottom, attempt to record a listing without a deposit and check that the explanation is visible. A visible error should leave the scroll position alone. Recheck native menus and ledger editing in Forever without submitting an auction.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

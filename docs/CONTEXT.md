@@ -22,6 +22,8 @@ Whispers checks the active name against the other visible labels before omitting
 
 The small Windows, Read and Return to General masks now use the existing [icon generator](../tools/build_action_states.py). Windows has a visible foreground pane, Read has two distinct strokes and the docking bracket leaves room around the arrow. Only three of 38 shipping textures changed. No action mapping, tint, profile or frame code changed in this pass.
 
+[Auctions](AUCTIONS.md) gives unpriced rows a 24-unit minimum in the watchlist. Wrapped prices keep their measured height. Rejected Trade log entries reveal a warm warning above the form. A background notice keeps the chosen item, listing duration and typed amounts. The view checks for unavailable geometry before restoring a result position or revealing an error. No pricing, matching, posting or purchase rules changed.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

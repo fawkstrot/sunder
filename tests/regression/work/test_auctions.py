@@ -205,9 +205,11 @@ Core.Libs.AceGUI = {Create=function(_, kind)
     local function setPoint(self,point,parent,relative,x) self.point,self.relative,self.x=point,relative,x end
     frame.obj.image={SetVertexColor=methods.SetColor,ClearAllPoints=function() end,SetPoint=setPoint}
     frame.obj.OnWidthSet=function(self,width)
+      self.frame.height=self.measuredHeight or 45
       self.image:SetPoint("TOPLEFT",self.frame,"TOPLEFT")
       self.label={ClearAllPoints=function() end,SetPoint=setPoint}
     end
+    function frame.obj:SetHeight(height) self.frame.height=height end
     frame.obj.highlight={SetVertexColor=methods.SetColor}
     function frame.obj:SetHighlight(path) self.highlightPath=path end
   end
@@ -321,6 +323,13 @@ assert(tabs().tabs[1].text=="Scan results" and Auctions.watchView.rows[1].itemID
 
 do
   local closed=Auctions.watchView
+  local result=closed.rows[1]
+  result.measuredHeight=15
+  result:OnWidthSet(410)
+  assert(result.frame.height>=24 and result.label.point=="LEFT","Single-line auction target is cramped")
+  result.measuredHeight=45
+  result:OnWidthSet(260)
+  assert(result.frame.height==45 and result.label.point=="TOPLEFT","Wrapped quote lost measured height")
   assert(closed.selection.text:find("Wool Cloth",1,true) and closed.detail.text:find("No scan",1,true)
     and not closed.detail.text:find("Select an item",1,true),"Selected item has no quote while closed")
   assert(not closed.rows[1].text:find("Waiting",1,true) and closed.rows[1].text:find("|c",1,true))
@@ -331,9 +340,50 @@ do
   assert(findWidget(tabs(),"Label","Sunder records verified purchases started with Open in AH and matched auction mail. Check for an existing record before entering a purchase."))
   click("Enter manually")
   assert(findWidget(tabs(),"Label","Use g, s or c for money. A number without a unit means gold."))
+  local item=assert(findWidget(tabs(),Core.OptionDropdown,"Purchased item"))
+  item:SetValue(2592)
+  item:Fire("OnValueChanged",2592)
+  Auctions:OnJournalChanged("Review mail.")
+  assert(findWidget(tabs(),Core.OptionDropdown,"Purchased item")==item and item:GetValue()==2592,
+    "Passive refresh discarded selected purchase item")
+  click("Hide manual entry")
+  click("Enter manually")
   local paid=assert(findWidget(tabs(),Core.OptionInput,"Total paid, such as 97s 60c"))
-  paid:Fire("OnTextChanged","2s")
+  assert(not Auctions.ledgerDirty)
+  paid:SetText("02s 00c")
+  paid:Fire("OnTextChanged",paid:GetText())
   assert(Auctions.ledgerDirty and paid.fills)
+  local ledger, notice=Auctions.ledgerView, Auctions.ledgerNotice
+  notice.frame.GetTop=function()return ledger.content:GetTop()-75 end
+  ledger.scrollbar:SetValue(900)
+  Auctions:OnJournalChanged("Pending review.")
+  assert(ledger.offset==720 and paid:GetText()=="02s 00c","Passive refresh disturbed manual purchase")
+  click("Record purchase")
+  assert(notice.text:find("quantity",1,true) and ledger.offset==0,"Rejected purchase notice hidden above form")
+  assert(findWidget(tabs(),Core.OptionInput,"Total paid, such as 97s 60c")==paid and paid:GetText()=="02s 00c",
+    "Failed purchase rebuilt or reformatted draft")
+  ledger.scrollbar:SetValue(50)
+  click("Record purchase")
+  assert(ledger.offset==40,"Visible rejection moved the form")
+  assert(notice.text:match("^|cffff8080.+|r$"),"Manual entry rejection blends into the instructions")
+  Auctions:OnJournalChanged("Pending review.")
+  assert(ledger.offset==40 and notice.text:match("^Pending review%."),"Warning color leaked into a later update")
+  local oldAccess,secret=canaccessvalue,{}
+  canaccessvalue=function(value)return value~=secret end
+  for _,unreadable in ipairs({false,secret}) do
+    ledger.scrollbar:SetValue(900)
+    notice.frame.GetTop=function()return unreadable or nil end
+    click("Record purchase")
+    assert(ledger.offset==0,"Missing geometry hid the rejection")
+  end
+  local oldSecret=issecretvalue
+  issecretvalue=function(value)return value==secret end
+  canaccessvalue=nil
+  ledger.scrollbar:SetValue(900)
+  notice.frame.GetTop=function()return secret end
+  click("Record purchase")
+  assert(ledger.offset==0,"Secret geometry hid the rejection")
+  canaccessvalue,issecretvalue=oldAccess,oldSecret
   assert(Auctions.ParseMoney("2")==20000 and Auctions.ParseMoney("2s")==200)
   click("Hide manual entry")
   tabs():SelectTab("watch")
@@ -417,6 +467,28 @@ assert(#currentMarket.history[2592]==samples and #currentMarket.paper==signals)
 tabs():SelectTab("ledger")
 assert(Auctions.ledgerView and not Auctions.watchView)
 assert(recorded.target==1000 and Auctions.selectedLotID==recorded.id)
+do
+  click("Enter manually")
+  local ledger,notice=Auctions.ledgerView,Auctions.ledgerNotice
+  local draft=assert(findWidget(tabs(),Core.OptionInput,"Total deposit paid"))
+  local duration=assert(findWidget(tabs(),Core.OptionDropdown,"Listing duration"))
+  duration:SetValue(24)
+  duration:Fire("OnValueChanged",24)
+  Auctions:OnJournalChanged("Review mail.")
+  assert(findWidget(tabs(),Core.OptionDropdown,"Listing duration")==duration and duration:GetValue()==24,
+    "Passive refresh discarded selected listing duration")
+  draft:SetText("7z")
+  draft:Fire("OnTextChanged",draft:GetText())
+  notice.frame.GetTop=function()return ledger.content:GetTop()-75 end
+  ledger.scrollbar:SetValue(900)
+  click("Record listing")
+  assert(notice.text:find("deposit",1,true) and ledger.offset==0,"Rejected listing notice hidden above form")
+  assert(not recorded.listing and draft:GetText()=="7z" and findWidget(tabs(),Core.OptionInput,"Total deposit paid")==draft)
+  ledger.scrollbar:SetValue(500)
+  Auctions:OnJournalChanged("Review mail.")
+  assert(ledger.offset==400 and draft:GetText()=="7z" and findWidget(tabs(),Core.OptionInput,"Total deposit paid")==draft)
+  click("Hide manual entry")
+end
 field("Price per unit","10s")
 click("Prepare in Sell tab")
 assert(Reader.staged[1]==2592 and Reader.staged[2]==4 and Reader.staged[3]==1000)
@@ -539,6 +611,20 @@ do
   assert(not findWidget(list,"SunderAction","Back to results"),"Back still present after return")
   assert(list.children[#list.children]==view.details)
   assert(list.offset==300 and view.rows[1].frame:GetTop()==525,"lost selected row's viewport position")
+  local savedTop,savedHeight=view.rows[1].frame.GetTop,list.content.GetHeight
+  local oldAccess,secret=canaccessvalue,{}
+  canaccessvalue=function(value)return value~=secret end
+  view.rows[1].frame.GetTop=function()return secret end
+  view.rows[1]:Click()
+  assert(view.back and view.returnInset==nil,"Reused stale row position")
+  click("Back to results")
+  assert(list.offset==0 and not view.back,"Unavailable position prevented returning to results")
+  view.rows[1].frame.GetTop=savedTop
+  view.rows[1]:Click()
+  list.content.GetHeight=function()return secret end
+  click("Back to results")
+  assert(list.offset==0 and not view.back,"Unreadable scroll range prevented returning to results")
+  list.content.GetHeight,canaccessvalue=savedHeight,oldAccess
   C_Item.GetItemCount=count
   Auctions:RefreshView()
 end

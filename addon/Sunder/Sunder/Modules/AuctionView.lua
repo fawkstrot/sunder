@@ -44,6 +44,10 @@ local function dropdown(parent, title)
   return widget
 end
 
+local function markLedgerDirty()
+  Auctions.ledgerDirty = true
+end
+
 local function field(parent, title, default)
   local widget = GUI:Create(Core.OptionInput)
   widget:SetLabel(title)
@@ -51,7 +55,7 @@ local function field(parent, title, default)
   widget:SetMaxLetters(35)
   widget:DisableButton(true)
   widget:SetText(default or "")
-  widget:SetCallback("OnTextChanged", function() Auctions.ledgerDirty = true end)
+  widget:SetCallback("OnTextChanged", markLedgerDirty)
   parent:AddChild(widget)
   return widget
 end
@@ -153,13 +157,22 @@ local function rowText(title, result, book, time, shared, waiting)
   return detail and line .. "\n" .. detail or line
 end
 
+-- The visible geometry may be unavailable while AceGUI reflows a pane.
+local function distance(a, b)
+  if issecretvalue and (issecretvalue(a) or issecretvalue(b)) then return end
+  if canaccessvalue and (not canaccessvalue(a) or not canaccessvalue(b)) then return end
+  if type(a) == "number" and type(b) == "number" and math.abs(a) < math.huge and math.abs(b) < math.huge then
+    return a - b
+  end
+end
+
 -- Keep the same AceGUI controls and quote guards as the two sections trade places.
 local function showDetails(self, view, row)
   if self.watchView ~= view then return end
   local list = view.content
   if row then
     self.manualWatchItemID = row.itemID
-    view.returnInset = list.scrollframe:GetTop() - row.frame:GetTop()
+    view.returnInset = distance(list.scrollframe:GetTop(), row.frame:GetTop())
   end
   local children = list.children
   local last = #children
@@ -179,11 +192,14 @@ local function showDetails(self, view, row)
   self:RefreshView()
   local value = 0
   if not row then
-    local range = list.content:GetHeight() - list.scrollframe:GetHeight()
+    local range = distance(list.content:GetHeight(), list.scrollframe:GetHeight()) or 0
     for _, result in ipairs(view.rows) do
       if result.selected and range > 0 then
-        local offset = list.content:GetTop() - result.frame:GetTop() - (view.returnInset or 0)
-        value = math.max(0, math.min(1000, 1000 * offset / range))
+        local position = distance(list.content:GetTop(), result.frame:GetTop())
+        if position then
+          local offset = position - (view.returnInset or 0)
+          value = math.max(0, math.min(1000, 1000 * offset / range))
+        end
         break
       end
     end
@@ -224,7 +240,11 @@ local function refreshRows(self, view, labels, order, scores, books, time, share
         widget.image:ClearAllPoints()
         widget.image:SetPoint("LEFT", widget.frame, "LEFT")
         widget.label:ClearAllPoints()
-        widget.label:SetPoint("TOPLEFT", widget.frame, "TOPLEFT", 16, 0)
+        -- A single unpriced line still needs a usable click target.
+        local compact = widget.frame.height < 24
+        if compact then widget:SetHeight(24) end
+        local anchor = compact and "LEFT" or "TOPLEFT"
+        widget.label:SetPoint(anchor, widget.frame, anchor, 16, 0)
       end
       row:SetHighlight("Interface\\Buttons\\WHITE8X8")
       row.highlight:SetVertexColor(.8, .8, .8, .09)
@@ -478,24 +498,20 @@ end
 
 local coinHelp = "Use g, s or c for money. A number without a unit means gold."
 
-local function purchaseForm(self, content, store, notice)
+local function purchaseForm(self, content, store, apply)
   label(content, "Record the quantity and total you actually paid on the faction Auction House.")
   local labels, keys = watchedItems()
   local item = dropdown(content, "Purchased item")
   item:SetList(labels, keys, Core.OptionChoice)
   item:SetValue(labels[self.tradeItemID] and self.tradeItemID or nil)
+  item:SetCallback("OnValueChanged", markLedgerDirty)
   local quantity = field(content, "Units purchased")
   label(content, coinHelp)
   local cost = field(content, "Total paid, such as 97s 60c")
   button(content, "Record purchase", 155, function()
     local lot, problem = self:RecordPurchase(store, item:GetValue(), tonumber(quantity:GetText()), parseMoney(cost:GetText()))
-    if lot then
-      self.selectedLotID = lot.id
-      self:RefreshLedger("Purchase recorded.")
-    else
-      notice:SetText(problem)
-      content:DoLayout()
-    end
+    if lot then self.selectedLotID = lot.id end
+    apply("Purchase recorded.", lot, problem)
   end)
 end
 
@@ -525,6 +541,7 @@ local function listingForm(self, content, store, lot, apply)
   duration:SetList(durations, {2, 8, 24}, Core.OptionChoice)
   local config = self:TradingSettings()
   duration:SetValue(config.duration)
+  duration:SetCallback("OnValueChanged", markLedgerDirty)
   button(content, "Record listing", 155, function()
     local _, time = self:TradingSettings()
     local recorded, reason = Ledger.Post(store, lot.id, lot.remaining, parseMoney(unitPrice:GetText()),
@@ -651,13 +668,16 @@ function Auctions:RefreshLedger(message)
     if lot then
       self:RefreshLedger(success)
     else
-      notice:SetText(failure)
+      notice:SetText(failure and ("|cffff8080" .. failure .. "|r"))
       content:DoLayout()
+      -- Reveal a clipped rejection without rebuilding the draft. Passive updates keep their offset.
+      local inset = distance(content.scrollframe:GetTop(), notice.frame:GetTop())
+      if not inset or inset < 0 then content.scrollbar:SetValue(0) end
     end
   end
   if not selected then
     label(content, "Sunder records verified purchases started with Open in AH and matched auction mail. Check for an existing record before entering a purchase.")
-    if manualControls(self, content) then purchaseForm(self, content, store, notice) end
+    if manualControls(self, content) then purchaseForm(self, content, store, apply) end
   else
     label(content, ("%d bought for %s · %d sold · %d remaining"):format(
       selected.quantity, money(selected.cost), selected.sold, selected.remaining))
