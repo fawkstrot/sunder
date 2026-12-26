@@ -20,6 +20,8 @@ Repeated clicks on a [collapse arrow](WINDOW_MANAGEMENT.md#visibility-and-motion
 
 Whispers checks the active name against the other visible labels before omitting a private address. An indistinguishable prefix keeps the native address. If that will not fit, a plain character address can keep its beginning and ending. No draft, recipient or focus writes are involved. The search field and conversation names align to one column on an opaque picker. Moving a sample acknowledges the conversation that actually appears, including a replacement after a transfer. This changes only session previews.
 
+The small Windows, Read and Return to General masks now use the existing [icon generator](../tools/build_action_states.py). Windows has a visible foreground pane, Read has two distinct strokes and the docking bracket leaves room around the arrow. Only three of 38 shipping textures changed. No action mapping, tint, profile or frame code changed in this pass.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

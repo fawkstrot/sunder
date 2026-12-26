@@ -49,6 +49,14 @@ for name in header_icons:
 assert len({mask.tobytes() for mask in masks.values()}) == len(header_icons)
 assert masks['collapse-up'].transpose(Image.Transpose.FLIP_TOP_BOTTOM).tobytes() == masks['collapse-down'].tobytes()
 assert masks['lock'].getpixel((16, 21)) < 32 and masks['lock-filled'].getpixel((16, 21)) > 224
+# The inward arrow must clear the top, bottom and spine of its receiving bracket.
+dock = masks['dock'].resize((12, 12), Image.Resampling.LANCZOS).getpixel
+for y in (2, 9):
+    assert dock((2, y)) > 165 and dock((6, y)) < 85, 'dock bracket crowds arrowhead'
+for y in (3, 8):
+    assert max(dock((x, y)) for x in (6, 7)) > 150, 'missing dock arrow shoulder'
+for y in (5, 6):
+    assert dock((3, y)) < 70 and min(dock((x, y)) for x in (1, 4, 10)) > 150
 
 # Rebuild in memory only, including when validating a staged addon snapshot.
 generator = runpy.run_path(str(project / 'tools/build_action_states.py'))
@@ -62,7 +70,7 @@ for name, mask in masks.items():
 small_icons = (
     'detach', 'guild', 'party', 'raid', 'whispers', 'combat-log', 'unread',
     'left', 'right', 'reply', 'settings', 'inbox', 'pin', 'pin-filled',
-    'favorite', 'favorite-filled', 'guild-book', 'trade',
+    'favorite', 'favorite-filled', 'guild-book', 'trade', 'windows', 'read',
 )
 assert set(generator['SMALL_ICONS']) == set(small_icons)
 compact_masks = {}
@@ -71,7 +79,7 @@ for name in small_icons:
         assert icon.mode == 'RGBA' and icon.size == (32, 32)
         assert icon.convert('RGB').getextrema() == ((255, 255),) * 3, name
         alpha = icon.getchannel('A')
-        for size in (10, 12, 15):
+        for size in (10, 12, 15, 16):
             scaled = alpha.resize((size, size), Image.Resampling.LANCZOS)
             bounds = scaled.point(lambda a: 255 if a >= 128 else 0).getbbox()
             assert bounds, name
@@ -84,6 +92,14 @@ for name in small_icons:
         assert generator['small_icon'](name).getchannel('A').tobytes() == alpha.tobytes(), name
 assert len({m.tobytes() for m in compact_masks.values()}) == len(small_icons)
 assert compact_masks['left'].transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes() == compact_masks['right'].tobytes()
+# Window settings has a front pane with a title bar and a separate rear pane.
+windows = compact_masks['windows'].getpixel
+assert min(windows(p) for p in ((1, 8), (4, 5), (4, 10), (7, 8), (7, 1), (10, 5))) > 155
+assert max(windows(p) for p in ((4, 8), (6, 3), (9, 5))) < 70
+# Preserve the leading tick and a gap between the two rising strokes.
+read = compact_masks['read'].getpixel
+assert min(read(p) for p in ((1, 6), (3, 8), (6, 5), (9, 5))) > 150
+assert read((7, 5)) < 85
 # The market stall has a solid awning and counter around an open window at 12px.
 market = compact_masks['trade'].getpixel
 assert min(market((6, y)) for y in (1, 4, 10)) > 165

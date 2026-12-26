@@ -12,7 +12,7 @@ HEADERS = (
 SMALL_ICONS = (
     'detach', 'guild', 'party', 'raid', 'whispers', 'combat-log', 'unread',
     'left', 'right', 'reply', 'settings', 'inbox', 'pin', 'pin-filled',
-    'favorite', 'favorite-filled', 'guild-book', 'trade',
+    'favorite', 'favorite-filled', 'guild-book', 'trade', 'windows', 'read',
 )
 
 
@@ -62,12 +62,12 @@ def header_icon(name):
             offset = 1.5 if x == 2 else -1.5
             polygon((x, 3.5), (x + offset, 2), (other, 14.5), (other - offset, 16))
     elif name == 'dock':
-        # The leading edge receives the inward arrow. Pop out points northeast.
-        polygon((2, 1.75), (10.25, 1.75), (10.25, 4.3), (4, 4.3),
-                (4, 13.7), (10.25, 13.7), (10.25, 16.25), (2, 16.25),
+        # Stop the bracket short of the arrowhead so both shoulders stay visible.
+        polygon((2, 1.75), (8, 1.75), (8, 4.3), (4, 4.3),
+                (4, 13.7), (8, 13.7), (8, 16.25), (2, 16.25),
                 (1.25, 15.5), (1.25, 2.5))
-        polygon((5.55, 9), (10.9, 4.5), (10.9, 7.5), (16.75, 7.5),
-                (16.75, 10.5), (10.9, 10.5), (10.9, 13.5))
+        polygon((5.55, 9), (12, 3), (12, 7.5), (16.75, 7.5),
+                (16.75, 10.5), (12, 10.5), (12, 15))
     elif name in ('lock', 'lock-filled', 'unlock'):
         circle(9, 6, 4.5)
         circle(9, 6, 2.5, 0)
@@ -134,6 +134,17 @@ def small_icon(name):
                 (1, 11.6), (.4, 11), (.4, 3.6))
         polygon((5.8, .4), (11, .4), (11.6, 1), (11.6, 6.2), (9.6, 6.2),
                 (9.6, 3.85), (5.35, 8.1), (3.9, 6.65), (8.15, 2.4), (5.8, 2.4))
+    elif name == 'windows':
+        # Wide panes with title bars, distinct from the square restore-size action.
+        box(3.35, .8, 11.65, 8, .85)
+        box(3, 2.85, 10, 9, ink=0)
+        box(.35, 4.1, 8.35, 11.2, .85)
+        box(2, 6.4, 6.7, 9.55, ink=0)
+    elif name == 'read':
+        # Leave daylight between the parallel strokes of the double check.
+        polygon((.1, 6.2), (1.45, 4.85), (3.55, 6.95), (7.4, 2.15),
+                (8.8, 3.3), (3.7, 9.8))
+        polygon((5.8, 9), (10.6, 3), (12, 4.15), (7.2, 10.15))
     elif name == 'guild':
         polygon((.6, .7), (3.05, .7), (3.05, 2.9), (4.8, 2.9), (4.8, .7),
                 (7.2, .7), (7.2, 2.9), (8.95, 2.9), (8.95, .7), (11.4, .7),

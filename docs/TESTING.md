@@ -30,6 +30,10 @@ Run `test --focus guild_chat party_chat favorites095 editors_bounds`. The row fi
 
 Run `test --focus chat_spacing097 favorites095 chat_input`. The composer fixture uses the real label fitter with equal and unequal prefixes, fully distinguishable names, visible saved contacts, restricted text, a scrolled peer and horizontal tabs. It checks insets, target, suffix and an accented name. The picker checks horizontal alignment, changing font size, scrolling, badge clearance and opaque backing. The interactive preview exercises detaching, hiding and a held transfer while a real draft is present.
 
+## Small icons and dock arrow
+
+Run `test --focus sunder_platform global_appearance settings094`. The platform fixture compares generated masks with the packaged artwork in the source tree and checks the 10, 12, 15 and 16-unit small icon set. At 12 units verify the hollow foreground pane, separate Read strokes, bracket clearance and both arrow shoulders. Also compare the other 35 masks against the previous commit and confirm all 36 generated files reproduce.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

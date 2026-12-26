@@ -49,6 +49,10 @@ During an immediate restore the original divider could draw six pixels up into t
 
 Compare Tala Whiteriver and Tala Whiteridge in a people list and a tab strip. Focus the first and type a draft. Look at the address when unread space differs and when both labels fit. Widen the list, scroll the selected name away and return. Check a very short editor with accented names. Keep at least half the padded width available to type. Filter the picker on a busy transcript, page through 30 samples and try a missing name. Detach an unread sample, switch the group and verify only visible replacements are read. Repeat in both styles. Native cursor position, Battle.net, IME and actual delivery still need Forever.
 
+## Reading a small tab icon
+
+Compare the two panes and the double check beside real tab names at 10 and 12 units. Inspect the 16-unit Windows shortcut and the inward arrow on a detached Combat Log. Compare all 38 actions against dark and medium backgrounds, both tints, press, hover, disabled and selected variants. Preserve the difference between Windows and Restore size, and between Return to General and Pop out. Recheck texture filtering at the player’s scale in Forever.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.
