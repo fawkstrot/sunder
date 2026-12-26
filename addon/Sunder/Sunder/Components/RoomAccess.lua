@@ -4,9 +4,6 @@ local L=Core.Translate or string.format
 
 -- Minimized rooms remain live receivers. The dock owns presentation only;
 -- each host retains its existing geometry, history, editor and unread policy.
-Manager.MINIMIZED_TAB_MIN_WIDTH=44
-Manager.MINIMIZED_TAB_GAP=1
-Manager.MINIMIZED_TAB_PADDING=8
 -- The native dock keeps its real selection. Only the foreground room lends
 -- its existing hub to the main frame. A tab owns no renderer or editor.
 local function roomFrame(host)
@@ -913,30 +910,30 @@ local function createShortcut(manager,dock)
   return button
 end
 
-local function shortcutSize(manager,dock,button,size,tab)
+local function shortcutMetrics(manager,button,size,first)
+  if button.titleSize~=size or button.fontRevision~=manager.roomTabFontRevision then
+    button.titleSize,button.fontRevision=size,manager.roomTabFontRevision
+    manager:ApplyWindowTitle(button.badge)
+    button.unreadCount=nil
+  end
   local pad=manager:HeaderTextPadding()
   local icon,gap=manager:TitleIconSize(),manager:HeaderIconGap(false)
   -- The first tab can use the dock inset for the edge of its hit target.
   -- After a reorder the entire target has to clear the preceding label.
-  local first=tab and not dock.mainTabRanks and dock.nativeTabOffsets[tab.chatFrame]==0
   local left=first and math.max(-manager:HeaderTitleInset(),math.min(0,pad+icon+gap-manager:HeaderButtonSize())) or 0
   pad=pad-left
   local lead=math.max(icon+gap,manager:HeaderButtonSize()-pad)
-  local start=pad+lead-gap-icon
-  local anchor=tab or dock
+  return lead,pad,left,lead-gap-icon,icon
+end
+
+local function placeShortcut(manager,button,anchor,left,start,icon)
   if button.markStart~=start or button.iconSize~=icon or button.tabAnchor~=anchor or button.markLeft~=left then
     button.markStart,button.iconSize,button.tabAnchor,button.markLeft=start,icon,anchor,left
     button:ClearAllPoints();button:SetPoint("LEFT",anchor,"LEFT",left,0)
     button.icon:ClearAllPoints();button.icon:SetPoint("LEFT",button,"LEFT",start,0)
     button.icon:SetSize(icon,icon)
   end
-  if button.titleSize~=size or button.fontRevision~=manager.roomTabFontRevision then
-    button.titleSize,button.fontRevision=size,manager.roomTabFontRevision
-    manager:ApplyWindowTitle(button.badge)
-    button.unreadCount=nil
-  end
   manager:StyleTitleIcon(button.icon,button.hovered)
-  return lead,pad
 end
 
 -- Always retain the selection. Take the longest prefix of the remaining
@@ -991,9 +988,7 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   local parent=dock.scrollFrame.child
   local size,gap=self:WindowTitleSize(),self.MINIMIZED_TAB_GAP
   local general=dock.nativeTabOffsets and dock.nativeTabOffsets[_G.ChatFrame1] and _G.ChatFrame1Tab
-  if not dock.SetGeneralLead or not (general and general.UpdateTextLayout) then general=nil end
-  if general then nativeWidth=nativeWidth-(general.sunderRoomLead or 0) end
-  local lead,inset=shortcutSize(self,dock,shortcut,size,general)
+  if not dock.SetNativeInsets or not (general and general.UpdateTextLayout) then general=nil end
   -- Room and badge changes refresh synchronously. Only the explicit dock
   -- width notification may reuse the last complete set of prepared buttons.
   local prepared=dock.preparedRoomTabs
@@ -1013,6 +1008,10 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
     dock.preparedRoomTabs=prepared
   end
   local list=prepared
+  local first=general and dock:IsLeadingTab(general)
+  local edges,lastWidth=0,0
+  if dock.MeasureNativeInsets then nativeWidth,edges,lastWidth=dock:MeasureNativeInsets(nativeWidth) end
+  local lead,inset,left,slack,icon=shortcutMetrics(self,shortcut,size,first)
   local frames=dock.nativeTabFrames
   local single=frames and #frames+#list<=1 or false
   if dock.singleTitle~=single then
@@ -1026,15 +1025,14 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   -- a window. Keep its mark on that first layout, even on a dim tab.
   -- Reserve the entire label, icon and count before admitting any tab.
   local mark=Core.db.profile.chatTitleIcons~=false and self:TitleIconSize()+self:HeaderIconGap(false) or 0
-  local needed,normal,selection=nativeWidth+lead,nativeWidth+lead,nil
+  local needed,selection=nativeWidth+lead,nil
   for _,button in ipairs(list) do
     button.markWidth=(button.controller or not button.launcher) and mark or 0
     local full=button.naturalWidth+button.markWidth
     -- Measure admission at the tightest safe inset. Share any spare space
     -- between admitted tabs below. Never shrink the font, mark or count.
-    button.insetBudget=math.min(4,math.max(0,math.floor((full-self.MINIMIZED_TAB_MIN_WIDTH)/2)))
+    button.insetBudget=self:TabInsetBudget(full)
     button.tabWidth=full-2*button.insetBudget
-    normal=normal+gap+full
     needed=needed+gap+button.tabWidth
     if button.selectedRoom then selection=button.tabWidth end
   end
@@ -1053,7 +1051,6 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   if more>0 then
     local hidden=#list-admitted-(selection and 1 or 0)
     if selection and frames and #frames>0 then
-      local lastWidth=nativeWidth-dock.nativeTabOffsets[frames[#frames]]
       if lastWidth+selection+gap+lead+badgeWidth>available then hidden=hidden+#frames end
     end
     if hidden>=10 then
@@ -1061,11 +1058,22 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
       visible,badgeWidth,admitted,used=fitTabs(self,list,available-nativeWidth-lead,size)
     end
   end
-  lead=lead+badgeWidth
   local shown=admitted+(selection and 1 or 0)
-  local extra=normal<=available and 4 or math.max(0,math.floor((available-nativeWidth-lead-used)/(2*math.max(1,shown))))
+  -- Restore the same amount on either side of each seam. In a reordered
+  -- General slot some of that space already belongs to the picker target.
+  local spare=available-nativeWidth-used-badgeWidth-lead
+  local flexible=general and not first and slack or 0
+  local extra=self.MINIMIZED_TAB_PADDING-self.TAB_COMPACT_PADDING
+  while extra>0 and extra*(edges+2*shown)-math.min(extra,flexible)>spare do
+    extra=extra-1
+  end
+  local reclaimed=math.min(extra,flexible)
+  if general and not first then inset=inset+extra end
+  placeShortcut(self,shortcut,general or dock,left,inset+slack-reclaimed,icon)
+  lead=lead+badgeWidth-reclaimed
+  local roomInset=extra
   if selection and admitted==0 and nativeWidth+lead+used>available then
-    extra=math.max(0,math.floor((available-lead-selection)/2))
+    roomInset=math.max(0,math.floor((available-lead-selection)/2))
   end
   if shortcut.hitWidth~=inset+lead then
     shortcut.hitWidth=inset+lead
@@ -1073,17 +1081,17 @@ function Manager:LayoutRoomTabs(dock,nativeWidth,available,reason)
   end
   -- Admission changes under pressure, but a tab never jumps to the left
   -- of another visible room just because it changed from closed to open.
-  if general then
-    dock:SetGeneralLead(general,lead)
-    nativeWidth=nativeWidth+lead
-    self.roomNativeWidth,lead=nativeWidth,0
+  if dock.SetNativeInsets then
+    nativeWidth=dock:SetNativeInsets(general,lead,extra)
+    self.roomNativeWidth=nativeWidth
+    if general then lead=0 end
   end
   local x=nativeWidth
   for _,button in ipairs(list) do
     if not visible[button] then
       omitted[#omitted+1]=button
     else
-      local roomExtra=math.min(button.insetBudget,extra)
+      local roomExtra=math.min(button.insetBudget,roomInset)
       button.compactPadding=self.MINIMIZED_TAB_PADDING-button.insetBudget+roomExtra
       button.tabWidth=button.tabWidth+2*roomExtra
       local markWidth=button.markWidth

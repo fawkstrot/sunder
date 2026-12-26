@@ -20,6 +20,8 @@ do
  precedes(room,tab);generalIcon()
  assert(wm:PlaceMainMembers({ChatFrame2,guild.room},ChatFrame1))
  precedes(combat,room);precedes(room,tab);generalIcon()
+ assert(combat.titleIcon.points.LEFT.x==4 and room.layoutPad==8 and shortcut.icon.points.LEFT.x==8,
+   "mixed native and room ordering changed leading and shared interior padding")
  assert(wm:ReorderMainTab("whispers",guild.room))
  wm:RefreshMinimizedTabs()
  precedes(combat,whispers);precedes(whispers,room);precedes(room,tab)
@@ -28,6 +30,10 @@ do
  assert(GENERAL_CHAT_DOCK.selected==trailingFrame)
  local order=Core.db.char.chatMainOrder.first
  assert(order[1]==wm:GroupFrameID(ChatFrame2) and order[2]=="whispers" and order[3]=="guild")
+ table.insert(order,1,"unavailable")
+ dock:UpdateTabOrder()
+ assert(combat.titleIcon.points.LEFT.x==4,"absent mixed-order member shifted the visible first mark")
+ table.remove(order,1)
  key="second";dock:UpdateTabOrder()
  precedes(tab,combat);precedes(trailing,room)
  key="first";dock:UpdateTabOrder()

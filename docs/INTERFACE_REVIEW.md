@@ -2,6 +2,19 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Tab rhythm · 2026-12-26
+
+In the Forever simulator, use General, Combat Log, Whispers, Party and Trade in that order. Measure from the right edge of each text region to the left edge of the next icon. The first icon and General’s separate bubbles target should stay in place. Compare both standalone and Ellesmere.
+
+| Width and title size | Previous result | Updated result |
+| --- | --- | --- |
+| 625 and 13 | Gaps of 20, 24, 17 and 17 units | Four 17-unit gaps, with the original 48 and 76 unit title widths |
+| 480 and 13 | Two rooms in More | Party fits at the end of the row. Each gap is 13 units. |
+
+Also swap General and Combat Log, select Combat Log and give General and a hidden room different unread counts. Check that both numbers stay readable and that clicking one does not acknowledge the other. In Forever, try a small UI scale and a one-character custom tab with decoration off. Simulator measurements do not verify live mouse input.
+
+In a detached window with 18-unit titles, shrink **Expedition Dispatch** from 650 to 280. The original label crossed Search and the menu. Both simulator styles now show **Expedition…** starting at the same inset as Combat Log. Check that the original name comes back when widening and that a group can still share this window.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

@@ -80,7 +80,7 @@ local function prepare(owner,header,member,size,info)
   local marked=Core.db.profile.chatTitleIcons~=false and (not info.frame or Manager:NativeGroupIcon(info.frame))
   button.markWidth=marked and Manager:TitleIconSize()+Manager:HeaderIconGap(false) or 0
   local full=button.naturalWidth+button.markWidth
-  button.insetBudget=math.min(4,math.floor((full-Manager.MINIMIZED_TAB_MIN_WIDTH)/2))
+  button.insetBudget=Manager:TabInsetBudget(full)
   button.tabWidth=full-button.insetBudget*2
   return button
 end

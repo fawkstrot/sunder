@@ -1,5 +1,11 @@
 # Shared window management
 
+## Tab spacing
+
+Window titles keep their reading size as you narrow the dock. Sunder first tightens the margins between tabs, then moves whole tabs into **More**. The number beside the dots tells you how many tabs are hidden. The bubbles on General have their own click area and can show the unread total for hidden rooms. General’s own unread count follows its name.
+
+Detached windows reserve space for actions before fitting a long title. Hover over a shortened name to see the original when tab tooltips are enabled. Widen the window to show the full name again.
+
 ## Room reply fields
 
 Select a conversation, Guild’s **Chat** tab or the live group transcript. Press Enter to start typing with WoW’s cursor. Whispers, Guild, Party, Raid and instance chat leave out the destination when the room makes it clear. A whisper name returns if you filter it out or scroll past it. Narrow fields can shorten the name. The top input position sits below the room controls and above the transcript or pinned offer.

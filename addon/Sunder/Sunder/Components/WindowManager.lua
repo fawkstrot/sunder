@@ -33,6 +33,14 @@ Manager.MINIMUM_WIDTH_FLOOR=280
 Manager.MINIMUM_HEIGHT_FLOOR=160
 Manager.HEADER_TITLE_GAP=3
 Manager.HEADER_ICON_SIZE=12
+Manager.TAB_COMPACT_PADDING=4
+Manager.MINIMIZED_TAB_PADDING=8
+Manager.MINIMIZED_TAB_MIN_WIDTH=44
+Manager.MINIMIZED_TAB_GAP=1
+function Manager:TabInsetBudget(width)
+  local spare=self.MINIMIZED_TAB_PADDING-self.TAB_COMPACT_PADDING
+  return math.min(spare,math.max(0,math.floor((width-self.MINIMIZED_TAB_MIN_WIDTH)/2)))
+end
 function Manager:TitleIconSize()
   return math.max(10,math.min(18,tonumber(Core.db.profile.chatTitleIconSize) or self.HEADER_ICON_SIZE))
 end
@@ -1431,7 +1439,8 @@ function Manager:CreateNativeHeader(header,options)
     local span=self:LayoutHeaderActions(host,controls,2,reserve)
     controls:SetWidth(span)
     header.windowActionWidth=span+6
-    if host.tabGroup then self:GroupHeaderChanged(host) end
+    if host.tabGroup then self:GroupHeaderChanged(host)
+    elseif options.fitTitle then options.fitTitle() end
   end
   controls.fitMainActions()
   self:BindDrag(header,options.start,options.stop)

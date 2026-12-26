@@ -610,6 +610,13 @@ function UIManager:RefreshDetachedLayoutSize(window, width, height)
   local native=window and window.chatFrame
   if not renderer or not layout or native.isDocked or renderer.chatFrame~=native
     or renderer.detachedContainer~=layout.container or renderer:GetParent()~=layout.container then return end
+  -- Anchors already reflect the drag. A deferred OnSizeChanged would leave
+  -- the previous title across the actions until the next frame.
+  local dock=layout.dock
+  local controls=dock and dock.windowControls
+  if controls and controls.fitMainActions and not (dock.collapseHost and dock.collapseHost.tabGroup) then
+    controls.fitMainActions()
+  end
   renderer:SetLayoutSize(width,height)
   if self.combatLogBar and self.combatLogBar.slidingMessageFrame==renderer then self.combatLogBar:UpdateLayout()end
 end

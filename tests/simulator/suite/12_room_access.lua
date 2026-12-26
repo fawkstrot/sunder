@@ -609,9 +609,13 @@ test("More preserves saved native order across resize and excludes disabled Comb
     local function checkWide()
         resize(900)
         assertFalse(more:IsVisible(), "More persisted at full width")
-        assert(inside(ChatFrame2Tab) and inside(ChatFrame1Tab))
+        assert(inside(ChatFrame2Tab) and inside(ChatFrame1Tab), "Missing full-width native tabs")
         checkBubbles(true)
         assert(ChatFrame2Tab:GetRight() <= ChatFrame1Tab:GetLeft() + .5, "Reordered native tabs")
+        local seam = wm.roomShortcut.icon:GetLeft() - ChatFrame2Tab.Text:GetRight()
+        assert(math.abs(seam - 17) < .5, "Reordered Combat Log to General gap was "..seam)
+        local edge = general.unreadText and general.unreadText:IsShown() and general.unreadText or general.Text
+        assert(math.abs(general:GetRight() - edge:GetRight() - 8) < .5, "Unequal General trailing inset")
         assertEquals("ChatFrame2,ChatFrame1", table.concat(profile.tabOrder, ","))
     end
     core.db.char.tradeChat = {}
@@ -642,7 +646,13 @@ test("More preserves saved native order across resize and excludes disabled Comb
             if visible.get() ~= showLog then visible.set(nil, showLog) end
             resize(240)
             assert(inside(trade.room.minimizedTab), "Selected Trade lost its place")
-            assert(not inside(ChatFrame2Tab) and not inside(ChatFrame1Tab))
+            assert(not inside(ChatFrame2Tab), "Expected Combat Log in More at 240")
+            assert(inside(ChatFrame1Tab) == wm.roomShortcut:IsVisible(), "General lost its bubbles at 240")
+            -- At 240 the compact General can fit beside Trade. Also exercise
+            -- the narrower case with both native choices forced into More.
+            resize(200)
+            assert(inside(trade.room.minimizedTab), "Selected Trade lost its place at 200")
+            assert(not inside(ChatFrame2Tab) and not inside(ChatFrame1Tab), "Expected only Trade at 200")
             assert(not wm.roomShortcut:IsVisible() or (wm.roomShortcut:GetParent() == viewport.child and not inside(wm.roomShortcut)), "Bubbles remained when General was omitted")
             if not showLog then assertFalse(ChatFrame2Tab:IsShown()) end
             local native = showLog and {ChatFrame2, ChatFrame1} or {ChatFrame1}

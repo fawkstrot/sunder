@@ -243,6 +243,35 @@ local function withNative(check)
     end)
 end
 
+test("Detaching and resizing fits the native title between its inset and actions", function()
+    withNative(function(_, _, native)
+        local header, tab = native.nativeHeader, ChatFrame2Tab
+        local original = tab.Text:GetText()
+        local long = "Expedition dispatches from the Eastern Kingdoms"
+        local ok, failure = pcall(function()
+            assert(math.abs(tab.titleIcon:GetLeft() - tab:GetLeft() - wm:HeaderTextPadding()) < .5,
+                "Detached mark kept a shared dock margin")
+            tab.Text:SetText(long)
+            tab:UpdateTextLayout()
+            for _, width in ipairs({296, 720, 280, 720}) do
+                assert(wm:PlaceGroupFrame(native, {left=25, top=UIParent:GetHeight()-50, width=width, height=260}))
+                local short = tab.sunderShortTitle and tab.sunderShortTitle:IsShown()
+                local label = short and tab.sunderShortTitle or tab.Text
+                local edge = header:GetRight()-header.windowActionWidth
+                assert(tab:GetRight() <= edge + .5 and label:GetLeft()+label:GetUnboundedStringWidth() <= edge + .5,
+                    ("Detached title at %d, header %.1f, tab right %.1f, text %.1f + %.1f, edge %.1f, shortened %s")
+                        :format(width, header:GetWidth(), tab:GetRight(), label:GetLeft(),
+                            label:GetUnboundedStringWidth(), edge, tostring(short)))
+                assert((width < 720) == (not not short) and tab.Text:GetText() == long, "Title did not refit")
+                assert(label:GetWidth()+.5 >= label:GetUnboundedStringWidth(), "Native label still clipped after resize")
+            end
+        end)
+        tab.Text:SetText(original)
+        tab:UpdateTextLayout()
+        assert(ok, failure)
+    end)
+end)
+
 test("Moving Trade onto Combat Log leaves Party alone and keeps the native filters", function()
     withNative(function(a, b, native, log, filters)
         local button = checkPair(b, a)

@@ -154,9 +154,9 @@ function IsControlKeyDown()return control end
 local accent={r=.2,g=.5,b=.8,a=1}
 function Core:GetThemeColor() return accent end
 Constants.COLORS={apache={r=.8,g=.6,b=.3}}
-Constants.TEXT_RIGHT_PADDING=4
 ''')
 components=Path(os.environ['SUNDER_ADDON_ROOT'])/'Sunder/Components'
+lua.execute((components.parent/'constants.lua').read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 for component in ('ChatDock.lua','MainTabOrder.lua','ChatDockTabs.lua'):
     lua.execute((components/component).read_text(encoding='utf-8'),'Sunder',lua.globals().vars)
 source=(components/'ChatTab.lua').read_text(encoding='utf-8')
@@ -191,8 +191,24 @@ assert(tab.Text:GetWidth()==69,"native title did not remeasure the actual font")
 local header=tab:GetParent()
 header.windowActionWidth,header.windowTitleInset=header:GetWidth()-110,8
 ChatFrame1.isDocked=false;tab:UpdateTextLayout()
-assert(tab:GetWidth()<=102 and tab.Text:GetWidth()+tab.Text.points.LEFT.x+vars[2].TEXT_RIGHT_PADDING<=102,
+assert(tab:GetWidth()<=102 and tab.Text:GetWidth()+tab.Text.points.LEFT.x+4<=102,
  "detached title crossed the header actions")
+do
+ local measure=tab.Text.GetUnboundedStringWidth
+ local title="Silverwing Battleground Dispatches"
+ tab.Text:SetText(title)
+ function tab.Text:GetUnboundedStringWidth()return 235 end
+ tab:UpdateTextLayout()
+ local fitted=assert(tab.sunderShortTitle,"detached native title still draws across controls")
+ assert(fitted:IsShown() and not tab.Text:IsShown() and tab.Text:GetText()==title)
+ assert(fitted:GetText():find("…",1,true) and fitted:GetStringWidth()<=fitted:GetWidth())
+ assert(tab:GetWidth()<=102 and not tab.sunderFullDockWidth)
+ header.windowActionWidth=header:GetWidth()-450
+ tab:UpdateTextLayout()
+ assert(not fitted:IsShown() and tab.Text:IsShown() and tab.Text:GetWidth()==235 and tab.Text:GetText()==title)
+ tab.Text.GetUnboundedStringWidth=measure
+ tab.Text:SetText("General")
+end
 header.windowActionWidth,header.windowTitleInset=nil,nil
 ChatFrame1.isDocked=true;tab:UpdateTextLayout()
 assert(tab.Text:GetWidth()==69)
@@ -244,6 +260,13 @@ Core.db.profile.chatTabIconOverrides.ChatFrame1="none";tab:UpdateTextLayout();as
 Core.db.profile.chatTitleIcons=false;tab.conversationIcon=tab:CreateTexture();tab.conversationIcon:SetSize(16,16)
 tab:UpdateTextLayout();assert(not tab.titleIcon:IsShown() and tab:GetIconWidth()==22)
 tab.conversationIcon:Hide();tab:UpdateTextLayout();assert(tab:GetIconWidth()==0)
+do
+ local measure=tab.Text.GetUnboundedStringWidth
+ function tab.Text:GetUnboundedStringWidth()return 6.8 end
+ tab:UpdateTextLayout()
+ assert(tab:GetWidth()>=24,"single-letter tab too narrow to click")
+ tab.Text.GetUnboundedStringWidth=measure
+end
 Core.db.profile.chatTitleIcons=true;Core.db.profile.chatTabIconOverrides.ChatFrame1=nil
 ChatFrame1.messageTypeList={"SAY","GUILD"};tab:UpdateTextLayout()
 assert(tab.titleIcon.texture:find("chat-title.tga",1,true))
@@ -316,6 +339,15 @@ local function generalIcon()
 end
 generalIcon()
 do
+ local edge=tab:GetWidth()-tab.Text.points.LEFT.x-tab.Text:GetWidth()
+ assert(edge==8,"General right inset")
+ assert(combat.titleIcon.points.LEFT.x==8 and combat:GetWidth()-combat.Text.points.LEFT.x-combat.Text:GetWidth()==edge,
+   "native tabs should use the same two margins as room tabs")
+ assert(shortcut.points.LEFT.x+shortcut.icon.points.LEFT.x==4,"first tab lost its title inset")
+ assert(combat.points.LEFT.x+combat.titleIcon.points.LEFT.x-tab.Text.points.LEFT.x-tab.Text:GetWidth()==17,
+   "mismatched General to Combat Log seam")
+ tab.glow=tab:CreateTexture();tab:UpdateTextLayout()
+ assert(tab.glow.points.BOTTOMRIGHT.x==-edge,"glow extends past native text")
  -- The bubbles have their own count. General's count always follows its fitted title.
  local start,width=tab.Text.points.LEFT.x,tab:GetWidth()
  for _,n in ipairs({7,42,105}) do
@@ -323,7 +355,7 @@ do
   local count=tab.unreadText
   local right=count.points.RIGHT
   assert(right and not count.points.LEFT and right.relative==tab and right.rpoint=="RIGHT"
-   and right.x==-vars[2].TEXT_RIGHT_PADDING,"General unread must follow the title within its own tab")
+   and right.x==-edge,"General unread must follow the title within its own tab")
   assert(tab.Text.points.LEFT.x==start and tab:GetWidth()==width+tab:GetUnreadWidth())
   local gap=tab:GetWidth()+right.x-count:GetStringWidth()-start-tab.Text:GetWidth()
   assert(gap==wm.HEADER_TITLE_GAP and count:GetText()==(n>99 and "99+" or tostring(n)))
@@ -338,8 +370,10 @@ do
  GENERAL_CHAT_DOCK.selected=ChatFrame1
  dock:UpdateTabOrder()
  assert(combat.points.LEFT.x==0 and tab.points.LEFT.x==combat:GetWidth()+1,"wrong saved order")
+ assert(combat.titleIcon.points.LEFT.x==4 and shortcut.points.LEFT.x+shortcut.icon.points.LEFT.x==8,
+   "saved order left native spacing on the wrong tab")
  generalIcon()
- assert(tab.selectionLine:IsShown() and not combat.selectionLine:IsShown())
+ assert(tab.selectionLine:IsShown() and tab.selectionLine.points.BOTTOMRIGHT.x==-8 and not combat.selectionLine:IsShown())
  Core.db.profile.tabOrder=order; GENERAL_CHAT_DOCK.selected=selected
  dock:UpdateTabOrder()
 end
@@ -615,12 +649,18 @@ do
  local exact=viewport.points.LEFT.x+dock.windowActionWidth+whispers.tabX+whispers.tabWidth
  local wideRoom,wideWhispers=room.tabWidth,whispers.tabWidth
  local function shave(width) return math.min(4,math.floor((width-44)/2))*2 end
- local compact=exact-shave(wideRoom)-shave(wideWhispers)
+ -- First tab can give up four units at its right edge. General gives up
+ -- four per side, but needs two back to keep the bubbles clickable.
+ local compact=exact-shave(wideRoom)-shave(wideWhispers)-4-8+2
  resize(exact)
  assert(not overflow:IsShown(),"exact fit hid a tab")
  resize(exact-1)
  assert(room:IsShown() and whispers:IsShown() and not overflow:IsShown(),"did not tighten room padding first")
  resize(compact)
+ assert(trailing:GetWidth()-trailing.Text.points.LEFT.x-trailing.Text:GetWidth()==4
+    and tab:GetWidth()-tab.Text.points.LEFT.x-tab.Text:GetWidth()==4,
+   "native labels kept spare space at the admission boundary")
+ generalIcon()
  for _,btn in ipairs({room,whispers}) do
    assert(btn:IsVisible() and btn:GetWidth()>=44 and btn:GetFontString():GetWidth()>=btn.textWidth)
    assert(btn.layoutPad>=4 and btn.layoutPad<=8 and btn:GetFontString().points.LEFT.x==btn.layoutPad+btn.markWidth)
@@ -638,7 +678,8 @@ do
    local prepared=dock.preparedRoomTabs
    local initial=#prepared
    for i=1,9 do prepared[#prepared+1]={launcher=true,naturalWidth=600,unreadCount=0} end
-   local space=wm.roomLead+room.tabX+wideRoom-shave(wideRoom)+dock:OverflowSpace(1)
+   local space=compact-viewport.points.LEFT.x-dock.windowActionWidth-whispers.tabWidth-1+dock:OverflowSpace(1)
+   -- The digit changes on the count of actual omissions.
    wm:LayoutRoomTabs(dock,dock.nativeTabWidth,space,"frameWidth")
    assert(not room:IsShown() and #dock.hiddenRoomTabs==11,"two-digit overflow covered the preceding room")
    prepared[#prepared]=nil
@@ -690,7 +731,7 @@ assert(viewport.points.RIGHT.x==-5,"drag needs full viewport for edge scrolling"
 -- An oversized selected native tab used to alternate between its left and
 -- right edges on successive refreshes. Keep the beginning readable.
 trailing.Text:SetText("Expedition logistics")
-local natural=trailing:GetWidth()
+local natural=trailing.Text:GetWidth()
 resize(180)
 local selectedLeft=trailing.points.LEFT.x
 for i=1,4 do
@@ -703,7 +744,8 @@ end
 Core.db.profile.combatLogHidden=true;dock:UpdateTabOrder()
 assert(not combat:IsShown() and trailing.points.LEFT.x==tab:GetWidth()+1,"hidden Combat Log reserved a slot")
 resize(680)
-assert(trailing:GetWidth()==natural and trailing.Text:IsShown(),"wide tab kept its compact label")
+assert(trailing:GetWidth()==natural+trailing:GetIconWidth()+16 and trailing.Text:GetWidth()==natural
+ and trailing.Text:IsShown(),"wide tab kept its compact label or lost its insets")
 assert(not overflow:IsShown() and viewport:GetHorizontalScroll()==0,"stale scroll offset after widening")
 assert(viewport.points.RIGHT.x==-dock.windowActionWidth,"wide native tabs overlap header actions")
 function tab.Text:GetUnboundedStringWidth()return 102 end

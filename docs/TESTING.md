@@ -1,5 +1,11 @@
 # Testing Sunder
 
+## Tab spacing and overflow
+
+Use `global_appearance` with the shipped constants, then run the named tests in `12_room_access.lua`. Measure from the end of the title or count to the start of the next mark. At default settings a full row leaves 8 units per internal edge and 1 between tabs. Compact each edge down to 4 before omitting a tab. In a reordered row keep enough room for the 24-unit General picker. Test both sides of the one-unit overflow boundary, mixed saved order, a one-letter title, a held tab, hidden Combat Log and a return to full width. Do not substitute test-only padding.
+
+The detached test in `18_window_groups.lua` checks the handoff inset and measures both the tab and its printed title across two shrink and expand cycles. The original text must survive. Check an unavailable saved first member in `main_tab_order_cases.py`.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

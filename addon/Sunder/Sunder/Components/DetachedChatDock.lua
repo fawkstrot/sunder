@@ -347,6 +347,14 @@ function DetachedChatDockMixin:SetTab(tab)
   end
   wm:CreateNativeHeader(self,{
     source=source,
+    -- The detached header survives docking. Only refit its current native
+    -- title, after the header actions have reserved their actual width.
+    fitTitle=function()
+      local current=self.tab
+      if current and current.UpdateTextLayout and current:GetParent()==self and not current.chatFrame.isDocked then
+        current:UpdateTextLayout()
+      end
+    end,
     collapseHost=self.collapseHost,
     collapse=function(edge)
       local frame=source()
@@ -372,8 +380,6 @@ function DetachedChatDockMixin:SetTab(tab)
   })
   tab:ClearAllPoints()
   tab:SetPoint("LEFT", self, "LEFT", self.windowTitleInset, 0)
-  local titleSpace=self:GetWidth()-self.windowActionWidth-self.windowTitleInset
-  if tab.SetWidth then tab:SetWidth(math.max(40,math.min(tab:GetWidth(),titleSpace)))end
   if tab.UpdateVisualState then
     tab:UpdateVisualState()
   end

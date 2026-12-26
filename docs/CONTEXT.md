@@ -1,3 +1,13 @@
+# Interface polish · 2026-12-26
+
+[Acceptance cases and references](superpowers/plans/2026-12-26-interface-polish.md) · [Validation log](../HILLCLIMB_LOG.md#2026-12-26--overnight-interface-polish) · [Window controls](WINDOW_MANAGEMENT.md#tab-spacing)
+
+Native tabs previously reserved 15 units on the right. The regression fixture supplied 4. WindowManager now owns the 4 to 8 unit range for native and room tabs. The dock discounts its last allocation before fitting a new row and keeps the first title inset and General picker target. The test loads the shipping constants. Preserve the separate overflow count, room unread total and native unread count.
+
+The first dock experiment carried an extra four units into some floating headers. The detached adapter now refits only its current native tab after action layout. It uses the same short plain label as the dock and leaves the original input to Blizzard intact. Mixed rows compare eligible members even when an earlier saved identity is unavailable.
+
+This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
+
 # Room input and Alpha 10 · 2026-12-26
 
 [Plan and native references](superpowers/plans/2026-12-26-room-routing.md) · [Player controls](WINDOW_MANAGEMENT.md#room-reply-fields) · [Simulator procedure](SIMULATOR.md) · [Validation log](../HILLCLIMB_LOG.md)

@@ -93,8 +93,12 @@ if Menu and Menu.ModifyMenu and MenuUtil and ToggleChannelFrame then
   end)
 end
 
-local function getLeftTextPadding()
-  return Core.Components.WindowManager:HeaderTextPadding()
+local function leftPadding(tab)
+  return Core.Components.WindowManager:HeaderTextPadding() + (tab.sunderInsetLeft or 0)
+end
+
+local function rightPadding(tab)
+  return Core.Components.WindowManager.TAB_COMPACT_PADDING + (tab.sunderInsetRight or 0)
 end
 
 local TITLE_ICONS = {inbox=true, windows=true, read=true, reply=true, favorite=true, pin=true, ["combat-log"]=true}
@@ -140,7 +144,7 @@ function ChatTabMixin:UpdateTitleDecoration()
       icon.sunderTitleKey = key
     end
     local size = manager:TitleIconSize()
-    icon:SetSize(size, size); icon:ClearAllPoints(); icon:SetPoint("LEFT", getLeftTextPadding()+pickerWidth(self), 0)
+    icon:SetSize(size, size); icon:ClearAllPoints(); icon:SetPoint("LEFT", leftPadding(self)+pickerWidth(self), 0)
     manager:StyleTitleIcon(icon,hovered)
     icon:SetShown(enabled)
   end
@@ -148,22 +152,26 @@ function ChatTabMixin:UpdateTitleDecoration()
     self.hoverWash = self:CreateTexture(nil, "BACKGROUND"); self.hoverWash:SetAllPoints()
   end
   local multiple = self.chatFrame.isDocked and not (self.sunderDock and self.sunderDock.singleTitle)
-  Core.Components.WindowManager:StyleTitleLine(self, selected and multiple, getLeftTextPadding(),
-    Constants.TEXT_RIGHT_PADDING, accent.r, accent.g, accent.b)
+  Core.Components.WindowManager:StyleTitleLine(self, selected and multiple, leftPadding(self),
+    rightPadding(self), accent.r, accent.g, accent.b)
   self.hoverWash:SetColorTexture(accent.r, accent.g, accent.b, 0.045)
   self.hoverWash:SetShown(profile.chatHoverWash and hovered or false)
 end
 
 function ChatTabMixin:GetLayoutWidth()
-  local inset = pickerWidth(self) + self:GetUnreadWidth() + self:GetIconWidth() + getLeftTextPadding() + Constants.TEXT_RIGHT_PADDING
+  local manager = Core.Components.WindowManager
+  local inset = pickerWidth(self) + self:GetUnreadWidth() + self:GetIconWidth() + leftPadding(self) + rightPadding(self)
   local title = self.Text.GetUnboundedStringWidth and self.Text:GetUnboundedStringWidth() or self:GetTextWidth()
   if _G.canaccessvalue and not canaccessvalue(title) then title = 96 end
-  local width = inset + math.ceil(title)
+  -- A one-letter label without a mark still needs a full mouse target.
+  local minimum = manager:HeaderButtonSize() - manager:HeaderTextPadding() - manager.TAB_COMPACT_PADDING
+  local natural = inset + math.max(minimum, math.ceil(title))
+  local width = natural
   local header=self:GetParent()
   if self.chatFrame and not self.chatFrame.isDocked and header and header.windowActionWidth then
     width=math.min(width,math.max(40,header:GetWidth()-header.windowActionWidth-(header.windowTitleInset or 0)))
   end
-  return width, math.max(1, width - inset)
+  return width, math.max(1, width - inset), natural
 end
 
 local function showTabTooltip(tab, refresh)
@@ -203,15 +211,17 @@ end
 -- The native label can retain the width of its original font. Refresh it on
 -- font changes, renames and available space changes in detached headers.
 local function fitTab(self)
-  local width, title = self:GetLayoutWidth()
-  self.Text:SetWidth(title)
+  local width, available, natural = self:GetLayoutWidth()
   local limit = self.chatFrame.isDocked and self.sunderDockLimit
   local compact = false
   self.sunderFullDockWidth = nil
   if limit and width > limit then
+    available = math.max(1, available+limit-width)
     self.sunderFullDockWidth, width = width, limit
+  end
+  self.Text:SetWidth(available)
+  if width < natural then
     local text = self.Text:GetText()
-    local available = math.max(1, title+limit-self.sunderFullDockWidth)
     if (not canaccessvalue or canaccessvalue(text)) and type(text) == "string" and not text:find("|", 1, true) then
       -- Keep the native label intact for Blizzard, measurements and tooltips.
       local manager = Core.Components.WindowManager
@@ -229,8 +239,6 @@ local function fitTab(self)
       local color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
       label:SetTextColor(color.r, color.g, color.b, color.a or 1)
       compact = true
-    else
-      self.Text:SetWidth(available)
     end
   end
   if self.sunderShortTitle then
@@ -256,24 +264,27 @@ function ChatTabMixin:AnchorConversationIcon()
   local hooks = self.sunderHooks.hooks[icon]
   local setPoint = hooks and hooks.SetPoint or icon.SetPoint
   icon:ClearAllPoints()
-  setPoint(icon, "LEFT", self, "LEFT", getLeftTextPadding()+pickerWidth(self), 0)
+  setPoint(icon, "LEFT", self, "LEFT", leftPadding(self)+pickerWidth(self), 0)
 end
 
 function ChatTabMixin:UpdateTextLayout()
-  local leftPadding = getLeftTextPadding()
+  if not self.chatFrame.isDocked then
+    self.sunderInsetLeft, self.sunderInsetRight, self.sunderRoomLead = nil, nil, nil
+  end
+  local left = leftPadding(self)
   self:AnchorConversationIcon()
   self:UpdateTitleDecoration()
   self.Text:ClearAllPoints()
   -- General's bubbles can carry their own total. Keep the title between
   -- the counts, even when the dock fits a shorter label or reorders tabs.
   local trailing = Core.Components.WindowManager:HasRoomShortcut(self)
-  local inset = leftPadding + pickerWidth(self) + self:GetIconWidth()
+  local inset = left + pickerWidth(self) + self:GetIconWidth()
   self.Text:SetPoint("LEFT", trailing and inset or inset + self:GetUnreadWidth(), 0)
   self.Text:SetWordWrap(false)
   if self.unreadText then
     self.unreadText:ClearAllPoints()
     if trailing then
-      self.unreadText:SetPoint("RIGHT", self, "RIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
+      self.unreadText:SetPoint("RIGHT", self, "RIGHT", -rightPadding(self), 0)
     else
       self.unreadText:SetPoint("LEFT", self, "LEFT", inset, 0)
     end
@@ -281,8 +292,8 @@ function ChatTabMixin:UpdateTextLayout()
   -- Blizzard insets the alert glow for its own tab art; span Sunder's icon, name, and count instead.
   if self.glow then
     self.glow:ClearAllPoints()
-    self.glow:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", leftPadding, -2)
-    self.glow:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -Constants.TEXT_RIGHT_PADDING, -2)
+    self.glow:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", left, -2)
+    self.glow:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -rightPadding(self), -2)
   end
   fitTab(self)
 end

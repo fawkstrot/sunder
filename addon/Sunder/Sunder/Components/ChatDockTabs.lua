@@ -33,6 +33,35 @@ local function naturalWidth(tab)
   return tab.sunderFullDockWidth or tab:GetWidth()
 end
 
+local function flexibleWidth(tab)
+  return (tab.sunderInsetLeft or 0) + (tab.sunderInsetRight or 0) + (tab.sunderRoomLead or 0)
+end
+
+-- Admission must be independent of the space restored on the previous
+-- layout. Keep the actual slot widths and any held drag gap in the dock.
+function ChatDockMixin:MeasureNativeInsets(width)
+  local edges, last = 0
+  for _, frame in ipairs(self.nativeTabFrames) do
+    local tab = _G[frame:GetName().."Tab"]
+    if tab.UpdateTextLayout then
+      width = width - flexibleWidth(tab)
+      edges = edges + (self:IsLeadingTab(tab) and 1 or 2)
+    end
+    last = tab
+  end
+  return width, edges, last and naturalWidth(last)-flexibleWidth(last) or 0
+end
+
+function ChatDockMixin:IsLeadingTab(tab)
+  if self.nativeTabOffsets[tab.chatFrame] ~= 0 then return false end
+  -- Compare eligible members. Saved ranks can refer to unavailable rooms.
+  local firstRoom = self.preparedRoomTabs and self.preparedRoomTabs[1]
+  local ranks = self.mainTabRanks
+  if not ranks or not firstRoom or not ranks[firstRoom.roomID] then return true end
+  local rank = ranks[Core.Components.WindowManager:GroupFrameID(tab.chatFrame)]
+  return rank and rank < ranks[firstRoom.roomID]
+end
+
 -- Budget digits in the current title font, independent of the number of
 -- eligible tabs. The first pass only needs space for one omission.
 function ChatDockMixin:OverflowSpace(count)
@@ -63,7 +92,7 @@ function ChatDockMixin:FitTabActions(available, needed, lead, selection, more)
   if not selection then
     local frame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     local tab = frame and self.nativeTabOffsets[frame] and _G[frame:GetName().."Tab"]
-    selection = tab and naturalWidth(tab)-(tab.sunderRoomLead or 0) or 0
+    selection = tab and naturalWidth(tab)-flexibleWidth(tab) or 0
   end
   local manager = Core.Components.WindowManager
   local inset = self.windowTitleInset or manager:HeaderTitleInset()
@@ -505,24 +534,29 @@ local function nativeSpan(dock, width, room)
   return first, math.min(width, last-first), omitted
 end
 
--- Updating the room counter can widen General without a native reorder.
--- Move only the affected suffix. Reparenting during a Blizzard update can
--- produce an anchor cycle.
-function ChatDockMixin:SetGeneralLead(tab, lead)
-  local previous = tab.sunderRoomLead or 0
-  if previous == lead then return end
-  local delta = lead-previous
-  tab.sunderRoomLead = lead
-  tab:UpdateTextLayout()
-  self.nativeTabWidth = self.nativeTabWidth+delta
+-- Counters and available insets can change without a native reorder.
+-- Move just the affected suffix. Reparenting here can cause an anchor cycle.
+function ChatDockMixin:SetNativeInsets(general, lead, extra)
+  local delta = 0
   local offsets = self.nativeTabOffsets
   for _, frame in ipairs(self.nativeTabFrames) do
-    if offsets[frame] > offsets[tab.chatFrame] then
+    local tab = _G[frame:GetName().."Tab"]
+    local left = self:IsLeadingTab(tab) and 0 or extra
+    local picker = tab == general and lead or 0
+    if delta ~= 0 then
       offsets[frame] = offsets[frame]+delta
-      local nextTab = _G[frame:GetName().."Tab"]
-      nextTab:SetPoint("LEFT", self.scrollFrame.child, "LEFT", offsets[frame], 0)
+      tab:SetPoint("LEFT", self.scrollFrame.child, "LEFT", offsets[frame], 0)
+    end
+    if tab.UpdateTextLayout and (tab.sunderInsetLeft ~= left or tab.sunderInsetRight ~= extra
+        or tab.sunderRoomLead ~= picker) then
+      local previous = naturalWidth(tab)
+      tab.sunderInsetLeft, tab.sunderInsetRight, tab.sunderRoomLead = left, extra, picker
+      tab:UpdateTextLayout()
+      delta = delta + naturalWidth(tab) - previous
     end
   end
+  self.nativeTabWidth = self.nativeTabWidth+delta
+  return self.nativeTabWidth
 end
 
 -- An unread total beside the bubbles can change the viewport without

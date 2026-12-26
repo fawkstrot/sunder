@@ -1950,7 +1950,7 @@ local function check(frame,docked,title,drag)
  tab.Text=tab:CreateFontString();tab.Text:SetText(title)
  function tab:UpdateTitleDecoration()end
  function tab:StyleTabText()end
- function tab:GetLayoutWidth()return 100,80 end
+ function tab:GetLayoutWidth()return 100,80,100 end
  tab:Init({chatFrame=frame},dock)
  local cfg=wm:Settings(docked and "main" or frame:GetName())
  wm:Settings("main").movementLocked=not docked

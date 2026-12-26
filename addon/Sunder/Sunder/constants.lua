@@ -12,7 +12,6 @@ Constants.DOCK_HEIGHT = 28
 Constants.DOCK_ROW_HEIGHT = 22
 Constants.COMBAT_LOG_BAR_HEIGHT = 20
 Constants.EDIT_BOX_TRANSITION_DURATION = 0.2
-Constants.TEXT_RIGHT_PADDING = 15
 
 -- WoW Forever has its own project ID but ships the Mainline chat UI, which only defines FCF_UpdateChatFrameParent.
 local isMainlineChat = WOW_PROJECT_MAINLINE and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or FCF_UpdateChatFrameParent ~= nil
