@@ -1,5 +1,11 @@
 # Unreleased
 
+## Trade filters and new offers
+
+- **Selling** and **Buying** recognize more ads, including `[Selling]`, `WTBx5`, decorated actions and “Anyone selling?” Each side finds the player’s latest matching offer. Empty results identify a limiting search or the five-minute view.
+- **New** and the gold edge stay for 30 seconds. The short pulse settles after three seconds. Switching filters or scrolling back preserves the remaining time. Identical reposts stay quiet.
+- Compact Trade lists keep the last visible offer clear of the bottom border at larger text sizes.
+
 ## Trade replies and chat visibility
 
 - Click an offer to open the seller in Whispers. The exact terms stay above the conversation, visible only to you. Collapse the line to the shop icon, or use **Trade** to return to your place on the board. Your draft stays untouched.

@@ -1,7 +1,12 @@
--- A live receipt owns its temporary cue only while its original row is visible.
 local Core=unpack(select(2,...))
 local T=Core:GetModule("TradeChat")
-local lifetime=3
+local lifetime,pulse=30,3
+
+-- Repeats renew retention and the ordinary age, never the New marker.
+function T:IsTradeFresh(post,seller)
+  return not not (seller and not seller.hidden and post and post.offer and post.id
+    and post.first and GetTime()<post.first+lifetime)
+end
 
 -- Move text within the row. Never move a button beneath the pointer. If layout
 -- replaced the anchor mid-slide, use the new position as the resting point.
@@ -19,63 +24,65 @@ local function slide(row,dx)
   offset(row.name,row,dx)
 end
 
-function T:TradeArrivalAge(row)
-  if row.arrivalEnd then return lifetime-(row.arrivalEnd-GetTime()) end
-  return row.arrivalTime
-end
-
 function T:StopTradeArrival(row,silent)
   if not row.arrivalID then return end
   row:SetScript("OnUpdate",nil)
   if row.arrivalTimer then
     row.arrivalTimer:Cancel()
-    row.arrivalTimer,row.arrivalEnd=nil,nil
+    row.arrivalTimer=nil
   end
   row.arrivalEdge:Hide()
   if row.slideDuration then slide(row,0) end
-  row.arrivalID,row.arrivalTime,row.slideDuration,row.arrivalMotion=nil,nil,nil,nil
+  row.arrivalID,row.arrivalPost,row.slideDuration,row.arrivalMotion=nil,nil,nil,nil
   if not silent and row.RefreshTradeLabels then row:RefreshTradeLabels() end
 end
 
-local function update(row,elapsed)
-  local age=T:TradeArrivalAge(row)+elapsed
-  if not row.post or row.post.id~=row.arrivalID or not row:IsVisible() or age>=lifetime then
+local function update(row)
+  local post=row.post
+  if post~=row.arrivalPost or not row:IsVisible() or not T:IsTradeFresh(post,row.seller) then
     T:StopTradeArrival(row)
     return
   end
   if row.arrivalTimer then return end
-  row.arrivalTime=age
-  if Core.GetChatMotion and Core:GetChatMotion()~="normal" then row.arrivalMotion=false end
+  local now=GetTime()
+  local age=now-post.first
+  if age>=pulse or Core.GetChatMotion and Core:GetChatMotion()~="normal" then row.arrivalMotion=nil end
   local duration=row.slideDuration
   if duration then
-    local remaining=row.arrivalMotion and math.max(0,1-age/duration) or 0
+    local remaining=row.arrivalMotion and math.max(0,1-(now-row.arrivalMotion)/duration) or 0
     slide(row,6*remaining^3)
     if remaining==0 then row.slideDuration=nil end
   end
   if row.arrivalMotion then
-    row.arrivalEdge:SetAlpha(.7+.24*math.cos(age*2*math.pi))
+    -- Ease the last swell into the same quiet edge used without motion.
+    local intensity=.7+.24*math.cos((now-row.arrivalMotion)*2*math.pi)
+    row.arrivalEdge:SetAlpha(.8+(intensity-.8)*math.min(1,pulse-age))
     return
   end
   row.arrivalEdge:SetAlpha(.8)
   row:SetScript("OnUpdate",nil)
-  local delay=lifetime-age
-  row.arrivalEnd=GetTime()+delay
+  -- Recheck the first receipt deadline if the frame clock trails the timer.
   local timer
-  timer=C_Timer.NewTimer(delay,function()
+  timer=C_Timer.NewTimer(post.first+lifetime-now,function()
     if row.arrivalTimer~=timer then return end
-    row.arrivalTimer,row.arrivalEnd=nil,nil
-    T:StopTradeArrival(row)
+    row.arrivalTimer=nil
+    update(row)
   end)
   row.arrivalTimer=timer
 end
 
 local function hidden(row)
-  T:StopTradeArrival(row)
+  T:StopTradeArrival(row,true)
 end
 
-function T:StartTradeArrival(row,postID,elapsed)
-  if not postID or not row.post or row.post.id~=postID or not row:IsVisible() then return end
-  if row.arrivalID==postID then return update(row,0) end
+-- Batch processing can consume most of the short slide. Time the slide
+-- from first display, but time both cutoffs from the actual receipt.
+function T:StartTradeArrival(row,motionStart)
+  local post=row.post
+  if not row:IsVisible() or not self:IsTradeFresh(post,row.seller) then
+    return self:StopTradeArrival(row,true)
+  end
+  if row.arrivalPost==post then return update(row) end
   self:StopTradeArrival(row,true)
   if not row.arrivalEdge then
     local edge=row:CreateTexture(nil,"OVERLAY")
@@ -86,11 +93,14 @@ function T:StartTradeArrival(row,postID,elapsed)
     row.arrivalEdge=edge
     row:HookScript("OnHide",hidden)
   end
-  row.arrivalID,row.arrivalTime=postID,elapsed or 0
-  local duration=Core.ChatDuration and Core:ChatDuration(.18) or .18
-  row.arrivalMotion=duration>0
-  row.slideDuration=duration>0 and duration or nil
+  row.arrivalID,row.arrivalPost=post.id,post
+  if motionStart then
+    local duration=Core.ChatDuration and Core:ChatDuration(.18) or .18
+    if duration>0 then
+      row.arrivalMotion,row.slideDuration=motionStart,duration
+      row:SetScript("OnUpdate",update)
+    end
+  end
   row.arrivalEdge:Show()
-  if row.arrivalMotion then row:SetScript("OnUpdate",update) end
-  update(row,0)
+  update(row)
 end

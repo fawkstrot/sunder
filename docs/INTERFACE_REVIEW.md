@@ -2,6 +2,17 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Trade filters and freshness
+
+On December 26 we compared the same synthetic Trade channel posts at fb54115 and with the [filter changes](superpowers/plans/2026-12-26-trade-filters.md) in standalone and Ellesmere. The captures use controlled clock offsets. The simulator substitutes boxes for a decorative star inside one sender’s typed text. Preserve the original text. The board’s own watch star is a separate working icon.
+
+| Task | Observation and decision |
+| --- | --- |
+| Find an ad | The original Selling and Buying tabs each showed one result. Each now shows five, including the other side of two players’ histories. The selected rule and hover fill remain distinct. |
+| Return after a burst | At 25 seconds four recent posts retain a thin gold edge and a right-aligned New label. Older posts have gray ages. At 32 seconds the accents are gone and the star and Compare action are still in place. Motion and timer assertions cover the transition between images. |
+| Read large type | The first corrected 336 × 223 list exposed a slice of the third offer. Restricting the resting viewport to complete results leaves two full offers and a reachable scroll rail. Expanded posts still use the available height. |
+| Recover an empty result | Search and the five-minute limit produce different explanations. The entered search stays visible beside Clear and the short-range control remains available. |
+
 ## Trade replies and chat visibility
 
 The December 25 pass used the [Trade replies plan](superpowers/plans/2026-12-25-trade-replies.md) based on `fddfb94`. Use the same synthetic offers and ordinary Whispers windows in standalone and Ellesmere.
@@ -61,7 +72,7 @@ The December 25 pass compared the Forever Alpha 8 interface with the working bui
 | Read history | Names crossed into the next date in a 680 × 243 previous-groups view. The revised preview ends in an ellipsis within one row. Search and context keep separate controls. | Hover for names, hold a click, scroll and release. Verify copy, context and Back with an unchanged target. |
 | Follow a link | The underline follows the URL in General and Guild information and the linked item on the seller page. The copy hint can be turned off independently. Replacing the line clears both. | Enter and leave several links, change width and compare an unrelated tooltip. Check bounds against a real transcript line. |
 | Switch Combat Log filters | Selecting a filter and showing the floating bar again had restored native offsets. The accent now follows the active filter. Captions stay in place at title sizes 12 and 18 through button and menu selection and fade-in. At 280 units the bar now keeps “My actions” intact and ends the longer label with an ellipsis. After selecting the second filter its caption and selection rule remain visible on the three-dot menu. A temporary unit filter drops the old caption. Reset restores it. | Compare docked and floating. Narrow until a caption shortens, hover it for the full name, then widen again. |
-| Inspect a Trade post | Compare keeps its emphasis after the row is laid out again. Seller links and the watch action remain distinct. The offer and seller move together while the controls stay put. The New label and gold edge clear after three seconds in all three motion modes. | Check a burst, steady cues with Reduced and Off, repeat posts, seller details and a filtered empty list. |
+| Inspect a Trade post | Compare keeps its emphasis after the row is laid out again. Seller links and the watch action remain distinct. The offer and seller move together while the controls stay put. The pulse settles within three seconds. The New label and gold edge clear at 30 seconds in all three motion modes. | Check a burst, steady cues with Reduced and Off, repeat posts, seller details and a filtered empty list. |
 | Review purchases | The explanation used to cut off the third result. The same viewport now shows six complete summaries. Back to results restores the lower item. A very dark theme accent no longer hides the selected summary. | Compare blank, first scan, detail, Recheck and return near the bottom. Inspect the Trade ledger separately. |
 | Configure displays | Neighboring scale limits no longer read like a pair of values. World and camera groups matching defaults and keeps individual exceptions visible. The compact stun preview leaves room for the name and timer. | Check both ends of each slider, scroll to the last control, and compare target and focus at normal and minimum widths. |
 | Check unavailable tools | Item Protection and Fishing show unavailable capabilities up front. At 1152 × 768 the default lure timer now clears the General header. | Compare the countdown, warning and hidden state. Move a custom chat window separately. The default placement cannot predict its location. |

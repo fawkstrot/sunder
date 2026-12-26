@@ -684,3 +684,26 @@ Start at `fddfb949ba6bf75b0a418d2eb5544853d7c249d2` on clean `codex/overnight`, 
 | 1 | 10 / 12 | FAIL | REJECT | REVERTED | Direct replies, inline posts and smooth wake passed 18 focused and 49 full roots twice, 71 named cases, six smoke checks and 19 visual pairs. Independent review found an unsafe Enter hint and an unexposed seller after selection. A separate simulator probe reproduced both folded native layouts and a docked Trade overlay. Preserved the trial, checked the restored base and retained the probe. Reveal the selected conversation explicitly and identify the seller without promising an input target. |
 | 2 | 11 / 12 | FAIL | REJECT | REVERTED | Revealing the native seller fixed both folds and a covered chat. Passed 18 focused and 49 full roots twice, 71 simulator cases, six smoke scenarios and 21 visual pairs. Recipient review found a focused reply in the seller's own editor could still belong to a friend. Reproduced with and without global focus data. Preserved the trial and rechecked the restored base. Treat a focused editor as occupied regardless of its owner. |
 | 3 | 12 / 12 | PASS | PASS | KEPT | Park the editor displayed for the outgoing conversation. Check focus and parked destinations before assigning input. Twelve independent recipient probes kept text and target. Passed 18 focused and 49 full roots twice, 71 final simulator cases and six smoke checks without added errors. Inspected 23 image pairs and the earlier failure in both styles. The fade driver settled in 300 stress checks. Independent visual and whole-change reviews passed. Deliver the combined commit locally. |
+
+## 2026-12-26 · Trade filters and freshness
+
+Make Selling and Buying find actual ads, then leave a quiet New cue through 30 seconds. Start from clean local master and codex/overnight at fb54115. Use identical synthetic channel inputs, sender histories and a controlled receipt clock. One point per observable case, with no tolerance for lost matches or an early or renewed deadline.
+
+1. Plain WTS and WTB each reach their own filter.
+2. Bracketed direction words and punctuated markers reach the correct filter.
+3. Compact quantities and decorative separators preserve both directions.
+4. Item names, web destinations, price checks and unrelated conversation supply no direction.
+5. Both filters pick all five relevant posts from the mixed fixture, including older matches for one sender, with a usable compact selection.
+6. A normal arrival settles within three seconds to a gold edge and New through the first 30 seconds.
+7. Filtering, scrolling and reopening retain only remaining time, without reanimating a post.
+8. In Normal, Reduced and Off a repeat keeps its original 30-second deadline. New terms get a new one. Stale callbacks cannot clear a different offer.
+
+Keep search, Compare, counts, suppression, privacy, replies and scroll anchoring intact. Require the nine Trade roots, full regression suite, Forever simulation, actual standalone and Ellesmere image inspection, independent review and local delivery checks.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 2 / 8 | PASS | - | BASELINE | Cases 1 and 4 hold. In the same channel mix each filter found just one of five people in both hosts. Punctuation, multipliers and bracketed verbs lost direction. The three-second driver cleared both the edge and label. Nine focused and 49 full roots passed. Separate direction recognition from markup and the 30-second deadline from short motion. |
+| 1 | 8 / 8 | FAIL | REJECT | REVERTED | Independent review found two sale posts with a separate purchase lost their Buying match. Reproduced on Lua 5.1. The 12-post set, 9 focused and 49 full roots twice, 72 named cases and 14 image pairs passed. Kept private evidence and restored only this candidate. Apply qualifiers to individual phrases and test both intentions together. |
+| 2 | 7 / 8 | FAIL | REJECT | REVERTED | Review reproduced a purchase lost when someone added “if nobody wants to trade”, a “buy now” false match after LF buyers, and a fullwidth question mark treated as an offer. The latter fails case 4. Preserved the 9/49 twice, 72 simulator and 14 image pair evidence. Restored the base. Keep sentence meaning during normalization and resolve payment negation locally. |
+| 3 | 7 / 8 | FAIL | REJECT | REVERTED | Price questions with pictographs and a bracketed phrase gained an unintended offer signal. Confirmed case 4 still fails outside the original set. Preserved 9/49 twice, 72 simulator cases and 14 paired captures. Rechecked log and restored the base. Replace the broad sequential symbol scrubs with a semantic pass and validate each family before the next review. |
+| 4 | 8 / 8 | PASS | PASS | KEPT | One pass maps only known symbols, preserves questions and handles paired labels before intent scoring. Rechecked all three prior failures plus 14 bracket pairs and 10 question forms. Baseline restored 9/49, new 9/49 twice and 72 simulator cases passed. Reviewed 14 fresh image pairs. Both filters find all five people. New survives at 25s and clears by 32s. Independent whole-change and visual approval on patch 12ecfab5. Live phrasing and glyph coverage pending. Deliver with room replies. |

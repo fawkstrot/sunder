@@ -284,14 +284,14 @@ end
 
 -- The first line belongs to the offer. Age, post count and repeated copies
 -- have separate meanings. Only the tooltip includes the number of repeats.
-rowLabels=function(r,v,fresh)
+rowLabels=function(r,v)
   local s,p=r.seller,r.post
   local x,y=5,r.inset+1
   local expanded=v.detail==s
   r.selectedFill:SetShown(expanded)
   r.pitch:SetShown(not expanded)
   r.meta:SetShown(not expanded)
-  local new=fresh or r.arrivalID~=nil and r.arrivalID==p.id
+  local new=T:IsTradeFresh(p,s)
   if new then r.meta:SetTextColor(1,.79,.36) else r.meta:SetTextColor(.68,.74,.81) end
   local stamp=new and L("New") or age(p)
   local other=p.offer==false and v.scope~="other"
@@ -370,13 +370,13 @@ local function render(v)
   local last=math.min(#v.list,math.ceil(listY(v,y+v.scroll:GetHeight())/h))
   local width=v.child:GetWidth()
   local used=0
-  -- Consecutive batches can move a still-visible offer to a different
-  -- pooled button. Carry its elapsed time, never restart its slide.
-  local elapsed,acknowledged
+  -- Consecutive batches can move a pulsing offer to another button.
+  -- Only carry live motion. The steady cue belongs to the post itself.
+  local moving,acknowledged
   for _,row in ipairs(v.rows) do
-    if row.arrivalID then
-      elapsed=elapsed or {}
-      elapsed[row.arrivalID]=T:TradeArrivalAge(row)
+    if row.arrivalMotion then
+      moving=moving or {}
+      moving[row.arrivalPost]=row.arrivalMotion
     end
   end
   for index=first,last do
@@ -430,10 +430,9 @@ local function render(v)
         end
       end
     end
-    local age=elapsed and elapsed[p.id]
-    local fresh=age or v.arrivals and v.arrivals[p.id]
-    rowLabels(r,v,fresh)
-    if fresh then T:StartTradeArrival(r,p.id,age) end
+    rowLabels(r,v)
+    local start=moving and moving[p] or v.arrivals and v.arrivals[p.id] and GetTime()
+    T:StartTradeArrival(r,start)
   end
   if acknowledged then T:RefreshTradeSignal() end
   for i=used+1,#v.rows do
@@ -1027,7 +1026,9 @@ function T:LayoutTradeBoard()
   -- of leaving the beginning of a name against the lower border.
   local slots=math.floor(available/minimum)
   local step=slots>0 and math.min(minimum+8,math.floor(available/slots)) or minimum
-  if slots>0 and available-slots*step<=12 then available=slots*step end
+  -- A tall font can leave a strip larger than the usual rounding error.
+  -- Clip the list to whole rows, but let expanded posts use every line.
+  if slots>0 and (not v.detail or available-slots*step<=12) then available=slots*step end
   if v.restore and step~=v.rowHeight then v.restore=v.restore/v.rowHeight*step end
   v.rowHeight,v.rowInset=step,math.floor((step-minimum)/2)
   box(v.scroll,v,pad,strip,w-pad,available)
@@ -1063,7 +1064,16 @@ function T:LayoutTradeBoard()
   else
     if total==0 then
       local status=self:TradeChannelStatus()
-      if v.query~="" or v.itemID or v.scope~="all" then v.empty:SetText(L("No offers match these filters."))
+      if v.scope=="sell" or v.scope=="buy" then
+        local sell=v.scope=="sell"
+        if v.query~="" or v.itemID then
+          v.empty:SetText(sell and L("No sellers match this search.") or L("No buyers match this search."))
+        elseif self.shortTradeAge then
+          v.empty:SetText(sell and L("No sellers in the last 5 minutes.") or L("No buyers in the last 5 minutes."))
+        else
+          v.empty:SetText(sell and L("No recent sellers. Try All.") or L("No recent buyers. Try All."))
+        end
+      elseif v.query~="" or v.itemID or v.scope~="all" then v.empty:SetText(L("No offers match these filters."))
       elseif status=="away" then v.empty:SetText(L("You’re outside the Trade channel."))
       elseif status=="joined" then v.empty:SetText(L("Waiting for Trade offers."))
       else v.empty:SetText(L("No recent offers. New posts will appear here when you receive Trade in General.")) end

@@ -1,3 +1,11 @@
+# Trade filters and freshness — 2026-12-26
+
+The [filter plan](superpowers/plans/2026-12-26-trade-filters.md) starts at fb54115. In the 12-message fixture the old Selling and Buying views each found one of five. Each now finds all five and selects the right post when a person is on both sides. [Trade](TRADE.md#find-an-offer) covers the cues. Plain prices and barter can still lack direction. No change to subscriptions or General suppression. Use the session-only direction counts in `/sunder debug` to separate accepted ads from search and time limits.
+
+The steady New label and gold edge last 30 seconds from first receipt. Motion settles within three seconds. Pooled rows cancel timers and a repeat cannot extend the highlight. The compact board now reserves full result rows at rest. [Interface review](INTERFACE_REVIEW.md#trade-filters-and-freshness) records the visual checks separately.
+
+Validation uses nine focused roots, the 49-root suite and 72 named simulator cases. See the matching hillclimb run for measured results. Include this change with the requested chat composer work in one local Forever handoff. Record exact installed files and backup in the main checkout’s `.local/forever-build.json` after verification. No public release. The user's particular live messages and actual font coverage remain unverified.
+
 # Trade replies and chat visibility — 2026-12-25
 
 The [Trade reply plan](superpowers/plans/2026-12-25-trade-replies.md) starts at local master `fddfb94`, which includes the shared floating groups and gold unread alerts. Click a listing to reach the seller in Whispers. The arrow beside the name expands recent posts on the board. When there are several, the arrow also shows the distinct post count. [Trade](TRADE.md#reply-to-an-offer) covers offer selection, returning to the board and the shop icon.

@@ -11,6 +11,11 @@ function Core:GetModule(name,...)
 end
 function FCF_OpenNewWindow()error("Trade allocated a native chat slot")end
 function RegionalUniqueNamesEnabled()return true end
+-- The room fixture keeps time fixed. Capture deferred expiry separately
+-- from the immediate delivery queue so we can check cancellation.
+function C_Timer.NewTimer(delay,run)
+ return {due=GetTime()+delay,run=run,Cancel=function(self)self.cancelled=true end}
+end
 function UnitGUID(unit) if unit=="player" then return "Player-1-10" end end
 function GetUnitName(unit) if unit=="player" then return "Other Hero" end end
 local callbacks={}
@@ -248,6 +253,9 @@ GameTooltip.AddLine=addLine
 shortcut:GetScript("OnClick")(shortcut,"LeftButton")
 local h=T.room
 assert(h.inMain and wm.activeRoomTab==h and T:IsTradeOpen() and T.tradeView and T.tradeView.rows[1].seller==seller)
+local marker=T.tradeView.rows[1].arrivalTimer
+assert(marker and marker.due==seller.posts[1].first+30 and not T.tradeView.rows[1]:GetScript("OnUpdate"),
+ "Opening Trade should show the remaining fresh cue without replaying the pulse")
 assert(not T.frame and not T.panel and not h.hubActionButtons.Roster and h.unreadBadge and not h.unreadBadge:GetFontString():IsShown())
 menu={}
 wm:AddMountedRoomActions({CreateButton=function(_,name,run)menu[name]=run end},h)
@@ -273,6 +281,7 @@ do
  v.filters.watched:GetScript("OnClick")(v.filters.watched)
  T.HasTradeMatches=check
  assert(scans==1,"visible watch matches should clear in one scan, got "..scans)
+ assert(marker.cancelled,"Reused result retained an earlier timer")
  assert(#v.list==1 and not T:HasTradeMatches() and not h.minimizedTab.watchStar:IsShown(),"unseen older offer stuck on same seller")
  watch(3)
  assert(not T:HasTradeMatches(),"repeat lit Trade")

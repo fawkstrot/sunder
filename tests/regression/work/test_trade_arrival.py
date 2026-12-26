@@ -21,7 +21,7 @@ assert(T.StartTradeArrival and T.StopTradeArrival,"missing live Trade arrival dr
 local r=CreateFrame("Button",nil,UIParent)
 r:SetSize(320,42)
 r:SetPoint("TOPLEFT",UIParent,"TOPLEFT",22,-40)
-r.post={id=7}
+r.seller={}
 r.name=r:CreateFontString()
 r.pitch=r:CreateFontString()
 r.meta=r:CreateFontString()
@@ -43,12 +43,36 @@ end
 local refresh=0
 function r:RefreshTradeLabels() refresh=refresh+1 end
 local function x(label) return (select(4,label:GetPoint(1))) end
-local function tick(dt) r:GetScript("OnUpdate")(r,dt) end
+local function tick(dt)
+  now=now+dt
+  r:GetScript("OnUpdate")(r,dt)
+end
 local function settled()
   assert(not r.arrivalID and not r.arrivalEdge:IsShown() and not r:GetScript("OnUpdate"))
+  assert(not r.arrivalTimer and not r.arrivalMotion and not r.arrivalPost)
   assert(x(r.pitch)==8 and x(r.name)==16 and x(r)==22 and x(r.meta)==270)
 end
-T:StartTradeArrival(r,7)
+local function steady()
+  assert(r.arrivalID==r.post.id and r.arrivalEdge:IsVisible())
+  assert(not r:GetScript("OnUpdate") and not r.arrivalMotion)
+  assert(x(r.pitch)==8 and x(r.name)==16 and x(r)==22 and x(r.meta)==270)
+  assert(timer==r.arrivalTimer and not timer.cancelled)
+  assert(math.abs(timer.due-r.post.first-30)<.001,"freshness deadline drifted")
+end
+local function offer(id)
+  return {id=id,offer=true,first=now,last=now}
+end
+r.post=offer(7)
+-- Batch time counts against freshness, never against the visible slide.
+local first=r.post.first
+now=now+.1
+T:StartTradeArrival(r,now)
+assert(x(r.pitch)>13,"the batching delay swallowed the slide")
+T:StopTradeArrival(r,true)
+now=first
+r.post=offer(7)
+assert(T.IsTradeFresh and T:IsTradeFresh(r.post,r.seller),"missing first-receipt freshness policy")
+T:StartTradeArrival(r,r.post.first)
 local edge=r.arrivalEdge
 assert(r.arrivalID==7 and edge:IsVisible() and edge:GetWidth()<=2)
 local start=x(r.pitch)
@@ -63,60 +87,93 @@ local alpha=edge:GetAlpha()
 tick(.34)
 assert(edge:GetAlpha()~=alpha and edge:GetAlpha()>.25)
 tick(2)
-T:StartTradeArrival(r,7)
+T:StartTradeArrival(r,r.post.first)
 assert(x(r.pitch)==8 and r.arrivalID==7)
 tick(.5)
+steady()
+local original=timer
+advance(26.959)
+r.post.last=now
+T:StartTradeArrival(r,r.post.first)
+assert(now<30 and T:IsTradeFresh(r.post,r.seller) and timer==original)
+steady()
+-- A callback slightly ahead of the frame clock must not clear then resurrect New.
+original.callback()
+assert(timer~=original and refresh==0)
+steady()
+now=30
+advance(0)
 settled()
-assert(refresh==1)
+assert(refresh==1 and not T:IsTradeFresh(r.post,r.seller))
+T:StartTradeArrival(r,r.post.first)
+settled()
 for _,mode in ipairs({"reduced","off"}) do
   motion(mode)
-  T:StartTradeArrival(r,7)
-  assert(edge==r.arrivalEdge and edge:IsShown() and x(r.pitch)==8)
-  local steady=edge:GetAlpha()
+  r.post=offer(8)
+  T:StartTradeArrival(r,r.post.first)
+  steady()
+  assert(edge==r.arrivalEdge)
+  local opacity=edge:GetAlpha()
   advance(.32)
-  T:StartTradeArrival(r,7)
-  assert(math.abs(T:TradeArrivalAge(r)-.32)<.001)
-  assert(edge:GetAlpha()==steady and x(r.pitch)==8)
-  advance(2.69)
+  motion("normal")
+  T:StartTradeArrival(r,r.post.first)
+  steady()
+  assert(edge:GetAlpha()==opacity)
+  advance(29.69)
   settled()
 end
-motion("normal")
-T:StartTradeArrival(r,7)
+r.post=offer(9)
+T:StartTradeArrival(r,r.post.first)
 motion("off")
 tick(.04)
-assert(x(r.pitch)==8)
-local steady=edge:GetAlpha()
 advance(.3)
-assert(math.abs(timer.due-now-2.66)<.001)
-assert(edge:GetAlpha()==steady)
+steady()
 T:StopTradeArrival(r,true)
 settled()
 assert(refresh==3 and timer.cancelled)
-T:StartTradeArrival(r,7)
+T:StartTradeArrival(r,r.post.first)
 local stale=timer
 r:Hide()
 assert(stale.cancelled)
 r:Show()
-T:StartTradeArrival(r,7)
+T:StartTradeArrival(r,r.post.first)
 stale.callback()
-assert(r.arrivalID==7)
+steady()
 T:StopTradeArrival(r,true)
 assert(timer.cancelled)
 motion("normal")
-T:StartTradeArrival(r,7)
+T:StartTradeArrival(r,r.post.first)
 r:Hide()
 settled()
-T:StartTradeArrival(r,7)
+T:StartTradeArrival(r,r.post.first)
 settled()
 r:Show()
-T:StartTradeArrival(r,7)
-r.post={id=8}
+T:StartTradeArrival(r)
+steady()
+local oldTimer=timer
+r.post=offer(10)
+T:StartTradeArrival(r,r.post.first)
+assert(oldTimer.cancelled and r.arrivalMotion)
+oldTimer.callback()
+assert(r.arrivalID==10)
+r.post=offer(10) -- A replacement board can reuse the same numeric ID.
 tick(.01)
 settled()
-T:StartTradeArrival(r,7)
+now=r.post.first+1.4
+T:StartTradeArrival(r,r.post.first)
+assert(r.arrivalMotion and x(r.pitch)==8,"transfer restarted slide")
+tick(1.61)
+steady()
+r.seller.hidden=true
+T:StartTradeArrival(r,r.post.first)
 settled()
-T:StartTradeArrival(r,8)
-assert(r.arrivalID==8)
-T:StopTradeArrival(r)
-settled()
+assert(not T:IsTradeFresh(r.post,r.seller) and timer.cancelled)
+r.seller.hidden=nil
+assert(not T:IsTradeFresh(r.post,nil))
+for _,invalid in ipairs({{id=11,first=now,offer=false},{id=11,offer=true},{offer=true,first=now}}) do
+  r.post=invalid
+  assert(not T:IsTradeFresh(r.post,r.seller))
+  T:StartTradeArrival(r,r.post.first)
+  settled()
+end
 """)

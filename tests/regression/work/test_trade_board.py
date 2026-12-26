@@ -149,6 +149,100 @@ assert(not replacement.hidden)
 collision:SetHidden(replacement.key,true)
 assert(#collision:Rows("","all",nil,1,"restricted")==0)
 assert(collision:Lifetime()==900)
+-- Only actual action markers can supply a direction. Test the filtered
+-- row itself with native markup and nearby punctuation in both directions.
+do
+  local item="|cnIQ3:|Hitem:42::::::::60:::::|h[Ore]|h|r"
+  local function check(raw,sell,buy)
+    local b=new()
+    local _,p=b:Observe("Mina",nil,raw,1)
+    assert(p and p.raw==raw,raw)
+    assert(p.tags.sell==sell and p.tags.buy==buy,raw)
+    assert(#b:Rows("","sell",nil,1)==(sell and 1 or 0),raw)
+    assert(#b:Rows("","buy",nil,1)==(buy and 1 or 0),raw)
+  end
+  for _,pair in ipairs({
+    {"Selling","Buying"},{"WTS","WTB"},{"W.T.S.","W.T.B."},
+    {"W T S","W T B"},{"WTSell","WTBuy"},
+  }) do
+    for i,word in ipairs(pair) do
+      for _,action in ipairs({"["..word.."]","[ "..word..": ]","★"..word.."★",
+          word.."—",word.." ",word.." ",word.."•",word.."：",word.."→",word.."…",
+          "⚔️"..word.."⚔️","❤️"..word,"［"..word.."］","🌿"..word.."🌿",
+          "{rt1}"..word.."{rt2}","|cff33ff55"..word.."|r"}) do
+        check(action..item.." 16g",i==1,i==2)
+      end
+    end
+  end
+  for _,qty in ipairs({"x2","X10","x 5","×20","12x","3 stacks of "}) do
+    check("WTS"..qty.." "..item,true,false)
+    check("WTB"..qty.." "..item,false,true)
+  end
+  -- A decorative wrapper can be an action marker, or a plain item label.
+  for _,pair in ipairs({"[]","［］","【】","「」","『』","〔〕","〖〗","〘〙","〚〛","⟦⟧","❲❳","〈〉","《》","｢｣"}) do
+    local left,right=pair:sub(1,#pair/2),pair:sub(1+#pair/2)
+    check(left.."WTB"..right.." "..item,false,true)
+    check(left.."WTS"..right.." "..item,true,false)
+    check(left.."Buying Time"..right,false,false)
+    check(left.."For sale by owner"..right,false,false)
+  end
+  for _,mark in ipairs({"?","？","❓","❔","⁉","⁈","⁇","‽","❓️","﹖"}) do
+    for _,label in ipairs({"[Ore]",item}) do
+      local b=new()
+      local raw=label.." 15g"..mark
+      local _,q=b:Observe("Lira",nil,raw,1)
+      assert(q and not q.offer and #b:Rows("","other",nil,1)==1,raw)
+    end
+  end
+  check("[WTS / WTB] "..item,true,true)
+  check("[WTS/WTT] "..item,true,false)
+  check("[WTT / WTB] "..item,false,true)
+  check("Anyone selling "..item.." for 15g?",false,true)
+  check("Anybody buying "..item.."?",true,false)
+  check("WTB "..item..", anyone selling?",false,true)
+  check("WTS "..item..", anyone buying?",true,false)
+  check("WTS "..item.." 10g buy now",true,false)
+  -- A call to action on a sale cannot mask a separate purchase.
+  check("WTS ore, also paying for cloth",true,true)
+  check("WTS ore, paying for cloth if nobody wants to trade",true,true)
+  check("Paying for cloth, no one else?",false,true)
+  check("Will pay 10g for cloth if nobody wants to trade",false,true)
+  check("Nobody is paying for delivery",false,false)
+  check("No one is paying for delivery",false,false)
+  check("No one will pay 10g for cloth",false,false)
+  check("Nobody is paying for that, but I am paying for linen",false,true)
+  check("LF buyers for ore 10g buy now",true,false)
+  check("Looking for buyers, buy now 5g",true,false)
+  check("WTS ore / I will buy now too",true,true)
+  check("WTS ore 10g buy now, also looking to buy herbs",true,true)
+  check("W.T.S. ore 10g buy now",true,false)
+  check("WTS ore, looking to buy now",true,true)
+  check("WTS ore 10g buy now, will buy flowers",true,true)
+  check("WTS ore, also buying cloth",true,true)
+  check("WTS ore, not paying for delivery",true,false)
+  check("WTT wool, also paying for linen",false,true)
+  check("WTB cloth and selling ore",true,true)
+  check("[For sale] cloth 10g buy now!",true,false)
+  check("LF someone selling "..item,false,true)
+  check("Looking for buyers for "..item,true,false)
+  check("LF seller for "..item,false,true)
+  check("WTS "..item.." [WTB:] cloth",true,true)
+  check("[For Sale] "..item,true,false)
+  check("Paying 15g for "..item,false,true)
+  check("Will pay 5 gold for "..item,false,true)
+  check("Also paying for "..item,false,true)
+  check("Want to buy now "..item,false,true)
+  check(item.." 20g OBO",true,false)
+  check("WTB "..item.." 15g or best offer",false,true)
+  for _,raw in ipairs({
+    "WTBxylophone","wtsx","Dewtsx3","[WTS 15g]","[Buying Time]","[Switch to Selling]",
+    "[WTS Cloth]","[For Sale by Owner]","|Hitem:42|h[Buying]|h 1g","|Hspell:10|h[WTS]|h",
+    "|Hitem:42|h[Selling]|h","discord.gg/WTB","https://example.org/WTB/ore",
+    "Price check: "..item.." 12g?","Thanks for the portal","OBO","WTT "..item.." 15g",
+    "I am not paying 10g for "..item,"Nobody is paying 15g for that",
+    "Trading "..item.." 15g OBO","Want to trade "..item.." paying 10g",
+  }) do check(raw,false,false) end
+end
 local corpus={
  sell={"WTS [Ore] 15g anyone?","[WTS] [Ore]","WTS[Ore]","WTS2 stacks","WTS：石","Wanting to sell","Taking offers on 5 stacks","FS: [Ore]","W.T.S. wool","selling 5 stacks","want to sell","cloth for sale","I'll sell you bolts",
        "vendo botas","verkaufe Stoff","vends potions","продам камень","出售矿石","판매합니다"},
@@ -159,7 +253,7 @@ local corpus={
           "free portals","need enchanter","can open lockboxes","max level enchanter available"},
  other={"Price check: is |Hitem:42|h[Ore]|h worth 15g?","is [Ore] worth 20 gold","Price check: [Ore] 2g50s",
         "PC [Ore] 15g?","[PC] [Ore] 15g","[Price Check] 3g","Pricecheck [Ore] 3g","[Ore] 15g price check","[Ore] worth 1g?", "How much is [Ore] selling for? 15g?", "Is 5g a fair price for a portal?",
-        "15g for that?", "LF price check [Ore] 15g","What is [Ore] worth? 2g?","[Ore] 15g?", "trade?","that's newsworthy","outbuy","wtsomething","portions","battlecraft","unknown 你好","|Hitem:5|h[Service Medal]|h",
+        "15g for that?", "LF price check [Ore] 15g","What is [Ore] worth? 2g?","[Ore] 15g?", "[Ore] 15g？", "|Hitem:42|h[Ore]|h 15g？", "trade?","that's newsworthy","outbuy","wtsomething","portions","battlecraft","unknown 你好","|Hitem:5|h[Service Medal]|h",
         "thanks for the portal","thanks for the 15g","what is enchanting?","where does [Ore] drop?","[Ore]","[WTS 15g]",
         "|Hitem:42|h[WTT 15g]|h","https://example.org/wts/15g","discordapp.com/invite/WTS",
         "15games","abc15g","shelf","wttoday","lfworld"},

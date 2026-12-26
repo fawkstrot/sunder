@@ -8,6 +8,9 @@ root = Path(os.environ['SUNDER_ADDON_ROOT']) / 'Sunder'
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute("""
 T,ChatFrame1,other={},{},{}
+-- Model an aggressively byte-oriented global case conversion. Never let
+-- casing destroy a UTF-8 separator before testing the action next to it.
+strlower=string.lower
 TP={}
 cfg={enabled=true,moveToTrade=true}
 Core={db={profile={tradeChat=cfg,messageBlacklistEnabled=true,messageBlacklist="blocked"}},Components={WindowManager={}}}
@@ -283,6 +286,10 @@ do
     and not report:find("English") and not report:find("unavailable"))
   return assert(tonumber(report:match("%f[%a]"..key.."=(%d+)")),key)
  end
+ local sales,requests=count("selling"),count("buying")
+ assert(regional(921,2,2,"WTS ore") and regional(922,2,2,"WTB🌿cloth"))
+ assert(count("selling")==sales+1 and count("buying")==requests+1,"misclassified decorated receipts")
+ assert(regional(922,2,2,"WTB🌿cloth") and count("buying")==requests+1,"duplicate delivery diagnostics")
  local accepted,moved,closed,errors=count("accepted"),count("moved"),count("closed"),count("errors")
  local otherZones,unsafe,unresolved=count("other"),count("unsafe"),count("unknown")
  local info={name=base,localID=2,zoneChannelID=2,channelType=1}

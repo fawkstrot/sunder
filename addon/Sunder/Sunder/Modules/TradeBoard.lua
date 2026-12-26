@@ -22,8 +22,8 @@ end
 
 -- Classification is advisory. Tokenize once, excluding labels and link payloads.
 local words = {
-  sell="wts fs sell sells selling vendo vendre vends verkaufe verkaufen продаю продам sprzedam",
-  buy="wtb purchase buy buying compro acheter achète achete kaufe kaufen куплю покупаю kupię",
+  sell="wts wtsell fs sell sells selling vendo vendre vends verkaufe verkaufen продаю продам sprzedam",
+  buy="wtb wtbuy purchase buy buying compro acheter achète achete kaufe kaufen куплю покупаю kupię",
   service="lfw services service craft crafts crafting crafter crafters enchanter enchanting enchants enchant "
     .."summon summons summoning port ports portal portals teleport boosts boost boosting carries carry "
     .."lockpicking locksmith lockboxes lockbox tailor tailoring blacksmith alchemist transmute cooldown encantador verzauberer крафт",
@@ -41,13 +41,42 @@ local function priced(body)
   return false
 end
 
--- Some sellers wrap just the action in brackets. An actual item link
--- cannot supply such a tag because its label was removed during parsing.
-local markers={wts=true,wtb=true,wtt=true,lf=true,lfw=true,fs=true,pc=true}
+-- Interpret each symbol once, before case folding. A price question and a
+-- bracketed item label must survive even when decorated with pictographs.
+local symbolPattern="[\194-\244][\128-\191]+"
+local symbols={}
+local function mapSymbols(chars,to)
+  for mark in chars:gmatch(symbolPattern) do symbols[mark]=to end
+end
+mapSymbols("？﹖¿❓❔⁉⁈⁇‽⸮؟","?")
+mapSymbols("［【「『〔〖〘〚⟦❲｢〈《","[")
+mapSymbols("］】」』〕〗〙〛⟧❳｣〉》","]")
+mapSymbols("×→←⇒⇐↔➜➤▶▷►◄★☆✪✦✧✩✶✷✸✹✺✻✿❤♥♡⚔⚡☀☠☑✔✓◆◇●○■□▪▫‣•·⋅∙…"," ")
+mapSymbols("«»–—‐‑‒―−“”‘’：，、。！｜～／＋－＝"," ")
+local function punctuation(mark)
+  local mapped=symbols[mark]
+  if mapped then return mapped end
+  -- Nonbreaking and typographic spaces, presentation selectors and emoji.
+  if mark=="\194\160" or mark=="\226\128\175" or mark=="\226\129\160" or mark=="\227\128\128"
+    or mark=="\239\187\191" or mark:match("^\226\128[\128-\141]")
+    or mark:match("^\239\184[\128-\143]") or mark:match("^\240\159") then return " " end
+  return mark
+end
+
+-- Only complete action markers can survive a plain bracket pair. A link's
+-- label and payload are already absent. Keep digits so [WTS 15g] is no tag.
+local markers={wts=true,wtb=true,wtt=true,lf=true,lfw=true,fs=true,pc=true,
+  sell=true,selling=true,buy=true,buying=true,wtsell=true,wtbuy=true,
+  forsale="for sale",pricecheck="pc"}
 local function bracketMarker(label)
-  if label:match("^%[%s*price%s*check%s*%]$") then return " pc " end
-  local marker=label:match("^%[%s*([a-z]+)%s*%]$")
-  return markers[marker] and (" "..marker.." ") or " "
+  local actions={}
+  for part in label:sub(2,-2):gmatch("[^/|,&+]+") do
+    local key=part:gsub("[^a-z0-9\128-\255]","")
+    local marker=markers[key]
+    if not marker then return " " end
+    actions[#actions+1]=marker==true and key or marker
+  end
+  return " "..table.concat(actions," ").." "
 end
 local function intentText(body)
   -- Ignore web destinations and plain labels.
@@ -62,12 +91,16 @@ local function intentText(body)
     pieces[#pieces+1]=body:sub(start)
     body=table.concat(pieces," ")
   end
-  return lower(body):gsub("%b[]",bracketMarker)
+  if body:find("[\128-\255]") then body=body:gsub(symbolPattern,punctuation) end
+  body=lower(body):gsub("%b[]",bracketMarker)
+  -- WTSx10 and WTBx 5. Require a number, never just a keyword prefix.
+  return (body:gsub("%f[a-z\128-\255](wt[sb])x%s*(%d)","%1 %2"))
 end
 
+local someone={anyone=true,anybody=true,someone=true,somebody=true}
 local function classify(body)
   body=intentText(body)
-  local text=" "..body:gsub("："," "):gsub("[^a-z\128-\255]+"," ").." "
+  local text=" "..body:gsub("[^a-z\128-\255]+"," ").." "
   local tags={sell=false,buy=false,service=false}
   local function has(phrase) return text:find(phrase,1,true)~=nil end
   local first=text:match("[^ ]+")
@@ -75,15 +108,45 @@ local function classify(body)
   if first=="pc" or has(" price check ") or has(" pricecheck ") or text:find("^ +how much ")
     or ((first=="is" or first=="are" or first=="what") and (has(" worth ") or has(" fair price ")))
     or text:find("^ +thanks for ") or text:find("^ +thank you for ") then return tags,false end
-  for word in text:gmatch("[^ ]+") do
-    local scope=tokens[word]
-    if scope then tags[scope]=true end
-  end
   if has(" taking offers ") or has(" for sale ") or has(" w t s ") or has("出售") or has("판매") then tags.sell=true end
-  if has(" paying for ") or has(" w t b ") or has("收购") or has("求购") or has("삽니다") then tags.buy=true end
-  local offer=tags.sell or tags.buy or has(" wtt ") or has(" w t t ") or has(" trading ")
-    or has(" want to trade ") or has(" lf ") or has(" l f ") or has(" looking for ")
-    or (not body:find("?",1,true) and priced(body))
+  if text:find(" lf buyers? ") or text:find(" looking for buyers? ") then tags.sell=true end
+  -- "Anyone selling?" describes the other player's role. A call to
+  -- "buy now" on a listing is also addressed to the reader.
+  local prior,second,third,payment
+  for word,after in text:gmatch("([^ ]+)()") do
+    local scope=tokens[word]
+    if someone[prior] and word=="selling" then scope="buy"
+    elseif someone[prior] and word=="buying" then scope="sell"
+    elseif word=="buy" and tags.sell and prior~="to" and prior~="will" and prior~="i"
+      and text:sub(after,after+4)==" now " then
+      scope=nil
+    elseif word=="paying" or word=="pay" then
+      -- Only the subject of this payment matters. An unrelated "no one"
+      -- later in an ad must not cancel a purchase.
+      local subject,before=prior,second
+      if prior=="is" or prior=="will" or prior=="was" then subject,before=second,third end
+      if subject~="not" and subject~="nobody" and not (subject=="one" and before=="no") then
+        if word=="paying" and text:sub(after,after+4)==" for " then scope="buy"
+        elseif (word=="paying" and (not prior or prior=="am")) or (word=="pay" and prior=="will") then payment=true end
+      end
+    end
+    if scope then tags[scope]=true end
+    third,second,prior=second,prior,word
+  end
+  if text:find(" lf sellers? ") or text:find(" looking for sellers? ") then tags.buy=true end
+  if has(" w t b ") or has("收购") or has("求购") or has("삽니다") then tags.buy=true end
+  -- Bare prices are ambiguous. A price plus an explicit offer or payment
+  -- phrase can tell us the direction even without a WTS or WTB prefix.
+  local offer=tags.sell or tags.buy or has(" wtt ") or has(" w t t ") or has(" trading ") or has(" want to trade ")
+  if not offer then
+    local price=not body:find("?",1,true) and priced(body)
+    if payment and price then
+      tags.buy=true
+    elseif price and (has(" obo ") or has(" or best offer ")) then
+      tags.sell=true
+    end
+    offer=tags.buy or price or has(" lf ") or has(" l f ") or has(" looking for ")
+  end
   -- A profession or portal mentioned in conversation is weak evidence alone.
   if has(" lfw ") or has(" l f w ") or has(" looking for work ") or has(" can make ")
     or has(" your mats ") or has(" tips welcome ") or has("代工") then

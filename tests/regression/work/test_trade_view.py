@@ -78,8 +78,28 @@ assert(v.scroll:GetHeight()%row:GetHeight()<1,"normal window shows a cut-off off
 """)
 lua.execute((root / "Modules/TradeBoard.lua").read_text(encoding="utf-8"), "Sunder", lua.globals().vars)
 lua.execute("""
-local clock=100
+local clock=70 -- the arrival checks advance to 100 before the expiry cases
 function GetTime()return clock end
+-- Separate the controlled receipt clock from drain()'s short batching queue.
+local deadlines={}
+function C_Timer.NewTimer(delay,run)
+ local timer={due=clock+delay,run=run}
+ deadlines[timer]=true
+ function timer:Cancel() deadlines[self]=nil end
+ return timer
+end
+local function advanceTradeClock(seconds)
+ clock=clock+seconds
+ local due={}
+ for timer in pairs(deadlines) do if timer.due<=clock then due[#due+1]=timer end end
+ for _,timer in ipairs(due) do
+  if deadlines[timer] then deadlines[timer]=nil; timer.run() end
+ end
+ for _,r in ipairs(v.rows) do
+  local run=r:GetScript("OnUpdate")
+  if run then run(r,seconds) end
+ end
+end
 local b=Core.Components.NewTradeBoard()
 T.board=b
 v.list={}
@@ -96,6 +116,12 @@ T.status="away"
 resize(560,245)
 assert(v.empty:IsVisible() and v.empty:GetText():find("Trade"))
 T.status="joined"
+click(v.filters.buy)
+assert(v.empty:GetText():find("buyers") and v.empty:GetText():find("All"))
+T:ToggleTradeAge()
+assert(v.empty:GetText():find("5 minutes"))
+T:ToggleTradeAge()
+click(v.clear)
 local link="|Hitem:19|h[Amber]|h"
 for i=1,22 do send("Seller "..string.char(64+i),"WTS ore "..i.."g") end
 send("Anne Vale","WTB "..link.." 8g")
@@ -105,6 +131,34 @@ send(name,"WTS ore 9g")
 assert(not b:Observe(name,nil,"|Hitem:9|hBroken",clock))
 drain()
 assert(#v.list==24 and not v.search:HasFocus())
+do
+ local profile=Core.db.profile
+ local member,size=profile.memberListFontSize,profile.messageFontSize
+ profile.memberListFontSize,profile.messageFontSize=17,17
+ click(v.filters.sell)
+ for height=176,252 do
+   resize(336,height)
+   assert(v.scroll:GetHeight()>=v.rowHeight and v.scroll:GetHeight()%v.rowHeight<1,
+     "partial result on compact Selling at height "..height)
+ end
+ profile.memberListFontSize,profile.messageFontSize=member,size
+ click(v.clear)
+ resize(560,245)
+end
+do
+ local _,wanted=send(name,"[WTB:] "..link.." 2g each")
+ drain()
+ click(v.filters.buy)
+ assert(#v.list==2 and v.rows[1].post==wanted)
+ query("amber 3g")
+ assert(#v.list==0 and v.empty:IsVisible() and v.empty:GetText():find("search"))
+ click(v.filters.sell)
+ assert(#v.list==1 and v.rows[1].post==p and v.rows[1].meta:GetText()=="New")
+ assert(not v.rows[1]:GetScript("OnUpdate"))
+ b:RemovePost(s,1)
+ click(v.clear)
+ assert(#v.list==24 and v.rows[1].post==s.posts[1])
+end
 v.scroll:GetScript("OnMouseWheel")(v.scroll,-3)
 local row=v.rows[1]
 local anchor=row.post
@@ -129,6 +183,8 @@ drain()
 assert(v.rows[1].post==anchor and v.list[1].seller.name=="New Seller" and #v.list==24,
  "new arrivals must insert above a preserved reading anchor")
 assert(not v.new and not v.buffered,"manual refresh button still owns the board")
+assert(row.arrivalTimer and not row:GetScript("OnUpdate") and row.meta:GetText()=="New",
+ "scrolling to a recent row should restore just its steady cue")
 row:GetScript("OnEnter")(row)
 assert(tips[1]==row.seller.name)
 send("Another Seller","WTS ore 3g");drain()
@@ -186,14 +242,25 @@ v.scroll.hovered=true
 send("A Buyer","WTB ore")
 drain()
 assert(v.rows[1].seller.name=="A Buyer" and v.scroll:GetVerticalScroll()==0,"hover froze live results")
+-- At 29 seconds both a user filter and a repeated offer must leave just one second.
 assert(select(5,row.pitch:GetPoint())>select(5,row.name:GetPoint()),"original offer must lead each row")
 assert(row.arrivalID==row.post.id and row.meta:GetText()=="New","live arrival not identified")
-row:GetScript("OnUpdate")(row,.2)
+advanceTradeClock(.2)
 assert(row.arrivalEdge:IsShown() and not row.slideDuration)
-row:GetScript("OnUpdate")(row,3)
+advanceTradeClock(3)
+assert(row.arrivalID and row.arrivalEdge:IsShown() and row.meta:GetText()=="New" and not row:GetScript("OnUpdate"))
+advanceTradeClock(25.8)
+click(v.filters.buy)
+assert(row.post.raw=="WTB ore" and row.arrivalEdge:IsShown() and row.meta:GetText()=="New")
+assert(not row:GetScript("OnUpdate"),"filter replayed the entry")
+local original=row.arrivalTimer
+send("A Buyer","WTB ore");drain()
+assert(row.arrivalTimer==original and row.meta:GetText()=="New","repeat changed the cue")
+advanceTradeClock(1)
 assert(not row.arrivalID and not row.arrivalEdge:IsShown() and row.meta:GetText()=="Now")
 send("A Buyer","WTB ore");drain()
 assert(not row.arrivalID,"repeat restarted the arrival cue")
+click(v.filters.all)
 v.scroll.hovered=false
 query("amber 3g")
 assert(#v.list==1 and row.post==p)
@@ -696,6 +763,14 @@ assert(not v.ticker)
 T.room.hubContent:Show()
 v:GetScript("OnShow")(v)
 assert(v.ticker and #v.list==1)
+assert(first.meta:GetText()=="New" and first.arrivalEdge:IsVisible() and not first:GetScript("OnUpdate"))
+advanceTradeClock(25)
+sleep()
+assert(not next(deadlines),"hidden results retained a fresh timer")
+wake()
+assert(first.meta:GetText()=="New" and first.arrivalTimer.due==first.post.first+30)
+advanceTradeClock(5)
+assert(not first.arrivalID and first.meta:GetText()=="Now","return renewed a listing's deadline")
 -- Crossing an expiry must force a fresh layout even if the only event is a repeat.
 clock=1101;send("Second Smith","WTS gear");drain()
 clock=1901;send("Second Smith","WTS gear");drain()
@@ -761,11 +836,13 @@ assert(not v.short:IsVisible() and T:TradeAgeLimit()==900)
 function T:IsGuildSeller(seller)return seller.name=="Third Smith" end
 send("Other Seller","WTS ore 11g");drain()
 local activeOffer=row.post
-row:GetScript("OnUpdate")(row,1.4)
+advanceTradeClock(1.4)
 send("Third Smith","WTS "..link.." 8g");drain()
-assert(v.rows[2].post==activeOffer and v.rows[2].arrivalTime==1.4 and v.rows[2].meta:GetText()=="New","a second batch canceled or replayed a live cue")
-v.rows[2]:GetScript("OnUpdate")(v.rows[2],1.7)
-assert(not v.rows[2].arrivalID and row.arrivalID,"consecutive arrivals must finish independently")
+assert(v.rows[2].post==activeOffer and v.rows[2].arrivalMotion and not v.rows[2].slideDuration and v.rows[2].meta:GetText()=="New","a second batch canceled or replayed a live cue")
+advanceTradeClock(1.7)
+assert(not v.rows[2].arrivalMotion and row.arrivalMotion,"consecutive animations must finish independently")
+advanceTradeClock(27)
+assert(not v.rows[2].arrivalID and row.arrivalID and row.meta:GetText()=="New","consecutive markers must finish independently")
 T:ShowGuildTradeFilter()
 assert(#v.list==1 and row.crest:IsShown() and row.seller.name=="Third Smith")
 click(v.filters.all)

@@ -105,6 +105,73 @@ test("Trade redirects only accepted General deliveries and preserves other tabs"
     assert(ok, failure)
 end)
 
+test("Trade filters native posts by direction and keeps the matching listing per player", function()
+    local censored, byName, byGuid = C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid
+    local settings = core.db.profile.tradeChat
+    local previous = settings.moveToTrade
+    local item = "|cff60aaff|Hitem:12360::::::::60:::::|h[Arcanite Bar]|h|r"
+    local ore = "|cff4bdc60|Hitem:12363::::::::60:::::|h[Arcane Crystal]|h|r"
+    local flask = "|cff4bdc60|Hitem:13512::::::::60:::::|h[Flask of Supreme Power]|h|r"
+    -- Newest first. Lira and Taran have earlier posts in the opposite direction.
+    local posts = {
+        {"Mira Dawn", "WTS " .. item .. " 16g each, 5 left. Ironforge bank."},
+        {"Doran Pike", "WTB " .. ore .. " 12g each, need 3"},
+        {"Lira Thorn", "[Selling] " .. flask .. " 32g each. Can deliver."},
+        {"Taran Ember", "[Buying] " .. flask .. " 30g each"},
+        {"Bren Oak", "WTSx10 stacks of Runecloth, 2g per stack"},
+        {"Kiva Sun", "WTBx3 " .. item .. " 14g each"},
+        {"Arden Mist", "[W.T.S.] " .. ore .. " 15g each"},
+        {"Dara Willow", "WTB—" .. ore .. " 13g each, meet in town"},
+        {"Taran Ember", "★WTS★ " .. item .. " 17g each", 4},
+        {"Lira Thorn", "[WTB:] " .. item .. " 15g each", 3},
+        {"Rynn Vale", "Price check " .. item .. " 40g?"},
+        {"Aven Lake", "Thanks for the portal!"},
+    }
+    local ok, failure = pcall(function()
+        C_ChatInfo.IsChatLineCensored = function() return false end
+        C_FriendList.IsIgnored = function() return false end
+        C_FriendList.IsIgnoredByGuid = function() return false end
+        settings.moveToTrade = true
+        trade:ResetTradeRoom()
+        assertTrue(trade:Open())
+        trade.room.hub:SetSize(668, 362)
+        trade.room:LayoutHub()
+        local view = trade.tradeView
+        local channel = "Trade - English 44"
+        for i = #posts, 1, -1 do
+            local post = posts[i]
+            local filtered = ChatFrameUtil.ProcessMessageEventFilters(ChatFrame1, "CHAT_MSG_CHANNEL",
+                post[2], post[1], "Common", "2. " .. channel, "", "", 2, 2, channel, 1,
+                513 - i, "Player-3-00" .. (post[3] or i), 0, false)
+            assertTrue(filtered, "Missed delivery " .. i)
+        end
+        local function check(scope, expected)
+            assertTrue(view.filters[scope]:IsVisible())
+            view.filters[scope]:Click()
+            assertEquals(scope, view.scope)
+            assertEquals(#expected, #view.list, scope)
+            for i, index in ipairs(expected) do
+                local row = view.rows[i]
+                assertTrue(row:IsVisible())
+                assertEquals(posts[index][1], row.seller.name)
+                assertEquals(posts[index][2], row.post.raw)
+            end
+        end
+        check("sell", {1, 3, 5, 7, 9})
+        check("buy", {2, 4, 6, 8, 10})
+        view.search:SetText("bar arcanite")
+        view.search:GetScript("OnTextChanged")(view.search, true)
+        check("buy", {6, 10})
+        check("sell", {1, 9})
+        view.clear:Click()
+        check("other", {11, 12})
+    end)
+    C_ChatInfo.IsChatLineCensored, C_FriendList.IsIgnored, C_FriendList.IsIgnoredByGuid = censored, byName, byGuid
+    settings.moveToTrade = previous
+    trade:ResetTradeRoom()
+    assert(ok, failure)
+end)
+
 test("Trade keeps a corrected invite selectable in the expanded seller history", function()
     local copy = core:GetModule("ChatCopy")
     local ok, failure = pcall(function()
@@ -159,6 +226,7 @@ async_test("Trade follows new terms and watches exact linked items without flash
     end)
     C_Timer.After(.15, function()
         done(function()
+            local clock = GetTime
             if ok then
                 ok, failure = pcall(function()
                     local view = trade.tradeView
@@ -168,9 +236,13 @@ async_test("Trade follows new terms and watches exact linked items without flash
                     assertTrue(row.arrivalEdge:IsVisible())
                     assertTrue(row.watch.actionSelected)
                     assertTrue(row.compare:IsVisible())
+                    local first = row.post.first
+                    GetTime = function() return first + 29 end
                     view.filters.watched:Click()
                     assertFalse(trade:HasTradeMatches())
-                    assertFalse(row.arrivalEdge:IsVisible())
+                    assertEquals("New", row.meta:GetText())
+                    assertTrue(row.arrivalEdge:IsVisible())
+                    assertNil(row:GetScript("OnUpdate"), "Filtering replayed the arrival animation")
                     assertEquals(2, #view.list)
                     local board = trade:GetBoard()
                     local s, p, kind = board:Observe(row.seller.name, row.seller.guid, row.post.raw, GetTime())
@@ -178,12 +250,19 @@ async_test("Trade follows new terms and watches exact linked items without flash
                     trade:TradeBoardChanged(s, p, kind)
                     assertEquals("repeat", kind)
                     assertFalse(trade:HasTradeMatches())
+                    trade:LayoutTradeBoard()
+                    assertTrue(row.arrivalEdge:IsVisible())
+                    assertNil(row:GetScript("OnUpdate"), "A repeat restarted the animation")
+                    GetTime = function() return first + 30 end
+                    trade:LayoutTradeBoard()
+                    assertFalse(row.meta:GetText() == "New", "A repeat extended the New label")
                     assertFalse(row.arrivalEdge:IsVisible())
                     row.count:Click()
                     view.posts[1].items[1].watch:Click()
                     assertFalse(trade:IsWatchedItem(12360))
                 end)
             end
+            GetTime = clock
             core.db.char.tradeWatchedItems = previous
             trade:ResetTradeRoom()
             assert(ok, failure)

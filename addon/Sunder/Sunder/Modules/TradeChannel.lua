@@ -28,11 +28,11 @@ local function channelInfo(id,name)
 end
 
 -- Session totals only. Never retain an exception, message or identity for debug.
-local counts={other=0,unknown=0,unsafe=0,rejected=0,accepted=0,resolved=0,moved=0,closed=0,off=0,errors=0}
+local counts={other=0,unknown=0,unsafe=0,rejected=0,accepted=0,selling=0,buying=0,resolved=0,moved=0,closed=0,off=0,errors=0}
 function T:TradeChannelDebug()
-  return string.format("Trade General filter: other=%d unknown=%d unsafe=%d rejected=%d accepted=%d (resolved=%d) moved=%d closed=%d off=%d errors=%d",
+  return string.format("Trade General filter: other=%d unknown=%d unsafe=%d rejected=%d accepted=%d (resolved=%d selling=%d buying=%d) moved=%d closed=%d off=%d errors=%d",
     counts.other,counts.unknown,counts.unsafe,counts.rejected,counts.accepted,counts.resolved,
-    counts.moved,counts.closed,counts.off,counts.errors)
+    counts.selling,counts.buying,counts.moved,counts.closed,counts.off,counts.errors)
 end
 
 -- A regional event may include the language and shard while the native
@@ -220,6 +220,8 @@ local function receive(frame,event,text,name,_,_,_,_,zone,id,base,_,line,guid)
     if open then T:TradeBoardChanged(seller,post,kind,previous) end
     entry.accepted = true
     counts.accepted = counts.accepted+1
+    if post.tags.sell then counts.selling = counts.selling+1 end
+    if post.tags.buy then counts.buying = counts.buying+1 end
     if not tradeZone(zone) then counts.resolved = counts.resolved+1 end
     if not open then return false,"closed" end
     if cfg.moveToTrade~=true then return false,"off" end
