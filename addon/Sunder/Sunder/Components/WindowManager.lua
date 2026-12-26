@@ -1113,7 +1113,7 @@ function Manager:TextWidth(label,text,size)
 end
 -- Single-line previews only. Feed visible, accessible text, never a link
 -- payload. Measuring the actual label respects per-role fonts and UI scale.
-function Manager:FitPlainLabel(label,text,width)
+function Manager:FitPlainLabel(label,text,width,keepEnd)
   local measure=label.GetUnboundedStringWidth or label.GetStringWidth
   local function fits(value)
     label:SetText((value:gsub("|","||")))
@@ -1123,6 +1123,24 @@ function Manager:FitPlainLabel(label,text,width)
   end
   if fits(text) then return end
   if not fits("…") then label:SetText("");return end
+  if keepEnd then
+    -- Similar recipients often differ only at the end. Split retained
+    -- characters evenly at UTF-8 boundaries, measuring the actual result.
+    local starts={}
+    for i in text:gmatch("()[^\128-\191]") do starts[#starts+1]=i end
+    local lo,hi,best=1,#starts-1,"…"
+    starts[#starts+1]=#text+1
+    while lo<=hi do
+      local count=math.floor((lo+hi)/2)
+      local tail=math.floor(count/2)
+      local left=text:sub(1,starts[count-tail+1]-1):gsub("%s+$","")
+      local right=text:sub(starts[#starts-tail]):gsub("^%s+","")
+      local candidate=left.."…"..right
+      if fits(candidate) then best,lo=candidate,count+1 else hi=count-1 end
+    end
+    fits(best)
+    return
+  end
   local lo,hi,best=1,#text-1,""
   while lo<=hi do
     local middle=math.floor((lo+hi)/2)

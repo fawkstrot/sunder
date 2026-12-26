@@ -9,9 +9,6 @@ def check_composer():
     lua = LuaRuntime(unpack_returned_tuples=True)
     root = Path(os.environ["SUNDER_ADDON_ROOT"]) / "Sunder"
     lua.execute("""
-    local wm = {pad=8}
-    function wm:BodyPadding() return self.pad end
-    function wm:GetChatRoom(frame) return frame.room end
     local ui,W={state={}},{ready=true,records={},replyEditors={}}
     function W:GetInputDestination(f) if f.valid then return f.chatType,f.chatTarget end end
     function W:IsConversationDisplayed(f) return f.visible and f.available end
@@ -22,7 +19,7 @@ def check_composer():
     function W:ApplySettings() end
     function W:OnWindowClosed() end
     function W:RefreshConversationNavigation() end
-    local core={Components={WindowManager=wm}, Libs={}, db={profile={editBoxVerticalPadding=.4}}}
+    local core={Components={}, Libs={}, db={profile={editBoxVerticalPadding=.4}}}
     function core:GetModule(k)
       if k=="Whispers" then return W elseif k=="UIManager" then return ui end
     end
@@ -30,12 +27,15 @@ def check_composer():
     function issecretvalue(v) return v=="secret" end
     ctx={core,{ACTIONS={},EVENTS={}},{}}
     """)
-    for file in ("utils", "Components/EditBox", "Components/EditBoxNative", "Modules/WhisperReply", "Modules/UIManager"):
+    for file in ("utils", "Components/WindowManager", "Components/EditBox", "Components/EditBoxNative", "Modules/WhisperReply", "Modules/UIManager"):
         lua.execute((root / (file + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().ctx)
     lua.execute("""
     local C,_,U=unpack(ctx)
     local wm,W=C.Components.WindowManager,C:GetModule("Whispers")
     local ui=C:GetModule("UIManager")
+    wm.pad=8
+    function wm:BodyPadding() return self.pad end
+    function wm:GetChatRoom(frame) return frame.room end
     function ui:GetChatWindow(f) return f and f.window end
     function ui:IsMessageInputAvailable(f) return f.available end
     local function region(w,shown)
@@ -61,10 +61,15 @@ def check_composer():
         IsConversationList=function()return true end}
     f.hub=host
     local scroll=host.tabScroll
-    host.tabChild={}
+    host.tabChild={rowStep=32}
+    host.hubOrder={f}
+    function host:BodyPadding() return 0 end
+    function host:TabStep() return 90 end
     function row:GetPoint() return "TOPLEFT",host.tabChild,"TOPLEFT",self.x or 0,self.y or 0 end
     function row:GetHeight() return self.height or 32 end
     local name=region(43,true)
+    name.text="Mira Dawn"
+    function name:GetText() return self.text end
     function name:GetHeight() return 15 end
     function name:GetPoint()
       if self.strip then return "LEFT",row,"LEFT",37,0 end
@@ -145,6 +150,82 @@ def check_composer():
     name.strip=nil
     host.IsConversationList=function()return true end
     scroll.offset=nil;row.y=nil;row.x=nil;row.top=nil;row.bottom=nil;check(true)
+    -- The text is already shortened by the people list, so IsTruncated can
+    -- return false for two different people with the same visible label.
+    local other = {chatTarget="Tala Whitereed"}
+    local second = region(111,true)
+    local otherName = region(64,true)
+    function second:GetFontString() return otherName end
+    function second:GetPoint() return "TOPLEFT",host.tabChild,"TOPLEFT",self.x or 0,self.y or -32 end
+    function otherName:GetPoint()
+      if self.strip then return "LEFT",second,"LEFT",5,0 end
+      return "TOPLEFT",second,"TOPLEFT",4,0
+    end
+    function otherName:GetHeight() return 15 end
+    function otherName:GetText() return self.text end
+    host.hubOrder,host.hubTabs[other]={f,other},second
+    local function address(explicit)
+      W.RefreshConversationNavigation(host,false)
+      assert(editor.sunderImplicitDestination == not explicit, "Indistinguishable recipient labels hid the native address")
+      assert(editor.left == wm.pad + (explicit and 97 or 0) and editor.target == f.chatTarget and host.selected == f)
+    end
+    f.chatTarget,editor.target="Tala Whiteriver","Tala Whiteriver"
+    for _,label in ipairs({name,otherName}) do
+      function label:SetText(value) self.text=value end
+      function label:GetUnboundedStringWidth() return #self.text:gsub("…",".")*7 end
+    end
+    for _,width in ipairs({64,96}) do
+      if width==96 then
+        f.chatTarget,other.chatTarget="Tala Whiteriver","Tala Whiteridge"
+        editor.target=f.chatTarget
+      end
+      name.width,otherName.width=width,width
+      wm:FitPersonName(name,f.chatTarget,width)
+      wm:FitPersonName(otherName,other.chatTarget,width)
+      assert(name.text==otherName.text and name.text:find("…",1,true),"fixture needs two identically fitted names")
+      address(true)
+      local updates=editor.nInsets
+      address(true)
+      assert(editor.nInsets==updates,"unchanged collision moved the native cursor")
+      name.text,otherName.text=f.chatTarget,other.chatTarget
+      address(false)
+    end
+    -- Pooled controls with different widths may hide different amounts of
+    -- the same prefix. When the next visible letter differs, it identifies
+    -- the two rows without taking space from the draft.
+    name.text,otherName.text="Tala Whiteri…","Tala Whiter…";address(true)
+    name.text,otherName.text="Tala Whiter…","Tala Whiteri…";address(true)
+    name.text,otherName.text="Tala Whiteriver","Tala Whiter…";address(true)
+    name.text,otherName.text="Tala Whiteri…","Tala Whitere…";address(false)
+    name.text,otherName.text="Tala Whi…","Tala Whi…"
+    second.shown=false;address(false)
+    second.shown=true;address(true)
+    second.y=-88;address(false)
+    row.y=-56;scroll.offset=48;address(true)
+    row.y=nil;scroll.offset=nil;second.y=nil
+    -- Horizontal conversation tabs use the same fitted label policy.
+    host.IsConversationList=function()return false end
+    name.strip,otherName.strip=true,true
+    second.x=90;scroll.width=200;address(true)
+    scroll.width=90;name.width=43;address(false)
+    second.x=nil;scroll.width=150;name.strip=nil;otherName.strip=nil
+    host.IsConversationList=function()return true end
+    -- Saved people are pooled alongside native rows. Do not walk the archive
+    -- or consult a control that has left the current rendered interval.
+    host.hubTabs[other]=nil;host.hubOrder={f}
+    host.peopleRows=setmetatable({{index=1,tab=row},{key="saved"}},{
+      __index=function() error("walked beyond the realized people list") end})
+    host.savedFirst,host.savedLast=1,2
+    host.savedFavoriteRows={second}
+    address(true)
+    otherName.text="Elowen";address(false)
+    otherName.text="secret";address(true)
+    otherName.text="Tala Whi…";host.savedLast=1;address(false)
+    host.peopleRows,host.savedFavoriteRows,host.savedFirst,host.savedLast=nil,nil,nil,nil
+    f.chatTarget,editor.target="Mira Dawn","Mira Dawn"
+    wm:FitPersonName(name,f.chatTarget,42);assert(name.text=="Mira…");address(false)
+    name.text="inaccessible";address(true)
+    name.text="Mira Dawn";address(false)
     editor.headerSuffix.shown=false
     f.valid=false;check(false,90)
     f.valid=true;f.visible=false;check(false,90)
@@ -200,16 +281,16 @@ def check_composer():
       local short=region(0,true)
       function short:SetPoint()end
       function short:SetShown(v)self.shown=v end
-      function short:SetText(v)self.text=v end
+      function short:SetText(v)
+        self.text=v
+        local _,letters=v:gsub("[^\\128-\\191]","")
+        self.width=letters*7+1
+      end
+      function short:GetUnboundedStringWidth()return self.width end
       function short:SetTextColor(r,g,b)self.r=r end
       function short:SetWordWrap(v)assert(not v)end
       self.testShort=short
       return short
-    end
-    function wm:FitPlainLabel(label,text,limit)
-      assert(text=="Dara Vale" and limit==95)
-      label.width=64
-      label:SetText(text)
     end
     editor:RefreshInputPrompt()
     local short=editor.testShort
@@ -222,6 +303,18 @@ def check_composer():
     editor.target="secret"
     check(false,102)
     assert(not short.shown,"stale character label remained on a restricted target")
+    wm.pad=18
+    for target,expected in pairs({
+      ["Tala Whiteriver"]="Tala W…river",
+      ["Tala Whiteridge"]="Tala W…ridge",
+      ["Élodïë Grandpré"]="Élodïë…ndpré",
+    }) do
+      editor.target=target
+      editor:RefreshInputPrompt()
+      assert(short.shown and short.text==expected,"ambiguous compact address "..short.text)
+      assert(editor.left==110 and editor.target==target,"typing area or destination changed")
+    end
+    wm.pad=8
     editor.target="Dara Vale"
     editor:RefreshInputPrompt()
     function editor:GetWidth()return 416 end

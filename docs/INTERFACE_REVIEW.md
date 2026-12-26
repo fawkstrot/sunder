@@ -45,6 +45,10 @@ With the window against the top edge, hover over Unread and the menu. The toolti
 
 During an immediate restore the original divider could draw six pixels up into the header. Check both ends of the rule, including the first 25 ms when the filters are taller than the body. Restore an already collapsed Combat Log group on either edge and verify that the open body does not flash. In Practice compare a second whisper, a detached sample and a roster-free chapter at 1200 × 820. Repeat at 1024 × 768 and 1600 × 900. Check the corner grip, Return, replay after dragging and the bottom action bar. Moving a pane or selecting a very large minimum can still cause overlap.
 
+## Whispers with similar names
+
+Compare Tala Whiteriver and Tala Whiteridge in a people list and a tab strip. Focus the first and type a draft. Look at the address when unread space differs and when both labels fit. Widen the list, scroll the selected name away and return. Check a very short editor with accented names. Keep at least half the padded width available to type. Filter the picker on a busy transcript, page through 30 samples and try a missing name. Detach an unread sample, switch the group and verify only visible replacements are read. Repeat in both styles. Native cursor position, Battle.net, IME and actual delivery still need Forever.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

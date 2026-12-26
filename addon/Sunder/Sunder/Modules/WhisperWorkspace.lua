@@ -1058,21 +1058,25 @@ function W:PulseConversationRow(record)
   return true
 end
 
+local pickerTextInset = 6
 function W:ShowConversationPicker(preview, owner)
   if not self.conversationPicker then
     local picker = CreateFrame("Frame", nil, self.hub)
     self.conversationPicker = picker
-    picker:SetSize(300, 350); picker:SetFrameStrata("DIALOG"); picker:SetClampedToScreen(true); picker:EnableMouse(true)
-    local bg = picker:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.025, 0.03, 0.045, 0.98)
+    local inset, rowWidth = 12, 276
+    picker:SetSize(rowWidth + 2 * inset, 350); picker:SetFrameStrata("DIALOG"); picker:SetClampedToScreen(true); picker:EnableMouse(true)
+    -- This popup sits directly over other text, independent of chat opacity.
+    local bg = picker:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.025, 0.03, 0.045, 1)
     local title = picker:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
-    title:SetPoint("TOPLEFT", 12, -10); title:SetText(L("Find a conversation"))
-    title:SetWidth(252); title:SetJustifyH("LEFT"); title:SetWordWrap(false)
+    title:SetPoint("TOPLEFT", inset, -10); title:SetText(L("Find a conversation"))
+    title:SetWidth(rowWidth - 24); title:SetJustifyH("LEFT"); title:SetWordWrap(false)
     picker.title=title
     local close = self:IconButton(picker, "close", "Close conversation picker", function () picker:Hide() end)
     close:SetSize(22, 22); close:SetPoint("TOPRIGHT", -6, -4)
     local search = CreateFrame("EditBox", nil, picker, "InputBoxTemplate")
     picker.search = search
-    search:SetSize(270, 24); search:SetPoint("TOPLEFT", 15, -34); search:SetAutoFocus(false)
+    search:SetSize(rowWidth - 2 * pickerTextInset, 24)
+    search:SetPoint("TOPLEFT", inset + pickerTextInset, -34); search:SetAutoFocus(false)
     search:SetMaxLetters(64)
     search:SetScript("OnEscapePressed", function () picker:Hide() end)
     search:SetScript("OnTextChanged", function () picker.offset = 0; self:RefreshConversationPicker() end)
@@ -1083,12 +1087,12 @@ function W:ShowConversationPicker(preview, owner)
     picker.rows = {}
     for i = 1, 9 do
       local row = CreateFrame("Button", nil, picker)
-      row:SetSize(276, 27); row:SetPoint("TOPLEFT", 12, -66 - (i - 1) * 28)
+      row:SetSize(rowWidth, 27); row:SetPoint("TOPLEFT", inset, -66 - (i - 1) * 28)
       row:SetNormalFontObject("SunderChatDockFont"); row:SetText(" ")
       local name=row:GetFontString()
-      name:ClearAllPoints();name:SetPoint("LEFT",6,0);name:SetJustifyH("LEFT")
+      name:ClearAllPoints();name:SetPoint("LEFT",pickerTextInset,0)
       row.badge=row:CreateFontString(nil,"OVERLAY","SunderChatDockFont")
-      row.badge:SetPoint("RIGHT",-6,0)
+      row.badge:SetPoint("RIGHT",-pickerTextInset,0)
       if i==1 then
         picker.selection=row:CreateTexture(nil,"BACKGROUND")
         picker.selection:SetAllPoints()
@@ -1103,8 +1107,8 @@ function W:ShowConversationPicker(preview, owner)
       picker.rows[i] = row
     end
     picker.status = picker:CreateFontString(nil, "OVERLAY", "SunderChatDockFont")
-    picker.status:SetPoint("BOTTOMLEFT", 12, 10); picker.status:SetTextColor(0.65, 0.7, 0.8)
-    picker.status:SetWidth(276); picker.status:SetWordWrap(false); picker.status:SetJustifyH("LEFT")
+    picker.status:SetPoint("BOTTOMLEFT", inset, 10); picker.status:SetTextColor(0.65, 0.7, 0.8)
+    picker.status:SetWidth(rowWidth); picker.status:SetWordWrap(false); picker.status:SetJustifyH("LEFT")
     picker.setRailOffset=function(_,offset)
       picker.offset=math.floor(offset+.5)
       self:RenderConversationPicker()
@@ -1152,21 +1156,23 @@ function W:RenderConversationPicker()
   manager:ApplyWindowTitle(picker.title)
   self:ApplyConversationFont(picker.status)
   Core:GetModule("Fonts"):ApplyLabel(picker.search,self:ConversationFontSize(),self:UsesChatAppearance() and "windowTitleFont" or "headerFont")
+  picker.search:SetJustifyH("LEFT")
   local nameSize=math.min(manager:MemberListSize(),22) -- 27-unit picker rows
   picker.offset = math.max(0, math.min(picker.offset or 0, math.max(0, #matches - page)))
   for i, row in ipairs(picker.rows) do
     local entry = matches[picker.offset + i]
     row.entry = entry; row:SetShown(entry ~= nil)
     if entry then
-      manager:ApplyMemberFont(row:GetFontString(),nameSize,row)
-      row:GetFontString():SetWordWrap(false)
+      local label=row:GetFontString()
+      manager:ApplyMemberFont(label,nameSize,row)
       local size=math.min(nameSize,16)
       manager:ApplyMemberFont(row.badge,size)
       local width=manager:UpdateUnreadBadge(row.badge,entry.unread,size,true,entry.value)
-      row:GetFontString():SetWidth(row:GetWidth()-12-(entry.unread>0 and width+8 or 0))
+      label:SetWidth(row:GetWidth()-2*pickerTextInset-(entry.unread>0 and width+8 or 0))
       local flags = (entry.favorite and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\favorite.tga:12|t " or "")
         ..(entry.pinned and "|TInterface\\AddOns\\Sunder\\Media\\Icons\\pin.tga:12|t " or "")
       row:SetText(flags..manager:FormatPersonName(entry.name))
+      label:SetJustifyH("LEFT");label:SetWordWrap(false)
     end
   end
   Core.Components.WindowManager:UpdateScrollRail(picker,#matches>page,page*28,#matches,page,picker.offset,picker.setRailOffset,62)

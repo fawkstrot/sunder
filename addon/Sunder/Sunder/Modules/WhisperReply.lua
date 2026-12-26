@@ -19,9 +19,8 @@ end
 
 -- The scroll child can report unscrolled screen bounds. Read the same
 -- child-relative offsets used to position the row, in either layout.
-local function inView(host,frame)
-  local tab,scroll=host.hubTabs and host.hubTabs[frame],host.tabScroll
-  if not tab or not tab:IsVisible() or not scroll or not scroll:IsVisible() then return false end
+local function visibleName(host,tab,list,position,extent)
+  if not tab or not tab:IsVisible() then return false end
   local point,child,relative,x,y=tab:GetPoint(1)
   if point~="TOPLEFT" or child~=host.tabChild or relative~="TOPLEFT" then return false end
   -- Detail text, badges or actions may be the only part left in view.
@@ -30,7 +29,7 @@ local function inView(host,frame)
   if not name or not name:IsVisible() then return false end
   local anchor,parent,edge,dx,dy=name:GetPoint(1)
   if parent~=tab or anchor~=edge then return false end
-  if host:IsConversationList() then
+  if list then
     local height=name:GetHeight()
     if not (coordinate(y) and coordinate(dy) and coordinate(height)) then return false end
     local top=-y-dy
@@ -39,10 +38,67 @@ local function inView(host,frame)
       if not coordinate(rowHeight) then return false end
       top=top+(rowHeight-height)/2
     elseif anchor~="TOPLEFT" then return false end
-    return within(top,height,scroll:GetVerticalScroll(),scroll:GetHeight())
+    return within(top,height,position,extent) and name
   end
   return anchor=="LEFT" and coordinate(x) and coordinate(dx)
-    and within(x+dx,name:GetWidth(),scroll:GetHorizontalScroll(),scroll:GetWidth())
+    and within(x+dx,name:GetWidth(),position,extent) and name
+end
+
+-- Fitted labels can be identical even when the native targets differ.
+-- Compare only the currently visible labels, never derive a recipient from
+-- them. The unified list includes virtualized saved contacts among live rows.
+local function inView(host,frame)
+  local tab,scroll=host.hubTabs and host.hubTabs[frame],host.tabScroll
+  if not scroll or not scroll:IsVisible() then return false end
+  local list=host:IsConversationList()
+  local position,extent
+  if list then position,extent=scroll:GetVerticalScroll(),scroll:GetHeight()
+  else position,extent=scroll:GetHorizontalScroll(),scroll:GetWidth() end
+  local name=visibleName(host,tab,list,position,extent)
+  if not name then return false end
+  local text=name:GetText()
+  if not accessible(text) or type(text)~="string" or text=="" or text=="…" then return false end
+
+  -- Badges can shorten one row more than its neighbor. Either label
+  -- may end before the first letter that distinguishes these two names.
+  local prefix=text:match("^(.*)…$")
+  local rows=list and host.peopleRows
+  local first,last=host.savedFirst,host.savedLast
+  if not rows then
+    -- Groups and horizontal tabs have fixed strides and no saved contacts.
+    local offset,step
+    if list then offset,step=position-host:BodyPadding(),host.tabChild.rowStep
+    else offset,step=position,host:TabStep() end
+    if not coordinate(step) or step<=0 then return false end
+    first=math.max(1,math.floor(offset/step)+1)
+    last=math.min(#host.hubOrder,math.ceil((offset+extent)/step))
+  end
+  if not first or not last then return false end
+  local saved=0
+  for i=first,last do
+    local peer
+    if rows then
+      local entry=rows[i]
+      if entry.index then peer=entry.tab
+      else
+        saved=saved+1
+        peer=host.savedFavoriteRows[saved]
+      end
+    else
+      peer=host.hubTabs[host.hubOrder[i]]
+    end
+    if peer and peer~=tab then
+      local other=visibleName(host,peer,list,position,extent)
+      if other then
+        local label=other:GetText()
+        if not accessible(label) or type(label)~="string" or label==text then return false end
+        if prefix and label:sub(1,#prefix)==prefix then return false end
+        local otherPrefix=label:match("^(.*)…$")
+        if otherPrefix and text:sub(1,#otherPrefix)==otherPrefix then return false end
+      end
+    end
+  end
+  return true
 end
 
 function W:VisibleReplyDestination(frame)

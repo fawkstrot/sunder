@@ -26,6 +26,10 @@ Run `test --focus guild_chat favorites095 chat_spacing097 global_appearance part
 
 Run `test --focus guild_chat party_chat favorites095 editors_bounds`. The row fixture checks a 110-unit roster, counts of 0, 1 and 104, rows with and without details, smaller type and full-width click targets on wider panes. Check both divider endpoints while the room moves. Practice reorders an unread sample, dismisses the correct badge and exercises manual sizing and placement. The native group case restores each collapsed edge instantly and then expands by click. Include `global_appearance chat_spacing097` to test tooltip ownership and scale, the 47/48 and 95/96 placement boundaries, inaccessible measurements and the 315-wide filter as the count changes.
 
+## Reply address and conversation picker
+
+Run `test --focus chat_spacing097 favorites095 chat_input`. The composer fixture uses the real label fitter with equal and unequal prefixes, fully distinguishable names, visible saved contacts, restricted text, a scrolled peer and horizontal tabs. It checks insets, target, suffix and an accented name. The picker checks horizontal alignment, changing font size, scrolling, badge clearance and opaque backing. The interactive preview exercises detaching, hiding and a held transfer while a real draft is present.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

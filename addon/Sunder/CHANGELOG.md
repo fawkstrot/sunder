@@ -11,9 +11,10 @@
 - Reverse a collapse smoothly from either edge. Whispers keeps its filters inside the moving window and new previews stay readable during bursts.
 - Keep the catch-up arrow and label together when scrolling. Hiding and reopening a chat window clears any unfinished slide.
 - Whispers, Guild and group rosters show more of each name in the default sidebar. The star sits above the pin when space is tight.
-- Chat practice marks unread senders in the list and keeps the room’s resize corner within reach when a sample detaches.
+- Chat practice marks unread senders in the list and reserves space beside centered lessons for the detached sample when both windows fit.
 - A folded native tab stays folded when its group is restored during play. The people divider stays out of the title as a window opens.
 - Read the complete Unread filter beside 99+ at 315 units with 18-unit titles. Hints move clear of stacked controls and open below buttons near the top edge.
+- Whispers shows the recipient beside your draft when two visible names shorten to the same beginning. You can read the conversation picker over busy text. Moving a sample clears its unread count once you see it.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

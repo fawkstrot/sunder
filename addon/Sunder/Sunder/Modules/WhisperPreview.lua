@@ -81,7 +81,19 @@ function W:EnsurePreviewFrame()
     Core.Components.WindowManager:UpdateScrollRail(self,true,self:GetHeight(),maximum+page,page,maximum-self:GetScrollOffset(),setPreviewOffset,0,Core.Components.WindowManager.SCROLL_RAIL_WIDTH)
   end
   body:HookScript("OnSizeChanged",body.RefreshScrollRail)
-  body:HookScript("OnShow",body.RefreshScrollRail)
+  body:HookScript("OnShow",function()
+    body:RefreshScrollRail()
+    local selected = self.previewConversations and self.previewConversations[self.previewSelected]
+    if not selected or selected.unread == 0 then return end
+    -- The shared collapse driver reveals the body before setting the new
+    -- state. A transfer into this host may also replace the selection.
+    C_Timer.After(0, function()
+      if self.previewActive and not self.minimized and body:IsVisible()
+        and self.previewConversations[self.previewSelected] == selected and selected.unread > 0 then
+        self:RenderPreview()
+      end
+    end)
+  end)
   body:HookScript("OnHide",function() self:ClearPreviewJump() end)
   body:EnableMouseWheel(true)
   body:SetScript("OnMouseWheel", function (_, delta)
@@ -248,15 +260,18 @@ function W:EnsurePreviewTabVisible(index)
   self:RefreshConversationNavigation(true)
 end
 
+local function readPreviewConversation(c)
+  c.readMarker = c.unread > 0 and math.max(1, #c.lines - c.unread + 1) or nil
+  c.unread = 0
+end
+
 function W:SelectPreviewConversation(index)
   self.hubOpenedAt=GetTime();self.lastUserInteraction=GetTime()
   if self.minimized then self:SetMinimized(false) end
   if not self.previewActive or not self.previewConversations[index] then return end
   if self.previewSelected~=index then self:ClearPreviewJump(true) end
   self.previewSelected = index
-  local c = self.previewConversations[index]
-  c.readMarker = c.unread > 0 and math.max(1, #c.lines - c.unread + 1) or nil
-  c.unread = 0
+  readPreviewConversation(self.previewConversations[index])
   self:EnsurePreviewTabVisible(index)
   self:RenderPreview()
 end
@@ -281,6 +296,12 @@ function W:RenderPreview()
   self.previewRenderPending=nil
   if self.previewJumpPerson and self.previewConversations[self.previewSelected]~=self.previewJumpPerson then
     self:ClearPreviewJump(true)
+  end
+  -- Transfers can expose a new conversation in both windows. Wait until
+  -- this host can actually render it, including after a held row is released.
+  local selected = self.previewConversations[self.previewSelected or 1]
+  if selected and selected.unread > 0 and not self.minimized and self.previewBody:IsVisible() then
+    readPreviewConversation(selected)
   end
   self:RenderPreviewLines()
   self:UpdatePreviewBadges()

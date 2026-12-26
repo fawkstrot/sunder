@@ -115,3 +115,55 @@ cfg.previewAutoNotify=auto
 MenuUtil=previousMenu
 """)
 print("Sample group lifetime, delayed sample menus, chosen counts and automatic cleanup preferences passed.")
+
+lua.execute("""
+-- A transfer changes up to two visible selections, never a live recipient.
+local live = assert(next(W.records))
+local liveUnread, liveSelection = W.records[live].unread, W.selected
+local draft = bw.editBox:GetText()
+bw.editBox:SetText("Hold this draft")
+W:StartPreview()
+local first, moved, replacement, waiting = unpack(W.previewConversations)
+local movedUnread, replacementUnread, waitingUnread = moved.unread, replacement.unread, waiting.unread
+assert(movedUnread > 0 and replacementUnread > 0 and waitingUnread > 0)
+W:PreviewAction("Detach", moved)
+local detached = moved.host
+assert(detached.previewBody:IsVisible() and detached.previewConversations[detached.previewSelected] == moved)
+assert(moved.unread == 0 and moved.readMarker == #moved.lines - movedUnread + 1,
+    "Detached sample still counted the conversation being displayed")
+assert(detached.previewNavigation.unreadTotal == 0 and W.previewConversations[W.previewSelected] == first)
+W:MovePreviewConversation(first, detached)
+assert(W.previewConversations[W.previewSelected] == replacement and replacement.unread == 0
+    and replacement.readMarker == #replacement.lines - replacementUnread + 1,
+    "The visible replacement stayed unread")
+assert(waiting.unread == waitingUnread, "Moving one sample acknowledged an unrelated conversation")
+detached:SetMinimized(true,true)
+first.unread = 2
+W:SetMinimized(true,true)
+local foldedUnread = W.previewConversations[2].unread
+W:MovePreviewConversation(replacement,detached)
+assert(W.minimized and W.previewConversations[1] == waiting and waiting.unread == foldedUnread,
+    "Transferring from a folded sample acknowledged its hidden replacement")
+assert(not detached.minimized and detached.previewConversations[detached.previewSelected] == replacement
+    and first.unread == 2 and detached.previewNavigation.unreadTotal == 2,
+    "Opening a folded destination acknowledged the previous selection")
+W:SetMinimized(false,true)
+drain()
+assert(waiting.unread == 0 and first.unread == 2, "Deferred restore acknowledged the wrong sample")
+local held, hovered = mouseDown, detached.hub.hovered
+mouseDown, detached.hub.hovered = true, true
+local pending = W.previewConversations[2]
+local pendingUnread = pending.unread
+W:MovePreviewConversation(pending, detached)
+assert(pendingUnread > 0 and pending.unread == pendingUnread and detached.previewRenderPending,
+    "A held transfer marked the sample read before the visible transcript changed")
+mouseDown, detached.hub.hovered = held, hovered
+detached:RenderPreview()
+assert(pending.unread == 0 and detached.previewNavigation.unreadTotal == 2,
+    "Rendering the held sample lost the previous selection's unread count")
+W:ClearPreviewData()
+assert(W.selected == liveSelection and W.records[live].unread == liveUnread
+    and bw.editBox:GetText() == "Hold this draft", "A sample transfer changed a real draft or record")
+bw.editBox:SetText(draft)
+""")
+print("Visible, folded and deferred sample transfers preserve other unread counts and live drafts.")

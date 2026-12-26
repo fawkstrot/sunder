@@ -8,7 +8,7 @@ Detached windows reserve space for actions before fitting a long title. Hover ov
 
 ## Room reply fields
 
-Select a conversation, Guild’s **Chat** tab or the live group transcript. Press Enter to start typing with WoW’s cursor. Whispers, Guild, Party, Raid and instance chat leave out the destination when the room makes it clear. A whisper name returns if you filter it out or scroll past it. Narrow fields can shorten the name. The top input position sits below the room controls and above the transcript or pinned offer.
+Select a conversation, Guild’s **Chat** tab or the live group transcript. Press Enter to start typing with WoW’s cursor. Whispers, Guild, Party, Raid and instance chat leave out the destination when the room makes it clear. A whisper name returns if you filter it out, scroll past it or see another name with an indistinguishable abbreviation. A narrow field can keep the start and end of a character name. Widen the window to check the full address. The top input position sits below the room controls and above the transcript or pinned offer.
 
 Press **/** to start a command in General. If General already holds a draft, Sunder resumes it first. You can also type a channel command in an open field. Outside combat, add a space after the command to switch to the matching room.
 

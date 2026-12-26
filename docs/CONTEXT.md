@@ -18,6 +18,8 @@ Repeated clicks on a [collapse arrow](WINDOW_MANAGEMENT.md#visibility-and-motion
 
 [People rows](WINDOW_MANAGEMENT.md) now keep both the star and pin in one column at intermediate widths, gaining 18 units for names and secondary details. The passive divider stops drawing when its anchors cross. A native tab already folded in this session keeps its height while its group is restored. Stacked actions show hints on the right. The common top-edge check reserves less vertical space for a short action than for a multi-line filter. The Unread filter reclaims four units when that suffices to show the whole label. [Practice](DEVELOPMENT.md#chat-practice) shows unread counts on sample rows, drops the empty roster action and reserves space beside the lesson for Mira when the centered layout has room for both panes.
 
+Whispers checks the active name against the other visible labels before omitting a private address. An indistinguishable prefix keeps the native address. If that will not fit, a plain character address can keep its beginning and ending. No draft, recipient or focus writes are involved. The search field and conversation names align to one column on an opaque picker. Moving a sample acknowledges the conversation that actually appears, including a replacement after a transfer. This changes only session previews.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

@@ -93,7 +93,7 @@ local function compactName(box,limit)
     box.sunderShortAddress=short
   end
   short:SetTextColor(box.header:GetTextColor())
-  Core.Components.WindowManager:FitPlainLabel(short,name,limit)
+  Core.Components.WindowManager:FitPlainLabel(short,name,limit,true)
   local width=short:GetWidth()
   if measurable(width) and width>0 and width<=limit then return width end
 end

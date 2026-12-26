@@ -1104,3 +1104,30 @@ check(row,sample.name,sample)
 assert(not sample.favorite~=not before)
 W:ClearPreviewData()
 """)
+
+lua.execute("""
+local methods=getmetatable(UIParent).__index
+function methods:SetJustifyH(value) self.align=value end
+function methods:SetColorTexture(_,_,_,a) self.fillAlpha=a end
+W.conversationPicker=nil
+cfg.previewConversations=30;W:StartPreview()
+W:ShowConversationPicker(true,W.previewNavigation.all)
+local picker=W.conversationPicker
+assert(picker.backgroundRegions[1].fillAlpha==1,"transcript visible through conversation picker")
+local row=picker.rows[1]
+local label=row:GetFontString()
+for _,size in ipairs({13,32}) do
+ Core.db.profile.memberListFontSize=size
+ picker.search.align,label.align="CENTER","CENTER"
+ row.entry.unread=147
+ W:RenderConversationPicker()
+ assert(picker.search.align=="LEFT" and label.align=="LEFT","font refresh centered the search or results")
+ assert(picker.search.points.TOPLEFT.x==row.points.TOPLEFT.x+label.points.LEFT.x,"query and results start in different columns")
+ assert(label.points.LEFT.x+label:GetWidth()+8<=row:GetWidth()+row.badge.points.RIGHT.x-row.badge:GetWidth())
+ local width=label:GetWidth()
+ row.entry.unread=0
+ W:RenderConversationPicker()
+ assert(label:GetWidth()>width and not row.badge:IsShown())
+end
+W:ClearPreviewData()
+""")
