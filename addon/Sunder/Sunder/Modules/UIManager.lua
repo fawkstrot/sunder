@@ -900,6 +900,12 @@ function UIManager:InstallMainControls()
   local host = {maximized=Core.db.profile.mainChatRestore ~= nil}
   function host:HubSettings() return wm:Settings("main") end
   self.mainControls = host
+  local function searchTarget()
+    local room=wm.activeRoomTab
+    if room then return room.roomController and room.roomController.frame or room.selected,room end
+    local dock=_G.GENERAL_CHAT_DOCK
+    return dock and dock.selected or _G.ChatFrame1
+  end
   wm:CreateNativeHeader(self.dock,{
     host=host,
     collapse=function(edge)if not InCombatLockdown() then self:SetMainMinimized(not host.minimized,false,edge) end end,
@@ -913,13 +919,17 @@ function UIManager:InstallMainControls()
     end,
     settings=function()return wm:Settings("main")end,
     settingsAction=function()Core:GetModule("Config"):InspectWindow("main")end,
+    -- A held Search must still refer to the same conversation on release.
+    -- Native whisper slots can be recycled without changing the frame.
+    searchSource=function()
+      local selected,room=searchTarget()
+      local w=Core:GetModule("Whispers",true)
+      return w and w.records and w.records[selected] or selected or room or host
+    end,
     searchAction=function()
-      local dock=_G.GENERAL_CHAT_DOCK
-      local selected=dock and dock.selected
-      local room=wm.activeRoomTab
+      local selected,room=searchTarget()
       if room and room.SearchRoom then return room:SearchRoom() end
       local search=Core:GetModule("ChatCopy")
-      if room then selected=room.roomController and room.roomController.frame or room.selected end
       if selected and selected~=_G.ChatFrame1 then search:ShowSearch(selected)
       else search:ShowAllSearch(_G.ChatFrame1)end
     end,

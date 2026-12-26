@@ -32,11 +32,30 @@ local function clippedValue(label, frame, inset)
   end
 end
 
-local function showChoice(row, label, inset)
+local function readable(v)
+  return (not _G.issecretvalue or not issecretvalue(v)) and (not _G.canaccessvalue or canaccessvalue(v))
+    and type(v) == "number"
+end
+
+local function showChoice(row, label, inset, menu)
   local name = clippedValue(label, row, inset)
   if not name then return end
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  GameTooltip:SetText(name, 1, 1, 1, true)
+  -- Both menus open on the tooltip strata. Screen clamping can push a
+  -- wide hint behind the rows. Keep ownership on the row but anchor
+  -- outside the whole menu on the side with more vertical space.
+  local y = menu and select(2, menu:GetCenter())
+  local height = UIParent:GetHeight()
+  local scale = menu and menu.GetEffectiveScale and menu:GetEffectiveScale()
+  local parentScale = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+  if readable(y) and readable(height) and readable(scale) and readable(parentScale) then
+    local above = y * scale < height * parentScale / 2
+    GameTooltip:SetOwner(row, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint(above and "BOTTOM" or "TOP", menu, above and "TOP" or "BOTTOM", 0, above and 4 or -4)
+  else
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  end
+  GameTooltip:SetText(name, 1, 1, 1, 1, true)
   GameTooltip:Show()
 end
 
@@ -62,7 +81,7 @@ end
 -- SharedMedia lends rows to other addons. Use only empty script slots and
 -- return them before the row goes back into the font menu cache.
 local function enterFont(row)
-  showChoice(row, row.text, 20)
+  showChoice(row, row.text, 20, row.obj and row.obj.dropdown)
 end
 
 local function releaseFont(row)
@@ -83,7 +102,9 @@ if gui.WidgetRegistry.Dropdown then
       item.text:SetFontObject(_G.GameFontHighlight)
       item.text:SetJustifyH("LEFT")
       if item.frame then
-        item.frame:HookScript("OnEnter", function(row) showChoice(row, item.text, 26) end)
+        item.frame:HookScript("OnEnter", function(row)
+          showChoice(row, item.text, 26, item.pullout and item.pullout.frame)
+        end)
         item.frame:HookScript("OnLeave", hideChoice)
         item.frame:HookScript("OnHide", hideChoice)
       end

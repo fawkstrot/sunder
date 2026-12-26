@@ -13,6 +13,17 @@ def run():
     local frame=getmetatable(CreateFrame("Frame")).__index
     function frame:GetWidth() return self.width or 300 end
     function frame:GetHeight() return self.height end
+    function frame:SetWordWrap(on) self.wrap=on end
+    function frame:SetNonSpaceWrap(on) self.split=on end
+    function frame:SetMaxLines(n) self.maxLines=n end
+    function frame:SetIndentedWordWrap(on) self.indent=on end
+    function frame:SetSpacing(n) self.spacing=n end
+    function frame:GetLineHeight() return self.messageSize end
+    function frame:GetStringHeight()
+      if not self.advance then return 18 end
+      local lines=self.wrap and math.ceil(self.advance/self.width) or 1
+      return lines*self.messageSize+(lines-1)*(self.spacing or 0)
+    end
     function frame:SetTextColor(...) self.color={...} end
     function frame:SetFontObject(font) self.font=font end
     function modules.Fonts:ApplyLabel(label, size, role)
@@ -37,7 +48,7 @@ def run():
       assert(name=="SunderChatPreview")
       build=constructor
     end
-    function gui:RegisterAsWidget(widget) return widget end
+    function gui:RegisterAsWidget(widget) widget.frame.obj=widget; return widget end
     """)
     component = "Sunder/Components/ChatAppearancePreview.lua"
     lua.execute((root / component).read_text(encoding="utf-8"), "Sunder", lua.globals().vars, name=component)
@@ -161,4 +172,52 @@ def run():
       assert(sample.title.face=="" and sample.member.face=="")
     end
     assert(options.args.chat.args.appearance.args.preview.dialogControl==widget.type)
+
+    -- Compact Appearance with large chat type, then a longer translation.
+    function view:SetHeight(h)
+      self.height=h
+      self:fire("OnSizeChanged",self.width,h)
+    end
+    view:SetWidth(431)
+    widget:OnWidthSet()
+    local layouts=0
+    widget.parent={DoLayout=function()
+      layouts=layouts+1
+      widget:OnWidthSet()
+    end}
+    view.incoming.advance,view.outgoing.advance=211,296
+    p.messageFontSize,p.bodyPadding,p.messageLeading,p.messageLinePadding=24,32,3,.25
+    change("messageFontSize")
+    checkInset(view,32)
+    assert(view.outgoing.width==231 and view.outgoing:GetStringHeight()==51,
+      "compact preview clipped the reply instead of wrapping")
+    assert(view.outgoing.split and view.outgoing.maxLines==0 and view.outgoing.indent)
+    local function checkBounds()
+      local first,last=view.incoming,view.outgoing
+      assert(not first.height and not last.height, "a fixed label height clips wrapped lines")
+      assert(-first.point[5]>=wm:HeaderHeight()+32)
+      assert(-last.point[5]>=-first.point[5]+first:GetStringHeight()+12)
+      assert(-last.point[5]+last:GetStringHeight()+32<=view.height)
+    end
+    checkBounds()
+    assert(layouts==1, "live sample height did not reflow the following settings once")
+    local compact=view.height
+    view.incoming.advance=480
+    p.messageLeading=9
+    change("messageLeading")
+    assert(view.incoming:GetStringHeight()==90 and view.height>compact)
+    checkBounds()
+    assert(layouts==2)
+    change("whispers")
+    assert(layouts==2)
+    p.indentWordWrap=false
+    change("indentWordWrap")
+    assert(not view.outgoing.indent and not view.incoming.indent)
+    widget:OnRelease()
+    p.messageFontSize,p.bodyPadding=13,8
+    change("font")
+    assert(layouts==2)
+    view:SetWidth(650)
+    widget:OnAcquire()
+    assert(view.height==118 and layouts==2, "reused preview retained the previous height or relaid out its old host")
     """)

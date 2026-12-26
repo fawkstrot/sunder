@@ -252,8 +252,41 @@ tree:SetCallback("OnRelease",clean)
 tree.OnRelease=release
 local host=widget({children={},frame={},AddChild=add})
 host:AddChild(tree)
+-- Ace styles selected tabs as disabled buttons and reapplies the small font
+-- both when switching and when rebuilding the tab strip during resize.
+GameFontDisable="GameFontDisable"
+local function small(self)
+  self.off=self.disabled and "GameFontDisableSmall" or "GameFontHighlightSmall"
+end
+local function selectTab(self,v) self.selected=v;small(self) end
+local function disableTab(self,v) self.disabled=v;small(self) end
+local function tab()
+  local b=row(1)
+  b.normal,b.hover="GameFontNormalSmall","GameFontHighlightSmall"
+  b.SetSelected,b.SetDisabled=selectTab,disableTab
+  function b:GetDisabledFontObject() return self.off end
+  function b:SetDisabledFontObject(font) self.off=font end
+  function b:GetFontString() return self.text end
+  function b.text:IsTruncated() return self.clipped or false end
+  b:SetDisabled(false)
+  return b
+end
+local function build(group)
+  for _,b in ipairs(group.tabs) do
+    b.measured=(b.selected or b.disabled) and b.off or b.normal
+    b:SetDisabled(b.disabled)
+  end
+end
+local function addPage(self,page) self.children={page};page:BuildTabs() end
+tree.AddChild=addPage
+local tabs=widget({type="TabGroup",BuildTabs=build,tabs={tab(),tab()},OnRelease=function()end})
+local first,second=unpack(tabs.tabs)
+first:SetSelected(true)
+tree:AddChild(tabs)
 local dialog=core.Libs.AceConfigDialog
 local tip={lines=1}
+local function tabEnter(_,_,_,button) tip.shown=true;tip.owner=button end
+tabs:SetCallback("OnTabEnter",tabEnter)
 dialog.tooltip=tip
 function tip:GetOwner() return self.owner end
 function tip:NumLines() return self.lines end
@@ -274,6 +307,35 @@ for _,button in ipairs(tree.buttons) do
   assert(button.text.height>=15 and button.text.height<=18 and button.text.measured=="Appearance")
 end
 assert(tree.buttons[2].text.align=="LEFT")
+assert(first.measured==GameFontHighlight and second.measured==GameFontNormal,
+  "settings subtabs measured at small rather than regular size")
+assert(first.hover==GameFontHighlight)
+first:SetSelected(false)
+second:SetSelected(true)
+assert(second.off==GameFontHighlight)
+first:SetDisabled(true)
+tabs:BuildTabs()
+assert(first.off==GameFontDisable and second.off==GameFontHighlight)
+local function hoverTab() tabs.events.OnTabEnter(tabs,"OnTabEnter","commands",second) end
+hoverTab()
+assert(not tip.shown,"Redundant floating tab caption")
+second.text.clipped=true
+hoverTab()
+assert(tip.shown,"Clipped caption needs help")
+second.text.clipped=false
+tip.lines=2
+hoverTab()
+assert(tip.shown,"Descriptive help must survive")
+tip.lines=1
+tabs:release()
+assert(tabs.BuildTabs==build and first.SetSelected==selectTab and first.SetDisabled==disableTab)
+assert(first.normal=="GameFontNormalSmall" and first.hover=="GameFontHighlightSmall" and first.off=="GameFontHighlightSmall")
+-- Selecting another tree node creates a new group after the initial binding.
+tabs:SetCallback("OnTabEnter",tabEnter)
+tree:AddChild(tabs)
+assert(second.measured==GameFontHighlight)
+tabs:release()
+tree.children={}
 local function enter() tree.events.OnButtonEnter(tree,"OnButtonEnter","windows",child) end
 enter()
 assert(not tip.shown,"A repeated title blocks the adjacent settings")
@@ -289,7 +351,7 @@ assert(tree.buttons[2].normal.source=="GameFontNormal")
 tree:RefreshTree(2)
 assert(tree.buttons[2].hover.source=="GameFontHighlight")
 tree:release()
-assert(tree.OnRelease==release and cleaned==1 and released==1)
+assert(tree.OnRelease==release and cleaned==1 and released==1 and tree.AddChild==addPage)
 assert(tree.RefreshTree==refresh and tree.buttons[2].normal=="GameFontHighlightSmall")
 assert(tree.buttons[2].text.height==14)
 assert(tree.buttons[2].text.align=="LEFT")

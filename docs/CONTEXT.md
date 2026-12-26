@@ -24,6 +24,8 @@ The small Windows, Read and Return to General masks now use the existing [icon g
 
 [Auctions](AUCTIONS.md) gives unpriced rows a 24-unit minimum in the watchlist. Wrapped prices keep their measured height. Rejected Trade log entries reveal a warm warning above the form. A background notice keeps the chosen item, listing duration and typed amounts. The view checks for unavailable geometry before restoring a result position or revealing an error. No pricing, matching, posting or purchase rules changed.
 
+Settings subtabs use normal form type and lose redundant title hints. Ace still owns wrapping, selection and disabled colors. The host restores its temporary fonts and callbacks when widgets return to the pool. The chat sample measures both messages at the chosen width. Long font and selector hints open above or below the menu. In chat, Search checks the current receiver when released. A second unread digit after a resize now uses the latest fitted width.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

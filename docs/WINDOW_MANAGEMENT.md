@@ -2,7 +2,7 @@
 
 ## Tab spacing
 
-Window titles keep their reading size as you narrow the dock. Sunder first tightens the margins between tabs, then moves whole tabs into **More**. The number beside the dots tells you how many tabs are hidden. The bubbles on General have their own click area and can show the unread total for hidden rooms. General’s own unread count follows its name.
+Window titles keep their reading size as you narrow the dock. Sunder first tightens the margins between tabs, then moves whole tabs into **More**. The number beside the dots tells you how many tabs are hidden. The bubbles on General have their own click area and can show the unread total for hidden rooms. General’s own unread count follows its name. Growing from one digit to two after resizing makes room before the next tab. If you switch conversations while holding Search, release and click again to search the new conversation.
 
 Detached windows reserve space for actions before fitting a long title. Hover over a shortened name to see the original when tab tooltips are enabled. Widen the window to show the full name again.
 

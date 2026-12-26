@@ -1,6 +1,6 @@
 -- The simulator renders SetText but does not mirror it to GameTooltipTextLeft1.
 -- Observe the actual first line without replacing the tooltip or its rendering.
-local function hoverChoice(row)
+local function hoverChoice(row, menu)
     local firstLine, setText = nil, GameTooltip.SetText
     GameTooltip.SetText = function(tip, text, ...)
         firstLine = text
@@ -10,6 +10,8 @@ local function hoverChoice(row)
     GameTooltip.SetText = setText
     assert(ok, err)
     assertTrue(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
+    assertTrue(GameTooltip:GetBottom() >= menu:GetTop() or GameTooltip:GetTop() <= menu:GetBottom(),
+        "The menu can cover a clamped tooltip")
     return firstLine
 end
 
@@ -33,7 +35,7 @@ test("Clipped profile choices reveal their full names before switching", functio
             row:GetScript("OnEnter")(row)
             assertFalse(GameTooltip:IsOwned(row))
         else
-            assertEquals(names[index], hoverChoice(row))
+            assertEquals(names[index], hoverChoice(row, picker.pullout.frame))
         end
         assertEquals(1, picker:GetValue())
         if index == 3 then picker.button:Click() else row:GetScript("OnLeave")(row) end
@@ -111,6 +113,46 @@ test("Standalone navigation keeps row indents and Home owns its heading rules", 
     heading:Release()
 end)
 
+test("Settings tabs use normal type without duplicate help and release native fonts", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local config, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
+    config:OpenSettings("about", "about")
+    local function find(widget)
+        if widget.type == "TabGroup" then return widget end
+        for _, child in ipairs(widget.children or {}) do
+            local group = find(child)
+            if group then return group end
+        end
+    end
+    local group = assert(find(dialog.OpenFrames.Sunder))
+    local first, nextTab = group.tabs[1], group.tabs[2]
+    local _, size = GameFontNormal:GetFont()
+    local function check(button)
+        local label = button:GetFontString()
+        assertEquals(size, (select(2, label:GetFont())))
+        assertFalse(label:IsTruncated())
+    end
+    check(first)
+    nextTab:LockHighlight()
+    nextTab:GetScript("OnEnter")(nextTab)
+    check(nextTab)
+    assertFalse(dialog.tooltip:IsOwned(nextTab) and dialog.tooltip:IsShown())
+    nextTab:GetScript("OnLeave")(nextTab)
+    nextTab:UnlockHighlight()
+    nextTab:Click()
+    assertTrue(nextTab.selected)
+    group:BuildTabs()
+    check(first)
+    check(nextTab)
+    first:SetDisabled(true)
+    assertEquals(GameFontDisable, first:GetDisabledFontObject())
+    first:SetDisabled(false)
+    dialog.OpenFrames.Sunder:Hide()
+    assertEquals(GameFontNormalSmall, first:GetNormalFontObject())
+    assertEquals(GameFontHighlightSmall, nextTab:GetHighlightFontObject())
+    assertEquals(GameFontHighlightSmall, nextTab:GetDisabledFontObject())
+end)
+
 test("The chat font picker keeps SharedMedia previews at the adjacent label size", function()
     local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
     local config, dialog = core:GetModule("Config"), core.Libs.AceConfigDialog
@@ -152,7 +194,7 @@ test("The chat font picker keeps SharedMedia previews at the adjacent label size
     frame.dropButton:GetScript("OnLeave")(frame.dropButton)
     frame.dropButton:Click()
     local row = picker.dropdown.contentRepo[1]
-    assertEquals(long, hoverChoice(row))
+    assertEquals(long, hoverChoice(row, picker.dropdown))
     frame.dropButton:Click()
     assertFalse(GameTooltip:IsShown() and GameTooltip:IsOwned(row))
     for _, event in ipairs({"OnEnter", "OnLeave", "OnHide"}) do assertNil(row:GetScript(event)) end

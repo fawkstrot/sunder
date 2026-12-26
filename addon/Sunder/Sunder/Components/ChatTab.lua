@@ -156,7 +156,8 @@ end
 
 function ChatTabMixin:GetLayoutWidth()
   local manager = Core.Components.WindowManager
-  local inset = pickerWidth(self) + self:GetUnreadWidth() + self:GetIconWidth() + leftPadding(self) + rightPadding(self)
+  local countWidth = self:GetUnreadWidth()
+  local inset = pickerWidth(self) + countWidth + self:GetIconWidth() + leftPadding(self) + rightPadding(self)
   local title = self.Text.GetUnboundedStringWidth and self.Text:GetUnboundedStringWidth() or self:GetTextWidth()
   if _G.canaccessvalue and not canaccessvalue(title) then title = 96 end
   -- A one-letter label without a mark still needs a full mouse target.
@@ -167,7 +168,7 @@ function ChatTabMixin:GetLayoutWidth()
   if self.chatFrame and not self.chatFrame.isDocked and header and header.windowActionWidth then
     width=math.min(width,math.max(40,header:GetWidth()-header.windowActionWidth-(header.windowTitleInset or 0)))
   end
-  return width, math.max(1, width - inset), natural
+  return width, math.max(1, width - inset), natural, countWidth
 end
 
 local function showTabTooltip(tab, refresh)
@@ -207,7 +208,10 @@ end
 -- The native label can retain the width of its original font. Refresh it on
 -- font changes, renames and available space changes in detached headers.
 local function fitTab(self)
-  local width, available, natural = self:GetLayoutWidth()
+  local width, available, natural, countWidth = self:GetLayoutWidth()
+  -- A dock resize can change both insets between arrivals. Compare the next
+  -- count against this fit, before the selected tab's viewport limit.
+  self.sunderLayoutWidth, self.sunderUnreadWidth = width, countWidth
   local limit = self.chatFrame.isDocked and self.sunderDockLimit
   local compact = false
   self.sunderFullDockWidth = nil
@@ -331,11 +335,9 @@ function ChatTabMixin:SetUnreadCount(count)
   if picker and picker.sunderRows and picker:IsShown() then dock:StyleOverflowList() end
 
   -- In a narrow detached bar the tab may hold its width while its count changes.
-  local width = self:GetLayoutWidth()
-  local countWidth = self:GetUnreadWidth()
+  local width, _, _, countWidth = self:GetLayoutWidth()
   local widthChanged = width ~= self.sunderLayoutWidth
   if widthChanged or countWidth ~= self.sunderUnreadWidth then
-    self.sunderLayoutWidth, self.sunderUnreadWidth = width, countWidth
     self:UpdateTextLayout()
     if widthChanged and self.sunderDock then self.sunderDock:ScheduleTabOrder() end
   end

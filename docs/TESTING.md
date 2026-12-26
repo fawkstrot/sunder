@@ -38,6 +38,10 @@ Run `test --focus sunder_platform global_appearance settings094`. The platform f
 
 Run `test --focus auctions auction_model auction_reader auction_refresh auction_trades auction_ledger auction_receipts`. Exercise a 15-unit label and a wrapped 45-unit quote in the same row. Check the pressed identity, release outside, rank changes and return position with ordinary and unavailable bounds. Reject a purchase and a listing after scrolling. The error, item, duration and exact draft must survive without rebuilding the form. A new passive notice clears the warning tint and leaves the current edit in place.
 
+## Navigation and previews
+
+In `settings094`, check pooled tabs, normal and disabled labels, the 24-unit sample with 32 units of padding, live resize and long choices on scaled menus. In the named Home suite also inspect the actual Ace tabs, release and ownership of both menu tooltips. In `global_appearance` resize until the lost margins equal a second digit, then add an unread message and require a one-unit gap. Hold Search while switching native tabs, mounted rooms and a reused whisper receiver. A new click should reach the current chat.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

@@ -17,6 +17,8 @@
 - Whispers shows the recipient beside your draft when two visible names shorten to the same beginning. You can read the conversation picker over busy text. Moving a sample clears its unread count once you see it.
 - Windows and Read are easier to distinguish on small tabs. The Return to General arrow is clearer on floating headers.
 - Auctions gives short watchlist rows more room to click. The Trade log brings rejected entries into view and keeps your selections during background updates.
+- Settings tabs use the same text size as form labels. Long font hints clear the menu, and the chat sample wraps at larger sizes.
+- Search stays with the chat you pressed it on. A growing unread count keeps its place after a resize.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

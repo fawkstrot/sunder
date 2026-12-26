@@ -586,6 +586,24 @@ local viewport,overflow=dock.scrollFrame,dock.overflowButton
 local function resize(width)
  manager.container:SetWidth(width);dock:SetWidth(width);dock:UpdateTabOrder()
 end
+do
+ -- Two four-unit margins disappear on resize, exactly the size of one more digit.
+ local measure=combat.unreadText.GetStringWidth
+ function combat.unreadText:GetStringWidth()return #self:GetText()*8 end
+ resize(780)
+ combat:SetUnreadCount(9);drain()
+ local wide=combat:GetWidth()
+ resize(355)
+ assert(combat:GetWidth()==wide-8 and not dock.tabOrderPending,"expected a settled compact row")
+ combat:AddUnreadMessage();drain()
+ assert(combat:GetWidth()==wide and trailing.points.LEFT.x==combat.points.LEFT.x+wide+1,
+   "second unread digit overlapped the next native tab after resize")
+ resize(780)
+ combat:AddUnreadMessage()
+ assert(not dock.tabOrderPending and combat.unreadText:GetText()=="11","equal-width count refit the dock")
+ combat.unreadText.GetStringWidth=measure
+ combat:SetUnreadCount(0);drain()
+end
 resize(275)
 assert(overflow:IsShown() and viewport:GetHorizontalScroll()>0,"trailing native tab never scrolled")
 assert(overflow.points.RIGHT.x==-dock.windowActionWidth and viewport.points.RIGHT.relative==overflow,
@@ -940,6 +958,48 @@ GENERAL_CHAT_DOCK.selected=ChatFrame2
 click(actions.Search);assert(opened==ChatFrame2)
 local wm=Core.Components.WindowManager
 local pop,room=actions.PopOut,{inMain=true,roomController={frame={}}}
+do
+  local button=actions.Search
+  local function hold(frame,mounted,expected)
+    opened=nil
+    button:GetScript("OnMouseDown")(button,"LeftButton")
+    GENERAL_CHAT_DOCK.selected,wm.activeRoomTab=frame,mounted
+    ui.dock.windowControls.fitMainActions()
+    button:GetScript("OnMouseUp")(button,"LeftButton")
+    click(button)
+    assert(opened==expected,"held Search followed a tab transfer or lost its original source")
+  end
+  hold(ChatFrame2,nil,ChatFrame2)
+  hold(ChatFrame1,nil,nil)
+  hold(nil,nil,"all")
+  hold(ChatFrame1,nil,"all")
+  hold(ChatFrame2,nil,nil)
+  hold(ChatFrame2,room,nil)
+  hold(ChatFrame1,room,room.roomController.frame)
+  hold(ChatFrame2,nil,nil)
+  local function switch(update,expected)
+    opened=nil
+    button:GetScript("OnMouseDown")(button,"LeftButton")
+    update()
+    button:GetScript("OnMouseUp")(button,"LeftButton")
+    click(button)
+    assert(opened==expected,"Search followed a replacement receiver")
+    click(button)
+    assert(opened==wm.activeRoomTab.selected or
+      wm.activeRoomTab.roomController and opened==wm.activeRoomTab.roomController.frame,"fresh click missed the new receiver")
+  end
+  wm.activeRoomTab=room
+  switch(function()room.roomController.frame={} end)
+  local whisper={inMain=true,selected={}}
+  wm.activeRoomTab=whisper
+  switch(function()whisper.selected={} end)
+  local W=Core:GetModule("Whispers")
+  local previous=W.records
+  W.records={[whisper.selected]={}}
+  switch(function()W.records[whisper.selected]={} end)
+  W.records=previous
+  wm.activeRoomTab=nil
+end
 local priorPop,called=wm.PopOutRoomTab
 function wm:PopOutRoomTab(value)called=value end
 wm.activeRoomTab=room;ui.dock.windowControls.fitMainActions()

@@ -57,6 +57,10 @@ Compare the two panes and the double check beside real tab names at 10 and 12 un
 
 Compare a closed auctioneer, a priced watchlist, details for the first row and the return position of a lower result. Try a small Trade log at 370 × 410. Scroll to the bottom, attempt to record a listing without a deposit and check that the explanation is visible. A visible error should leave the scroll position alone. Recheck native menus and ledger editing in Forever without submitting an auction.
 
+### Navigation and help · 2026-12-26
+
+Hover Commands at 900 × 650 in both hosts. Compare its 10-unit original with the 12-unit form text, then switch tabs and resize. Preserve descriptive hints. Open a long fallback font in the right column. A side tooltip formerly landed behind the choices when clamped to the screen. At 680 × 520 choose 24-unit messages with 32 padding. Verify the reply through its final word and scroll to the last option. In chat, switch tabs with Search held. Compare the native unread count across 9 to 10 after narrowing the dock.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

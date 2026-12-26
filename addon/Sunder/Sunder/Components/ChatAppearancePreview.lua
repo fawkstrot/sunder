@@ -1,19 +1,34 @@
 local Core, Constants = unpack(select(2,...))
 local active = {}
-local height = 118
+local minimumHeight = 118
+
+-- Leave the FontString's height unconstrained so a narrower host or a new
+-- font can add lines, and a wider host can reclaim the space on reuse.
+local function placeMessage(label, view, left, y, width, profile)
+  label:SetWordWrap(true)
+  label:SetNonSpaceWrap(true)
+  label:SetMaxLines(0)
+  label:SetIndentedWordWrap(profile.indentWordWrap)
+  label:SetSpacing(profile.messageLeading)
+  label:SetWidth(width)
+  label:ClearAllPoints()
+  label:SetPoint("TOPLEFT", view, "TOPLEFT", left, -y)
+  return y + label:GetStringHeight()
+end
 
 -- Both settings hosts use the same inert, synthetic sample. No chat slots,
 -- editor, transcript or contact identity are needed to render it.
 local function refresh(self)
+  if self.resizing then return end
   local manager = Core.Components.WindowManager
   local profile = Core.db.profile
   local top = manager:HeaderHeight()
   local inset = manager:BodyPadding()
   local width = self:GetWidth()
+  if width <= 0 then return end -- Ace has not assigned the preview its column yet.
   local memberSize = manager:MemberListSize()
   -- Leave room for the transcript in compact settings hosts.
   local sidebar = width >= 240 and manager:SidebarWidth(width, 3*memberSize + 2*inset, 72, 160, 120) or 0
-  manager:ApplySurface(self, {sidebarWidth=sidebar})
 
   local mark, chrome = self.hubMark, self.hubChrome
   local size = manager:TitleIconSize()
@@ -36,22 +51,28 @@ local function refresh(self)
 
   local r,g,b = Core:GetModule("TextProcessing"):WhisperReplyStyle(self, nil, true)
   self.outgoing:SetTextColor(r or 1, g or 1, b or 1)
-  local available = height - top
-  local line = math.min(available/2, math.ceil(profile.messageFontSize*1.2))
-  local gap = math.min(available - 2*line, profile.messageLeading + 2*line*profile.messageLinePadding)
-  local start = top + math.min(inset + gap/2, (available - 2*line - gap)/2)
+  local padding = self.incoming:GetLineHeight()*profile.messageLinePadding
+  local start = top + inset + padding
+  local textLeft, textWidth = sidebar+inset, math.max(1, width-sidebar-2*inset)
+  local bottom = placeMessage(self.incoming, self, textLeft, start, textWidth, profile)
+  bottom = placeMessage(self.outgoing, self, textLeft, bottom+2*padding, textWidth, profile) + padding
   self.member:SetShown(sidebar > 0)
   if sidebar > 0 then
     local memberHeight = math.ceil(memberSize*1.2)
     self.member:ClearAllPoints()
-    self.member:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -math.min(start, height-memberHeight))
+    self.member:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -start)
     self.member:SetSize(math.max(1, sidebar-2*inset), memberHeight)
+    bottom = math.max(bottom, start+memberHeight)
   end
-  for i, label in ipairs({self.incoming, self.outgoing}) do
-    label:ClearAllPoints()
-    label:SetPoint("TOPLEFT", self, "TOPLEFT", sidebar+inset, -start - (i-1)*(line+gap))
-    label:SetSize(math.max(1, width-sidebar-2*inset), line)
+  local height = math.max(minimumHeight, math.ceil(bottom+inset))
+  local changed = self:GetHeight() ~= height
+  if changed then
+    self.resizing = true
+    self:SetHeight(height)
+    self.resizing = nil
   end
+  manager:ApplySurface(self, {sidebarWidth=sidebar})
+  return changed
 end
 
 local function deactivate(self)
@@ -61,7 +82,7 @@ end
 local keys = {
   windowTitleFont=true, windowTitleFontSize=true, memberListFont=true, memberListFontSize=true,
   messageFont=true,
-  font=true, messageFontSize=true, messageLeading=true, messageLinePadding=true,
+  font=true, messageFontSize=true, messageLeading=true, messageLinePadding=true, indentWordWrap=true,
   tabFontSize=true, bodyPadding=true, backgroundFade=true, windowFrameStyle=true,
   chatHeaderStyle=true, textLeftPadding=true, chatSelectionIndicator=true,
   chatTitleIcons=true, chatTitleIconSize=true, chatTitleIconGap=true, chatTitleIconOpacity=true,
@@ -72,7 +93,12 @@ local function activate(self)
   if not listening then
     Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function(key)
       if keys[key] then
-        for view in pairs(active) do view:Refresh() end
+        for view in pairs(active) do
+          -- Ace Flow already reads the new height during OnWidthSet.
+          -- Only a live settings change needs to reposition siblings.
+          local parent = view.obj and view.obj.parent
+          if view:Refresh() and parent then parent:DoLayout() end
+        end
       end
     end)
     listening = true
@@ -86,7 +112,7 @@ function Core.Components.CreateChatAppearancePreview(parent)
   if not frame.CreateFontString or not frame.GetHeight then return end
   frame.sunderChatAppearancePreview = true
   frame.Refresh = refresh
-  frame:SetHeight(height)
+  frame:SetHeight(minimumHeight)
   if frame.SetClipsChildren then frame:SetClipsChildren(true) end
   local function sample(text, font, owner)
     local label = (owner or frame):CreateFontString(nil, "OVERLAY")

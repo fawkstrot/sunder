@@ -1466,7 +1466,7 @@ function Manager:CreateNativeHeader(header,options)
   if controls.popOut then
     -- Do not redirect a held click to a different room after a tab switch.
     controls.popOut.windowSource=mountedRoom
-    if controls.search then controls.search.windowSource=function()return mountedRoom() or host end end
+    if controls.search then controls.search.windowSource=options.searchSource end
   end
   self:RaiseNativeActions(header)
   local lastWidth,lastMinimized,lastLocked,lastEdge,lastClose,lastRoom,lastReserve

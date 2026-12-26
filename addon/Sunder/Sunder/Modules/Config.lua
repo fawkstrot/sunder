@@ -392,6 +392,55 @@ function Core:HideRepeatedOptionTitle(button, label)
   end
 end
 
+-- AceConfig supplies the same tooltip callback on both kinds of navigation.
+local function quietNavigation(widget, event)
+  local enter = widget.events[event]
+  if not enter then return end
+  widget:SetCallback(event, function(self, key, value, button)
+    enter(self, key, value, button)
+    Core:HideRepeatedOptionTitle(button, button.Text or button.text)
+  end)
+end
+
+-- Ace disables the selected tab and reapplies a small font on both
+-- selection and resize. Keep its native layout and disabled colors.
+local function styleTabs(group)
+  if group.type ~= "TabGroup" then return end
+  local saved, release = {}, group.OnRelease
+  local function update(tab)
+    tab:SetDisabledFontObject(tab.disabled and _G.GameFontDisable or _G.GameFontHighlight)
+  end
+  for _, tab in ipairs(group.tabs) do
+    local state = {normal=tab:GetNormalFontObject(), hover=tab:GetHighlightFontObject(),
+      off=tab:GetDisabledFontObject(), select=tab.SetSelected, disable=tab.SetDisabled}
+    saved[tab] = state
+    tab:SetNormalFontObject(_G.GameFontNormal)
+    tab:SetHighlightFontObject(_G.GameFontHighlight)
+    function tab:SetSelected(value)
+      state.select(self, value)
+      update(self)
+    end
+    function tab:SetDisabled(value)
+      state.disable(self, value)
+      update(self)
+    end
+    update(tab)
+  end
+  quietNavigation(group, "OnTabEnter")
+  function group:OnRelease()
+    self.OnRelease = release
+    for tab, state in pairs(saved) do
+      tab.SetSelected, tab.SetDisabled = state.select, state.disable
+      tab:SetNormalFontObject(state.normal)
+      tab:SetHighlightFontObject(state.hover)
+      tab:SetDisabledFontObject(state.off)
+    end
+    release(self)
+  end
+  -- SetTabs ran before Ace added the group. Remeasure and wrap at this width.
+  group:BuildTabs()
+end
+
 -- AceConfig constructs TreeGroup directly, without a dialogControl option.
 -- Only adapt instances in this host. Ace fires OnRelease before pooling.
 local function styleNavigation(tree)
@@ -424,17 +473,18 @@ local function styleNavigation(tree)
   end
   -- AceConfig adds a separate tooltip even when TreeGroup disables its own.
   -- Keep help and clipped names. AceGUI clears this callback on release.
-  local enter = tree.events.OnButtonEnter
-  if enter then
-    tree:SetCallback("OnButtonEnter", function(self, event, value, button)
-      enter(self, event, value, button)
-      Core:HideRepeatedOptionTitle(button, button.text)
-    end)
+  quietNavigation(tree, "OnButtonEnter")
+  -- The initial page already exists. Later selections replace it under this tree.
+  local add, prior = tree.AddChild, rawget(tree, "AddChild")
+  function tree:AddChild(page, ...)
+    add(self, page, ...)
+    styleTabs(page)
   end
+  for _, page in ipairs(tree.children or {}) do styleTabs(page) end
   -- AceConfigDialog owns the OnRelease event for option cleanup. AceGUI
   -- then calls this instance's release method before returning it to the pool.
   function tree:OnRelease()
-    self.RefreshTree, self.OnRelease = refresh, release
+    self.RefreshTree, self.OnRelease, self.AddChild = refresh, release, prior
     for button, saved in pairs(original) do
       if saved.normal then button:SetNormalFontObject(saved.normal) end
       if saved.hover then button:SetHighlightFontObject(saved.hover) end

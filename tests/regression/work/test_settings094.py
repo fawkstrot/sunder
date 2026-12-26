@@ -40,10 +40,16 @@ gui.WidgetRegistry["Dropdown-Item-Toggle"]=function()
   function label:IsTruncated() return false end
   return {frame=row,text=label}
 end
-GameTooltip={}
-function GameTooltip:SetOwner(owner) self.owner=owner end
+function gui.WidgetRegistry.LSM30_Font()
+  return {frame={dropButton=makeFrame()}}
+end
+UIParent=makeFrame()
+function UIParent:GetHeight() return 720 end
+function UIParent:GetEffectiveScale() return 1 end
+GameTooltip=makeFrame()
+function GameTooltip:SetOwner(owner,anchor) self.owner,self.anchor=owner,anchor end
 function GameTooltip:IsOwned(owner) return self.owner==owner end
-function GameTooltip:SetText(name) self.name=name end
+function GameTooltip:SetText(name,r,g,b,a,wrap) self.name,self.wrap=name,wrap end
 function GameTooltip:Show() self.visible=true end
 function GameTooltip:Hide() self.visible=false end
 core.Components=core.Components or {}
@@ -57,9 +63,20 @@ lua.execute((root / component).read_text(encoding="utf-8"), "Sunder", lua.global
 lua.execute("""
 local item=core.Libs.AceGUI.WidgetRegistry[core.OptionChoice]()
 local row=item.frame
+local menu=makeFrame()
+function menu:GetCenter() return 415,610 end
+function menu:GetEffectiveScale() return 1 end
+item.pullout={frame=menu}
 item.text:SetText(string.rep("W",21).."|A")
 row:fire("OnEnter")
 assert(row.highlight and GameTooltip.visible and GameTooltip:IsOwned(row),"Missing full choice on hover")
+local function outside(frame,edge,relative)
+  local p=GameTooltip.point
+  assert(GameTooltip.anchor=="ANCHOR_NONE" and p and p[2]==frame and p[1]==edge and p[3]==relative,
+    "A clamped wide tooltip can land behind the menu")
+  assert(GameTooltip.wrap,"Long labels should wrap at the native tooltip width")
+end
+outside(menu,"TOP","BOTTOM")
 assert(GameTooltip.name==string.rep("W",21).."||A")
 row:fire("OnLeave")
 assert(not row.highlight and not GameTooltip.visible)
@@ -73,6 +90,25 @@ assert(not GameTooltip.visible)
 item.text:SetText("Default")
 row:fire("OnEnter")
 assert(row.highlight and not GameTooltip.visible,"Reused row showed a stale name")
+
+local font=core.Libs.AceGUI.WidgetRegistry[core.OptionFont]()
+local choice=makeFrame()
+choice.obj=font
+choice.text=choice:CreateFontString()
+function choice:GetWidth() return 270 end
+function choice.text:IsTruncated() return true end
+local long=string.rep("W",30).." font"
+choice.text:SetText(long)
+font.dropdown={contentRepo={choice},GetCenter=function() return 415,400 end,
+  GetEffectiveScale=function()return .8 end}
+font.frame.dropButton:fire("OnClick")
+choice:fire("OnEnter")
+assert(GameTooltip:IsOwned(choice) and GameTooltip.name==long)
+outside(font.dropdown,"BOTTOM","TOP")
+GameTooltip:SetOwner(row)
+choice:fire("OnHide")
+assert(GameTooltip.visible and GameTooltip:IsOwned(row))
+assert(not choice:GetScript("OnEnter") and not choice:GetScript("OnLeave") and not choice:GetScript("OnHide"))
 """)
 
 lua = settings_runtime()
