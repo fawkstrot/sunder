@@ -35,7 +35,7 @@ Select **Preview nameplate bars** or use `/sunder stuns preview` with a nameplat
 
 On **Display**, choose **Growth direction** and **Bar style** above the sliders for the target and focus stacks. Each slider has its own row. Scroll down for colors, icons and labels.
 
-When a narrow bar has two lines, Sunder fits the public unit caption and reserves the timer before sizing the spell and optional caster text. Increasing the text size can make the caption or spell reach its width limit sooner. Widen the bar to give long names more room.
+When a narrow bar has two lines, Sunder fits the public unit caption and reserves the timer before sizing the spell and optional caster text. Increasing the text size can make the caption or spell reach its width limit sooner. On the narrowest enemy nameplates, the icon and timer use less padding so you can read more of the spell. Widen the bar to give long names more room.
 
 The default **Framed cast bar** style has a beveled edge, textured amber and blue fills, and a separate readout on the right. When both labels are enabled, a narrow single line keeps **Target** or **Focus** and drops the source label to make room for the spell and timer. Set **Bar height** to at least 30 for a second line on framed bars or 23 on compact bars. A small spark tracks the lower rim of the framed bar beneath the labels. Turn off **Display → Highlight the draining edge** to hide it. The **Compact** style uses flat bars without a spark.
 

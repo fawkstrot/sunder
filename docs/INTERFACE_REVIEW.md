@@ -27,6 +27,10 @@ In **Chat practice → Groups**, pause while viewing history. Place another wind
 
 Compare the unknown-channel board with 32 padding at minimum size and in a 680 × 430 room. The default text previously lost its top and bottom below the filters. With 20-unit messages the third line was cut off. Check the short message, long message on growth, selected time and category, pasted item, empty query result and first matching offer. Verify the Trade settings description against both the offer and arrow actions.
 
+## Short screens and plates · 2026-12-26
+
+Check Fishing’s ready, last 30 seconds and out-of-stock states alongside General. At 720 height the lower panel edge previously fell 11 units inside the header. At 768 it already had the intended six units of space. Compare the 9%, 35% and 95% bars against dark ground and confirm the outline stays inside its own rim. Check the default and 100 × 16 Stun Meters previews, both styles, tenths, integers and a two-digit minute sample. Long spell names can still clip. Verify with live native auras and the selected font separately.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

@@ -40,7 +40,7 @@ New profiles start with **Party and raid bars** enabled. Existing disabled profi
 | Blizzard bars for everyone | Ask WoW to draw native bars for all friendly players. No subgroup filter or Sunder sizing. |
 | Names only / Hidden | Compare the native names-only view or hide friendly player plates. |
 
-Enable **Set friendly nameplates** and choose **Party and raid bars** or **My subgroup bars** for either the default or dungeon and raid display to see **Sunder group bars**. The separate **Bar width** (50–220) and **Bar height** (4–20) sliders size only Sunder's friendly health bars. They start at 110 × 8 UI units. **Health-bar color** uses class colors, friendly green or the native class-color preference. Missing class data falls back to green.
+Enable **Set friendly nameplates** and choose **Party and raid bars** or **My subgroup bars** for either the default or dungeon and raid display to see **Sunder group bars**. The separate **Bar width** (50–220) and **Bar height** (4–20) sliders size only Sunder's friendly health bars. They start at 110 × 8 UI units. A dark gray track shows how much health is missing, even against dark terrain. **Health-bar color** uses class colors, friendly green or the native class-color preference. Missing class data falls back to green.
 
 **Friendly and enemy size** requests a global Blizzard preset. Leave it on **Keep game setting** to avoid changing enemy plates. Native names-only mode also affects native cast bars and auras.
 

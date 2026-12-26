@@ -14,6 +14,10 @@ Run `test --focus party_chat chat_spacing097`. Exercise 225 entries across three
 
 Use `test --focus trade_view trade_room settings094`. With 32 padding, check unknown status at 280 × 160 and again with title 18, message 20 and member 32 at 344 × 172. Leave four units of clearance in the text box. At 288 × 160 check waiting, away, selling in five minutes and a search. On widening confirm General guidance, then type a query and clear it. Confirm the first matching offer and all posts remain reachable.
 
+## Fishing and health bars
+
+Run `test --focus fishing nameplates stun_meters stun_meters_view stun_meters_nameplates`. Confirm the lure panel’s lower edge is at least six units above the shipping default General height at 530, 640, 720 and 768. Preserve the 1080 offset. Verify canceled clocks stay stopped. Check friendly bar recycling, low health and group eligibility. On enemy plates, step from width 100 to 160 at every height from 16 through 26 in both styles. The space for the spell must never decrease when widened. Verify native binding identity and a return to standard size.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

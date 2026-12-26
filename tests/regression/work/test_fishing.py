@@ -6,9 +6,10 @@ from work.settings_fixture import settings_runtime
 settings = settings_runtime()
 lua=LuaRuntime(unpack_returned_tuples=True)
 lua.globals().fishingDefaults = lua.table_from(dict(settings.globals().core.defaults.profile.fishing))
+lua.globals().defaultChatHeight = settings.globals().core.defaults.profile.frameHeight
 lua.execute('''
 F={}; config={key="SPACE",autoPole=false}; callbacks={}; permanent={SPACE="JUMP",F8="ACTIONBUTTON1"}
-Core={defaults={profile={fishing=fishingDefaults}},db={char={},profile={fishing=config},RegisterCallback=function(_,event,fn) callbacks[event]=fn end}}
+Core={defaults={profile={fishing=fishingDefaults,frameHeight=defaultChatHeight}},db={char={},profile={fishing=config},RegisterCallback=function(_,event,fn) callbacks[event]=fn end}}
 function Core:GetModule(name)
  if name=="Fishing" then return F end
  if name=="Fonts" then return {ApplyLabel=function(_,label,size) label.size=size end} end
@@ -207,6 +208,13 @@ for _,lockdown in ipairs({false,true}) do
  local clock=F.lureClock
  clock.tick()
  assert(panel.y<0 and -panel.y+panel.height/2<=130,"Lure overlaps compact General header")
+ for _,short in ipairs({720,640,530,768}) do
+   height=short
+   clock.tick()
+   assert(height/2+panel.y-panel.height/2>=Core.defaults.profile.frameHeight+6,
+     "Lure warning touches General at "..height)
+ end
+ assert(panel.y==-115,"The existing 768 placement already clears General")
  Core.db.profile.fishing=nil
  combat=lockdown
  F:OnEvent("PLAYER_LOGOUT")

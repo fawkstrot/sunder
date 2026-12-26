@@ -12,6 +12,7 @@ local SOURCE_TEXT = {player = "You", other = "Other", unknown = "Unknown caster"
 local DEFAULT_X, DEFAULT_Y = 260, 130
 local COLUMN_GAP = 8
 local TENTHS_LIMIT = 5
+local MIN_STACK_WIDTH, TIMER_SPAN = 160, 3.05
 local FRAMED_DETAIL_HEIGHT, COMPACT_DETAIL_HEIGHT = 30, 23
 local SOLID = "Interface\\Buttons\\WHITE8X8"
 local CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
@@ -187,18 +188,40 @@ local function layoutRow(row, settings, width, height, color, detail, showIcon, 
   local showDetail = (detail ~= nil or showCaster) and hasDetailRoom
   local compactDetail = detail ~= nil and not hasDetailRoom
   local left = showIcon and iconSize + (framed and 11 or 7) or 7
-  local clockScale = framed and 3.05 or 2.9
+  local clockScale = framed and TIMER_SPAN or 2.9
   -- At size 10 reserve 56 for a short spell, a 4-unit gap and 36 for the unit.
   local shortSpell = 56
   if compactDetail and settings.showTimer ~= false then
     clockSize = math.min(clockSize, math.max(10, math.floor((width - left - 11 - shortSpell - 40) / clockScale)))
   end
   -- Reserve a typical two-word spell without inspecting any bound aura text.
+  local narrowPlate = width < MIN_STACK_WIDTH and not detail and not showCaster
+  local clockFit
   if hasDetailRoom and settings.showTimer ~= false then
-    clockSize = math.min(clockSize, math.max(10, math.floor((width - left - 11) / (clockScale + 6.3))))
+    clockFit = (width - left - 11) / (clockScale + 6.3)
+    clockSize = math.min(clockSize, math.max(10, math.floor(clockFit)))
   end
   local clockWidth = settings.showTimer == false and 0 or math.ceil(clockSize * clockScale) + 4
+  if narrowPlate and clockFit then
+    -- Grow the timer's padding continuously between whole font sizes.
+    -- Otherwise a one-unit resize can take three units back from the spell.
+    local span = math.max(math.ceil(clockSize * TIMER_SPAN), math.floor(clockFit * TIMER_SPAN))
+    clockWidth = math.min(clockWidth, span)
+  end
   local right = 7 + clockWidth
+  local clockInset = 6
+  -- Tight plates give up padding gradually. Leave the native timer at
+  -- least 31 units at size 10 without querying a bound spell or duration.
+  local shortage = shortSpell - (width - left - right)
+  if narrowPlate and clockWidth > 0 and shortage > 0 then
+    if showIcon then left = left - math.min(shortage, framed and 4 or 3) end
+    local minimumClock = math.ceil(10 * TIMER_SPAN)
+    local budget = math.max(minimumClock + 5, width - left - shortSpell)
+    clockInset = math.max(4, math.min(clockInset, budget - clockWidth - 1))
+    clockWidth = math.min(clockWidth, budget - clockInset - 1)
+    clockSize = math.min(clockSize, math.floor(clockWidth / TIMER_SPAN))
+    right = clockInset + clockWidth + 1
+  end
   local secondarySize = math.min(12, math.max(10, fontSize - 1))
   local available = width - left - right
   local compactWidth = 0
@@ -272,7 +295,7 @@ local function layoutRow(row, settings, width, height, color, detail, showIcon, 
   end
 
   row.clock:ClearAllPoints()
-  row.clock:SetPoint("RIGHT", row.overlay, "RIGHT", -6, 0)
+  row.clock:SetPoint("RIGHT", row.overlay, "RIGHT", -clockInset, 0)
   row.clock:SetSize(math.max(1, clockWidth), clockSize + 3)
   row.clock:SetTextColor(.99, .96, .89)
   row.clock:SetShown(settings.showTimer ~= false)
@@ -697,7 +720,7 @@ function View:Render(rows, settings, mode, nativeSpecs)
   end
   local plateExtent = platePreview and plateWidth + COLUMN_GAP or 0
   local maximumWidth = math.min(520, (UIParent:GetWidth() - plateExtent - (columns - 1) * COLUMN_GAP) / columns)
-  local width = number(settings.width, 270, math.min(160, maximumWidth), maximumWidth)
+  local width = number(settings.width, 270, math.min(MIN_STACK_WIDTH, maximumWidth), maximumWidth)
   local barHeight = number(settings.barHeight, 24, 18, 38)
   local spacing = number(settings.spacing, 3, 1, 8)
   local origin = self.up and "BOTTOMLEFT" or "TOPLEFT"

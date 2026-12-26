@@ -177,10 +177,14 @@ local function acquire()
   bar:Hide()
   bar:EnableMouse(false)
   bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-  local back=bar:CreateTexture(nil,"BACKGROUND")
+  local back=bar:CreateTexture(nil,"BACKGROUND",nil,-1)
   back:SetPoint("TOPLEFT",-1,1)
   back:SetPoint("BOTTOMRIGHT",1,-1)
   back:SetColorTexture(.025,.025,.025,.88)
+  -- Keep the remaining span visible against dark terrain inside the thin rim.
+  local track=bar:CreateTexture(nil,"BACKGROUND")
+  track:SetAllPoints()
+  track:SetColorTexture(.20,.21,.23,.95)
   return bar
 end
 local function anotherBar(unit)

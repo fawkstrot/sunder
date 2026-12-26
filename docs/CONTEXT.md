@@ -12,6 +12,8 @@ WindowManager now paints press and hover feedback for native and room tabs. Nati
 
 [Trade](TRADE.md) measures the empty message in its actual font and column. Compact translations distinguish waiting, channel absence, unknown status, time limits and filters. The wider guidance returns on resize. The settings now explain that clicking an offer opens a whisper while the arrow expands posts. No routing, polling, expiry or permission changes.
 
+[Fishing](FISHING.md) keeps six units above General’s default top on short screens, including the amber warning edge. [Nameplates](NAMEPLATES.md) adds a neutral track inside the existing rim of each pooled friendly bar. [Stun Meters](STUN_METERS.md) reduces spacing progressively on narrow enemy plates to preserve more of the spell. Native health and duration bindings, stacking, item locks, keys and visibility are unchanged.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

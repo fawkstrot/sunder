@@ -381,12 +381,38 @@ view:LayoutPlateColumn(lane, holder, plateSpec, plateSettings, 146, 19, 2, 1)
 assert(lane.unit == "nameplate4" and lane.container.enabled and lane.container.point[2] == holder)
 assert(lane.container.groups.player.options.maxFrameCount == 1 and not lane.groups.player.rows[1].detail:IsShown())
 local pooledRow = lane.groups.player.rows[1]
+local standardLeft, standardClock = pooledRow.name.points.LEFT[4], pooledRow.clock.width
+for _, style in ipairs({"framed", "compact"}) do
+  plateSettings.barStyle, plateSettings.fontSize = style, 12
+  view:LayoutPlateColumn(lane, holder, plateSpec, plateSettings, 100, 16, 2, 1)
+  local left, right = pooledRow.name.points.LEFT[4], 100 + pooledRow.name.points.RIGHT[4]
+  local clock = pooledRow.clock
+  assert(left >= pooledRow.icon.point[4] + pooledRow.icon.width + 2)
+  assert(right - left >= 48 and pooledRow.name.size >= 10, "reserve a readable spell prefix at minimum plate width")
+  assert(clock.size >= 10 and clock.width >= clock.size * 3.05 and right < 100 + clock.point[4] - clock.width)
+  assert(pooledRow.frame.clock == clock and pooledRow.frame.clockOptions.binding == binding)
+  for height=16,26 do
+    local last = 0
+    for width=100,160 do
+      view:LayoutPlateColumn(lane, holder, plateSpec, plateSettings, width, height, 2, 1)
+      local available = width + pooledRow.name.points.RIGHT[4] - pooledRow.name.points.LEFT[4]
+      assert(available >= last, "widening a plate reduced spell space at "..width.." x "..height)
+      assert(clock.size >= 10 and clock.width >= clock.size * 3.05)
+      if style == "compact" and height == 23 and width == 138 then
+        assert(available >= 72 and pooledRow.name.size == 10, "keep the legible prefix beside the minute clock")
+      end
+      last = available
+    end
+  end
+end
+plateSettings.barStyle, plateSettings.fontSize = nil, nil
 view:HideNativeColumn(lane)
 assert(not lane.container.enabled and not lane.container:IsShown())
 plateSpec.unit, plateSpec.serial = "nameplate9", 2
 view:LayoutPlateColumn(lane, holder, plateSpec, plateSettings, 146, 19, 2, 1)
 assert(lane.unit == "nameplate9" and lane.container.unit == "nameplate9" and lane.container:IsVisible())
 assert(pooledRow == lane.groups.player.rows[1] and not view.root:IsShown())
+assert(pooledRow.name.points.LEFT[4] == standardLeft and pooledRow.clock.width == standardClock)
 view:HideNativeColumn(lane)
 """)
 print("Stun Meters view passed: framed source colors, leading-edge anchor, native tenths, pooled rows, filtering, and passive movement.")

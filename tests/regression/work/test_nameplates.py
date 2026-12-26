@@ -392,7 +392,12 @@ function CreateFrame(kind,_,parent)
   function f:SetValue(value) self.value=value end
   function f:Hide() self.shown=false end
   function f:Show() self.shown=true end
-  function f:CreateTexture() return {SetAllPoints=noop,SetColorTexture=noop,SetPoint=noop} end
+  function f:CreateTexture(_,layer)
+    local texture={layer=layer,SetPoint=noop}
+    function texture:SetColorTexture(r,g,b,a) self.r,self.g,self.b,self.a=r,g,b,a end
+    function texture:SetAllPoints() f.track=self end
+    return texture
+  end
   f.SetStatusBarTexture=noop; f.EnableMouse=noop; f.SetPoint=noop; f.ClearAllPoints=noop
   return f
 end
@@ -417,6 +422,9 @@ assert(cvars[v]=="1" and cvars[n]=="1","group bars require native names only")
 local count,bar=visible(ally)
 assert(count==1 and bar, "only the public party player should have a bar")
 assert(bar.w==126 and bar.h==9 and bar.r==.2 and bar.g==.5 and bar.b==.9)
+local track=bar.track
+assert(track and track.layer=="BACKGROUND" and track.r*track.a>=.16 and track.g*track.a>=.16,
+  "Missing visible full-width health track on dark ground")
 local friendly=feature.buildOptions().args.friendly.args
 assert(friendly.report.name():find("attached: 1",1,true))
 EllesmereNameplates_NS={friendlyPlates={[ally.unit]={}}}
@@ -428,6 +436,7 @@ assert(bar.low==0 and bar.high==500 and bar.value==300)
 ally.hp=210; fire("UNIT_HEALTH",ally.unit)
 ally.max=600; fire("UNIT_MAXHEALTH",ally.unit)
 assert(bar.value==210 and bar.high==600)
+assert(bar.track==track,"Health updates replaced the track")
 config.barColor="native"; config.barWidth=90; config.barHeight=6; N:Refresh()
 count,bar=visible(ally)
 assert(bar.g>bar.r and bar.g>bar.b and bar.w==90 and bar.h==6)

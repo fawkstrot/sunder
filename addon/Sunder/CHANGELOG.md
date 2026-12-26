@@ -6,6 +6,8 @@
 - **Previous groups** keeps page arrows beside Back to live chat and shows your page on long conversations. An empty archive shows one clear message.
 - Other windows no longer show through the toolbar in Chat practice.
 - Small Trade windows show a shorter message when the full explanation would clip. Settings now explain how to whisper or expand a seller’s posts.
+- The lure countdown and application prompt clear the default General header on short screens.
+- Friendly health bars show their full length against dark terrain. Narrow enemy stun bars leave more room for the spell beside the timer.
 
 # 0.10.0-alpha.10 (2026-12-26)
 
