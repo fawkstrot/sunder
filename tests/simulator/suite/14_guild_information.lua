@@ -8,6 +8,8 @@ local function withGuild(check, restore, open)
     local realm, regional, joined, board = GetRealmName, RegionalUniqueNamesEnabled, IsInGuild, trade.tradeBoard
     local size = core:GetModule("Config").options.args.chat.args.appearance.args.typography.args.messageFontSize
     local oldSize, oldUnread, oldGuild = size.get(), g.unread, g.currentGuild
+    local dock = core:GetModule("UIManager").dock
+    local dockShown = dock:IsShown()
     local saved = core.db.char.guildChat
     local previous = saved and CopyTable(saved)
     local previousGuild, awaiting = g.lastKnownGuild, g.awaitingGuildRoster
@@ -50,6 +52,9 @@ local function withGuild(check, restore, open)
         if C_GuildInfo then C_GuildInfo.GuildRoster = function() end end
         core.db.char.guildRoomHistory, core.db.char.guildVisit = nil, nil
         g.guildVisit, g.guildReminders = nil, nil
+        -- Inspect the tabs with their parent visible even if the startup hold
+        -- timer expired while earlier simulator cases were running.
+        dock:QuickShow()
         size.set(nil, 16)
         if open then
             open()
@@ -103,6 +108,8 @@ local function withGuild(check, restore, open)
     g.unread, g.currentGuild = oldUnread, oldGuild
     g.lastKnownGuild, g.awaitingGuildRoster = previousGuild, awaiting
     size.set(nil, oldSize)
+    if not dockShown then dock:QuickHide()
+    elseif not dock.state.mouseOver then dock:UpdateAutomaticVisibility() end
     assert(ok, failure)
 end
 

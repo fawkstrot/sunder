@@ -454,3 +454,109 @@ def run():
       assert(mine.font==font and mine.justify=="LEFT" and plain.justify=="CENTER")
     end
     """)
+
+    lua.execute("""
+    local list=core.Libs.AceGUI.WidgetRegistry.SunderMultiline()
+    -- Simulate AceConfig's two rejection hosts and synchronous success refresh.
+    local translated="Das Profil konnte nicht gelesen werden."
+    core:RegisterInterfaceTranslations(core.Locale,{["Invalid Sunder profile string."]=translated})
+    local transfer=options.args.profile.args.transfer.args
+    local paste=transfer.importText
+    local host={type="Frame",statustext=CreateFrame("Frame"):CreateFontString()}
+    function host:SetStatusText(text) self.statustext:SetText(text) end
+    local status=host.statustext
+    local reason,calls,modal=nil,0,nil
+    list.frame,list.button,list.events=CreateFrame("Frame"),CreateFrame("Button"),{}
+    list.button:SetWidth(56)
+    function list.button:Enable() self.enabled=true end
+    function list:GetUserData(key) assert(key=="rootframe"); return self.host end
+    function list:SetCallback(event,fn) self.events[event]=fn end
+    function list:OnRelease() self.released=true end
+    local function release()
+      list.events.OnRelease(list,"OnRelease")
+      list:OnRelease()
+      list.events={}
+      list.button.enabled=false
+      assert(list.cleaned and list.released and not list.OnWidthSet)
+    end
+    local function accept(widget,event,text)
+      calls=calls+1
+      reason=paste.validate({},text)
+      if type(reason)=="string" then
+        if widget.host.SetStatusText then widget.host:SetStatusText(widget.host.override or reason)
+        else modal=reason end
+        return true
+      end
+      paste.set({},text)
+      release()
+    end
+    local function bind(root)
+      list.host,list.released,list.cleaned=root,false,false
+      list:SetCallback("OnRelease",function() list.cleaned=true end)
+      list:SetCallback("OnEnterPressed",accept)
+      list:SetCustomData(paste.arg)
+    end
+    local function submit(text) return list.events.OnEnterPressed(list,"OnEnterPressed",text) end
+    local function edit(text) list.events.OnTextChanged(list,"OnTextChanged",text) end
+    local function resize(width)
+      list.frame:SetWidth(width)
+      if list.OnWidthSet then list:OnWidthSet(width) end
+    end
+    local region=getmetatable(list.frame).__index
+    function region:IsShown() return self.shown end
+    function region:IsTruncated() return self.clipped or false end
+    bind(host)
+    resize(600)
+    assert(submit("bad") and calls==1 and paste.get()=="bad")
+    local hint=list.frame.label
+    assert(hint and hint.shown and hint.text==reason and reason==translated and hint.anchors.LEFT[2]==list.button,
+      "Rejected paste needs its translated warning beside Accept")
+    assert(not status.text,"AceConfig already displayed the same warning in the footer")
+    edit("bad")
+    assert(hint.shown and hint.text==reason,"A queued edit for the same rejected value cleared the hint")
+    resize(120)
+    assert(not hint.shown and status.text==reason)
+    resize(600)
+    assert(hint.shown and not status.text)
+    release()
+    assert(not hint.shown and not status.text)
+    bind(host)
+    assert(list.button.enabled and paste.get()=="bad","Preserve the pending draft on reacquire")
+    assert(hint.shown and hint.text==reason,"A layout refresh lost the rejection for a pending draft")
+    hint.clipped=true
+    assert(submit("bad") and not hint.shown and status.text==reason)
+    edit("edited")
+    assert(not status.text and paste.get()=="edited" and calls==2)
+    assert(submit("edited") and status.text==reason)
+    host:SetStatusText("Other")
+    edit("retry")
+    assert(status.text=="Other" and not hint.shown)
+    hint.clipped=false
+    host.override="Other"
+    assert(submit("retry") and status.text=="Other" and not hint.shown)
+    host.override=nil
+    assert(submit("retry") and hint.shown and list.frame.label==hint)
+    local valid=assert(modules.ProfileTransfer:Export({bodyPadding=14}))
+    edit(valid)
+    assert(not hint.shown and paste.get()==valid and calls==5 and transfer.replaceProfile.disabled())
+    assert(not submit(valid) and list.released and not status.text and not transfer.replaceProfile.disabled())
+    bind({})
+    assert(submit("bad") and modal==reason and not hint.shown and calls==7)
+    release()
+    bind(host)
+    resize(120)
+    assert(submit("bad") and status.text==reason)
+    host:SetStatusText()
+    resize(600)
+    assert(not hint.shown and not status.text,"Never revive a retired footer warning")
+    resize(120)
+    assert(submit("bad") and status.text==reason)
+    release()
+    assert(not status.text and not hint.shown)
+    host.type="Window"
+    bind(host)
+    resize(600)
+    assert(submit("bad") and status.text==reason and not hint.shown)
+    release()
+    assert(status.text==reason,"Leave another host's footer alone")
+    """)

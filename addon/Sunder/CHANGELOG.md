@@ -1,7 +1,7 @@
 # Unreleased
 
 - General, Combat Log and room tabs now share even spacing. They tighten together to keep more whole tabs visible before you need **More**.
-- Long names in detached chat windows shorten before the header buttons and return to full length when you widen the window.
+- Long names in detached chat windows shorten before the header buttons and return to full length when you widen the window. An unread Whisper keeps its cue on the visible name.
 - Chat tabs respond as you press them, even with hover shading off. A smaller, softer glow keeps unread numbers distinct from the title.
 - **Previous groups** keeps page arrows beside Back to live chat and shows your page on long conversations. An empty archive shows one clear message.
 - Other windows no longer show through the toolbar in Chat practice.
@@ -21,6 +21,8 @@
 - Search stays with the chat you pressed it on. A growing unread count keeps its place after a resize.
 - Kept roster filters, search, messages and the reply field usable together in small Guild and group windows with large text. Narrow room titles shorten when needed. Bottom drafts leave room for the resize handle.
 - Linked windows follow room changes when tabs join or separate. Chat practice leaves space for the detached sample in more layouts. Short whisper prompts show more of a surname when space allows.
+- Stopped underlying text from showing through standalone settings. Invalid character names and profile imports now explain the problem beside the field when space allows. Corrected the translated Enter hint on Whitelist.
+- Fixed a one-resize delay when a window follows a background tab whose active neighbor also follows another window.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

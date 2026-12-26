@@ -88,6 +88,7 @@ end
 local function invite(name,native) event(nil,"PARTY_INVITE_REQUEST",name,false,false,false,native) end
 assert(a.grants.hidden() and a.acceptInvite.hidden() and a.resetInstancesHelp.hidden() and a.remove.hidden())
 assert(a.acceptInvite.disabled() and a.add.validate(nil,"Ada Vale")==true)
+assert(a.add.validate(nil,"Bad#123")=="Enter a character name or Name-Realm.")
 a.add.set(nil,"Ada Vale")
 invite("Ada Vale"); assert(invites==0)
 a.acceptInvite.set(nil,true)
@@ -739,7 +740,20 @@ core.db.char={whisperPersonDetails={cached={name="Ada Reed"}}}
 local gui={WidgetRegistry={}}
 function gui:GetWidgetVersion() end
 function gui:RegisterWidgetType(key,make) self.WidgetRegistry[key]=make end
-function gui:RegisterAsWidget(widget) return widget end
+function gui:ClearFocus() self.focus:ClearFocus() end
+function gui:RegisterAsWidget(widget)
+  function widget:SetHeight(value) self.frame:SetHeight(value) end
+  function widget:SetWidth(value)
+    self.frame:SetWidth(value)
+    if self.OnWidthSet then self:OnWidthSet(value) end
+  end
+  widget.events={}
+  function widget:SetCallback(event,callback) if type(callback)=="function" then self.events[event]=callback end end
+  function widget:Fire(event,...)
+    if self.events[event] then return self.events[event](self,event,...) end
+  end
+  return widget
+end
 function gui:GetNextWidgetNum() return 1 end
 function LibStub() return gui end
 core.Libs={AceGUI=gui}
@@ -760,7 +774,10 @@ function methods:SetText(value,user)
 end
 function methods:GetText() return self.value end
 function methods:ClearFocus() self.scripts.OnEditFocusLost(self) end
-function methods:GetStringHeight() return 14 end
+function methods:IsVisible() return self.shown==true end
+function methods:SetHeight(value) self.h=value end
+function methods:SetPoint(point,relative,anchor,x,y) if point=="TOPLEFT" then self.top=y end end
+function methods:GetStringHeight() return rawget(self,"naturalHeight") or 14 end
 function methods:SetFontObject(font) self.fontObject=font end
 GameFontNormal={}
 function methods:GetWidth() return 860 end
@@ -795,12 +812,12 @@ assert(not registry.SunderInput().editbox.scripts.OnHide)
 assert(not registry.EditBox().editbox.scripts.OnHide)
 local input,accept=widget.editbox,widget.button
 local changes,submitted=0,nil
-function widget:Fire(event,value)
-  if event=="OnEnterPressed" then
-    changes=changes+1
-    submitted=value
-  end
-end
+widget:SetLabel(group.args.add.name)
+core.Libs.AceGUI.focus=widget
+widget:SetCallback("OnEnterPressed",function(_,_,value)
+  changes=changes+1
+  submitted=value
+end)
 local function commit(expected)
   assert(submitted==expected and group.args.add.validate(nil,submitted)==true)
   group.args.add.set(nil,submitted)
@@ -818,6 +835,50 @@ commit("Ada Vale")
 assert(not group.args.person.hidden() and group.args.grants.name():find("Ada Vale",1,true))
 assert(input:GetText()=="" and changes==1 and group.args.person.get()=="ada vale")
 assert(group.args.add.validate(nil,"Bad#123"):find("Enter a character") and group.args.person.get()=="ada vale")
+local warning=group.args.add.validate(nil,"Bad#123")
+input:SetText("Bad#123",true)
+accept.scripts.OnClick(accept)
+local caption=group.args.add.name
+local function rejected()
+  local text=widget.label:GetText()
+  assert(text:find(caption,1,true) and text:find(warning,1,true), "Keep both the caption and local error")
+  assert(changes==1 and input:GetText()=="Bad#123" and accept.shown and group.args.person.get()=="ada vale")
+  assert(not group.args.acceptInvite.get() and not group.args.acceptSuggestions.get() and not group.args.resetInstances.get())
+  return text
+end
+local first=rejected()
+input.scripts.OnTextChanged(input,true)
+assert(rejected()==first,"Deferred input notification retired the warning")
+assert(warning=="Enter a character’s full name.")
+input.scripts.OnEnterPressed(input)
+assert(rejected()==first, "Repeated rejection duplicated the warning")
+widget.label.naturalHeight=32
+widget:SetWidth(300)
+assert(widget.label.h>=32 and widget.frame.h>=58 and input.top<=-32, "Wrapped warning collided with the field")
+widget.label.naturalHeight=14
+widget:SetWidth(650)
+assert(widget.label.h==18 and widget.frame.h==44 and input.top==-18 and rejected()==first)
+widget.label.naturalHeight="secret"
+widget:SetWidth(300)
+assert(widget.label.h>=32 and input.top<=-32)
+input.scripts.OnEscapePressed(input)
+assert(widget.frame.h==44 and input.top==-18)
+assert(widget.label:GetText()==caption and input:GetText()=="Bad#123" and changes==1)
+local layouts=0
+widget.frame:Show()
+widget.parent={DoLayout=function() layouts=layouts+1; widget:SetWidth(300) end}
+widget.label.naturalHeight=32
+input.scripts.OnEnterPressed(input)
+rejected()
+assert(layouts==1 and widget.frame.h>=58)
+input:SetText("Bad#",true)
+assert(layouts==2 and widget.frame.h==44)
+widget.label.naturalHeight=14
+assert(widget.label:GetText()==caption)
+input.scripts.OnEnterPressed(input)
+assert(changes==1 and widget.label:GetText():find(warning,1,true) and accept.shown)
+input.scripts.OnHide(input)
+assert(widget.label:GetText()==caption)
 input:SetText("Zed Wind",true); input.scripts.OnEnterPressed(input)
 commit("Zed Wind")
 assert(changes==2 and group.args.person.get()=="zed wind")
@@ -885,4 +946,22 @@ C_AutoComplete=nil; AUTOCOMPLETE_LIST=nil
 widget.editbox:SetText("Roan L",true)
 widget.editbox.scripts.OnTabPressed(widget.editbox)
 assert(widget.editbox:GetText()=="Roan Lake" and not submitted)
+-- AceGUI hides the owner and clears its events on release.
+input:SetText("Bad#123",true)
+input.scripts.OnEnterPressed(input)
+input.scripts.OnHide(input)
+widget:OnRelease()
+widget.events={}
+widget:SetCallback("OnEnterPressed",nil)
+widget:SetLabel("Reused caption")
+input:SetText("Roan Lake",true)
+accept.scripts.OnClick(accept)
+assert(not submitted and widget.label:GetText()=="Reused caption")
+widget:SetCallback("OnEnterPressed",function(_,_,value) submitted=value end)
+input:SetText("Bad#",true)
+accept.scripts.OnClick(accept)
+assert(not submitted and widget.label:GetText():find("Reused caption",1,true))
+input:SetText("Roan Oak",true)
+input.scripts.OnEnterPressed(input)
+assert(submitted=="Roan Oak" and widget.label:GetText()=="Reused caption")
 """)

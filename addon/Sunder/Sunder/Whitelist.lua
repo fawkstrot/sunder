@@ -147,6 +147,12 @@ local function toggle(id)
     set = function(_, enabled) change(id, enabled) end}
 end
 
+function Access.ValidateName(_, value)
+  if Access:Identity(value) then return true end
+  if Access:IsRegional() then return L("Enter a character’s full name.") end
+  return L("Enter a character name or Name-Realm.")
+end
+
 Core:RegisterFeature("whitelist", {
   name = "Whitelist", order = 65,
   buildOptions = function()
@@ -167,7 +173,7 @@ Core:RegisterFeature("whitelist", {
         name = "On Forever, include the surname and skip the realm. Press Tab to complete a name and Enter to confirm. New characters start with no permissions."},
       add = {type = "input", name = "Add or select a character", order = afterPermissions + 2, width = "full", dialogControl = Core.CharacterInput,
         get = function() return "" end, set = function(_, value) add(value) end,
-        validate = function(_, value) return Access:Identity(value) and true or "Enter a character name or Name-Realm." end},
+        validate = Access.ValidateName},
     }
     for _, id in ipairs(order) do
       args[id] = toggle(id)

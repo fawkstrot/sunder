@@ -225,6 +225,65 @@ function Core:BindCharacterInput(box)
   end)
 end
 
+-- Keep the stock EditBox caption and grow its 18-unit slot only when the
+-- translated error wraps. AceGUI calls OnWidthSet during full-width layout.
+local function bindValidation(widget)
+  local box, label = widget.editbox, widget.label
+  local caption, rejected, inset = nil, nil, 18
+  label:SetWordWrap(true)
+  function widget:OnWidthSet()
+    if not caption and inset == 18 then return end
+    local height = 18
+    if caption then
+      label:SetHeight(0)
+      local measured = label:GetStringHeight()
+      height = readable(measured) and type(measured) == "number" and math.max(18, math.ceil(measured)) or 36
+    end
+    label:SetHeight(height)
+    if inset == height then return end
+    inset = height
+    box:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 7, -height)
+    self.alignoffset = height + 12
+    self:SetHeight(height + 26)
+    return true
+  end
+  local function refresh()
+    if widget:OnWidthSet() and widget.parent and widget.frame:IsVisible() then widget.parent:DoLayout() end
+  end
+  local function restore()
+    if not caption then return end
+    label:SetText(caption)
+    caption, rejected = nil, nil
+    refresh()
+  end
+  box:HookScript("OnTextChanged", function(input)
+    -- An Insert can deliver its change event after the player submits.
+    if caption and input:GetText() ~= rejected then restore() end
+  end)
+  box:HookScript("OnEscapePressed", restore)
+  box:HookScript("OnHide", restore)
+
+  -- Enter and Okay share this callback. Cancel before AceConfig emits a
+  -- duplicate error in the footer. Keep its failure sound and the draft.
+  local setCallback = widget.SetCallback
+  function widget:SetCallback(event, callback)
+    if event ~= "OnEnterPressed" or type(callback) ~= "function" then return setCallback(self, event, callback) end
+    setCallback(self, event, function(owner, key, value)
+      local result = Core.Whitelist.ValidateName(nil, value)
+      if result == true then
+        restore()
+        return callback(owner, key, value)
+      end
+      rejected = value
+      caption = caption or label:GetText() or ""
+      label:SetText(caption.."   |cffff9977"..result.."|r")
+      refresh()
+      PlaySound(882)
+      return true
+    end)
+  end
+end
+
 -- Keep the autocomplete scripts in a separate AceGUI pool so a reused text
 -- field for an unrelated setting never starts suggesting recipients.
 local gui = Core.Libs.AceGUI
@@ -233,6 +292,7 @@ if gui and gui.WidgetRegistry and gui.WidgetRegistry.EditBox then
     local widget = gui.WidgetRegistry[Core.OptionInput or "EditBox"]()
     widget.type = control
     Core:BindCharacterInput(widget.editbox)
+    bindValidation(widget)
     return widget
-  end, 2)
+  end, 3)
 end

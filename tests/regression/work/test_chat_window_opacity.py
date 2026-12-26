@@ -59,6 +59,20 @@ lua.execute(
 )
 lua.execute("""
 local wm = Core.Components.WindowManager
+-- Reading a second Sunder dialog over the first must fully cover its text.
+local panel=CreateFrame()
+wm:PresentDialogBacking(panel,true)
+local fill=panel.sunderDialogBacking
+assert(fill.rgba[4]==1,"underlying dialog bleeds through settings")
+panel:Hide()
+assert(not fill:IsShown(),"other Ace users inherited Sunder's fill")
+ElvUI={{media={backdropcolor={r=.2,g=.3,b=.4}}}}
+wm:PresentDialogBacking(panel)
+ElvUI=nil
+assert(fill==panel.sunderDialogBacking and fill:IsShown())
+assert(fill.rgba[1]==.2 and fill.rgba[2]==.3 and fill.rgba[3]==.4 and fill.rgba[4]==1)
+panel:Hide()
+assert(fill:IsShown(),"private dialog lost its backing on reuse")
 function wm:GetChatRoom(native) return self.rooms and self.rooms[native] end
 local main = CreateFrame(nil,nil,UIParent); main.x=0
 local party = CreateFrame(nil,nil,UIParent); party.x=120

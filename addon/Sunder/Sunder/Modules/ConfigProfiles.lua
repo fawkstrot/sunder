@@ -21,9 +21,12 @@ local function disableImportActions(widget, includeReplace)
   end
 end
 
-local importDraft = {
+local importDraft
+importDraft = {
+  invalid = function () return L("Invalid Sunder profile string.") end,
   pending = function () return not importedProfile and importText ~= "" end,
   changed = function (widget, _, value)
+    if value ~= importText then importDraft.rejected = nil end
     importText = value
     if not importedProfile then return end
     importedProfile = nil
@@ -40,6 +43,7 @@ local nameDraft = {
 }
 
 local function retireImport()
+  importDraft.rejected = nil
   importedProfile = nil
   namePending = newProfileName ~= ""
 end
@@ -231,6 +235,7 @@ local function getProfileOptions()
         width = "full",
         get = function () return importText end,
         validate = function (_, value)
+          importDraft.rejected = nil
           if trim(value) == "" then
             return true
           end
@@ -238,7 +243,7 @@ local function getProfileOptions()
           -- Validation failure skips the setter in both hosts. Retire the
           -- previous payload so Replace cannot still apply it.
           importedProfile, importText, showImport = nil, value, false
-          return L("Invalid Sunder profile string.")
+          return importDraft.invalid()
         end,
         set = function (_, value)
           importText = value

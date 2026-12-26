@@ -73,6 +73,13 @@ def check_locale(lua):
     local function check(actual,source)
       assert(actual==core:Localize(source) and actual~=source,locale.." missing "..source)
     end
+    local access=options.args.whitelist.args
+    check(access.intro.name,"On Forever, include the surname and skip the realm. Press Tab to complete a name and Enter to confirm. New characters start with no permissions.")
+    check(access.add.validate(nil,"Bad#123"),"Enter a character name or Name-Realm.")
+    local regional=RegionalUniqueNamesEnabled
+    RegionalUniqueNamesEnabled=function() return true end
+    check(access.add.validate(nil,"Bad#123"),"Enter a character’s full name.")
+    RegionalUniqueNamesEnabled=regional
     local a=chat.windows.args.inspector.args
     check(a.match.name(),"Match size…")
     check(a.axis.values.both,"Width and height")

@@ -7,21 +7,6 @@ end
 local gui = Core.Libs.AceGUI
 if not (gui and gui.WidgetRegistry and gui.RegisterWidgetType) then return end
 
--- AceConfig supplies arg after SetText, and AceGUI clears callbacks on release.
--- Rebind only the current draft, including after a confirmation refresh.
-local function bindDraft(widget, draft)
-  if type(draft) ~= "table" or not draft.changed then return end
-  widget:SetCallback("OnTextChanged", draft.changed)
-  if draft.pending() then
-    if widget.editBox then
-      widget.button:Enable()
-    else
-      widget.button:Show()
-      widget.editbox:SetTextInsets(0, 20, 3, 3)
-    end
-  end
-end
-
 -- An anchored font string may report its full natural width even when
 -- clipped. Compare against the control minus its check/arrow and insets.
 local function clippedValue(label, frame, inset)
@@ -29,6 +14,97 @@ local function clippedValue(label, frame, inset)
   if not text or text == "" then return end
   if label:IsTruncated() or Core.Components.WindowManager:TextWidth(label, text, 12) > frame:GetWidth() - inset then
     return (text:gsub("|", "||"))
+  end
+end
+
+-- Only the standalone Frame reports validation in a readable footer.
+-- Leave the embedded host's error popup and other hosts alone.
+local function bindWarning(widget, draft, root)
+  local hint = widget.draftWarning
+  if not hint then
+    hint = widget.frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    widget.draftWarning = hint
+    hint:SetPoint("LEFT", widget.button, "RIGHT", 8, 0)
+    hint:SetPoint("RIGHT", widget.frame, "RIGHT", -4, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetWordWrap(false)
+    hint:SetTextColor(1, .5, .5)
+    hint:Hide()
+  end
+  local message = draft.invalid()
+  local accept, release = widget.events.OnEnterPressed, widget.events.OnRelease
+  local widthSet = widget.OnWidthSet
+  local active
+  local function clear(keepDraft)
+    if not keepDraft then draft.rejected = nil end
+    if active and root.statustext:GetText() == message then root:SetStatusText() end
+    active = false
+    hint:Hide()
+  end
+  local function layout()
+    local status = root.statustext:GetText()
+    -- A resize may move our inline warning back to an empty footer.
+    -- A cleared or replaced footer no longer belongs to this rejection.
+    if status ~= message and not (hint:IsShown() and (not status or status == "")) then return clear() end
+    hint:Show()
+    if clippedValue(hint, widget.frame, widget.button:GetWidth() + 12) then
+      hint:Hide()
+      if status ~= message then root:SetStatusText(message) end
+    elseif status == message then
+      root:SetStatusText()
+    end
+  end
+  function widget:OnWidthSet(width)
+    if widthSet then widthSet(self, width) end
+    if active then layout() end
+  end
+  widget:SetCallback("OnRelease", function(...)
+    clear(true)
+    widget.OnWidthSet = widthSet
+    if release then return release(...) end
+  end)
+  widget:SetCallback("OnTextChanged", function(owner, event, value)
+    if draft.rejected ~= value then clear() end
+    return draft.changed(owner, event, value)
+  end)
+  local function show()
+    active = true
+    hint:SetText(message)
+    hint:Show()
+    layout()
+  end
+  widget:SetCallback("OnEnterPressed", function(owner, event, value)
+    -- On success AceConfig may have already recycled the editor.
+    clear()
+    local rejected = accept(owner, event, value)
+    if rejected and root.statustext:GetText() == message then
+      draft.rejected = value
+      show()
+    end
+    return rejected
+  end)
+  -- The same pending paste can outlive a widget during AceConfig refresh.
+  if draft.rejected and draft.pending() then show() end
+end
+
+-- AceConfig supplies arg after SetText, and AceGUI clears callbacks on release.
+-- Rebind only the current draft, including after a confirmation refresh.
+local function bindDraft(widget, draft)
+  if type(draft) ~= "table" or not draft.changed then return end
+  local root = draft.invalid and widget.GetUserData and widget:GetUserData("rootframe")
+  if root and root.type == "Frame" and root.SetStatusText and root.statustext
+      and root.statustext.GetText and widget.events and widget.events.OnEnterPressed then
+    bindWarning(widget, draft, root)
+  else
+    widget:SetCallback("OnTextChanged", draft.changed)
+  end
+  if draft.pending() then
+    if widget.editBox then
+      widget.button:Enable()
+    else
+      widget.button:Show()
+      widget.editbox:SetTextInsets(0, 20, 3, 3)
+    end
   end
 end
 

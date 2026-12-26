@@ -78,6 +78,39 @@ do
  assert(wm:SelectGroupTab(guild))
  a=guild.tabGroup
  wm:UnlinkWindowSize("main","width")
+ -- The selected tab follows Whispers. General follows the same rectangle
+ -- through Party, which is parked by the join.
+ assert(wm:SeparateTab(party,130,320))
+ assert(wm:SetWindowDimension("party","width",520))
+ assert(wm:SetWindowDimension("messages","width",720))
+ assert(wm:MatchWindowSize("guild","messages","width",true))
+ assert(wm:MatchWindowSize("main","party","width",true))
+ assert(wm:JoinWindows(guild,party,party))
+ a=guild.tabGroup
+ assert(g:GetWidth()==720 and settings.frameWidth==720,
+   "parked source chain left Guild and General at "..g:GetWidth().." and "..settings.frameWidth)
+ assert(not wm:MatchWindowSize("messages","main","width",true),"parked source hid a cycle")
+ assert(wm:SetWindowLocked("party",true))
+ assert(wm:SetWindowDimension("messages","width",760))
+ assert(g:GetWidth()==720 and settings.frameWidth==720,"parked lock bypassed")
+ assert(wm:SetWindowLocked("party",false))
+ assert(g:GetWidth()==760 and settings.frameWidth==760,"unlock missed a follower")
+ local e=Core:GetModule("Ellesmere")
+ local owner=e.WindowMatchOwner
+ e.WindowMatchOwner=function(_,frame,axis)
+  if frame==g and axis=="width" then return "Bar","bar" end
+ end
+ assert(wm:SetWindowDimension("messages","width",780))
+ assert(g:GetWidth()==760 and settings.frameWidth==760,"external owner bypassed")
+ e.WindowMatchOwner=owner
+ local scale=p.GetEffectiveScale
+ function p:GetEffectiveScale()return UIParent:GetEffectiveScale()*1.25 end
+ assert(wm:SetWindowDimension("messages","width",800))
+ assert(g:GetWidth()==800 and settings.frameWidth==640 and settings.frameWidth==wm:WindowSize("party"),
+   "General lost the parked tab's scale")
+ p.GetEffectiveScale=scale
+ wm:UnlinkWindowSize("main","width")
+ wm:UnlinkWindowSize("guild","width")
  -- A background match must not expand a folded group.
  assert(wm:MatchWindowSize("guild","messages","both",true))
  for _,edge in ipairs({"TOP","BOTTOM"}) do

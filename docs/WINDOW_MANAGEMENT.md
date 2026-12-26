@@ -4,7 +4,7 @@
 
 Window titles keep their reading size as you narrow the dock. Sunder first tightens the margins between tabs, then moves whole tabs into **More**. The number beside the dots tells you how many tabs are hidden. The bubbles on General have their own click area and can show the unread total for hidden rooms. General’s own unread count follows its name. Growing from one digit to two after resizing makes room before the next tab. If you switch conversations while holding Search, release and click again to search the new conversation.
 
-Detached windows reserve space for actions before fitting a long title. Hover over a shortened name to see the original when tab tooltips are enabled. Widen the window to show the full name again.
+Detached windows reserve space for actions before fitting a long title. Hover over a shortened name to see the original when tab tooltips are enabled. Widen the window to show the full name again. An unread Whisper keeps its gold cue on the visible name at either width.
 
 ## Room reply fields
 
@@ -94,6 +94,8 @@ To make Whispers follow General’s width, choose **Match size…** on Whispers.
 3. Choose **Copy once** for a single resize. To follow future changes, turn on **Keep width in sync with General** and choose **Link width**. **Height only** offers **Link height** and **Width and height** offers **Link size**.
 
 Applying returns to Whispers settings. **Cancel** returns without resizing. If the selected window closes, choose **Cancel** to pick another window. A dimension you leave unlinked stays editable. **Unlink width** or **Unlink height** keeps the current value. Each destination applies its own minimum, including the title and any expanded roster. A change to the roster, text size or content padding rechecks the limits, even if the room has never opened.
+
+If General follows Party and Guild follows Whispers, grouping Guild with Party lets General follow the shared window. When Guild is selected, resizing Whispers updates both widths together. Each tab keeps its own link for when it is selected or separated.
 
 Locking a window pauses its incoming matches. Unlock to catch up. If Ellesmere owns a dimension, change that link in Edit UI. Sunder rejects cycles. Matches between Sunder rooms are saved per character and profile. A link involving a detached native slot lasts for this session and ends when the slot is docked or released. Removing a whisper group also removes its links. Replacing, resetting or deleting a profile clears that layout's links.
 

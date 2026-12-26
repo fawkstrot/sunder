@@ -1820,10 +1820,18 @@ local function refreshTabPulse(label)
     pulse=repeatingLight(glow,TAB_REST,.90)
     pulse.tabBadge=label
     label.tabPulse=pulse
-    if title and title.CreateAnimationGroup then
-      pulse.lightPulse=repeatingLight(label.unreadTitleGlow,.08,.60)
-      pulse.titlePulse=repeatingLight(title,.58,1)
+  end
+  -- A native tab can alternate between its full label and a fitted copy.
+  -- Keep one track per region and start the visible trio on the same frame.
+  if pulse.trackTitle~=title then
+    local track=title and pulse.titleTracks and pulse.titleTracks[title]
+    if title and not track and title.CreateAnimationGroup then
+      pulse.lightPulse=pulse.lightPulse or repeatingLight(label.unreadTitleGlow,.08,.60)
+      pulse.titleTracks=pulse.titleTracks or {}
+      track=repeatingLight(title,.58,1)
+      pulse.titleTracks[title]=track
     end
+    pulse.trackTitle,pulse.titlePulse=title,track
   end
   label.unreadPulse=pulse
   if not pulse:IsPlaying() then
@@ -1849,6 +1857,7 @@ function Manager:StyleUnreadTab(label,title,setColor)
     if label then clearTabPulse(label) end
     return false
   end
+  if litTabs[label] and label.unreadTitle~=title then clearTabPulse(label) end
   if title then
     local paint=setColor or title.SetTextColor
     paint(title,1,.82,0,1)
@@ -1860,10 +1869,13 @@ function Manager:StyleUnreadTab(label,title,setColor)
         label.unreadTitleGlow=glow
         glow:SetAtlas(UNREAD_ATLAS,false)
         glow:SetVertexColor(.57,.345,.02)
-        glow:SetPoint("LEFT",title,"LEFT",-5,0)
-        if not label:GetParent().titleHost then glow:SetPoint("RIGHT",title,"RIGHT",5,0) end
         glow:SetHeight(24)
         glow:SetAlpha(.08)
+      end
+      if label.unreadTitle~=title then
+        glow:ClearAllPoints()
+        glow:SetPoint("LEFT",title,"LEFT",-5,0)
+        if not label:GetParent().titleHost then glow:SetPoint("RIGHT",title,"RIGHT",5,0) end
       end
       glow:Show()
     end
@@ -2740,9 +2752,9 @@ function Manager:PresentDialogBacking(frame,pooled)
   local color=engine and engine.media and engine.media.backdropcolor
   local fill=frame.sunderDialogBacking
   if color then
-    fill:SetColorTexture(color.r or color[1],color.g or color[2],color.b or color[3],.97)
+    fill:SetColorTexture(color.r or color[1],color.g or color[2],color.b or color[3],1)
   else
-    fill:SetColorTexture(.045,.047,.052,.97)
+    fill:SetColorTexture(.045,.047,.052,1)
   end
   fill:Show()
 end

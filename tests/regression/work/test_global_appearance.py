@@ -203,6 +203,67 @@ do
  assert(fitted:IsShown() and not tab.Text:IsShown() and tab.Text:GetText()==title)
  assert(fitted:GetText():find("…",1,true) and fitted:GetStringWidth()<=fitted:GetWidth())
  assert(tab:GetWidth()<=102 and not tab.sunderFullDockWidth)
+ -- A detached Whisper can accrue unread messages while scrolled back.
+ local oldCreate,oldMotion=methods.CreateAnimationGroup,Core.GetChatMotion
+ local groups,mode={},"normal"
+ function Core:GetChatMotion()return mode end
+ function methods:CreateAnimationGroup()
+  local group={owner=self}
+  groups[#groups+1]=group
+  function group:SetLooping(value)self.loop=value end
+  function group:IsPlaying()return self.playing end
+  function group:Play()self.playing=true end
+  function group:Stop()self.playing=false end
+  function group:CreateAnimation()
+   local function ignore()end
+   return {SetFromAlpha=ignore,SetToAlpha=ignore,SetDuration=ignore,SetOrder=ignore,SetSmoothing=ignore}
+  end
+  return group
+ end
+ local whisper=makeTab(ChatFrame1)
+ ChatFrame1.isTemporary=true
+ whisper.sunderWhisperManaged,whisper.sunderWhisperBadge=true,true
+ whisper.Text:SetText("Tala Whiteriver-Forever")
+ function whisper.Text:GetUnboundedStringWidth()return 170 end
+ whisper:UpdateTextLayout()
+ whisper:SetUnreadCount(3)
+ local short,badge=whisper.sunderShortTitle,whisper.unreadText
+ local function cue(visible)
+  local active={}
+  if visible then
+   assert(visible:IsVisible() and badge:IsVisible() and badge.unreadTitle==visible,
+    "detached Whisper unread cue targets a hidden title")
+   assert(badge.unreadTitleGlow.points.LEFT.relative==visible and badge.unreadTitleGlow:IsVisible())
+   for _,label in ipairs({visible,badge})do
+    local r,g,b=label:GetTextColor()
+    assert(r==1 and g==.82 and b==0,"visible unread label lost its gold color")
+   end
+   if mode=="normal" then active={[visible]=true,[badge.unreadGlow]=true,[badge.unreadTitleGlow]=true} end
+  end
+  for _,group in ipairs(groups)do
+   if group:IsPlaying()then
+    assert(active[group.owner] and group.loop=="REPEAT","stale or duplicate unread track")
+    active[group.owner]=nil
+   end
+  end
+  assert(not next(active),"missing visible unread track")
+ end
+ cue(short)
+ header.windowActionWidth=header:GetWidth()-450
+ whisper:UpdateTextLayout();cue(whisper.Text)
+ local allocated=#groups
+ header.windowActionWidth=header:GetWidth()-110
+ whisper:UpdateTextLayout();cue(short)
+ whisper:Hide();cue(nil)
+ whisper:Show();cue(short)
+ for _,value in ipairs({"reduced","off","normal"})do
+  mode=value;whisper:StyleTabText();cue(short)
+ end
+ assert(#groups==allocated,"refitting a detached title leaked animation groups")
+ whisper:SetUnreadCount(0);cue(nil)
+ assert(not badge:IsShown() and not badge.unreadTitleGlow:IsShown() and select(2,short:GetTextColor())~=.82)
+ ChatFrame1.isTemporary=nil
+ methods.CreateAnimationGroup,Core.GetChatMotion=oldCreate,oldMotion
  header.windowActionWidth=header:GetWidth()-450
  tab:UpdateTextLayout()
  assert(not fitted:IsShown() and tab.Text:IsShown() and tab.Text:GetWidth()==235 and tab.Text:GetText()==title)

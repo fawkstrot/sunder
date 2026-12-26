@@ -140,6 +140,18 @@ function Manager:CanEditSizeAxis(id, axis, fromEllesmere)
   return not linkID(window, axis, windows)
 end
 
+-- A parked source reads the shared rectangle in its own units. Only
+-- the selected tab can update that rectangle during this propagation.
+local function parkedOwner(window, windows)
+  local host = Manager:GroupedWindowHost(window)
+  if host and Manager:IsParked(host) then
+    local active = host.tabGroup.active
+    for _, candidate in ipairs(windows) do
+      if active and Manager:GroupedWindowHost(candidate) == active then return candidate end
+    end
+  end
+end
+
 -- Follow one axis at a time. Cross-axis relationships are independent.
 local function matchConflict(destination, source, axis, windows, creating)
   local visiting, checked = {[destination.id]=true}, {}
@@ -148,7 +160,14 @@ local function matchConflict(destination, source, axis, windows, creating)
     if not window then return L("A linked window is unavailable.") end
     if visiting[window.id] then return L("These windows would follow each other.") end
     if checked[window.id] then return end
+    local owner = parkedOwner(window, windows)
+    if owner and not creating then return visit(owner) end
     visiting[window.id] = true
+    if owner then
+      -- A saved link must also remain safe when this tab leaves the group.
+      local conflict = visit(owner)
+      if conflict then return conflict end
+    end
     local external, key = externalOwner(window, axis)
     if external and api.WindowMatchKey and key then
       for _, candidate in ipairs(windows) do
@@ -397,7 +416,15 @@ local function propagate(windows)
     local source = Manager:SizeWindow(linkID(window, axis, windows), windows)
     if source and sizes[source] and not matchConflict(window, source, axis, windows) then
       local width, height = Manager:MinimumWindowSize(window.host or window.limits)
-      cache[window] = math.max(axis == "width" and width or height, resolve(source, axis))
+      local owner = parkedOwner(source, windows)
+      local value
+      if owner and sizes[owner] then
+        -- Both snapshots describe the same rectangle at their respective scales.
+        value = resolve(owner, axis) * (sizes[source][axis] / sizes[owner][axis])
+      else
+        value = resolve(source, axis)
+      end
+      cache[window] = math.max(axis == "width" and width or height, value)
     end
     return cache[window]
   end

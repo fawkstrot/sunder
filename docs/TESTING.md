@@ -4,7 +4,7 @@
 
 Use `global_appearance` with the shipped constants, then run the named tests in `12_room_access.lua`. Measure from the end of the title or count to the start of the next mark. At default settings a full row leaves 8 units per internal edge and 1 between tabs. Compact each edge down to 4 before omitting a tab. In a reordered row keep enough room for the 24-unit General picker. Test both sides of the one-unit overflow boundary, mixed saved order, a one-letter title, a held tab, hidden Combat Log and a return to full width. Do not substitute test-only padding.
 
-The detached test in `18_window_groups.lua` checks the handoff inset and measures both the tab and its printed title across two shrink and expand cycles. The original text must survive. Check an unavailable saved first member in `main_tab_order_cases.py`.
+The detached test in `18_window_groups.lua` checks the handoff inset and measures both the tab and its printed title across two shrink and expand cycles. The original text must survive. In `global_appearance`, check a managed temporary tab with unread messages through shortening, widening, hiding, reading and changing motion. Only the visible label and lights may animate. Returning to a previous width must reuse the existing tracks. Check an unavailable saved first member in `main_tab_order_cases.py`.
 
 ## Previous groups
 
@@ -51,6 +51,12 @@ Use `guild_chat party_chat guild_overview guild_activity guild_return favorites0
 Capture both frame styles at 900 × 530. Set the shared lower limits to 280 × 160, text to 18, padding to 8 and show the roster. Check that the sender, short message, More and a one-line draft fit simultaneously. Repeat at zero padding and at 24 with 32 padding. Check the 348 × 253 archive with the live roster hidden. Check the isolated Practice roster as well.
 
 Join a narrow tab to a wider one in both directions. Tear off the active one. Check both edges of a folded group following a new height. With whisper management disabled hold Search through a native slot reuse. Check the release and a new click. Compare similar local names with matching endings and full foreign realms. Try Practice beside Whispers at each edge from 1024 × 768 through 1600 × 900.
+
+## Settings feedback and linked groups · 2026-12-26
+
+Use `test --focus settings094 group_access chat_window_opacity party_chat`. Check pooled backing cleanup and color, a same-value notification arriving after a rejected submission, translated warning height, editing and Escape, profile fallback on resize, a reused field, all nine Whitelist catalogs and unchanged grants. For size links, group Guild following Whispers with Party followed by General. Check the same update, a 1.25 scale, locks, an external owner and cycle rejection.
+
+In the named simulator suite the Guild information fixture wakes the dock before inspecting title visibility and returns it to its normal policy or previously hidden state afterward. A forced hidden parent reproduced the intermittent missing-tab symptom on the earlier build. That diagnostic does not establish the cause of the original intermittent failures. Keep the actual tab visibility assertions.
 
 ## General unread counts
 

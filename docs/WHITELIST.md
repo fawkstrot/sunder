@@ -4,6 +4,8 @@ Open `/sunder` and choose **Whitelist**. On Forever, type the character's full n
 
 Type a few letters to see up to five matches from character whispers, saved contacts, friends and available rosters. Press **Tab** to fill the name and cycle forward, or **Shift+Tab** to cycle backward. You can also click a match or use the arrow keys and Enter. If a name is missing, type it in full.
 
+If the name is invalid, a message appears beside the field label. Edit the name to clear the message. Your previous selection and permissions stay in place.
+
 Click **Okay** to add or select the character. You can also press Enter after Tab or with the suggestions closed. Clicking away never adds a partial name. Sunder confirms the selection in chat. Adding the same name again preserves its permissions.
 
 Check the selected character before granting access. The list belongs to the character you are playing and stays separate from favorites, guild membership and Battle.net friendships.

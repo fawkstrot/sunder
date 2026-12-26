@@ -236,15 +236,13 @@ local function fitTab(self)
       manager:ApplyWindowTitle(label)
       label:SetWidth(available)
       manager:FitPlainLabel(label, text, available)
-      local color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
-      label:SetTextColor(color.r, color.g, color.b, color.a or 1)
-      label:SetAlpha(self.sunderPressed and manager.TAB_PRESSED_ALPHA or 1)
       compact = true
     end
   end
   if self.sunderShortTitle then
     self.sunderShortTitle:SetShown(compact)
     self.Text:SetShown(not compact)
+    self:StyleTabText()
   end
   local hooks = self.sunderHooks.hooks[self]
   local setWidth = hooks and hooks.SetWidth or self.SetWidth
@@ -363,13 +361,19 @@ end
 
 function ChatTabMixin:StyleTabText()
   local alpha = self.sunderPressed and Core.Components.WindowManager.TAB_PRESSED_ALPHA or 1
-  if self.sunderShortTitle then self.sunderShortTitle:SetAlpha(alpha) end
+  local short = self.sunderShortTitle
+  local title = short and short:IsShown() and short or self.Text
   local hooks=self.sunderHooks.hooks[self.Text]
   local paint=hooks and hooks.SetTextColor or self.Text.SetTextColor
   if self.chatFrame.isTemporary and self.unreadText and self.unreadText:IsShown() and not self.sunderTemporaryColor and self.Text.GetTextColor then
     self.sunderTemporaryColor={self.Text:GetTextColor()}
   end
-  if Core.Components.WindowManager:StyleUnreadTab(self.unreadText,self.Text,paint) then return end
+  if Core.Components.WindowManager:StyleUnreadTab(self.unreadText,title,title==self.Text and paint or nil) then return end
+  if title==short then
+    local color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
+    short:SetTextColor(color.r, color.g, color.b, color.a or 1)
+    short:SetAlpha(alpha)
+  end
   if self.sunderTemporaryColor then
     paint(self.Text,unpack(self.sunderTemporaryColor))
     self.sunderTemporaryColor=nil
