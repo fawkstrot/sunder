@@ -659,7 +659,11 @@ function renderer:HookChatFrameVisibility()end
 renderer.hooks={}
 renderer:ResetForChatFrame(native)
 renderer.sharedFullSurface=true
-renderer.gapBackground=CreateFrame("Frame",nil,renderer)
+local hook=renderer.HookScript
+function renderer:HookScript(owner,event,callback)
+ if owner==self then return hook(self,event,callback) end
+ return hook(self,owner,event)
+end
 profile.unreadMessageBackgroundColor={a=.5}
 profile.textLeftPadding=8
 renderer:InitializeScrollFrame()
@@ -694,6 +698,28 @@ for _=1,3 do tick(.017)end
 tick(1)
 assert(#state.messages==40 and #state.incomingMessages==0 and not ui.renderScheduled)
 local alert=renderer.overlay.newMessageAlertFrame
+do
+ local reveal,passes=renderer.RevealScrollHistory,0
+ function renderer:RevealScrollHistory() passes=passes+1;reveal(self) end
+ renderer:GetScript("OnMouseWheel")(renderer,1)
+ assert(not state.scrollAtBottom and renderer.overlay.fadeHandle)
+ local once=passes==1
+ renderer.RevealScrollHistory=reveal
+ renderer:SnapToBottom()
+ assert(state.prevEasingHandle and state.slideOffset<0)
+ renderer:Hide();renderer:Show()
+ local settled=not state.prevEasingHandle and not state.jumpingToBottom and not state.slideEndsAt
+     and state.slideOffset==0 and renderer.slider.points.TOPLEFT.y==0
+ renderer:SetScrollPosition(5,2)
+ renderer:Hide();renderer:Show()
+ assert(state.scrollIndex==5 and state.messageOffset==2,"hide lost the history pin")
+ tick(.05)
+ local single=alert:IsVisible() and alert:GetAlpha()==1 and not alert.fadeHandle
+ assert(once and settled and single,("wheel passes=%d, slide settled=%s, single fade=%s"):format(passes,tostring(settled),tostring(single)))
+ assert(renderer.overlay:GetAlpha()>0 and renderer.overlay:GetAlpha()<1)
+ tick(1)
+ assert(renderer.overlay:GetAlpha()==1 and not Core.Libs.LibEasing.frame:GetScript("OnUpdate"))
+end
 renderer:SetScrollPosition(2,0)
 local rail=renderer.scrollRail
 local original=rail.offset
@@ -950,6 +976,27 @@ lua.execute('''
 W:ClearPreviewData();cfg.enabled=true;cfg.mode="hub";cfg.conversationLayout="list"
 W:OpenMessages();W:SetMinimized(false,true);W:SetPeopleFilter("all");W:StartPreview()
 local header=W:HeaderHeight()
+do
+ local hub=W.hub
+ local initial=hub:GetHeight()
+ local previews=cfg.minimizedPreviews
+ cfg.minimizedPreviews=false
+ for _,mode in ipairs({"reduced","off"}) do
+  Core:SetChatMotion("normal")
+  W:SetMinimized(true)
+  hub:GetScript("OnUpdate")(hub,.12)
+  W:SetMinimized(false)
+  Core:SetChatMotion(mode)
+  assert(hub:GetHeight()==initial and not W.collapseAnimation and not Core.chatTransitions[hub])
+  assert(W.previewBody:IsShown() and not W.previewBody.clipsChildren and W.peopleFilters:IsVisible())
+  W:SetMinimized(true)
+  assert(hub:GetHeight()==header and not hub:GetScript("OnUpdate") and not W.peopleFilters:IsShown())
+  W:SetMinimized(false)
+  assert(hub:GetHeight()==initial and not hub:GetScript("OnUpdate") and not W.previewBody.clipsChildren)
+ end
+ cfg.minimizedPreviews=previews
+ Core:SetChatMotion("normal")
+end
 for _,padding in ipairs({0,8,12,24}) do
  Core.db.profile.bodyPadding=padding;W:RefreshHubStyle();W:LayoutPeopleRows(true)
  assert(W:BodyPadding()==padding and W:HeaderHeight()==header,"body setting changed headers")
@@ -961,7 +1008,12 @@ for _,padding in ipairs({0,8,12,24}) do
  assert(W.previewTabs[1].points.TOPLEFT.x==padding)
  assert(W.previewTabs[1]:GetWidth()==W:ConversationListWidth()-padding-Core.Components.WindowManager:ScrollRightInset(padding))
  W.minimizedWhispers={};local person=W.previewConversations[2]
- W:SetMinimized(true,true);W:QueueMinimizedWhisper(person,true,"Spacing test")
+ -- Start one genuine entrance so the Off switch interrupts live motion.
+ local previews=cfg.minimizedPreviews
+ if padding==0 then cfg.minimizedPreviews=false end
+ W:SetMinimized(true,true)
+ cfg.minimizedPreviews=previews
+ W:QueueMinimizedWhisper(person,true,"Spacing test")
  local tray=W.minimizedWhisperTray
  local toast=tray.rows[1]
  local entry=W.minimizedWhispers[1]
@@ -1271,8 +1323,8 @@ mouseDown=false;rail:GetScript("OnUpdate")(rail);assert(not rail:GetScript("OnUp
 local wheel=Core.Components.SlidingMessageFrameMixin.ScrollTranscriptWheel
 wheel(f,1);assert(not f.state.scrollAtBottom)
 stable();wheel(f,-1);assert(f.state.scrollAtBottom);stable()
-f.state.messages={{sunderHeight=12}};f:UpdateViewportHeight()
-wheel(f,1);assert(not rail.thumb:IsShown() and f.state.scrollAtBottom)
+f.state.messages={{sunderHeight=12,Show=function(row)row.shown=true end}};f:UpdateViewportHeight()
+wheel(f,1);assert(not rail.thumb:IsShown() and f.state.scrollAtBottom and f.state.messages[1].shown)
 wm.UpdateContentExtent=extent;Core.db.profile.bodyPadding=pad
 ''')
 

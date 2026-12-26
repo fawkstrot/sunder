@@ -110,6 +110,17 @@ function W:RefreshPeopleFilterCounts()
 end
 local contentTop=W.ContentTop
 function W:ContentTop() return contentTop(self)+self:PeopleFilterHeight() end
+function W:SizePeopleFilters()
+  local bar=self.peopleFilters
+  if not bar or not self:UsesUnifiedPeople() then return end
+  -- Clip the fixed-height controls as their strip is revealed. The header
+  -- remains outside this clip and the list keeps its full top inset.
+  local moving=not not self.collapseAnimation
+  local visible=moving and math.min(FILTER_HEIGHT,self.hub:GetHeight()-self:HeaderHeight()) or FILTER_HEIGHT
+  bar:SetClipsChildren(moving)
+  bar:SetHeight(math.max(1,visible))
+  bar:SetShown((moving or not self.minimized) and visible>0)
+end
 local strip=W.LayoutConversationStrip
 function W:LayoutConversationStrip(preview)
   strip(self,preview)
@@ -120,7 +131,7 @@ function W:LayoutConversationStrip(preview)
   local top=self:HeaderHeight()
   bar:ClearAllPoints();bar:SetPoint("TOPLEFT",self.hub,"TOPLEFT",0,-top);bar:SetWidth(math.max(1,self.hub:GetWidth()))
   bar:SetFrameLevel(self.hubChrome:GetFrameLevel()+1)
-  bar:SetShown(not self.minimized)
+  self:SizePeopleFilters()
   self:RefreshPeopleFilterCounts()
   local width=bar:GetWidth()/3
   -- Keep one readable size. positionFilter gives the label and count priority
@@ -128,7 +139,7 @@ function W:LayoutConversationStrip(preview)
   local size=self:ConversationFontSize()
   for i,b in ipairs(bar.buttons) do
     local left=math.floor((i-1)*width);local right=i==3 and bar:GetWidth() or math.floor(i*width)
-    b:ClearAllPoints();b:SetPoint("TOPLEFT",left,0);b:SetSize(right-left,bar:GetHeight())
+    b:ClearAllPoints();b:SetPoint("TOPLEFT",left,0);b:SetSize(right-left,FILTER_HEIGHT)
     b.filterSize=size
     self:ApplyConversationFont(b:GetFontString(),b)
     b:SetText(b.key=="all" and L("All") or b.key=="unread" and L("Unread") or L("Favorites"))
@@ -758,7 +769,7 @@ function W:PresentWindowBody(shown,alpha)
   presentBody(self,shown,alpha)
   if self.peopleFilters and self:UsesUnifiedPeople() then
     self.peopleFilters:SetAlpha(alpha or 1)
-    self.peopleFilters:SetShown(shown and not self.minimized)
+    self.peopleFilters:SetShown(shown and (not self.collapseAnimation or self.hub:GetHeight()>self:HeaderHeight()))
   end
 end
 

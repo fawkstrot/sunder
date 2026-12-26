@@ -113,6 +113,8 @@ Size matches and copies wait until combat ends. The latest choice wins separatel
 
 **Motion** applies to Sunder chat. **Normal** uses your saved timings. **Reduced** skips movement and pulsing and limits fades to 0.1 seconds. **Off** makes transitions instant. Choosing either preserves the saved timings. Open **Choose which windows dim…** to set idle dimming for each window. If you disable idle dimming, check **Message fading** for native windows or **Whispers → Idle timer…** for conversation windows.
 
+Click the arrow again while the window is moving to reverse it. The same edge stays in place. Both directions return as the window opens. Choose the other arrow to move smoothly toward the opposite edge. New Whispers previews make space for wrapped text and page controls as soon as they arrive.
+
 Open **Chat → Visibility** or type `/sunder opacity`. By default, chat windows use **100%** opacity when active, **85%** when idle and **5%** in combat. The three sliders affect the entire window, including its title, text and controls. Background color and transparency still apply to the backing separately.
 
 With **Normal** motion, a window takes 120 ms to wake, 180 ms to dim when idle and 140 ms to dim on entering combat. As a dimmed window wakes, a thin gold line briefly expands from the center of the header divider. **Reduced** uses short fades without the line. **Off** changes opacity instantly.

@@ -262,6 +262,7 @@ function SlidingMessageFrameMixin:InitializeScrollFrame()
     self:HookScript(self, "OnShow", function () self.gapBackground:Show() end)
     self:HookScript(self, "OnHide", function ()
       self.gapBackground:Hide()
+      if self.state.prevEasingHandle then self:FinishSlide() end
       if self.state.guildReadingKey then self.state.pendingFirst = nil end
     end)
   end
@@ -310,10 +311,8 @@ function SlidingMessageFrameMixin:InitializeScrollFrame()
         local step = delta > 0 and math.ceil(delta) or math.floor(delta)
         self:SetScrollPosition(self.state.scrollIndex + step, 0)
       end
+      self:RevealScrollHistory()
     end
-
-    -- Show hidden messages
-    self:RevealScrollHistory()
   end)
 
   Core.Components.WindowManager:RegisterTranscriptKeys(self,function(direction)self:PageTranscript(direction)end)

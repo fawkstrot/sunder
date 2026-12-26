@@ -59,6 +59,22 @@ function W:TabWidth()
   return math.max(1,width-inset-Core.Components.WindowManager:ScrollRightInset(inset))
 end
 
+local function sizePeopleViewport(self,scroll,top)
+  local bottom=Core.Components.WindowManager:PeopleListBottomInset()
+  scroll:SetHeight(self.minimized and not self.collapseAnimation and 1 or math.max(1,self.hub:GetHeight()-top-bottom))
+end
+
+-- Reuse the current list and its controls while the shell changes height.
+-- An incoming message still updates the counts through its normal event.
+function W:UpdateMovingPeopleList()
+  if self.SizePeopleFilters then self:SizePeopleFilters() end
+  local scroll,child=scrollFor(self,self.previewActive)
+  if scroll then
+    sizePeopleViewport(self,scroll,self:HeaderHeight()+(self.PeopleFilterHeight and self:PeopleFilterHeight() or 0))
+    self:UpdatePeopleScrollIndicator(scroll,child)
+  end
+end
+
 local strip = W.LayoutConversationStrip
 function W:LayoutConversationStrip(preview)
   if not self:IsConversationList() then return strip(self, preview) end
@@ -69,8 +85,7 @@ function W:LayoutConversationStrip(preview)
   scroll:SetPoint("TOPLEFT", self.hub, "TOPLEFT", 0, -top)
   -- A collapsed root is shorter than these insets. Never anchor a ScrollFrame
   -- across that inverted rectangle, including the first frames of restoration.
-  local bottom=Core.Components.WindowManager:PeopleListBottomInset()
-  scroll:SetHeight(self.minimized and not self.collapseAnimation and 1 or math.max(1,self.hub:GetHeight()-top-bottom))
+  sizePeopleViewport(self,scroll,top)
   scroll:SetWidth(self:ConversationListWidth())
   scroll:SetShown((not self.minimized or self.collapseAnimation) and (preview and self.previewActive or not preview and not self.previewActive))
   scroll:SetScript("OnMouseWheel", function (_, delta)

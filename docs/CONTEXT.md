@@ -14,6 +14,8 @@ WindowManager now paints press and hover feedback for native and room tabs. Nati
 
 [Fishing](FISHING.md) keeps six units above General’s default top on short screens, including the amber warning edge. [Nameplates](NAMEPLATES.md) adds a neutral track inside the existing rim of each pooled friendly bar. [Stun Meters](STUN_METERS.md) reduces spacing progressively on narrow enemy plates to preserve more of the spell. Native health and duration bindings, stacking, item locks, keys and visibility are unchanged.
 
+Repeated clicks on a [collapse arrow](WINDOW_MANAGEMENT.md#visibility-and-motion) now reverse from the current height. The original edge and expanded size survive repeated reversals. Changing arrows during expansion carries the current position toward the new edge. Whispers clips the filter strip, sizes the list rail and keeps the resize grip hidden until fully expanded. Height ticks reuse the current list. A new whisper keeps a populated preview stack readable, including a new pager or a wrapped message. History has one footer fade and one reveal per wheel step. Hiding a moving renderer clears its slide without changing the reading position.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26

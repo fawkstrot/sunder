@@ -8,6 +8,8 @@
 - Small Trade windows show a shorter message when the full explanation would clip. Settings now explain how to whisper or expand a seller’s posts.
 - The lure countdown and application prompt clear the default General header on short screens.
 - Friendly health bars show their full length against dark terrain. Narrow enemy stun bars leave more room for the spell beside the timer.
+- Reverse a collapse smoothly from either edge. Whispers keeps its filters inside the moving window and new previews stay readable during bursts.
+- Keep the catch-up arrow and label together when scrolling. Hiding and reopening a chat window clears any unfinished slide.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

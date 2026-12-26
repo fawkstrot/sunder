@@ -120,8 +120,6 @@ function ScrollOverlayFrame:Init()
       self.newMessageAlertFrame = CreateNewMessageAlertFrame(self)
     end
 
-    self.newMessageAlertFrame:QuickShow()
-
     self.snapToBottomFrame:SetScript("OnEnter", function ()
       self.newMessageAlertFrame:SetHighlighted(true)
     end)
@@ -166,13 +164,11 @@ end
 function ScrollOverlayFrame:ShowNewMessageAlert(count)
   self.newMessageAlertFrame:SetUnread(count)
   if not self:IsShown() then self:Show() end
-  self.newMessageAlertFrame:Show()
   Core.Components.WindowManager:PulseUnreadText(self.newMessageAlertFrame.badge)
 end
 
 function ScrollOverlayFrame:HideNewMessageAlert()
   self.newMessageAlertFrame:SetUnread(false)
-  self.newMessageAlertFrame:Show()
 end
 
 local function CreateScrollOverlayFrame(parent)

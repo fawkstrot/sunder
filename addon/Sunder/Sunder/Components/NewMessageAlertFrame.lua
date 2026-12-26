@@ -73,8 +73,6 @@ end
 function NewMessageAlertFrameMixin:Init()
     self:SetPoint("BOTTOMLEFT")
     self:SetPoint("BOTTOMRIGHT")
-    self:SetFadeInDuration(0.15)
-    self:SetFadeOutDuration(0.15)
 
     -- New messages text
     if self.text == nil then
@@ -147,12 +145,8 @@ function NewMessageAlertFrameMixin:Init()
 end
 
 local function CreateNewMessageAlertFrame(parent)
-  local FadingFrameMixin = Core.Components.FadingFrameMixin
-
-  local frame = CreateFrame("Frame", nil, parent)
-  local object = Mixin(frame, FadingFrameMixin, NewMessageAlertFrameMixin)
-
-  FadingFrameMixin.Init(object)
+  -- The parent overlay fades the label and arrow together.
+  local object = Mixin(CreateFrame("Frame", nil, parent), NewMessageAlertFrameMixin)
   NewMessageAlertFrameMixin.Init(object)
 
   return object

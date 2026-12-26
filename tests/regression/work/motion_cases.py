@@ -51,6 +51,12 @@ def exercise_motion():
       wm:AnimateHeight(frame,300,30,function(h)height=h end,function()finished=finished+1 end)
     end
     animate();assert(frame:GetScript("OnUpdate"))
+    frame:Hide()
+    assert(height==30 and finished==1 and not frame:GetScript("OnUpdate") and not Core.chatTransitions[frame],
+      "hidden height animation retained its driver")
+    frame:Show()
+    finished=0
+    animate();assert(frame:GetScript("OnUpdate"))
     local s=Core.Components.SlidingMessageFrameMixin
     local view=setmetatable({state={},SetSlideOffset=function(self,y)self.y=y end,
       UpdateViewportHeight=function()end},{__index=s})

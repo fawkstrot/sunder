@@ -642,8 +642,12 @@ function W:PresentCollapsedHeader()
 end
 
 function W:UpdateTransitionBounds()
-  self:LayoutConversationStrip(false)
-  self:LayoutConversationStrip(true)
+  if self.collapseAnimation and self.UpdateMovingPeopleList and self:IsConversationList() then
+    self:UpdateMovingPeopleList()
+  else
+    self:LayoutConversationStrip(false)
+    self:LayoutConversationStrip(true)
+  end
   if self.PositionConversationBody then self:PositionConversationBody() end
   if self.RefreshWorkspaceClipRects then self:RefreshWorkspaceClipRects() end
 end

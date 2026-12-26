@@ -47,14 +47,14 @@ function W:ApplyRoomStructure(sidebarWidth,toolbarHeight)
   self.roomStructure=WM:ApplySurface(self.hub,options)
   self.whisperSurface=self.roomStructure.bodyFrame
   Core.Components.WindowManager:LayoutPeopleDivider(self,sidebarWidth,listTop)
-  if self.roomResize then self.roomResize:SetShown(not self.minimized and not Core.sunderMoverUnlocked)end
+  if self.roomResize then self.roomResize:SetShown(not self.minimized and not self.collapseAnimation and not Core.sunderMoverUnlocked)end
 end
 
 function W:UpdatePeopleScrollIndicator(scroll,child)
   if not scroll.afterRailScroll then
     scroll.afterRailScroll=function()self:RefreshConversationNavigation(scroll==self.previewTabScroll)end
   end
-  Core.Components.WindowManager:UpdateListScrollIndicator(scroll,child,not self.minimized)
+  Core.Components.WindowManager:UpdateListScrollIndicator(scroll,child,not self.minimized or self.collapseAnimation)
 end
 
 -- Both samples and live tabs leave the resting fill to the row selection.

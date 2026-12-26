@@ -143,6 +143,7 @@ function SlidingMessageFrameMixin:ScrollTranscriptWheel(delta)
   local rail=self.scrollRail
   if not rail or not rail:IsShown() then return false end
   if rail.maximum==0 then
+    self:RevealScrollHistory()
     if delta<0 and not self.state.scrollAtBottom then self:SetScrollPosition(1,0) end
     return true
   end

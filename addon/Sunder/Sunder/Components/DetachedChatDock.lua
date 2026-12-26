@@ -204,8 +204,7 @@ function DetachedChatDockMixin:SetDetachedMinimized(minimized, edge, instant)
   local bar=Core:GetModule("UIManager").combatLogBar
   local from=root:GetHeight()
   local target=Constants.DOCK_HEIGHT+(minimized and 0 or frame:GetHeight())
-  root:SetScript("OnUpdate",nil)
-  if Core.chatTransitions then Core.chatTransitions[root]=nil end
+  local previous=host.collapsedEdge
   self:StopWindowDrag()
   self.resizeHandle:FinishResize()
   self.roomResize:FinishResize()
@@ -214,6 +213,7 @@ function DetachedChatDockMixin:SetDetachedMinimized(minimized, edge, instant)
     local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
     if focus and focus.sunderParent==root and focus.ClearFocus then focus:ClearFocus() end
   end
+  local shift=wm:RetargetHeight(root,previous,host.collapsedEdge,from,Constants.DOCK_HEIGHT+frame:GetHeight(),instant)
   host.minimized=minimized
   host.clipped=true
   root.mainBodyClipped,root.mainBodyHidden=true,false
@@ -243,12 +243,19 @@ function DetachedChatDockMixin:SetDetachedMinimized(minimized, edge, instant)
   if instant and not minimized then finish();return end
   local pin=host.collapsedEdge=="BOTTOM" and "BOTTOM" or "TOP"
   local offset=pin=="TOP" and Constants.DOCK_HEIGHT or 0
+  local function anchor()
+    local y=offset+(root.sunderHeightShift or 0)
+    root:SetPoint(pin.."LEFT",frame,pin.."LEFT",0,y)
+    root:SetPoint(pin.."RIGHT",frame,pin.."RIGHT",0,y)
+  end
   root:ClearAllPoints()
-  root:SetPoint(pin.."LEFT",frame,pin.."LEFT",0,offset)
-  root:SetPoint(pin.."RIGHT",frame,pin.."RIGHT",0,offset)
+  anchor()
   root:SetHeight(from)
   refresh()
-  wm:AnimateHeight(root,from,target,function(height)root:SetHeight(height)end,finish)
+  wm:AnimateHeight(root,from,target,function(height)
+    if shift~=0 then anchor() end
+    root:SetHeight(height)
+  end,finish)
 end
 
 function DetachedChatDockMixin:ResetDetachedCollapse()

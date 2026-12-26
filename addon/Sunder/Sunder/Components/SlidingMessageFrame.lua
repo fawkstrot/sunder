@@ -190,6 +190,12 @@ function SlidingMessageFrameMixin:StopScrollAnimation()
   self.state.jumpingToBottom = false
 end
 
+function SlidingMessageFrameMixin:FinishSlide()
+  self:StopScrollAnimation()
+  self:SetSlideOffset(0)
+  self:UpdateViewportHeight()
+end
+
 function SlidingMessageFrameMixin:AnimateSlide(start, duration, easing, jumping)
   self:SetSlideOffset(start)
   self.state.jumpingToBottom = jumping or false
@@ -201,11 +207,7 @@ function SlidingMessageFrameMixin:AnimateSlide(start, duration, easing, jumping)
     0,
     duration,
     easing,
-    function ()
-      self:StopScrollAnimation()
-      self:SetSlideOffset(0)
-      self:UpdateViewportHeight()
-    end
+    function () self:FinishSlide() end
   )
 end
 

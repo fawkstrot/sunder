@@ -6,6 +6,30 @@ for _,r in pairs(W.records) do r.unread=0 end
 W:SetPeopleFilter("all")
 local bar=W.peopleFilters;local unreadTab=bar.buttons[2]
 assert(bar:GetWidth()==W.hub:GetWidth(),"tabs did not fill window")
+do
+ local height=bar:GetHeight()
+ local hub=W.hub
+ for _,minimized in ipairs({true,false}) do
+  W:SetMinimized(minimized)
+  assert(bar:IsShown()==minimized,"first frame did not match the currently drawn body")
+  local step=hub:GetScript("OnUpdate")
+  local refresh,passes=W.RefreshPeopleFilterCounts,0
+  function W:RefreshPeopleFilterCounts()passes=passes+1;return refresh(self)end
+  step(hub,minimized and .12 or .025)
+  W.RefreshPeopleFilterCounts=refresh
+  local scroll=W.tabScroll
+  local rail=assert(scroll.scrollRail)
+  assert(rail:IsShown()==minimized and (not minimized or rail:GetHeight()==scroll:GetHeight()-8)
+     and passes==0,("moving list rail=%s, viewport=%d, rail=%d, recounts=%d"):format(tostring(rail:IsShown()),scroll:GetHeight(),rail:GetHeight(),passes))
+  assert(bar:IsVisible(),"filter row vanished ahead of the body")
+  assert(bar:GetHeight()==math.min(height,hub:GetHeight()-W:HeaderHeight()),"filter row escaped the moving body")
+  assert(bar.buttons[1]:GetHeight()==height and bar.clipsChildren and not hub.clipsChildren)
+  assert(hub.windowSurface.frame.clipsChildren,"passive sidebar escaped the body")
+  step(hub,.25)
+  assert(bar:IsShown()==not minimized and not hub.windowSurface.frame.clipsChildren)
+ end
+ assert(bar:GetHeight()==height and not bar.clipsChildren)
+end
 for _,b in ipairs(bar.buttons) do
  assert(math.abs(b:GetWidth()-bar:GetWidth()/3)<1)
  assert(b:GetFontString():GetText()~=" " and b.icon:GetWidth()==12)

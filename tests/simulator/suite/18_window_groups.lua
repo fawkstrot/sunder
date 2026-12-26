@@ -137,6 +137,43 @@ test("Floating Party and Trade switch, collapse and return in order, then pop ou
     end)
 end)
 
+test("Reversing a group preserves the rectangle, draft and next tab", function()
+    withRooms(function(a, b)
+        core:SetChatMotion("normal")
+        local start = b.tabGroup.rect.height
+        local top = b.hub:GetTop()
+        local button = b.hubActionButtons.CollapseTop
+        button:Click()
+        for _, delta in ipairs({.12, .04, .06}) do
+            b.hub:GetScript("OnUpdate")(b.hub, delta)
+            local current = b.hub:GetHeight()
+            button:Click()
+            assert(math.abs(current - b.hub:GetHeight()) < .5, "Reversal moved the drawn edge")
+            assert(math.abs(top - b.hub:GetTop()) < .5, "Pinned group edge moved")
+            assert(math.abs(start - b.tabGroup.rect.height) < .5, "Stored temporary height")
+        end
+        local bottom = b.hub:GetBottom()
+        local down = b.hubActionButtons.CollapseBottom
+        assert(down:IsShown())
+        down:Click()
+        assert(math.abs(bottom - b.hub:GetBottom()) < .5, "Changing direction jumped the group")
+        b.hub:GetScript("OnUpdate")(b.hub, .12)
+        assert(math.abs((bottom + top - start) / 2 - b.hub:GetBottom()) < .5, "Bottom edge drift")
+        down:Click()
+        b.hub:GetScript("OnUpdate")(b.hub, .25)
+        assert(math.abs(top - b.hub:GetTop()) < .5 and math.abs(start - b.hub:GetHeight()) < .5, "Expanded rectangle changed")
+        button:Click()
+        b.hub:GetScript("OnUpdate")(b.hub, .09)
+        button:Click()
+        local _, other = checkPair(b, a)
+        other:Click()
+        checkPair(a, b)
+        assert(not b.hub:GetScript("OnUpdate") and not core.chatTransitions[b.hub], "Parked Trade kept animating")
+        assert(math.abs(start - a.tabGroup.rect.height) < .5, "Selection resized the group")
+        core:SetChatMotion("off")
+    end)
+end)
+
 -- Simulate the pointer only. The group button and the live shared driver
 -- must handle the held drag and its release, including the insertion cue.
 local function dragToLog(button, source, target)

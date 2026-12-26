@@ -792,13 +792,14 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
   local expandedHeight = Core.db.profile.frameHeight
   local target = minimized and dock:GetHeight() or expandedHeight
   local from = root:GetHeight()
-  root:SetScript("OnUpdate", nil)
+  local previous = host.collapsedEdge
   self.mainResize:FinishResize()
   self.moverFrame.resizeHandle:FinishResize()
   self.moverFrame:StopDragging()
   local settings=host:HubSettings()
   if minimized and edge then settings.minimizeEdge=edge end
   if minimized then host.collapsedEdge=settings.minimizeEdge or "TOP" end
+  local shift = wm:RetargetHeight(root,previous,host.collapsedEdge,from,expandedHeight,instant)
   root.mainBottomAnchored=(minimized or root.mainBodyClipped) and host.collapsedEdge=="BOTTOM"
   wm:AnchorMainContainer(root,self.moverFrame)
   if host.minimized~=minimized then dock:ScheduleTabOrder() end
@@ -835,8 +836,11 @@ function UIManager:SetMainMinimized(minimized, instant, edge)
     if not minimized then dock:UpdateAutomaticVisibility() end
     wm:WindowControlsChanged()
   end
-  if instant or from == target then finish(); return end
-  wm:AnimateHeight(root, from, target, function(height) root:SetHeight(height) end, finish)
+  if instant then finish(); return end
+  wm:AnimateHeight(root, from, target, function(height)
+    if shift~=0 then wm:AnchorMainContainer(root,self.moverFrame) end
+    root:SetHeight(height)
+  end, finish)
 end
 
 function UIManager:ToggleMainMaximized()

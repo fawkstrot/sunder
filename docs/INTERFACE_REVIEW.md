@@ -31,6 +31,12 @@ Compare the unknown-channel board with 32 padding at minimum size and in a 680 �
 
 Check Fishing’s ready, last 30 seconds and out-of-stock states alongside General. At 720 height the lower panel edge previously fell 11 units inside the header. At 768 it already had the intended six units of space. Compare the 9%, 35% and 95% bars against dark ground and confirm the outline stays inside its own rim. Check the default and 100 × 16 Stun Meters previews, both styles, tenths, integers and a two-digit minute sample. Long spell names can still clip. Verify with live native auras and the selected font separately.
 
+### Interrupted collapse, previews and scroll history · 2026-12-26
+
+At 900 × 530, inspect both styles at 0, 60, 120, 190 and 240 ms. Repeat from the lower edge and click again at 120 ms and 40 ms into the return. The original 394-unit Whispers room jumped from 211 to 28 at the first reversal. The fixed frame stays at 211 with its populated filter strip. Guild and Party retain 245 and the short Raid example retains 140.5. Check the first 25 ms of restore for any exposed controls outside the 11-unit opening. Change arrows during expansion and verify the current rectangle, midpoint, final placement and next switch. Check a detached Combat Log and a custom tab, an instant editor restore, hide, Reduced and Off.
+
+For two new whispers 45 ms apart, the first version showed a bright border around an empty tray. Incoming text now stays visible. Inspect a two-line message and the first pager to catch displaced click targets. In General, step the scroll easing clock at 50 and 500 ms and compare the label, arrow and count. Verify live hit testing, clipping and timing separately.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

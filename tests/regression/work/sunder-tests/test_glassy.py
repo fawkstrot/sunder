@@ -282,7 +282,9 @@ function root:SetHeight(value)self.height=value;self.scripts.OnSizeChanged()end
 function root:HookScript(name,callback)self.scripts[name]=callback end
 function root:SetClipsChildren(value)self.clipped=value end
 function root:ClearAllPoints()self.first=nil end
-function root:SetPoint(point,target)assert(target==frame);self.first=self.first or point;self.last=point end
+function root:SetPoint(point,target,relative,x,y)
+  assert(target==frame);self.first=self.first or point;self.last=point;self.anchorY=y
+end
 function testDock:GetParent()return root end
 function frame:GetHeight()return 200 end
 local logBar={sunderParent=root,UpdateVisibility=function(self)self.hidden=root.mainBodyClipped end}
@@ -331,6 +333,13 @@ root.scripts.OnUpdate(root,.12)
 assert(root.height==178 and not host.minimized)
 downward.scripts.OnClick(downward)
 assert(host.collapsedEdge=="BOTTOM" and root.first=="BOTTOMLEFT")
+assert(root.anchorY==50,"switching edges moved the visible Combat Log")
+root.scripts.OnUpdate(root,.12)
+assert(root.height==103 and root.anchorY==25,"the opposite edge must approach its new anchor")
+downward.scripts.OnClick(downward)
+assert(root.height==103 and root.anchorY==25,"second reversal lost the drawn offset")
+root.scripts.OnUpdate(root,.12)
+assert(root.height==165.5 and root.anchorY==12.5)
 frame.isDocked=true
 testDock:ResetDetachedCollapse()
 assert(not editor.cleared and not root.clipped and not root.scripts.OnUpdate and not Core.chatTransitions[root])

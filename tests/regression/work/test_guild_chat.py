@@ -1241,6 +1241,43 @@ for _,host in ipairs({W,G.room})do
  host.hub:Show();host:SetMinimized(false,true)
  for _,edge in ipairs({"TOP","BOTTOM"})do
   host:HubSettings().minimizeEdge=edge
+  do
+   local hub=host.hub
+   local initial=hub:GetHeight()
+   local button=host.hubActionButtons[edge=="TOP" and "CollapseTop" or "CollapseBottom"]
+   local other=host.hubActionButtons[edge=="TOP" and "CollapseBottom" or "CollapseTop"]
+   local function click()button:GetScript("OnClick")(button,"LeftButton")end
+   local registry=Core.chatTransitions
+   Core.chatTransitions={}
+   click();click()
+   assert(hub:GetHeight()==initial and not host.collapseAnimation and not Core.chatTransitions[hub],
+      "same-tick reversal left a full-height clip running")
+   click()
+   for _,elapsed in ipairs({.12,.04,.06})do
+    hub:GetScript("OnUpdate")(hub,elapsed)
+    local height=hub:GetHeight()
+    assert(height>host:HeaderHeight() and height<initial)
+    click()
+    assert(hub:GetHeight()==height,"directional action snapped to its discarded target")
+    assert(host.collapsedEdge==edge and host:HubSettings().hubHeight==initial)
+    assert(button:IsShown() and other:IsShown()==not host.minimized,"incorrect reversal actions")
+    assert(hub.windowSurface.bodyFrame:IsVisible() and hub.windowSurface.bodyFrame:GetAlpha()==1)
+    assert(host.hubContent.clipsChildren and not hub.clipsChildren)
+   end
+   hub:GetScript("OnUpdate")(hub,.3)
+   assert(not host.minimized and hub:GetHeight()==initial and not host.hubContent.clipsChildren)
+   assert(button:IsShown() and other:IsShown(),"both directions must return when expanded")
+   click()
+   hub:GetScript("OnUpdate")(hub,.06)
+   host:SetMinimized(false,true)
+   assert(not Core.chatTransitions[hub] and not hub:GetScript("OnUpdate"),"instant restore kept the old height driver")
+   click()
+   hub:Hide()
+   assert(not Core.chatTransitions[hub] and not hub:GetScript("OnUpdate") and not host.collapseAnimation)
+   hub:Show()
+   host:SetMinimized(false,true)
+   Core.chatTransitions=registry
+  end
   for _,minimized in ipairs({true,false})do
    if not minimized then
     host:ApplyHubAppearance() -- style refresh while fully collapsed

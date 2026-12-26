@@ -552,6 +552,10 @@ function W:UpdateMinimizedWhispers()
   end
   local target=navHeight
   local rebound=count==0
+  -- A prepend rebinds every physical row. Keep the stack readable while its
+  -- height and arrival glow animate, including when the next receipt interrupts.
+  local arrival=tray.arrival==queue[1] and tray.arrival
+  local prepend=arrival and offset==0 and tray.rows[1] and tray.rows[1].entry
   for i=1,10 do
     local row=tray.rows[i]
     if i<=count then
@@ -564,9 +568,9 @@ function W:UpdateMinimizedWhispers()
         if GameTooltip.IsOwned and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
       end
       row.entry=entry;row:SetHeight(item.height);row:SetWidth(width)
-      row.fromY=row.currentY or target;row.targetY=target
+      row.fromY=prepend and target or row.currentY or target;row.targetY=target
       target=target+item.height
-      row.fromAlpha=changed and 0 or row:GetAlpha()
+      row.fromAlpha=changed and (prepend and 1 or 0) or row:GetAlpha()
       row:SetAlpha(row.fromAlpha);row.retiring=nil;row:Enable()
       row:GetHighlightTexture():SetVertexColor(r,g,b,.06)
       row.rule:ClearAllPoints();row.rule:SetPoint("BOTTOMLEFT",math.max(5,padding),0);row.rule:SetPoint("BOTTOMRIGHT",-math.max(5,edge),0)
@@ -581,7 +585,10 @@ function W:UpdateMinimizedWhispers()
       label:SetHeight(item.textHeight);label:SetText(item.text);label:SetTextColor(.96,.94,.9)
       row.close:ClearAllPoints();row.close:SetPoint("RIGHT",-edge,0)
       row:Show()
-    elseif row then row.retiring=row:IsShown();row.fromAlpha=row:GetAlpha();row.entry=nil;row:Disable() end
+    elseif row then
+      if prepend then row:Hide() end
+      row.retiring=row:IsShown();row.fromAlpha=row:GetAlpha();row.entry=nil;row:Disable()
+    end
   end
   target=math.max(1,target)
   local cap=tray.unreadCount
@@ -618,7 +625,7 @@ function W:UpdateMinimizedWhispers()
   local fromAlpha=tray:GetAlpha();local elapsed=0
   WM:UpdateScrollRail(tray,navHeight>0,math.min(from,target)-navHeight,#queue,count,#queue-count-offset,tray.setRailOffset)
   tray:Show()
-  refreshLight(tray,tray.arrival==queue[1] and tray.arrival)
+  refreshLight(tray,arrival)
   tray.arrival=nil
   local function advance(_,delta)
     elapsed=elapsed+delta;local t=math.min(1,elapsed/.18);local eased=t*t*(3-2*t)
@@ -638,7 +645,10 @@ function W:UpdateMinimizedWhispers()
       if count==0 then tray:Hide() end
     end
   end
-  if not visible or not rebound or Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
+  if not visible or not rebound or prepend and from==target
+    or Core.ChatDuration and Core:ChatDuration(.18)==0 then return advance(tray,.18) end
+  -- A two-line arrival or the first pager can change all the hit rectangles.
+  if prepend then advance(tray,0) end
   tray:SetScript("OnUpdate",advance)
   if Core.chatTransitions then Core.chatTransitions[tray]=function(owner) advance(owner,.18) end end
 end

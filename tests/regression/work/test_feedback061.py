@@ -63,9 +63,50 @@ local motion="normal"
 Core.GetChatMotion=function()return motion end
 Core.chatTransitions={}
 first.unread=1
-for _,c in ipairs({first,second,third,fourth}) do W:QueueMinimizedWhisper(c,true,'A whisper from '..c.name) end
+for _,c in ipairs({first,second}) do W:QueueMinimizedWhisper(c,true,'A whisper from '..c.name) end
+do
+ local stack=W.minimizedWhisperTray
+ assert(stack.navigation:IsShown() and not stack:GetScript("OnUpdate") and not Core.chatTransitions[stack],
+  "full page still doing layout after a prepend")
+ local latest=stack.rows[1]
+ local retained=latest.entry
+ assert(retained.person==second and latest:GetAlpha()==1)
+ latest:GetScript("OnMouseDown")(latest,"LeftButton")
+ local function aligned()
+  local y=stack.navigation:IsShown() and stack.navigation:GetHeight() or 0
+  for i=1,stack.pageSize do
+   local current=stack.rows[i]
+   assert(current.currentY==y and current.points.BOTTOMLEFT.y==y,"notification overlaps another row or pager")
+   y=y+current:GetHeight()
+  end
+ end
+ local close=latest.close
+ local previous=#W.minimizedWhispers
+ assert(stack.pageSize==3 and stack.rows[3]:IsShown())
+ cfg.minimizedPreviewRows=2
+ close:GetScript("OnMouseDown")(close,"LeftButton")
+ W:QueueMinimizedWhisper(third,true,("A long whisper from "..third.name.." "):rep(10))
+ assert(stack.pageSize==2 and not stack.rows[3]:IsShown(),"old preview crosses a taller arrival")
+ cfg.minimizedPreviewRows=3
+ assert(latest:GetHeight()>stack.rows[2]:GetHeight(),"expected a two-line notification")
+ aligned()
+ close:GetScript("OnClick")(close,"LeftButton")
+ assert(#W.minimizedWhispers==previous+1 and latest.entry.person==third,"held dismissal removed the new message")
+ assert(stack.rows[2].entry==retained and stack.rows[2]:GetAlpha()==1,"arrival blanked a settled whisper")
+ assert(stack.rows[1]==latest and latest:GetAlpha()>0,"arrival left an invisible click target")
+ assert(not stack:GetScript("OnUpdate") and not Core.chatTransitions[stack],"settled two-row page retained a layout driver")
+ aligned()
+ local alpha=latest:GetAlpha()
+ W:QueueMinimizedWhisper(fourth,true,'A whisper from '..fourth.name)
+ aligned()
+ assert(stack.rows[3].entry==retained and stack.rows[3]:GetAlpha()==1,"burst dimmed a settled whisper")
+ assert(stack.rows[2].entry.person==third and stack.rows[2]:GetAlpha()>=alpha,"burst restarted the previous fade")
+ latest:GetScript("OnClick")(latest)
+ assert(W.minimized and latest.entry.person==fourth,"a held press opened a replacement whisper")
+end
 local tray=W.minimizedWhisperTray
-local animate=tray:GetScript('OnUpdate');assert(animate);animate(tray,.2)
+assert(tray.navigation:IsShown() and not tray:GetScript("OnUpdate") and not Core.chatTransitions[tray],
+ "paged prepend reanimated a settled stack")
 assert(tray.rows[1].entry.person==fourth and tray.rows[3].entry.person==second)
 assert(not tray.rows[4] or not tray.rows[4]:IsShown())
 assert(tray:GetHeight()>100 and not tray:GetScript('OnUpdate'))
@@ -185,7 +226,15 @@ local finish=W.hub:GetScript('OnUpdate');if finish then finish(W.hub,.3) end
 assert(#W.minimizedWhispers==remaining and W.previewTabs[W.previewSelected].pinRecord==fourth)
 -- Toggle off means no tray; expiry does not clear unread counts.
 W.minimizedWhispers={};cfg.minimizedPreviews=false;W:SetMinimized(true,true);W:QueueMinimizedWhisper(first,true,'hidden');assert(#W.minimizedWhispers==0)
-cfg.minimizedPreviews=true;first.unread=7;W:QueueMinimizedWhisper(first,true,'expires');now=GetTime()+21;W:UpdateMinimizedWhispers()
+cfg.minimizedPreviews=true;first.unread=7;W:QueueMinimizedWhisper(first,true,'expires')
+do
+ local animate=assert(tray:GetScript("OnUpdate"),"new unpaged stack lost its entrance")
+ animate(tray,.045)
+ assert(tray.rows[1]:GetAlpha()>0 and tray.rows[1]:GetAlpha()<1 and Core.chatTransitions[tray])
+ animate(tray,.2)
+ assert(tray.rows[1]:GetAlpha()==1 and not tray:GetScript("OnUpdate") and not Core.chatTransitions[tray])
+end
+now=GetTime()+21;W:UpdateMinimizedWhispers()
 assert(#W.minimizedWhispers==0 and first.unread==7)
 assert(not tray.unreadFrame.pulse:IsPlaying() and not tray.unreadCount:IsShown(),"expired tray kept pulsing")
 W:QueueMinimizedWhisper(first,true,'seed',true)

@@ -1436,7 +1436,7 @@ function Manager:CreateNativeHeader(header,options)
   function controls.fitMainActions(force)
     local current=settings()
     if not current then return end
-    local width,locked,edge=header:GetWidth(),current.movementLocked,self:CollapseEdge(host)
+    local width,locked,edge=header:GetWidth(),current.movementLocked,host.collapsedEdge
     local available=not options.closeAvailable or options.closeAvailable()
     local room=host.isMainHeader and mountedRoom()
     -- Leave room for the title and capped counts on both the bubbles and
@@ -1460,7 +1460,7 @@ function Manager:CreateNativeHeader(header,options)
 end
 
 function Manager:AnchorMainContainer(root,mover)
-  local offset=root.mainTopOffset or 0
+  local offset=(root.mainTopOffset or 0)+(root.sunderHeightShift or 0)
   root:ClearAllPoints()
   if root.mainBottomAnchored then
     root:SetPoint("BOTTOMLEFT",mover,"TOPLEFT",0,offset-Core.db.profile.frameHeight)
@@ -1469,20 +1469,47 @@ function Manager:AnchorMainContainer(root,mover)
   end
 end
 
+function Manager:StopHeightAnimation(frame)
+  frame.sunderHeightShift = nil
+  frame:SetScript("OnUpdate", nil)
+  if Core.chatTransitions then Core.chatTransitions[frame] = nil end
+end
+
+-- Express the current rectangle relative to the newly chosen edge. Only
+-- switching edges during expansion needs a translation as well as a resize.
+function Manager:RetargetHeight(frame, previous, edge, from, expanded, instant)
+  local shift = frame.sunderHeightShift or 0
+  self:StopHeightAnimation(frame)
+  if previous and edge and previous ~= edge then
+    shift = shift + (edge == "BOTTOM" and expanded - from or from - expanded)
+  end
+  if shift ~= 0 and not instant then frame.sunderHeightShift = shift end
+  return shift
+end
+
+local function settleHiddenHeight(frame)
+  local settle=Core.chatTransitions and Core.chatTransitions[frame]
+  if settle then settle(frame) end
+end
+
 function Manager:AnimateHeight(frame, from, target, update, finish)
-  local elapsed = 0
+  local elapsed, shift = 0, frame.sunderHeightShift
   local function advance(_, delta)
     elapsed = elapsed + delta
     local t = math.min(1, elapsed / 0.24)
     local eased = t * t * (3 - 2 * t)
+    if shift then frame.sunderHeightShift = shift * (1 - eased) end
     update(math.max(1, from + (target - from) * eased))
     if t == 1 then
-      if Core.chatTransitions then Core.chatTransitions[frame] = nil end
-      frame:SetScript("OnUpdate", nil)
+      Manager:StopHeightAnimation(frame)
       finish()
     end
   end
-  if Core.ChatDuration and Core:ChatDuration(.24) == 0 then return advance(frame, .24) end
+  if (from == target and not shift) or Core.ChatDuration and Core:ChatDuration(.24) == 0 then return advance(frame, .24) end
+  if not frame.sunderHeightHook then
+    frame:HookScript("OnHide", settleHiddenHeight)
+    frame.sunderHeightHook = true
+  end
   frame:SetScript("OnUpdate", advance)
   if Core.chatTransitions then
     Core.chatTransitions[frame] = function(owner)
@@ -1492,8 +1519,7 @@ function Manager:AnimateHeight(frame, from, target, update, finish)
 end
 
 function Manager:CollapseEdge(host)
-  if host.minimized and host.collapsedEdge then return host.collapsedEdge end
-  return host:HubSettings().minimizeEdge or "TOP"
+  return host.collapsedEdge or host:HubSettings().minimizeEdge or "TOP"
 end
 
 -- Shared, cancelable room transition; adapters supply layout and persistence only.
@@ -1503,8 +1529,12 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   minimized = not not minimized
   if host.inMain or host.dockTransition then return end
   if not minimized and host.tabMinimized then return Manager:SelectRoomTab(host) end
-  if self.minimized == minimized and not self.collapseAnimation then return end
-  if minimized then self:SaveHubGeometry() end
+  if self.minimized == minimized and (not self.collapseAnimation or not instant) then return end
+  -- An interruption keeps the drawn rectangle and the original restore size.
+  if minimized and not self.collapseAnimation then self:SaveHubGeometry() end
+  local previous = self.collapsedEdge
+  local edge = previous or self:HubSettings().minimizeEdge or "TOP"
+  if minimized and self.collapseAnimation then edge = self:HubSettings().minimizeEdge or edge end
   self:StopHubMove()
   self.hubResize:FinishResize()
   if self.peopleDivider then self.peopleDivider:Hide() end
@@ -1512,14 +1542,16 @@ function Manager:SetRoomMinimized(host, minimized, instant)
   self.collapseAnimation = true
   self.hubContent:SetClipsChildren(true)
   if self.previewBody then self.previewBody:SetClipsChildren(true)end
-  self:PresentWindowBody(true,1)
-  local edge = self.collapsedEdge or self:HubSettings().minimizeEdge or "TOP"
+  local surface = self.hub.windowSurface
+  if surface then surface.frame:SetClipsChildren(true) end
   self.collapsedEdge = edge
   self.minimized = minimized
   if self.LayoutHeaderStrip then self:LayoutHeaderStrip() end
   -- The header must never enter a transient root clipping rectangle.
   self.hub:SetClipsChildren(false)
   self:PresentCollapsedHeader()
+  self:UpdateTransitionBounds()
+  self:PresentWindowBody(true,1)
   local scale = UIParent:GetEffectiveScale() / self.hub:GetEffectiveScale()
   local left = self.hub:GetLeft()
   local anchor = "TOPLEFT"
@@ -1532,16 +1564,21 @@ function Manager:SetRoomMinimized(host, minimized, instant)
     group and group.rect.height*scale or settings.hubHeight,self)
   local target = minimized and self:HeaderHeight() or restoreHeight
   local from = self.hub:GetHeight()
+  local shift = Manager:RetargetHeight(self.hub, previous, edge, from, restoreHeight, instant)
+  y = y - shift
   -- Animate only while transitioning; no idle per-frame handler or new frames.
   local function resize(height)
     self.hub:SetHeight(height)
-    if edge == "BOTTOM" then
-      self.hub:SetPoint(anchor, UIParent, anchor, left - UIParent:GetLeft() * scale, y + height - from)
+    if edge == "BOTTOM" or shift ~= 0 then
+      local offset = edge == "BOTTOM" and height - from or 0
+      self.hub:SetPoint(anchor, UIParent, anchor, left - UIParent:GetLeft() * scale, y + offset + (self.hub.sunderHeightShift or 0))
     end
   end
   local function finish()
-    self.hub:SetScript("OnUpdate", nil)
+    if self.finishCollapse ~= finish then return end
+    Manager:StopHeightAnimation(self.hub)
     resize(target)
+    if surface then surface.frame:SetClipsChildren(false) end
     if edge == "BOTTOM" then
       self.hub:ClearAllPoints()
       self.hub:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",left-UIParent:GetLeft()*scale,y+UIParent:GetTop()*scale-from-UIParent:GetBottom()*scale)
@@ -1554,6 +1591,7 @@ function Manager:SetRoomMinimized(host, minimized, instant)
     self:UpdateTransitionBounds()
     self:PresentWindowBody(not minimized, 1)
     self:PresentCollapsedHeader()
+    if self.LayoutHeaderStrip then self:LayoutHeaderStrip() end
     Manager:RefreshRoomActions(self)
     if not minimized then
       self:LayoutHub()
@@ -1562,7 +1600,6 @@ function Manager:SetRoomMinimized(host, minimized, instant)
     self:SaveMessageWindowState()
     Manager:WindowControlsChanged()
   end
-  self.collapseAnimation = true
   self.finishCollapse = finish
   if instant then finish(); return end
   Manager:AnimateHeight(self.hub, from, target, function(height)
@@ -2006,9 +2043,8 @@ function Manager:LayoutHeaderActions(host,parent,right,reserved)
 end
 function Manager:CollapseToward(host,edge)
   if host.inMain then return end
-  if host.finishCollapse then host.finishCollapse()end
-  if host.minimized then host:SetMinimized(false);return end
-  host:HubSettings().minimizeEdge=edge;host:SetMinimized(true)
+  if not host.minimized then host:HubSettings().minimizeEdge=edge end
+  host:SetMinimized(not host.minimized)
 end
 function Manager:MaximizedSize(minWidth,minHeight)
   local width,height=self:MinimumWindowSize()

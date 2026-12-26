@@ -18,6 +18,10 @@ Use `test --focus trade_view trade_room settings094`. With 32 padding, check unk
 
 Run `test --focus fishing nameplates stun_meters stun_meters_view stun_meters_nameplates`. Confirm the lure panel’s lower edge is at least six units above the shipping default General height at 530, 640, 720 and 768. Preserve the 1080 offset. Verify canceled clocks stay stopped. Check friendly bar recycling, low health and group eligibility. On enemy plates, step from width 100 to 160 at every height from 16 through 26 in both styles. The space for the spell must never decrease when widened. Verify native binding identity and a return to standard size.
 
+## Interrupted motion
+
+Run `test --focus guild_chat favorites095 chat_spacing097 global_appearance party_chat chat_input trade_view chat_window_opacity editors_bounds`. `test_glassy.py` checks a switch to the opposite edge halfway through restoring Combat Log, then another reversal before docking. `test_082.py` checks both ends of a clipped filter strip, constant button sizes, rail height and zero unread recounts during a height tick. `motion_cases.py` and `test_guild_chat.py` cover repeated reversals on both arrows, same-frame clicks, instant restore and hiding. `test_feedback061.py` exercises a taller incoming message, a shrinking page and a held click during a burst. A settled page must have no layout driver even while its light pulses. The renderer fixture counts reveals, steps the actual easing driver and checks pin and footer state after hiding. The grouped-window simulator case verifies the original rectangle, draft and next tab after three reversals. Confirm pointer behavior and real text clipping in Forever.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.
