@@ -1589,6 +1589,17 @@ end
 function ui.container:GetTop() return UIParent:GetTop()-120 end
 local W=Core:GetModule("Whispers");local G=Core:GetModule("GuildChat")
 local guild,party=G.room,Party.room
+local realClock,clock=GetTime,11.8
+function GetTime()return clock end
+local function checkPhase(pulse)
+ for _,group in ipairs({pulse,pulse.titlePulse,pulse.lightPulse})do
+  local first,last=group.animations[1],group.animations[2]
+  assert(first.Duration==1.2 and last.Duration==1.2,"unread should rise and fall once per 2.4 seconds")
+  assert(group.reverse==false and group.offset and group.offset>=0 and group.offset<2.4,"missing native tab phase")
+  local phase=(group.offset+clock-group.started)%2.4
+  assert(math.abs(phase-clock%2.4)<.00001,"staggered unread cues left the common clock")
+ end
+end
 local oldAnimation,oldMotion=methods.CreateAnimationGroup,Core.db.profile.chatMotion
 Core.db.profile.chatMotion="normal"
 function methods:CreateAnimationGroup()
@@ -1605,7 +1616,10 @@ function methods:CreateAnimationGroup()
   return animation
  end
  function group:IsPlaying()return self.playing end
- function group:Play()self.plays=self.plays+1;self.playing=true end
+ function group:Play(reverse,offset)
+  self.plays,self.playing=self.plays+1,true
+  self.reverse,self.offset,self.started=reverse,offset,GetTime()
+ end
  function group:Stop()self.playing=false end
  group.owner=self
  return group
@@ -1613,6 +1627,7 @@ end
 local function checkPulse(badge,title)
  local pulse=badge.unreadPulse
  assert(pulse and pulse:IsPlaying() and pulse.loop=="REPEAT","visible unread did not keep pulsing")
+ checkPhase(pulse)
  for _,label in ipairs({badge,title})do
   local color=label.textColor
   assert(color[1]==1 and color[2]==.82 and color[3]==0 and color[4]==1,
@@ -1759,6 +1774,8 @@ guild.minimizedTab.SetPoint=priorPoint
 assert(guildPulse.plays==1 and guild.minimizedTab.badge.unreadPulse==guildPulse,"hover or refresh restarted unread")
 wm:RemoveMinimizedTab(guild);G:RestoreWindow();assert(guild.tabMinimized and not guild.hub:IsShown(),"reload restore lost minimized tab state")
 checkTitle(guild.minimizedTab)
+clock=12.35 -- Party joins after Guild, across the shared cycle boundary.
+local guildStarts=guildPulse.plays
 wm:SetTabMinimized(party,true);Party.unread=2;Party:UpdateUnread()
 assert(#targets==1,"restoring a minimized tab flashed it")
 local wasGrouped=Party.grouped;Party.grouped=true
@@ -1767,6 +1784,10 @@ Party.grouped=wasGrouped
 assert(#targets==2 and targets[2]==party.minimizedTab.badge,"party arrival missed the visible tab")
 assert(party.minimizedTab.badge:GetText()=="3")
 local partyPulse=checkPulse(party.minimizedTab.badge,party.minimizedTab:GetFontString())
+assert(guildPulse.plays==guildStarts,"a second arrival restarted Guild")
+checkPhase(guildPulse)
+clock=15.9
+checkPhase(partyPulse);checkPhase(guildPulse)
 do
  local button=party.minimizedTab
  local prior,hints=GameTooltip.AddLine,{}
@@ -1895,11 +1916,14 @@ do
  G.unread,Party.unread=g,p;wm:RefreshMinimizedTabs()
 end
 G.unread=999;G:UpdateUnread();assert(shortcut.badge:GetText()=="99+")
+clock=17.36
 layout(440)
 assert(assertTabBounds()==3 and guild.minimizedTab.badge:GetText()=="99+" and not shortcut.badge:IsShown())
 assert(not overflowPulse:IsPlaying() and guildPulse:IsPlaying() and partyPulse:IsPlaying(),"restored tabs failed to resume")
 assert(#targets==4,"reflow pulsed unread")
 wm.PulseUnreadText=oldPulse
+checkPhase(guildPulse);checkPhase(partyPulse)
+GetTime=realClock
 methods.CreateAnimationGroup,Core.db.profile.chatMotion=oldAnimation,oldMotion
 local oldMeasure=methods.GetUnboundedStringWidth
 function methods:GetUnboundedStringWidth()return self:GetStringWidth()*3 end

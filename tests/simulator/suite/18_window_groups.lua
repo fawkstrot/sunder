@@ -45,6 +45,7 @@ local function withRooms(check)
         char.chatWindowGroups, char.chatMainOrder, profile.tabOrder = nil, nil, CopyTable(order or {})
         char.partyChat, char.tradeChat = CopyTable(oldParty or {}), CopyTable(oldTrade or {})
         profile.chatMotion = "off"
+        ui.dock:QuickShow() -- The returning tabs need a visible destination.
         resize(900)
         assert(party:Open(false, true) and trade:Open(true), "Could not open Party and Trade")
         local a, b = party.room, trade.room

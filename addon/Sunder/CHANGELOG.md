@@ -1,5 +1,7 @@
 # Unreleased
 
+- Unread tabs and floating room titles now brighten together every 2.4 seconds, even when messages arrive at different times. Unread numbers stay solid.
+
 - General, Combat Log and room tabs now share even spacing. They tighten together to keep more whole tabs visible before you need **More**.
 - Long names in detached chat windows shorten before the header buttons and return to full length when you widen the window. An unread Whisper keeps its cue on the visible name.
 - Chat tabs respond as you press them, even with hover shading off. A smaller, softer glow keeps unread numbers distinct from the title.

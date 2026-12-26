@@ -1,6 +1,14 @@
 # Testing Sunder
 
+## Unread timing
+
+Run `test --focus party_chat guild_chat favorites095 chat_spacing097 global_appearance chat_window_opacity trade_view`. In `test_party_chat.py` start Guild at 11.8 seconds and Party at 12.35. Compare elapsed phase across the wrap, a long advance, the overflow badge and the return to both titles. A refresh must not restart an existing owner. Test both halves of each native light, stable digits, the two finite person swells and steady Reduced and Off modes.
+
+In Forever, leave two tabs unread a second apart. Watch the next three peaks, then resize to overflow and back. Compare the floating room and the Whispers Unread filter as well. Check an isolated dim-to-active line against an already bright arrival. A still frame cannot establish synchronization.
+
 ## Tab spacing and overflow
+
+Room visibility cases in `11_chat_feedback.lua`, `12_room_access.lua` and `18_window_groups.lua` show the parent dock before interaction. The initial hold may expire during earlier tests. Preserve visibility assertions through the interaction and keep the normal idle behavior in the opacity tests.
 
 Use `global_appearance` with the shipped constants, then run the named tests in `12_room_access.lua`. Measure from the end of the title or count to the start of the next mark. At default settings a full row leaves 8 units per internal edge and 1 between tabs. Compact each edge down to 4 before omitting a tab. In a reordered row keep enough room for the 24-unit General picker. Test both sides of the one-unit overflow boundary, mixed saved order, a one-letter title, a held tab, hidden Combat Log and a return to full width. Do not substitute test-only padding.
 

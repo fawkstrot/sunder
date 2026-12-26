@@ -1,3 +1,13 @@
+# Unread timing and Trade entry · 2026-12-26
+
+[Plan and evidence](superpowers/plans/2026-12-26-chat-polish.md) · [Validation log](../HILLCLIMB_LOG.md#2026-12-26--shared-unread-timing-and-trade-entry) · [Timing checks](TESTING.md#unread-timing)
+
+WindowManager starts repeating title lights at the current phase of a 2.4-second native cycle. Keep the function shared by full and fitted labels, headers, filters and overflow. The 240 ms wake stroke belongs to the whole surface. Nearby speech and alternate effects are design studies only.
+
+The focused clock case failed against the old 450 ms half-cycle. Seven focused roots and all 49 regression roots passed. A slow run at the unmodified base lost the visible dock in eight of 88 simulator cases. The affected tests now reveal their parent once before interaction, following the Guild fixture. Sampling lasts through a complete slow cycle after ordinary arrival effects end. All 88 passed with no Sunder callback errors. Both no-Sunder controls showed SocialToast diagnostics. The optional host also reports LibSpecialization diagnostics.
+
+In both styles at 655 units, General 99+ and Trade 42 remained legible beside selected Combat Log. At 441 with 18-point titles and Reduced motion the overflow count stayed separate. The simulator ignores the elapsed argument, so verify staggered starts in Forever after local delivery.
+
 # Interface polish · 2026-12-26
 
 [Acceptance cases and references](superpowers/plans/2026-12-26-interface-polish.md) · [Validation log](../HILLCLIMB_LOG.md#2026-12-26--overnight-interface-polish) · [Window controls](WINDOW_MANAGEMENT.md#tab-spacing)

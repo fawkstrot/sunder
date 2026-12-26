@@ -1789,13 +1789,14 @@ local function swell(group,order,from,to,duration)
   return alpha
 end
 
--- Use each region's own animation group. Start the three tracks on the
--- same frame and manage them as one cue. The digits stay fully opaque.
+-- A tab joining halfway through the cycle catches up to the other tabs
+-- without restarting them. Only the light and title move, never the digits.
+local TAB_CYCLE=2.4
 local function repeatingLight(region,low,high)
   local group=region:CreateAnimationGroup()
   group:SetLooping("REPEAT")
-  swell(group,1,low,high,.45)
-  swell(group,2,high,low,.45)
+  swell(group,1,low,high,TAB_CYCLE/2)
+  swell(group,2,high,low,TAB_CYCLE/2)
   return group
 end
 
@@ -1836,10 +1837,11 @@ local function refreshTabPulse(label)
   label.unreadPulse=pulse
   if not pulse:IsPlaying() then
     if Core.chatTransitions then Core.chatTransitions[pulse]=stopPulse end
-    pulse:Play()
+    local offset=GetTime()%TAB_CYCLE
+    pulse:Play(false,offset)
     if pulse.titlePulse then
-      pulse.lightPulse:Play()
-      pulse.titlePulse:Play()
+      pulse.lightPulse:Play(false,offset)
+      pulse.titlePulse:Play(false,offset)
     end
   end
 end

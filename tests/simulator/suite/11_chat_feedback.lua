@@ -182,7 +182,7 @@ local function sampleRoomPulse(tab, refresh, finish)
             if light > .83 then synced = synced and alpha > .85 and back:GetAlpha() > .45 end
             if light < .62 then synced = synced and alpha < .75 and alpha >= .5 and back:GetAlpha() < .2 end
         end
-        if elapsed < 3.4 then return end
+        if elapsed < 4.6 then return end -- 2.1 seconds plus a full slow cycle and a frame margin
         sampler:SetScript("OnUpdate", nil)
         sampler:Hide()
         finish(function()
@@ -209,6 +209,8 @@ async_test("A new whisper keeps the visible room title and badge pulsing togethe
     end
     core:SetChatMotion("normal")
     if not originalID or originalID == ChatTypeInfo.WHISPER_INFORM.id then ChatTypeInfo.WHISPER.id = 251 end
+    -- The startup hold can expire before a long suite reaches this test.
+    ui.dock:QuickShow()
     resize(900)
     w:OpenMessages()
     local sender = FCF_OpenTemporaryWindow("WHISPER", "Calla", nil, false)

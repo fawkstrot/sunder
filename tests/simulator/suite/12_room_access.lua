@@ -3,6 +3,12 @@ local wm = core.Components.WindowManager
 local host = core:GetModule("Whispers")
 local ui = core:GetModule("UIManager")
 
+-- These cases inspect a visible header. The login hold can expire while
+-- earlier suites run. Reveal it once per case, never during the interaction.
+local function showDock()
+    ui.dock:QuickShow()
+end
+
 local function resize(width)
     ui.container:SetWidth(width)
     ui.dock:SetWidth(width)
@@ -141,6 +147,7 @@ local function popOut(width, height)
 end
 
 test("Closed Whispers shares the main body with General and Combat Log and pops out at its original size", function()
+    showDock()
     local root = ui.container
     local collapsed = ui.mainControls.minimized or false
     local points, width = {}, root:GetWidth()
@@ -362,6 +369,7 @@ local function openWhispersPicker()
 end
 
 async_test("Whispers minimizes to a live gold unread tab and restores on click", function(done)
+    showDock()
     local settings = host:Settings()
     local old, changes = {}, {enabled=true, mode="hub", autoSelect=false, showOnIncoming=false,
         soundEnabled=false, unreadBadges=true}
@@ -495,6 +503,7 @@ async_test("Whispers minimizes to a live gold unread tab and restores on click",
 end)
 
 test("Party dims while solo and recovers the active mark when grouped", function()
+    showDock()
     local party = core:GetModule("PartyChat")
     local width, grouped = ui.container:GetWidth(), party.grouped
     local h = party.room
@@ -543,6 +552,7 @@ test("Party dims while solo and recovers the active mark when grouped", function
 end)
 
 test("Trade keeps Minimize at the edge and Close in the floating and mounted menus", function()
+    showDock()
     local trade = core:GetModule("TradeChat")
     local width, saved = ui.container:GetWidth(), core.db.char.tradeChat
     local motion, edge = core.db.profile.chatMotion, ui.mainControls:HubSettings().minimizeEdge
@@ -590,6 +600,7 @@ test("Trade keeps Minimize at the edge and Close in the floating and mounted men
 end)
 
 test("More preserves saved native order across resize and excludes disabled Combat Log", function()
+    showDock()
     local trade, profile = core:GetModule("TradeChat"), core.db.profile
     local width, order, saved = ui.container:GetWidth(), profile.tabOrder, core.db.char.tradeChat
     local visible = core:GetModule("Config").options.args.chat.args.windows.args.combatLog.args.combatLogVisible

@@ -2,6 +2,10 @@
 
 Use the simulator for repeatable addon startup, Lua-error discovery, screenshots and interactive experiments without controlling WoW. Its UI is an approximation; protected behavior, nameplate visibility, pointer geometry and combat behavior still need the real Forever client.
 
+## Unread phase
+
+Version 0.1.41 reads the reverse argument of `AnimationGroup:Play` but ignores its elapsed offset in `animations/play.rs`. Use actual captures for the light placement, the selected underline and steady text. Use the [clock fixture](TESTING.md#unread-timing) for staggered starts and check actual phase in Forever. The line along the header divider is a separate opacity transition. Capture it by stepping the shared driver after a synthetic live wake, then repeat with Reduced motion.
+
 ## General unread counts
 
 The saved-order case in `12_room_access.lua` puts Combat Log before General, simulates 42 unread Trade offers and 105 lines in General and narrows the window until Trade moves into overflow. Check **42 General 99+**. Widening brings Trade back and clears the bubbles count. Selecting General clears its count. See [the visual checks](INTERFACE_REVIEW.md#general-unread-counts).
