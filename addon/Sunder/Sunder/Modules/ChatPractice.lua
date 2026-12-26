@@ -58,7 +58,7 @@ end
 
 local layoutControls
 local function readable(value)
-  return (not canaccessvalue or canaccessvalue(value)) and type(value)=="number"
+  return (not issecretvalue or not issecretvalue(value)) and (not canaccessvalue or canaccessvalue(value)) and type(value)=="number"
 end
 local function createRoom()
   local state,profile={}, {rosterShown=true}
@@ -288,8 +288,8 @@ function Practice:RefreshDraft()
   if value~=box:GetText() then box:SetText(value) end
 end
 
-local function detachedSize()
-  return C.WindowManager:ClampWindowSize(370,190)
+local function detachedSize(frame)
+  return C.WindowManager:ClampWindowSize(frame and frame:GetWidth() or 370,frame and frame:GetHeight() or 190)
 end
 
 function Practice:SetDetached(person)
@@ -303,14 +303,14 @@ function Practice:SetDetached(person)
   if not self.detached then
     local f=CreateFrame("Frame",nil,UIParent);self.detached=f
     local manager=C.WindowManager
-    f:SetSize(detachedSize());f:SetPoint("RIGHT",UIParent,"RIGHT",-16,-130);f:SetFrameStrata("DIALOG")
+    f:SetSize(detachedSize());f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     manager:ApplySurface(f,privateSurface)
     manager:CreateWindowResizer(f,{
 
       allowed=function()return Practice.active and f:IsShown()end,
       begin=function()return f,f:GetWidth(),f:GetHeight()end,
-      apply=function(width,height)f:SetSize(width,height)end,
+      apply=function(width,height)self.detachedMoved=true;f:SetSize(width,height)end,
     })
     f:SetScript("OnSizeChanged",function()manager:ApplySurface(f,privateSurface)end)
     Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
@@ -319,7 +319,7 @@ function Practice:SetDetached(person)
     local header=CreateFrame("Frame",nil,f)
     header:SetPoint("TOPLEFT");header:SetPoint("TOPRIGHT");header:SetHeight(manager:HeaderHeight())
     header:SetFrameLevel(f:GetFrameLevel()+3);f.header=header
-    bindDrag(header,f)
+    bindDrag(header,f,function()self.detachedMoved=true end)
     local attach=action(header,"Return",function()self:SetDetached(nil)end,60)
     f.attach=attach
     attach:SetHeight(manager:HeaderRowHeight())
@@ -335,7 +335,12 @@ function Practice:SetDetached(person)
     self.detachedTranscript=C.CreateReadOnlyTranscript(f,self.owner.frame)
     self.detachedTranscript:SetPoint("TOPLEFT",0,-C.WindowManager:HeaderHeight());self.detachedTranscript:SetPoint("BOTTOMRIGHT")
   end
-  self.detached:SetSize(C.WindowManager:ClampWindowSize(self.detached:GetWidth(),self.detached:GetHeight()))
+  self.detached:SetSize(detachedSize(self.detached))
+  if self.detachedAnchor then
+    self.detached:ClearAllPoints()
+    self.detached:SetPoint(unpack(self.detachedAnchor))
+    self.detachedAnchor=nil -- Replay keeps a dragged or resized pane.
+  end
   self.detached:Show()
   person.unread=0
   self.owner.room:DismissMinimizedWhisper(person)
@@ -571,23 +576,69 @@ function Practice:Step()
   self:CancelTimer();self.paused=true;self:Advance()
 end
 
+local function mainDockBounds()
+  local dock=Core:GetModule("UIManager").dock
+  if not dock or not dock:IsVisible() then return end
+  local scale,parent=dock:GetEffectiveScale(),UIParent:GetEffectiveScale()
+  if not (readable(scale) and readable(parent) and scale==parent and scale>0) then return end
+  local left,span,top=dock:GetLeft(),dock:GetWidth(),dock:GetTop()
+  if readable(left) and readable(span) and span>0 and readable(top) then
+    return left,left+span,top
+  end
+end
+
 -- Keep the two conversations side by side where the player has room.
 -- These anchors belong to the isolated practice shell, never to live chat.
 local function placeRoom(host,bar)
-  local width=UIParent:GetWidth()
+  local width,height=UIParent:GetWidth(),UIParent:GetHeight()
   local margin=16
   local minimum,minHeight=C.WindowManager:MinimumWindowSize(host)
   local available=math.max(minimum,width-margin*2)
-  local x,size=0,math.min(math.max(minimum,host.hub:GetWidth()),available)
+  local preferredWidth=host.hub:GetWidth()
+  if preferredWidth==bar.fittedWidth then preferredWidth=bar.preferredWidth end
+  local x,size=0,math.min(math.max(minimum,preferredWidth),available)
+  local paneWidth,paneHeight=detachedSize(Practice.detached)
+  local anchor={"RIGHT",UIParent,"RIGHT",-margin,-130}
+  local dockLeft,dockRight,dockTop=mainDockBounds()
   local live=Core:GetModule("Whispers").hub
   if live and live:IsVisible() then
     local left,span=live:GetLeft(),live:GetWidth()
-    if (not canaccessvalue or canaccessvalue(left) and canaccessvalue(span)) and left and span then
+    if readable(left) and readable(span) then
       local right=width-left-span
       local gap=math.max(left,right)-margin*2
       if gap>=minimum then
-        size=math.min(size,gap)
-        x=(left>=right and -1 or 1)*((width-size)/2-margin)
+        -- Keep the opposite edge free for Mira. If live Whispers occupies
+        -- it, fit both lessons together or use the corner above live chat.
+        local roomLeft=left>=right
+        local opposite=math.min(left,right)>=paneWidth+margin*2
+        local together=not opposite and gap>=minimum+paneWidth+margin
+        if together then gap=gap-paneWidth-margin end
+        size=math.max(minimum,math.min(size,gap,width-paneWidth-margin*3))
+        x=(roomLeft and -1 or 1)*((width-size)/2-margin)
+        if together then
+          if roomLeft then anchor={"LEFT",UIParent,"LEFT",size+margin*2,-130}
+          else x=x-paneWidth-margin end
+        elseif not opposite then
+          local top,tall=live:GetTop(),live:GetHeight()
+          local above=not roomLeft and readable(top) and top+margin+paneHeight<=height
+          local center=readable(top) and readable(tall) and top-(tall+height)/2 or 0
+          if roomLeft then
+            -- Leave the minimap corner free. Center on the live body.
+            anchor={"RIGHT",UIParent,"RIGHT",-margin,center}
+          elseif above then
+            local inset=math.min(left+(span-paneWidth)/2,width-size-paneWidth-margin*2)
+            anchor={"TOPLEFT",UIParent,"TOPLEFT",math.max(margin,inset),-margin}
+          else
+            -- Prefer the dock's right edge over the lower-left player frame.
+            local edge=math.min(dockRight or 0,width-minimum-margin*2)
+            local inset=math.max(margin,edge-paneWidth)
+            size=math.max(minimum,math.min(size,width-inset-paneWidth-margin*2))
+            x=(width-size)/2-margin
+            anchor={"LEFT",UIParent,"LEFT",inset,center}
+          end
+        elseif not roomLeft then
+          anchor={"LEFT",UIParent,"LEFT",margin,-130}
+        end
       end
     end
   end
@@ -595,7 +646,6 @@ local function placeRoom(host,bar)
   -- edge where possible and leave a lane for the detachable lesson. Do
   -- this before playback so the main room never jumps on detach.
   if x==0 then
-    local paneWidth=detachedSize()
     local edge=width-paneWidth-margin*2
     if edge>=minimum+margin then
       local left=math.min((width-size)/2,edge-minimum)
@@ -603,15 +653,28 @@ local function placeRoom(host,bar)
       x=left-(width-size)/2
     end
   end
-  bar.screenWidth,bar.screenHeight=width,UIParent:GetHeight()
+  if bar.screenWidth~=width or bar.screenHeight~=height then Practice.detachedMoved=nil end
+  if not Practice.detachedMoved then Practice.detachedAnchor=anchor end
+  bar.screenWidth,bar.screenHeight=width,height
   bar:ClearAllPoints();bar:SetPoint("TOP",UIParent,"TOP",x,-margin)
   layoutControls(bar,host,math.min(size,600,width))
   -- Budget a wrapped sample at first placement. Leave manual sizing alone.
   local p=Core.db.profile
   local line=math.max(6,tonumber(p.messageFontSize) or 13)+2
   local sample=2*(line+C.WindowManager:BodyPadding())+(tonumber(p.messageLeading) or 0)
-  local roomHeight=bar.screenHeight-bar:GetHeight()-margin*3-sample
-  host.hub:SetSize(size,math.max(minHeight,math.min(host.hub:GetHeight(),roomHeight)))
+  local availableHeight=height-bar:GetHeight()-margin*3
+  local roomHeight=availableHeight-sample
+  -- A temporary fit above General must not become the next session's default.
+  local preferred=host.hub:GetHeight()
+  if preferred==bar.fittedHeight then preferred=bar.preferredHeight end
+  local left=(width-size)/2+x
+  local space=dockTop and availableHeight-dockTop
+  if space and space>=minHeight and left<dockRight and left+size>dockLeft then
+    roomHeight=math.min(roomHeight,space)
+  end
+  host.hub:SetSize(size,math.max(minHeight,math.min(preferred,roomHeight)))
+  bar.preferredWidth,bar.fittedWidth=preferredWidth,host.hub:GetWidth()
+  bar.preferredHeight,bar.fittedHeight=preferred,host.hub:GetHeight()
   host.hub:ClearAllPoints()
   host.hub:SetPoint("TOP",UIParent,"TOP",x,-bar:GetHeight()-margin*2)
   host:SaveHubGeometry()

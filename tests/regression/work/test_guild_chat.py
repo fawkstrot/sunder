@@ -23,6 +23,26 @@ G.frame.isDocked=false;ui:RefreshChatFrameLayout(G.frame)
 local h=G.room
 do
  local p=Core.db.profile
+ local label=h.hubTitle
+ local width,size,minimum=h.hub:GetWidth(),p.windowTitleFontSize,p.windowMinWidth
+ local measure=rawget(label,"GetUnboundedStringWidth")
+ function label:GetUnboundedStringWidth()return #self:GetText()*13 end
+ p.windowTitleFontSize,p.windowMinWidth=18,280
+ h.hub:SetWidth(280)
+ assert(label:GetText()=="Guild" and h:WorkspaceName()=="Guild Chat","compact Guild title clipped at "..label:GetWidth())
+ -- A translated short name may itself be too long. Keep the original hit area.
+ local span=label:GetWidth()
+ function label:GetUnboundedStringWidth()return #self:GetText()*span/4 end
+ G:LayoutRoomChrome()
+ assert(label:GetText():sub(-3)=="…" and label:GetUnboundedStringWidth()<=span and label:GetWidth()==span)
+ function label:GetUnboundedStringWidth()return span end
+ G:LayoutRoomChrome()
+ assert(label:GetText()=="Guild Chat","an exact fit should keep the full title")
+ function label:GetUnboundedStringWidth()return #self:GetText()*13 end
+ p.windowMinWidth=minimum
+ h.hub:SetWidth(width)
+ assert(label:GetText()=="Guild Chat","Guild title stayed short after resize")
+ p.windowTitleFontSize,label.GetUnboundedStringWidth=size,measure
  local message,tab,match=p.messageFontSize,p.tabFontSize,cfg.hubMatchChat
  local row=G.rows[1]
  local function expect(title,member)
@@ -170,6 +190,90 @@ G.room.hub:SetHeight(380);ui:RefreshChatFrameLayout(G.frame);assert(not G.compac
 cfg.hubMatchChat=inherit;Core.db.profile.tabFontSize=13;ui:RefreshChatFrameLayout(G.frame)
 G.frame.editBox:SetText("keep this draft");G.frame.editBox.inputType="OFFICER";G:Open()
 assert(openCalls==1 and G.frame.editBox:GetText()=="keep this draft" and G.frame.editBox.inputType=="GUILD","reopen must restore Guild without changing the draft")
+-- A small floating room must fit its controls and a readable message with More and the draft open.
+do
+ local p=Core.db.profile
+ local width,height=h.hub:GetWidth(),h.hub:GetHeight()
+ local cfg=h:HubSettings()
+ local before={p.windowMinWidth,p.windowMinHeight,p.messageFontSize,p.memberListFontSize,p.windowTitleFontSize,p.bodyPadding,cfg.peoplePaneWidth}
+ local oldMotd,oldHeight=GetGuildRosterMOTD,window.editBox.height
+ GetGuildRosterMOTD=function()return string.rep("Meet at the gate. ",30)end
+ p.windowMinWidth,p.windowMinHeight,p.messageFontSize,p.memberListFontSize,p.windowTitleFontSize,p.bodyPadding=280,160,18,18,18,8
+ cfg.peoplePaneWidth=185
+ window.editBox:SetHeight(25)
+ G:SetRosterShown(false)
+ h.hub:SetSize(280,160)
+ G:SetRosterShown(true)
+ h:LayoutHub()
+ assert(G.panel:GetWidth()>=120 and G.column.points.TOPLEFT.x<=h.hub:GetWidth()-220,"Guild search and filters lost space to the transcript")
+ for _,filter in ipairs(G.rosterFilters.buttons)do
+   assert(not filter.icon:IsShown() or filter:GetWidth()>=filter.icon:GetWidth(),"Guild icon spills outside its control")
+ end
+ assert(G.searchPlaceholder:GetWidth()>=G.searchPlaceholder:GetStringWidth(),"Find clipped")
+ local bottom=p.bodyPadding
+ assert(h.hub:GetHeight()+G.panel.points.TOPLEFT.y+G.scroll.points.TOPLEFT.y-bottom>=G.rowHeight,"not even one member fits")
+ local live=h.hub:GetHeight()+G.captionHelp.points.TOPLEFT.y-G.captionHelp:GetHeight()-27-2*bottom
+ assert(G.guildMore:IsShown() and live>=3*math.ceil(p.messageFontSize*1.24),"two-line MOTD and editor leave "..live.." for the transcript")
+ -- Never turn a freely typed editor offset into a screen-sized persistent room.
+ local anchor=p.editBoxAnchor
+ for _,pos in ipairs({"ABOVE","BELOW"})do
+   local sign=pos=="ABOVE" and 1 or -1
+   p.editBoxAnchor={position=pos,yOfs=0}
+   local neutral=G:RosterContentHeight()
+   for _,offset in ipairs({-9999,-9,9,9999})do
+     p.editBoxAnchor.yOfs=sign*offset
+     local roomHeight=G:RosterContentHeight()
+     assert(roomHeight==neutral+math.min(10,math.max(0,offset)) and p.editBoxAnchor.yOfs==sign*offset,
+       "manual editor offset became permanent room height "..roomHeight)
+   end
+ end
+ p.editBoxAnchor=anchor
+ p.messageFontSize,p.bodyPadding=24,32
+ do
+   -- Typed settings can exceed the slider range, even with no draft open.
+   local wm=Core.Components.WindowManager
+   local oldW,oldH=UIParent.GetWidth,UIParent.GetHeight
+   local saved={p.editBoxFontSize,p.editBoxVerticalPadding,p.messageLeading,p.messageLinePadding}
+   p.editBoxFontSize,p.editBoxVerticalPadding,p.messageLeading,p.messageLinePadding=100,2,10,5
+   function UIParent:GetHeight()return 768 end
+   function UIParent:GetWidth()return 1024 end
+   local _,limit=wm:MaximizedSize()
+   assert(wm:RosterExpandedHeight(h)==limit and limit==704,"draft metrics put the grip offscreen")
+   p.messageFontSize=100
+   local baseWidth=wm:MinimumWindowSize()
+   local actual=wm:MinimumWindowSize(h)
+   assert(actual==baseWidth and wm:PeopleSidebarWidth(actual,h)>=120,"roster reserve compounded an oversized font")
+   p.messageFontSize=24
+   function UIParent:GetWidth()return 520 end
+   assert(wm:MinimumWindowSize(h)==488 and wm:PeopleSidebarWidth(488,h)>=120,"short desktop lost the roster")
+   function UIParent:GetHeight()return 2160 end
+   assert(wm:RosterExpandedHeight(h)==720 and p.editBoxFontSize==100 and p.messageLinePadding==5)
+   UIParent.GetWidth,UIParent.GetHeight=oldW,oldH
+   p.editBoxFontSize,p.editBoxVerticalPadding,p.messageLeading,p.messageLinePadding=unpack(saved,1,4)
+ end
+ h.hub:SetSize(280,160)
+ h:LayoutHub()
+ assert(h.hub:GetWidth()-G.column.points.TOPLEFT.x-2*p.bodyPadding>=14*p.messageFontSize,"large text has no readable message width")
+ for _,member in ipairs({22,14})do
+   p.memberListFontSize=member
+   h.hub:SetSize(280,160)
+   h:LayoutHub()
+   local interior=G.panel:GetWidth()-2*p.bodyPadding
+   assert(interior>=member*5,"max padding broke words in a "..interior.." unit list")
+   assert(G.searchPlaceholder:GetWidth()>=G.searchPlaceholder:GetStringWidth(),"Find lost space at max padding")
+   for _,filter in ipairs(G.rosterFilters.buttons)do
+     assert(not filter.icon:IsShown() or filter:GetWidth()>=filter.icon:GetWidth(),"large inset squeezed roster controls")
+   end
+ end
+ h.hub:SetSize(760,460)
+ h:LayoutHub()
+ assert(G.panel:GetWidth()==185,"room did not regain the requested list width")
+ assert(p.windowMinWidth==280 and p.windowMinHeight==160 and cfg.peoplePaneWidth==185,"minimum rewrote preferences")
+ h.hub:SetSize(width,height)
+ p.windowMinWidth,p.windowMinHeight,p.messageFontSize,p.memberListFontSize,p.windowTitleFontSize,p.bodyPadding,cfg.peoplePaneWidth=unpack(before,1,7)
+ GetGuildRosterMOTD,window.editBox.height=oldMotd,oldHeight
+ h:LayoutHub()
+end
 -- Roster work yields after 100 members; only viewport rows create controls.
 roster={};for i=1,1000 do roster[i]={"Member "..i,"Rank",i%10,60,"Mage","City","Public note","SECRET",true,0,"MAGE"}end
 rosterReads=0;G:RefreshRoster();assert(rosterReads==100,"roster scan did not yield")

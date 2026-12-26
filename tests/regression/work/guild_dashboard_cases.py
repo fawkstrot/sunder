@@ -67,6 +67,7 @@ for _,pad in ipairs({0,8,19})do
  Core.db.profile.bodyPadding=pad
  for _,tab in ipairs({"overview","members"})do
   G:SetGuildDashboardTab(tab)
+  assert(p.viewport.points.BOTTOMRIGHT.x==0 and p.viewport.points.TOPLEFT.x==pad,"keep padding inside the dashboard rail")
   local bottom=p.viewport.points.BOTTOMRIGHT.y
   local top=-p.viewport.points.TOPLEFT.y
   local viewportBottom=p:GetHeight()-top-p.viewport:GetHeight()
@@ -123,6 +124,7 @@ local whisper=W.OpenSavedFavorite;W.OpenSavedFavorite=function()error("table sel
 row:GetScript("OnClick")();assert(G.infoMode=="member" and p.body:IsShown() and not p.search:IsShown())
 assert(select(2,p.title:GetFont())==19 and select(2,p.body:GetFont())==13)
 assert(p.detail.role=="memberListFont" and select(2,p.detail:GetFont())==wm:MemberDetailSize(),"card detail used the old dock font")
+assert(p.viewport.points.BOTTOMRIGHT.x==0,"member card rail left the drawer edge")
 local footer=p.viewport.points.BOTTOMRIGHT.y
 assert(footer>=p.invite:GetHeight()+W:BodyPadding() and p.viewport:GetHeight()<=p:GetHeight()+p.viewport.points.TOPLEFT.y-footer,"member scroll overlaps its footer")
 p.back:GetScript("OnClick")();assert(G.infoMode=="guild" and G.infoTab=="members")
@@ -256,6 +258,24 @@ assert(p.dashboardRows[1].labels[1]:GetText()~=announcement,"announcement should
 click(p.dashboardRows[1])
 local full=reveal("text","motd")
 assert(full.labels[1].wrap and full.spec.height>2*Core.db.profile.messageFontSize and full.spec.label==announcement)
+do
+ local w,h=G.room.hub:GetWidth(),G.room.hub:GetHeight()
+ local title=profile.windowTitleFontSize
+ profile.windowTitleFontSize=18
+ for _,span in ipairs({348,490,760})do
+  G.room.hub:SetSize(span,253);G.room:LayoutHub()
+  local notice=reveal("motd")
+  local rail=p.scroll.scrollRail
+  assert(rail.maximum>0 and notice.labels[2]:GetText()=="Less")
+  local viewportWidth=p:GetWidth()-p.viewport.points.TOPLEFT.x+p.viewport.points.BOTTOMRIGHT.x
+  local edge=viewportWidth+rail.points.TOPRIGHT.x-rail:GetWidth()
+  local action=notice.labels[2]
+  local right=notice.points.TOPLEFT.x+action.points.TOPLEFT.x+action:GetWidth()
+  assert(edge-right>=W:BodyPadding(),"Less lost the body inset against the scroll target")
+ end
+ profile.windowTitleFontSize=title
+ G.room.hub:SetSize(w,h);G.room:LayoutHub()
+end
 click(reveal("motd"))
 assert(not G.infoExpandedMOTD)
 GetGuildRosterMOTD=function()return ""end

@@ -173,7 +173,7 @@ The message indicator uses the exact Whispers header icon/label geometry and idl
 
 Roster highlight reflects actual visibility, including automatic compact mode. While Guild Chat is collapsed the roster command restores the window and shows members through the shared transition.
 
-Roster sizing (2026-11-13): width fits the longest displayed member name plus controls/insets, bounded by the saved maximum and available transcript space. Names determine width, not long public notes. Measurements are cached until roster/filter or font size changes. Width alone no longer auto-hides members. Show members at short heights expands the room sufficiently; header and compact-strip actions share ToggleRoster and refresh selected feedback.
+The automatic roster starts at 130 UI units and grows with the member font. A saved divider width takes priority when space allows. Long public notes stay on the member card and tooltip. Showing the floating list makes room for its controls, at least one whole member and a wrapped message below a two-line announcement. The narrowest docked view still uses General’s available space.
 
 Member scroll feedback: fitting rosters retain a subtle track; overflow shows a proportional draggable thumb above the member row layer. Mouse wheel and rail dragging update the same roster position. Compact/hidden rosters do not retain stray indicators.
 

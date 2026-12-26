@@ -825,8 +825,15 @@ function C:OnEnable()
   local options = Core:BuildOptions()
   Core:LocalizeOptions(options)
   self.options=options;self:RefreshWindowSizeOptions()
+  -- Resolve size links and inspector limits once after the new content fits.
+  local limits={
+    font=true, bodyPadding=true, whispers=true, tabFontSize=true,
+    windowTitleFontSize=true, memberListFontSize=true, messageFontSize=true,
+    messageLeading=true, messageLinePadding=true, editBoxFontSize=true,
+    editBoxVerticalPadding=true, editBoxAnchor=true,
+  }
   Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG,function(key)
-    if key~="font" and key~="bodyPadding" and key~="whispers" then return end
+    if not limits[key] then return end
     if self.windowLimitsPending then return end
     -- Let room and renderer subscribers finish their new measurements first.
     self.windowLimitsPending=true

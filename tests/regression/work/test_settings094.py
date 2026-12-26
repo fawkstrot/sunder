@@ -1064,7 +1064,8 @@ constraints = settings_runtime()
 constraints.execute("""
 local changes = 0
 function core.Components.WindowManager:WindowGeometryChanged() changes=changes+1 end
-for _,key in ipairs({"bodyPadding","font","whispers"}) do
+for _,key in ipairs({"bodyPadding","font","whispers","tabFontSize","windowTitleFontSize","memberListFontSize",
+    "messageFontSize","messageLeading","messageLinePadding","editBoxFontSize","editBoxVerticalPadding","editBoxAnchor"}) do
   local before = changes
   core:Dispatch(vars[2].ACTIONS.UpdateConfig(key))
   assert(changes>before,"no match refresh when content limits changed through "..key)

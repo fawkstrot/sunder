@@ -236,6 +236,26 @@ do
  partyRaid=true;Party:RefreshRoster();Party:LayoutWindow(window)
  assert(Party.search.role=="memberListFont" and Party.searchPlaceholder.role=="memberListFont" and
    select(2,Party.search:GetFont())==14 and select(2,Party.searchPlaceholder:GetFont())==14,"raid search missed member size")
+ do
+  local w,hgt=h.hub:GetWidth(),h.hub:GetHeight()
+  local minW,minH=profile.windowMinWidth,profile.windowMinHeight
+  profile.windowMinWidth,profile.windowMinHeight=280,160
+  profile.messageFontSize,profile.memberListFontSize,profile.windowTitleFontSize=18,18,18
+  h.hub:SetSize(280,160)
+  Party:LayoutWindow(window)
+  local empty=Party.conversationEmpty
+  assert(empty:IsShown() and empty.points.CENTER.y<=-Constants.DOCK_HEIGHT/2,"empty prompt centered over Raid caption")
+  assert(Party.panel:GetWidth()>=120,"Raid Find cropped at minimum width")
+  local oldRead,oldHeight=canaccessvalue,empty.GetStringHeight
+  local restricted={}
+  canaccessvalue=function(v)return v~=restricted and (not oldRead or oldRead(v)) end
+  function empty:GetStringHeight()return restricted end
+  Party:LayoutWindow(window)
+  assert(empty:IsShown() and not empty:GetText():find("\\n"),"unreadable empty-state geometry needs the compact copy")
+  canaccessvalue,empty.GetStringHeight=oldRead,oldHeight
+  profile.windowMinWidth,profile.windowMinHeight=minW,minH
+  h.hub:SetSize(w,hgt)
+ end
  partyRaid=false;Party:RefreshRoster()
  profile.tabFontSize,profile.messageFontSize,profile.windowTitleFontSize,profile.memberListFontSize=dock,body,heading,people
  Party:LayoutWindow(window)
@@ -425,6 +445,13 @@ end
 local session=Party.sessionKey
 do
  local saved,title=watchRoomTooltip(),h.hubTitleButton
+ local p,label=Core.db.profile,h.hubTitle
+ local width,size,minimum=h.hub:GetWidth(),p.windowTitleFontSize,p.windowMinWidth
+ local measure=rawget(label,"GetUnboundedStringWidth")
+ function label:GetUnboundedStringWidth()return #self:GetText()*13 end
+ p.windowTitleFontSize,p.windowMinWidth=18,280
+ h.hub:SetWidth(280)
+ assert(label:GetText()=="Party" and h:WorkspaceName()=="Party Chat","compact Party title clipped at "..label:GetWidth())
  title:GetScript("OnEnter")(title)
  assert(title:IsVisible() and GameTooltip.lines["Party Chat"])
  partyRaid=true
@@ -432,6 +459,12 @@ do
  Party:RefreshRoster();drain()
  assert(title:IsVisible() and GameTooltip:IsOwned(title) and GameTooltip:IsShown()
   and GameTooltip.lines["Raid Chat"] and not GameTooltip.lines["Party Chat"],"stationary title still describes Party")
+ assert(label:GetText()=="Raid" and h:WorkspaceName()=="Raid Chat","compact title did not follow raid conversion")
+ p.windowMinWidth=minimum
+ h.hub:SetWidth(width)
+ assert(label:GetText()=="Raid Chat","wide title retained the short form")
+ p.windowTitleFontSize,label.GetUnboundedStringWidth=size,measure
+ Party:LayoutRoomChrome()
  local settings=h:HubSettings()
  local locked=settings.movementLocked
  settings.movementLocked=true
@@ -588,6 +621,38 @@ print('Automatic state policy passed: default/old-default migration, current-par
 
 lua.execute("""
 partyActive=true;partyRaid=false;Party:RefreshRoster();Party:Open();assert(not Party.search:IsShown(),"party search retained")
+do
+local wm,p=Core.Components.WindowManager,Core.db.profile
+local h=Party.room
+local oldPad,oldMin,oldSize,oldText,oldTab=p.bodyPadding,p.windowMinHeight,p.memberListFontSize,p.messageFontSize,p.tabFontSize
+p.bodyPadding,p.windowMinHeight,p.memberListFontSize,p.messageFontSize,p.tabFontSize=0,160,26,13,13
+p.partyChat.rosterShown=true
+local _,small=wm:MinimumWindowSize(h)
+h.hub:SetHeight(small);h:LayoutHub();h:SaveHubGeometry()
+wm:SetWindowLocked("main",false);wm:SetWindowLocked("party",false)
+local linked=wm:MatchWindowSize("main","party","height",true)
+local initial=p.frameHeight
+partyRaid=true;Party:RefreshRoster()
+local _,large=wm:MinimumWindowSize(h)
+local actual=p.frameHeight
+assert(large==small and linked and initial==actual and initial==large and h.hub:GetHeight()==actual,
+  "Party conversion drifted from a matched height")
+local descriptor=wm:SizeWindow("party")
+local _,floating=wm:ReadWindowSize(descriptor)
+local cfg=h:HubSettings()
+local oldW,oldH=cfg.hubWidth,cfg.hubHeight
+cfg.hubWidth,cfg.hubHeight=1,1
+h.inMain=true
+local dw,docked=wm:ReadWindowSize(descriptor)
+assert(docked==floating and dw==select(1,wm:MinimumWindowSize(Party)),
+  "docked size lost the floating list minimum")
+assert(not wm:FloatingRoster(h),"docked list used pop-out space in General")
+h.inMain=nil
+cfg.hubWidth,cfg.hubHeight=oldW,oldH
+wm:UnlinkWindowSize("main","height")
+p.bodyPadding,p.windowMinHeight,p.memberListFontSize,p.messageFontSize,p.tabFontSize=oldPad,oldMin,oldSize,oldText,oldTab
+partyRaid=false;Party:RefreshRoster()
+end
 local partyTop=Party.scroll.points.TOPLEFT.y
 local refresh,changes=Core.RefreshFeatureOptions,{}
 function Core:RefreshFeatureOptions(section,valuesOnly)
@@ -1205,6 +1270,100 @@ assert(not practice.active and not practice.timer and not r.room.hub:IsShown() a
 do
  local pane=practice.detached
  W.hub:Show();W.hub:SetWidth(540)
+ -- Reuse Mira's pane as live Whispers changes sides and the viewport shrinks.
+ local oldLiveTop,oldHeight=rawget(W.hub,"GetTop"),W.hub:GetHeight()
+ W.hub:SetHeight(340)
+ local oldDock=ui.dock
+ ui.dock=CreateFrame("Frame",nil,UIParent)
+ ui.dock:SetSize(600,28)
+ function ui.dock:GetLeft()return 0 end
+ function ui.dock:GetTop()return 250 end
+ ui.dock:Show()
+ for _,layout in ipairs({{1600,900,16},{1600,900,1044},{1200,820,16},{1200,820,644},{1024,768,16,360},{1024,768,648,360}}) do
+   local screen,height,live,span=unpack(layout)
+   W.hub:SetWidth(span or 540)
+   function W.hub:GetTop()return (height+340)/2 end
+   UIParent:SetSize(screen,height)
+   function W.hub:GetLeft()return live end
+   roomFrame:SetWidth(760)
+   practice:Start("Whispers")
+   local start,width=leftOf(roomFrame),roomFrame:GetWidth()
+   while practice.index<5 do practice:Step() end
+   practice:SetDetached(r.records.Mira)
+   local x,w=leftOf(pane),pane:GetWidth()
+   assert(pane:IsVisible() and start==leftOf(roomFrame) and width==roomFrame:GetWidth(),"Mira moved the lesson")
+   assert(x>=16 and x+w<=screen-16 and (x+w+16<=start or start+width+16<=x),"Mira covers side practice")
+   assert(width>=Core.Components.WindowManager:MinimumWindowSize(r.room) and
+     (start>=live+W.hub:GetWidth()+16 or start+width+16<=live),"side practice overlaps Whispers")
+   if screen==1600 then
+     assert(x>=live+W.hub:GetWidth()+16 or x+w+16<=live,"Mira covers live Whispers despite free space")
+   else
+     local point,_,relative,_,y=pane:GetPoint()
+     local top=(relative:find("TOP") and 0 or height/2)-y-(point:find("TOP") and 0 or pane:GetHeight()/2)
+     local liveTop=height-W.hub:GetTop()
+     assert(top>=16 and top+pane:GetHeight()<=height-250,"Mira covers General's title actions")
+     assert(top+pane:GetHeight()<=liveTop or top>=liveTop+28,"Mira covers Whispers title actions")
+     if live>16 then
+       assert(top>=liveTop+60 and top+pane:GetHeight()<=liveTop+340-16,"Mira covers the minimap, filters or grip")
+     elseif screen==1024 then
+       assert(x>=211,"Mira covers the player portrait")
+     else
+       assert(x>=32,"Mira covers the top-left shortcut")
+     end
+     for _,button in ipairs({controls.step,controls.pause,controls.replay,controls.exit,unpack(controls.chapters)}) do
+       assert(button:GetFontString():GetStringWidth()<=button:GetWidth()-6,"side practice clipped a control")
+     end
+     assert(start>=600 or -select(5,roomFrame:GetPoint())+roomFrame:GetHeight()<=height-266,"practice covers General's dock")
+   end
+   if live==1044 then
+     pane.header:GetScript("OnDragStart")(pane.header,"LeftButton")
+     pane:ClearAllPoints();pane:SetPoint("TOPLEFT",UIParent,"TOPLEFT",64,-70)
+     pane.header:GetScript("OnDragStop")(pane.header,"LeftButton")
+     practice:Stop();practice:Start("Whispers")
+     practice:SetDetached(r.records.Mira)
+     assert(leftOf(pane)==64 and select(5,pane:GetPoint())==-70,"new session discarded manual placement")
+   end
+   practice:Stop()
+ end
+ local originalPaneWidth=pane:GetWidth()
+ pane:SetWidth(700)
+ function W.hub:GetLeft()return 16 end
+ practice:Start("Whispers")
+ local minimum=Core.Components.WindowManager:MinimumWindowSize(r.room)
+ assert(controls:GetWidth()>=minimum and roomFrame:GetWidth()>=minimum,"wide detached lesson broke the shared minimum")
+ practice:Stop()
+ pane:SetWidth(originalPaneWidth)
+ -- A short screen leaves 320 units between playback and General's tab row.
+ local dock=ui.dock
+ function W.hub:GetLeft()return 648 end
+ roomFrame:SetSize(760,400)
+ practice:Start("Whispers")
+ local top=-select(5,roomFrame:GetPoint())
+ assert(top+roomFrame:GetHeight()==502,"practice covers General's tabs")
+ roomFrame:SetHeight(300)
+ practice:Start("Groups")
+ assert(roomFrame:GetHeight()==300,"switching chapters changed a manual size")
+ practice:Stop()
+ roomFrame:SetHeight(400)
+ practice:Start("Whispers")
+ practice:Stop()
+ dock:Hide()
+ practice:Start("Whispers")
+ assert(roomFrame:GetHeight()==400,"a previous fit permanently shortened practice")
+ practice:Stop()
+ dock:Show()
+ for _,case in ipairs({{640,250,1},{0,400,1},{0,250,2},{0,secret,1}}) do
+   function dock:GetLeft()return case[1] end
+   function dock:GetTop()return case[2] end
+   function dock:GetEffectiveScale()return case[3] end
+   practice:Start("Whispers")
+   assert(roomFrame:GetHeight()==400,"unusable dock geometry changed the room")
+   practice:Stop()
+ end
+ ui.dock=oldDock
+ W.hub:SetHeight(oldHeight)
+ W.hub.GetTop=oldLiveTop
+ W.hub:SetWidth(540)
  for _,screen in ipairs({{1200,820},{1024,768}}) do
    UIParent:SetSize(unpack(screen))
    function W.hub:GetLeft()return (screen[1]-540)/2 end

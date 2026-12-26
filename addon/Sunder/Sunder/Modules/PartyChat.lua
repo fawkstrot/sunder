@@ -269,10 +269,20 @@ function P:LayoutWindow(window)
   if handled and self.column then
     if not self.conversationEmpty then self.conversationEmpty,self.conversationEmptyIcon=Core.Components.WindowManager:CreateEmptyConversation(self.column,"",{icon=false})end
     local empty=window.chatFrame:GetNumMessages()==0
-    self.conversationEmpty:SetText(self.grouped and L("No messages yet.\n\nGroup messages will appear here.") or L("Your next group starts here.\n\nJoin a party or raid to chat."))
+    local prompt=self.grouped and L("No messages yet.\n\nGroup messages will appear here.") or L("Your next group starts here.\n\nJoin a party or raid to chat.")
+    self.conversationEmpty:SetText(prompt)
     Core.Components.WindowManager:ApplyMessageFont(self.conversationEmpty)
     self.conversationEmpty:SetWidth(math.max(1,self.column:GetWidth()-theme():BodyPadding()*2));self.conversationEmpty:SetWordWrap(true)
-    self.conversationEmpty:SetShown(empty and self.grouped);self.conversationEmptyIcon:Hide()
+    -- The layout column starts a dock height above the visible transcript.
+    local label=self.conversationEmpty
+    label:ClearAllPoints();label:SetPoint("CENTER",0,-Constants.DOCK_HEIGHT/2)
+    if empty and self.grouped then
+      local height,textHeight=self.column:GetHeight(),label:GetStringHeight()
+      if not safe(height) or not safe(textHeight) or textHeight>height-Constants.DOCK_HEIGHT-2*theme():BodyPadding() then
+        label:SetText(prompt:match("^[^\n]+"))
+      end
+    end
+    label:SetShown(empty and self.grouped);self.conversationEmptyIcon:Hide()
     local input=Core:GetModule("UIManager"):GetLayoutEditBox(window)
     if input and not self:CanSend()then if input.ClearFocus then input:ClearFocus()end;input:Hide()end
   end

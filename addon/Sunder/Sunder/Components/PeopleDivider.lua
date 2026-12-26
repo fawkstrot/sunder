@@ -6,12 +6,36 @@ local icons = "Interface\\AddOns\\Sunder\\Media\\Icons\\"
 Manager.PEOPLE_SIDEBAR_WIDTH = 130
 Manager.PEOPLE_TRANSCRIPT_RESERVE = 220
 
+local function sidebarWidths(host)
+  local extra = math.max(0, math.min(60, (Manager:MemberListSize() - 14) * 7))
+  -- At the standard inset a 100-unit roster has 84 units for its controls.
+  -- Preserve that interior when larger insets would consume the search field.
+  local minimum = 100
+  if host and Manager:FloatingRoster(host) then
+    minimum = math.max(minimum, 84 + 2 * Manager:BodyPadding())
+  end
+  return minimum + extra, Manager.PEOPLE_SIDEBAR_WIDTH + extra
+end
+
+local function transcriptWidth(host,minimum)
+  local reserve = Manager.PEOPLE_TRANSCRIPT_RESERVE
+  if host and Manager:FloatingRoster(host) then
+    local text = Manager:MinimumTextWidth(tonumber(Core.db.profile.messageFontSize) or 13)
+    reserve = math.max(reserve, math.min(text, Manager:ReadingWidth() - minimum))
+  end
+  return reserve
+end
+
+function Manager:MinimumRosterWidth(host)
+  local minimum = sidebarWidths(host)
+  return minimum + transcriptWidth(host, minimum)
+end
+
 -- Keep the preference separate from the width that fits the current window.
 -- Hosts without a people list (e.g. the archive) use the automatic width.
-local function fit(width, preferred)
-  local extra = math.max(0, math.min(60, (Manager:MemberListSize() - 14) * 7))
-  local target = tonumber(preferred) or Manager.PEOPLE_SIDEBAR_WIDTH + extra
-  return Manager:SidebarWidth(width, target, 100 + extra, 9999, Manager.PEOPLE_TRANSCRIPT_RESERVE)
+local function fit(width, preferred, host)
+  local minimum, automatic = sidebarWidths(host)
+  return Manager:SidebarWidth(width, tonumber(preferred) or automatic, minimum, 9999, transcriptWidth(host, minimum))
 end
 
 local function widthKey(host)
@@ -25,9 +49,9 @@ function Manager:PeopleSidebarWidth(width, host)
   if not settings then return fit(width) end
   local drag = host.peopleDivider and host.peopleDivider.drag
   local key = widthKey(host)
-  if drag and drag.settings == settings and drag.key == key then return fit(width, drag.width) end
+  if drag and drag.settings == settings and drag.key == key then return fit(width, drag.width, host) end
   -- Until the first docked drag, inherit the floating choice without copying it.
-  return fit(width, settings[key] or settings.peoplePaneWidth)
+  return fit(width, settings[key] or settings.peoplePaneWidth, host)
 end
 
 local function layout(host)
@@ -109,7 +133,7 @@ local function update(button, _, release)
   -- a return to the starting point must leave the saved preference intact.
   local width = drag.initial
   if math.abs(delta) >= 2 then
-    width = fit(host.hub:GetWidth(), math.floor(drag.initial + delta + .5))
+    width = fit(host.hub:GetWidth(), math.floor(drag.initial + delta + .5), host)
   end
   if width ~= drag.width then
     drag.width = width

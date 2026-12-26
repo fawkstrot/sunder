@@ -119,17 +119,42 @@ function Manager:CenterHeaderLabel(label)
   label:SetHeight(self:HeaderRowHeight())
   label:SetJustifyV("MIDDLE")
 end
+local function readableCoordinate(value)
+  return (not issecretvalue or not issecretvalue(value)) and (not canaccessvalue or canaccessvalue(value))
+    and type(value)=="number" and math.abs(value)<math.huge
+end
+-- Extra room for readable content should never demand more screen space
+-- than the maximized reading view. Explicit shared limits still apply.
+function Manager:ReadingWidth()
+  local width=UIParent and UIParent.GetWidth and UIParent:GetWidth()
+  return readableCoordinate(width) and width>0 and math.min(1100,width-32) or 1100
+end
+function Manager:ReadingHeight()
+  local height=UIParent and UIParent.GetHeight and UIParent:GetHeight()
+  return readableCoordinate(height) and height>0 and math.min(720,height-64) or 720
+end
+function Manager:FloatingRoster(host)
+  -- Practice and mounted rooms inherit another owner's available area.
+  if host.isolatedRoom or host.inMain or host.dockTransition then return end
+  local room=host.roomController or host
+  if room.RosterContentHeight then return room end
+end
 function Manager:RosterExpandedHeight(host)
   local size=math.max(host:InterfaceTextSize(),self:MemberListSize())
-  return self:HeaderHeight()+size*4+self:BodyPadding()*5+30
+  local room=self:FloatingRoster(host)
+  local required=room and math.min(room:RosterContentHeight(),self:ReadingHeight()) or 0
+  return math.max(required,self:HeaderHeight()+size*4+self:BodyPadding()*5+30)
 end
 function Manager:RoomHeaderMinimumWidth(host,titleInset)
   return titleInset+host:HeaderPadding()+math.max(42,self:WindowTitleSize()*3)
 end
+function Manager:MinimumTextWidth(size)
+  return size*14+self:BodyPadding()*2
+end
 function Manager:MinimumWindowSize(host)
   local p=Core.db.profile
   local size=math.max(tonumber(p.messageFontSize) or 13,tonumber(p.tabFontSize) or 13)
-  local width=math.max(self.MINIMUM_WIDTH_FLOOR,tonumber(p.windowMinWidth) or self.WINDOW_MIN_WIDTH,size*14+self:BodyPadding()*2)
+  local width=math.max(self.MINIMUM_WIDTH_FLOOR,tonumber(p.windowMinWidth) or self.WINDOW_MIN_WIDTH,self:MinimumTextWidth(size))
   local height=math.max(self.MINIMUM_HEIGHT_FLOOR,tonumber(p.windowMinHeight) or self.WINDOW_MIN_HEIGHT,
     self:HeaderHeight()+size*4+self:BodyPadding()*2)
   if host then
@@ -137,7 +162,16 @@ function Manager:MinimumWindowSize(host)
     height=math.max(height,host.minimumContentHeight or 0)
     local people=host.HasExpandedPeopleList and host:HasExpandedPeopleList()
       or not host.HasExpandedPeopleList and host.IsConversationList and host:IsConversationList()
-    if people then height=math.max(height,self:RosterExpandedHeight(host)) end
+    if people then
+      -- This size describes the floating restore rectangle even when the
+      -- mounted list uses General's actual viewport for its live layout.
+      local limits=host
+      if not host.isolatedRoom and host.roomController and host.roomController.RosterContentHeight then
+        limits=host.roomController
+      end
+      height=math.max(height,self:RosterExpandedHeight(limits))
+      if self:FloatingRoster(limits) then width=math.max(width,self:MinimumRosterWidth(limits)) end
+    end
   end
   return width,height
 end
@@ -597,6 +631,21 @@ function Manager:RaiseWindowResizer(root,content)
   handle:SetFrameStrata(root:GetFrameStrata())
   handle:SetFrameLevel(level)
 end
+-- A mounted room hides its own handle and uses General's instead.
+local function windowGrip(root,visibleOnly,changing)
+  while root and root~=UIParent do
+    local grip=root.windowResizeGrip
+    if grip and (not visibleOnly or grip==changing or grip:IsVisible()) then return grip end
+    root=root:GetParent()
+  end
+end
+
+-- Locking General can hide the grip without resizing the focused field.
+local function refreshGripEditor(grip)
+  local box=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if box and not (box.IsForbidden and box:IsForbidden()) and box.sunderMixinInitialized
+    and box:IsVisible() and windowGrip(box,true,grip)==grip then box:RefreshInputPrompt() end
+end
 function Manager:CreateWindowResizer(root,options)
   local handle=Core.Components.CreateResizeHandle(root,options)
   root.windowResizeGrip=handle
@@ -608,6 +657,8 @@ function Manager:CreateWindowResizer(root,options)
   handle:ClearAllPoints();handle:SetPoint("BOTTOMRIGHT",root.windowSurface and root.windowSurface.frame or root,"BOTTOMRIGHT",-2,2)
   handle:SetScript("OnEnter",function()handle:SetAlpha(.85)end)
   handle:SetScript("OnLeave",function()handle:SetAlpha(.4)end)
+  handle:HookScript("OnShow",refreshGripEditor)
+  handle:HookScript("OnHide",refreshGripEditor)
   return handle
 end
 function Manager:Settings(id)
@@ -1124,15 +1175,21 @@ function Manager:FitPlainLabel(label,text,width,keepEnd)
   if fits(text) then return end
   if not fits("…") then label:SetText("");return end
   if keepEnd then
-    -- Similar recipients often differ only at the end. Split retained
-    -- characters evenly at UTF-8 boundaries, measuring the actual result.
-    local starts={}
-    for i in text:gmatch("()[^\128-\191]") do starts[#starts+1]=i end
+    -- Keep both ends at UTF-8 boundaries. When half the budget covers
+    -- the given name, favor two surname letters before the ellipsis.
+    -- Preserve the original split for realm-qualified names.
+    local starts,space={}
+    local split=not text:find("-",1,true) and text:find(" ",1,true)
+    for i in text:gmatch("()[^\128-\191]") do
+      starts[#starts+1]=i
+      if i==split then space=#starts end
+    end
     local lo,hi,best=1,#starts-1,"…"
     starts[#starts+1]=#text+1
     while lo<=hi do
       local count=math.floor((lo+hi)/2)
       local tail=math.floor(count/2)
+      if space and tail>=space-1 and count>=space+3 then tail=math.min(tail,count-space-2) end
       local left=text:sub(1,starts[count-tail+1]-1):gsub("%s+$","")
       local right=text:sub(starts[#starts-tail]):gsub("^%s+","")
       local candidate=left.."…"..right
@@ -2085,7 +2142,7 @@ function Manager:CollapseToward(host,edge)
 end
 function Manager:MaximizedSize(minWidth,minHeight)
   local width,height=self:MinimumWindowSize()
-  return math.max(width,minWidth or 0,math.min(1100,UIParent:GetWidth()-32)), math.max(height,minHeight or 0,math.min(720,UIParent:GetHeight()-64))
+  return math.max(width,minWidth or 0,self:ReadingWidth()), math.max(height,minHeight or 0,self:ReadingHeight())
 end
 function Manager:IsWindowMaximized(host)
   if host.tabGroup then return not not host.tabGroup.restoreRect end
@@ -2467,6 +2524,13 @@ function Manager:UpdateRoomTitle(host,text)
   local available=math.max(1,host.hub:GetWidth()-chrome.titleInsets)
   if chrome.titleLimit then available=math.min(available,chrome.titleLimit) end
   title:SetWidth(available)
+  -- Use the localized dock name before shortening a floating roster title.
+  -- WorkspaceName still supplies the full tooltip and window identity.
+  if host.roomController and (host.hostId=="guild" or host.hostId=="party")
+      and self:TextWidth(title,text,self:WindowTitleSize())>available then
+    local short=self:FixedRoomLabel(host.hostId,host.roomController)
+    self:FitPlainLabel(title,short,available)
+  end
   self:StyleUnreadTitle(host)
   local signal=host.roomController and host.roomController.watchSignal
   local width=signal and self:TextWidth(title,text,self:WindowTitleSize())
@@ -2557,28 +2621,43 @@ local function createRail(owner,writeOffset,outside)
   return rail
 end
 
--- Leave space for the complete grip hit box only where it crosses this rail.
--- Use a common coordinate scale for nested/native panes. Reserve the corner
--- even while locked so an unlock never moves the thumb under the pointer.
-local function readableCoordinate(value)
-  return (not canaccessvalue or canaccessvalue(value)) and type(value)=="number"
-end
-local function availableRailHeight(owner,height,top,right,width)
-  local root=owner
-  while root and root~=UIParent and not root.windowResizeGrip do root=root:GetParent() end
-  local grip=root and root.windowResizeGrip
-  if not grip then return height end
+-- Convert the full hit rectangle into the nested pane's local coordinates.
+local function gripBounds(owner,grip)
   local left,bottom,w,h=grip:GetRect()
   local x,y,ownerWidth,ownerHeight=owner:GetRect()
+  local gripScale,ownerScale=grip:GetEffectiveScale(),owner:GetEffectiveScale()
   if not (readableCoordinate(left) and readableCoordinate(bottom) and readableCoordinate(w) and readableCoordinate(h)
-      and readableCoordinate(x) and readableCoordinate(y) and readableCoordinate(ownerWidth) and readableCoordinate(ownerHeight)) then
-    return height-grip:GetHeight()-2
+      and readableCoordinate(x) and readableCoordinate(y) and readableCoordinate(ownerWidth) and readableCoordinate(ownerHeight)
+      and readableCoordinate(gripScale) and gripScale>0 and readableCoordinate(ownerScale) and ownerScale>0) then return end
+  local scale=gripScale/ownerScale
+  return left*scale-x,bottom*scale-y,(left+w)*scale-x,(bottom+h)*scale-y,ownerWidth,ownerHeight
+end
+
+function Manager:EditorRightInset(box,pad)
+  local anchor=Core.db.profile.editBoxAnchor
+  if not anchor or anchor.position~="BELOW" then return pad end
+  local grip=windowGrip(box,true)
+  if not grip then return pad end
+  local left,bottom,right,top,width,height=gripBounds(box,grip)
+  if left and left<width and right>0 and bottom<height and top>0 and right>left and top>bottom then
+    return math.max(pad,width-left+2),true
   end
-  local scale=grip:GetEffectiveScale()/owner:GetEffectiveScale()
-  local railRight=x+ownerWidth+right
-  local railTop=y+ownerHeight-top
-  if railRight>left*scale and railRight-width<(left+w)*scale and railTop>bottom*scale then
-    return math.min(height,railTop-(bottom+h)*scale-2)
+  return pad
+end
+
+-- Keep the rail stable while locked so an unlock never moves the thumb.
+local function availableRailHeight(owner,height,top,right,width)
+  local grip=windowGrip(owner)
+  if not grip then return height end
+  local left,bottom,gripRight,gripTop,w,h=gripBounds(owner,grip)
+  if not left then
+    local span=grip:GetHeight()
+    return readableCoordinate(span) and height-span-2 or height
+  end
+  local railRight=w+right
+  local railTop=h-top
+  if railRight>left and railRight-width<gripRight and railTop>bottom then
+    return math.min(height,railTop-gripTop-2)
   end
   return height
 end

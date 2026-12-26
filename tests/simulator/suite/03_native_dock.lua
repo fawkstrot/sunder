@@ -201,6 +201,37 @@ test("Hiding the selected Combat Log switches to General and hides the filter ba
     assert(ok, failure)
 end)
 
+test("Held Search recognizes a recycled native whisper slot without a managed record", function()
+    local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
+    local ui, w = core:GetModule("UIManager"), core:GetModule("Whispers")
+    local settings, selected = w:Settings(), FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+    local enabled, previous, current = settings.enabled, SELECTED_CHAT_FRAME
+    settings.enabled = false
+    local search = ui.mainControls.hubActionButtons.Search
+    local function acquire(name)
+        current = assert(FCF_OpenTemporaryWindow("WHISPER", name, nil, false))
+        if not current.isDocked then FCF_DockFrame(current) end
+        ui:RefreshChatFrameLayout(current)
+        FCF_SelectDockFrame(current)
+        assertTrue(GENERAL_CHAT_DOCK.selected == current and not (w.records and w.records[current]))
+        return current, search.windowSource()
+    end
+    local ok, failure = pcall(function()
+        local frame, source = acquire("Tala Whiteriver")
+        assertTrue(source and source == search.windowSource())
+        FCF_Close(frame)
+        current = nil
+        local reused, newSource = acquire("Tala Windriver")
+        assertTrue(frame == reused, "Expected Forever's recently released slot")
+        assertTrue(newSource and source ~= newSource, "Search retained the previous recipient")
+    end)
+    if current then FCF_Close(current) end
+    settings.enabled = enabled
+    FCF_SelectDockFrame(selected)
+    SELECTED_CHAT_FRAME = previous
+    assert(ok, failure)
+end)
+
 async_test("Redocked Combat Log keeps native lines, rail and full filter captions inside chat", function(done)
     local core = LibStub("AceAddon-3.0"):GetAddon("Sunder")
     local ui = core:GetModule("UIManager")

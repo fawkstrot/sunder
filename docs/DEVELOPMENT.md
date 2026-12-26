@@ -551,7 +551,7 @@ Use `/sunder practice` to enter or leave the isolated practice room. **Help & ab
 
 The room sits beside Whispers where space permits. Its opaque surface keeps the sample readable without changing live backgrounds. Compact controls read **Next**, **Exit** and **Live UI**. Escape releases draft focus first. **Exit practice** closes the room and its detached pane and cancels queued playback.
 
-An unread sample shows its own count in the list and the room title. If the lesson would be centered, Sunder reserves room to its right for Mira’s sample when both panes fit. Detaching keeps her pane above the default bottom buttons on a typical screen. Manual dragging or resizing takes precedence on replay. Lessons without members omit the roster action.
+An unread sample shows its own count in the list and the room title. When there is room Sunder reserves space for Mira’s sample next to the lesson and keeps the lesson above General. On smaller screens the sample may cover part of the live conversation. Use Return to put the sample back. Manual dragging or resizing takes precedence on replay. Lessons without members omit the roster action.
 
 Try pausing after the first exchange, typing a draft in **Practice reply (local only)**, then stepping to the second sender. Click their toaster and return to the original person. In Groups, step from the previous group's log through a background arrival and back to the current group. In Windows, try the grip, collapse, scrolling and long-word wraps. Native docking, Combat Log filters, protected input and actual server delivery still require the game’s native windows. General and Combat Log practice steps display sample traffic through the shared renderer.
 

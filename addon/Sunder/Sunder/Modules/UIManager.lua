@@ -556,6 +556,7 @@ function UIManager:CreateChatWindow(chatFrame, temporary)
   window.tab = CreateChatTab(slidingMessageFrame, self.dock)
   window.editBox = nil
   window.temporary = not not temporary
+  window.searchIdentity = temporary and {} or nil -- The window and its frame can both be reused.
   self.state.windows[chatFrame:GetName()] = window
   return window
 end
@@ -924,7 +925,8 @@ function UIManager:InstallMainControls()
     searchSource=function()
       local selected,room=searchTarget()
       local w=Core:GetModule("Whispers",true)
-      return w and w.records and w.records[selected] or selected or room or host
+      local window=selected and selected.GetName and self:GetChatWindow(selected)
+      return w and w.records and w.records[selected] or window and window.searchIdentity or selected or room or host
     end,
     searchAction=function()
       local selected,room=searchTarget()

@@ -93,6 +93,20 @@ local function compactName(box,limit)
     box.sunderShortAddress=short
   end
   short:SetTextColor(box.header:GetTextColor())
+  -- A local realm can crowd out the surname. Keep it when it fits
+  -- and leave foreign or unverified realms in the measured label.
+  local character,realm=name:match("^([^-]+)%-([^-]+)$")
+  if realm then
+    short:SetText(name)
+    local natural=short:GetWidth()
+    if not measurable(natural) or natural<=0 then return end
+    if natural<=limit then return natural end
+    local whispers=Core:GetModule("Whispers",true)
+    if whispers and whispers.LocalNameAlias and whispers:LocalNameAlias(name)
+      or realm:lower()=="forever" and Core.Whitelist and Core.Whitelist:IsRegional() then
+      name=character
+    end
+  end
   Core.Components.WindowManager:FitPlainLabel(short,name,limit,true)
   local width=short:GetWidth()
   if measurable(width) and width>0 and width<=limit then return width end
@@ -101,12 +115,12 @@ end
 -- Blizzard measures once when the address changes. A room can then
 -- shrink around the focused field. Fit its existing label and suffix
 -- together, leaving at least half of the padded line available to type.
-local function fitAddress(box,pad)
+local function fitAddress(box,pad,right,extra)
   local label,suffix=box.header,box.headerSuffix
   if not suffix or not label:IsShown() or not label.GetUnboundedStringWidth then return end
   local width,natural,tail=box:GetWidth(),label:GetUnboundedStringWidth(),suffix:GetWidth()
-  if not measurable(width) or not measurable(natural) or not measurable(tail) or width<=2*pad then return end
-  local limit=(width-2*pad)/2
+  if not measurable(width) or not measurable(natural) or not measurable(tail) or width<=pad+right then return end
+  local limit=(width-pad-right)/2-extra
   local clipped=natural>limit
   if clipped then
     local cap=math.max(1,limit-tail)
@@ -131,8 +145,10 @@ function EditBoxMixin:RefreshInputPrompt(checkVisibilityOnly)
   if checkVisibilityOnly and implicit==self.sunderImplicitDestination then return end
   self.sunderImplicitDestination=implicit
   local pad=getLeftTextPadding()
+  local inset,corner=Core.Components.WindowManager:EditorRightInset(self,pad)
+  local extra=shownWidth(language)
   self.sunderCompactPrompt=false
-  if not self.sunderImplicitDestination then fitAddress(self,pad) end
+  if not implicit then fitAddress(self,pad,inset,corner and extra or 0) end
   if self.sunderShortAddress then
     self.sunderShortAddress:SetShown(self.sunderCompactPrompt)
     if not self.sunderCompactPrompt then self.sunderShortAddress:SetText("") end
@@ -140,7 +156,7 @@ function EditBoxMixin:RefreshInputPrompt(checkVisibilityOnly)
   self:UpdatePromptAlpha()
   local prefix=0
   if not self.sunderImplicitDestination then
-    local label,suffix,extra=shownWidth(self.header),shownWidth(self.headerSuffix),shownWidth(language)
+    local label,suffix=shownWidth(self.header),shownWidth(self.headerSuffix)
     if not label or not suffix or not extra then return end
     prefix=label+suffix+extra
   end
@@ -149,9 +165,9 @@ function EditBoxMixin:RefreshInputPrompt(checkVisibilityOnly)
   -- cursor geometry alone while the same recipient stays in view.
   local left,right,top,bottom=self:GetTextInsets()
   if measurable(left) and measurable(right) and measurable(top) and measurable(bottom)
-    and math.abs(left-pad-prefix)<.01 and math.abs(right-pad)<.01
+    and math.abs(left-pad-prefix)<.01 and math.abs(right-inset)<.01
     and math.abs(top-y)<.01 and math.abs(bottom-y)<.01 then return end
-  hooks.SetTextInsets(self,pad+prefix,pad,y,y)
+  hooks.SetTextInsets(self,pad+prefix,inset,y,y)
 end
 
 local function hideExternalBackgrounds(editBox)
@@ -485,6 +501,7 @@ function EditBoxMixin:Init(parent, useParentWidth)
 
     if key == "editBoxAnchor" then
       self:UpdateAnchor()
+      applyTextInsets()
       self:UpdateMessageSeparator()
     end
 

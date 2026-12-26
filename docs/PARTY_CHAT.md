@@ -78,7 +78,7 @@ An open Party/Raid room, including a minimized room, hides duplicate messages in
 Select the live transcript and press Enter to type in the current Party, Raid or Instance channel. A draft keeps its original audience. Press **/** to start a command in General. The [channel command](WINDOW_MANAGEMENT.md#room-reply-fields) chooses the destination once WoW recognizes it. The `/sunder party` and `/sunder raid` shortcuts open the room for reading even when you’re solo.
 
 
-Outside combat, unlock the Party/Raid window and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Party and Raid share one roster width in the main window and a separate width when floating.
+Outside combat, unlock the Party/Raid window and drag the [divider beside the expanded roster](WINDOW_MANAGEMENT.md#resize-a-people-list). Party and Raid share one roster width in the main window and a separate width when floating. The minimum for a floating window with its roster open accounts for the caption, Raid search and room for a wrapped message and a draft. Narrow headers use Party or Raid when the longer label would clip. In a short group window, the empty message keeps its first line. With large text in a narrow archive, the group list can shorten the date to a time and show less of the name to make room for the message. The selected group keeps its full date above the transcript.
 
 
 The shared TextProcessing label adapter removes the redundant native channel label only inside this registered room, retaining sender links and message text. General/other tabs keep their channel context. Saved history remains original native text.

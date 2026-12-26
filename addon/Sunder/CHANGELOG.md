@@ -19,6 +19,8 @@
 - Auctions gives short watchlist rows more room to click. The Trade log brings rejected entries into view and keeps your selections during background updates.
 - Settings tabs use the same text size as form labels. Long font hints clear the menu, and the chat sample wraps at larger sizes.
 - Search stays with the chat you pressed it on. A growing unread count keeps its place after a resize.
+- Kept roster filters, search, messages and the reply field usable together in small Guild and group windows with large text. Narrow room titles shorten when needed. Bottom drafts leave room for the resize handle.
+- Linked windows follow room changes when tabs join or separate. Chat practice leaves space for the detached sample in more layouts. Short whisper prompts show more of a surname when space allows.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

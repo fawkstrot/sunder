@@ -76,6 +76,14 @@ local function sizeLink(button,size)
   button:SetSize(wm:TextWidth(label,button:GetText(),size)+10,math.max(20,size+4))
 end
 
+local TITLE_HEIGHT,ANNOUNCEMENT_GAP,RULE_GAP=24,3,5
+local function announcementLineHeight(size)
+  return math.max(size+4,math.ceil(size*1.24))
+end
+function G:GuildCaptionLimit(size,pad)
+  return pad+TITLE_HEIGHT+ANNOUNCEMENT_GAP+2*announcementLineHeight(size)+RULE_GAP
+end
+
 function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
   local first,more=self.firstNewButton,self.guildMore
   local title,detail,help=self.conversationLabel,self.motdLabel,self.captionHelp
@@ -87,7 +95,7 @@ function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
 
   local available=math.max(1,width-2*pad)
   self.captionNameSize=wm:ApplyGuildName(title)
-  local titleHeight=math.max(24,self.captionNameSize+4)
+  local titleHeight=math.max(TITLE_HEIGHT,self.captionNameSize+4)
   help:ClearAllPoints();help:SetPoint("TOPLEFT",self.room.hubContent,"TOPLEFT",left,-header)
   first:ClearAllPoints();first:SetPoint("RIGHT",help,"TOPRIGHT",-pad,-pad-titleHeight/2)
   title:SetHeight(titleHeight)
@@ -99,13 +107,13 @@ function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
   local message=self:GuildAnnouncement():gsub("\r\n?","\n"):gsub("|","||")
   local size=self:StyleGuildText(detail)
   local height=pad+titleHeight
-  detail:ClearAllPoints();detail:SetPoint("TOPLEFT",help,"TOPLEFT",pad,-titleHeight-pad-3)
+  detail:ClearAllPoints();detail:SetPoint("TOPLEFT",help,"TOPLEFT",pad,-titleHeight-pad-ANNOUNCEMENT_GAP)
   detail:SetWordWrap(true);detail:SetJustifyV("TOP");detail:SetTextColor(.79,.81,.85)
   if detail.SetNonSpaceWrap then detail:SetNonSpaceWrap(true)end
   detail:SetWidth(available);detail:SetHeight(0);detail:SetMaxLines(0)
   detail:SetText(message);detail:SetShown(message~="")
   if message~="" then
-    local lineHeight=math.max(size+4,math.ceil(size*1.24))
+    local lineHeight=announcementLineHeight(size)
     local limit=2*lineHeight
     local measured=detail:GetStringHeight()
     local lines=detail.GetNumLines and detail:GetNumLines()
@@ -119,7 +127,7 @@ function G:LayoutGuildCaption(renderer,covered,left,header,width,pad,name,fit)
     end
     local linesHeight=(clipped or lines==2) and limit or math.min(limit,math.max(lineHeight,measured))
     detail:SetHeight(linesHeight)
-    height=height+3+linesHeight+5
+    height=height+ANNOUNCEMENT_GAP+linesHeight+RULE_GAP
   else more:Hide()end
   self.captionRule:ClearAllPoints()
   self.captionRule:SetPoint("BOTTOMLEFT",help,"BOTTOMLEFT",pad,0)

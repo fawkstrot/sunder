@@ -28,6 +28,94 @@ assert(a.members[1]==guild and a.members[2]==party and not a.members[3])
 assert(p:IsVisible() and g:IsShown() and not g:IsVisible() and not G:IsRoomConversationVisible(),"inactive Guild must receive in the background")
 assert(p:GetWidth()==original[guild][1] and p:GetHeight()==original[guild][2],"target size lost")
 assert(wm:SelectGroupTab(guild) and g:IsVisible() and not p:IsVisible() and not Party:IsRoomConversationVisible())
+do
+ local settings=Core.db.profile
+ local size,pad,minW,roster=settings.messageFontSize,settings.bodyPadding,settings.windowMinWidth,settings.guildChat.rosterShown
+ local before,mainWidth=a.rect,settings.frameWidth
+ settings.messageFontSize,settings.bodyPadding,settings.windowMinWidth=18,32,280
+ G:SetRosterShown(false)
+ local small=wm:MinimumWindowSize(guild)
+ wm:RestoreGroupGeometry(a,{left=before.left,top=before.top,width=small,height=500})
+ local oldW=g:GetWidth()
+ assert(wm:MatchWindowSize("main","guild","width",true))
+ G:SetRosterShown(true)
+ local wider=wm:WindowSize("guild")
+ assert(wider>oldW and g:GetWidth()==wider and settings.frameWidth==wider,
+   "an expanded grouped roster left the linked width at its old size")
+ G:SetRosterShown(false)
+ local prior=Party:HasExpandedPeopleList()
+ Party:SetRosterShown(false)
+ assert(wm:SelectGroupTab(party))
+ wm:RestoreGroupGeometry(a,{left=before.left,top=before.top,width=small,height=500})
+ wm:WindowGeometryChanged()
+ G:SetRosterShown(true)
+ local parked=wm:WindowSize("guild")
+ assert(wm:SelectGroupTab(guild))
+ assert(parked<g:GetWidth() and settings.frameWidth==g:GetWidth() and wm:WindowSize("guild")==g:GetWidth(),
+   "selecting the parked roster left the linked width at its old size")
+
+ -- A tear-off promotes the parked roster. Dropping it back onto Party
+ -- grows the destination even though the dragged room was already wide.
+ assert(wm:SelectGroupTab(party))
+ assert(wm:SetWindowDimension("party","width",small) and settings.frameWidth==small)
+ assert(wm:SeparateTab(party,130,320))
+ assert(g:GetWidth()==wider and settings.frameWidth==wider,
+   "the last tab grew on separation but its linked window did not")
+ wm:UnlinkWindowSize("main","width")
+ assert(wm:MatchWindowSize("main","party","width",true) and settings.frameWidth==small)
+ assert(wm:JoinWindows(guild,party,party))
+ a=guild.tabGroup
+ assert(wm:WindowSize("party")==wider and g:GetWidth()==wider and settings.frameWidth==wider,
+   "joining a roster with a larger minimum left General behind")
+ wm:UnlinkWindowSize("main","width")
+
+ -- Matching also follows a source that joins a wider destination.
+ assert(wm:SeparateTab(party,130,320))
+ assert(wm:SetWindowDimension("party","width",small))
+ assert(wm:MatchWindowSize("main","party","width",true) and settings.frameWidth==small)
+ assert(wm:JoinWindows(party,guild))
+ assert(settings.frameWidth==wider,"joining an already-wide target left the source's follower behind")
+ assert(wm:SelectGroupTab(guild))
+ a=guild.tabGroup
+ wm:UnlinkWindowSize("main","width")
+ -- A background match must not expand a folded group.
+ assert(wm:MatchWindowSize("guild","messages","both",true))
+ for _,edge in ipairs({"TOP","BOTTOM"}) do
+  guild.collapsedEdge=edge
+  guild:SetMinimized(true,true)
+  local width,height=w:GetWidth()+38,w:GetHeight()+15
+  local bar=g:GetHeight()
+  assert(wm:SetWindowDimension("messages","width",width))
+  assert(wm:SetWindowDimension("messages","height",height))
+  assert(guild.minimized and g:GetHeight()==bar and g:GetWidth()==width,
+    "a background match opened the folded group or lost its width")
+  guild:SetMinimized(false,true)
+  assert(g:GetWidth()==width and g:GetHeight()==height,"a folded group lost its matched size")
+ end
+ wm:UnlinkWindowSize("guild","width")
+ wm:UnlinkWindowSize("guild","height")
+ -- A folded native receiver keeps full geometry under the visible bar.
+ local can,restore=wm.CanGroup,wm.RestoreGroupGeometry
+ local frame={GetParent=function()return UIParent end}
+ local host={minimized=true,nativeHeader=frame,tabGroup={rect={left=30,top=600,width=460,height=300}}}
+ host.tabGroup.active=host
+ local placed
+ function wm:CanGroup(value)return value==host end
+ function wm:RestoreGroupGeometry(group,r)placed=r end
+ for _,edge in ipairs({"TOP","BOTTOM"}) do
+  host.collapsedEdge=edge
+  wm:WriteWindowSize({host=host,settings={}},475,350,true)
+  assert(placed and placed.top==(edge=="TOP" and 600 or 650),"matched native group moved the folded edge")
+ end
+ wm.CanGroup,wm.RestoreGroupGeometry=can,restore
+ Party:SetRosterShown(prior)
+ settings.messageFontSize,settings.bodyPadding,settings.windowMinWidth=size,pad,minW
+ G:SetRosterShown(roster)
+ wm:RestoreGroupGeometry(a,before)
+ wm:SetWindowDimension("main","width",mainWidth)
+ wm:SetWindowDimension("messages","width",original[W][1])
+ wm:SetWindowDimension("messages","height",original[W][2])
+end
 -- On login only one half of a saved pair may be ready. Explicit moves
 -- supersede that seat even before the group can bind, without editing other
 -- profiles or forgetting the returned rooms' order on the main dock.

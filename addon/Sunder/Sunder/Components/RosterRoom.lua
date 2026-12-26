@@ -329,7 +329,10 @@ function G:RoomLayoutSize()
   local wm=Core.Components.WindowManager
   if wm:UsesMainGeometry(h) then return width,height end
   local clampedWidth,clampedHeight=wm:ClampWindowSize(width,height,h)
-  if width~=clampedWidth or height~=clampedHeight then h.hub:SetSize(clampedWidth,clampedHeight)end
+  if width~=clampedWidth or height~=clampedHeight then
+    h.hub:SetSize(clampedWidth,clampedHeight)
+    if h.tabGroup and not h.tabGroup.restoreRect then wm:GroupGeometryChanged(h) end
+  end
   return clampedWidth,clampedHeight
 end
 end
@@ -585,7 +588,8 @@ function G:RoomContentChanged()
     h:LayoutHub()
     wm:RefreshRoomActions(h)
   end
-  if not options.isolated and not wm:UsesMainGeometry(h) then wm:WindowGeometryChanged(options.id) end
+  -- While mounted the pop-out constraints still feed links and the inspector.
+  if not options.isolated then wm:WindowGeometryChanged(options.id) end
 end
 function G:SetRosterShown(show,restore)
   local h=self.room
@@ -734,7 +738,39 @@ function G:ClearRoomLayout(window)
   smf.roomGapUpdate=nil
   if window.detachedLayout then window.detachedLayout.dock.keepRoomVisible=nil end
 end
--- A room in General inherits its viewport. Only a floating shell owns size.
+local function rosterSearchTop(pad,member)return pad+member+8 end
+local function rosterSearchHeight(member)return member+10 end
+local function rosterListTop(self,searchTop,member,showSearch)
+  if not showSearch then return searchTop end
+  return searchTop+rosterSearchHeight(member)+(self.LayoutRosterFilters and 3 or 6)
+end
+
+-- The descriptor can be queried before the native receiver or editor exists.
+-- Reserve the same controls as the visible layout, independent of saved width.
+function G:RosterContentHeight()
+  local wm,p=Core.Components.WindowManager,Core.db.profile
+  local member,pad=wm:MemberListSize(),wm:BodyPadding()
+  local header=wm:HeaderHeight()+(self.GuildNavigationHeight and self:GuildNavigationHeight() or 0)
+  -- Keep a matched Party window stable when conversion reveals Raid search.
+  local list=rosterListTop(self,rosterSearchTop(pad,member),member,true)
+  if self.RosterFilterHeight then list=list+self:RosterFilterHeight()+4 end
+  list=list+wm:PersonRowHeight()+wm:PeopleListBottomInset()
+  local message=tonumber(p.messageFontSize) or 13
+  local caption=self.GuildCaptionLimit and self:GuildCaptionLimit(message,pad)
+    or pad+wm:WindowTitleSize()+3+3+message+3
+  -- Match the direction of the live editor extent. A custom placement
+  -- beyond the slider's ten-unit gap must never force a screen-sized room.
+  local anchor=p.editBoxAnchor or {}
+  local gap=(tonumber(anchor.yOfs) or 0)*(anchor.position=="ABOVE" and 1 or -1)
+  local editor=(tonumber(p.editBoxFontSize) or 13)*(1+2*(tonumber(p.editBoxVerticalPadding) or .45))
+    +math.max(0,math.min(10,gap))
+  -- Leave a wrapped message below the longest caption and above a single-line draft.
+  local line=math.ceil(message*1.24)
+  local lines=wm:MinimumTextWidth(message)>wm.PEOPLE_TRANSCRIPT_RESERVE and 3 or 2
+  local text=lines*line+2*line*(tonumber(p.messageLinePadding) or .25)+(lines-1)*(tonumber(p.messageLeading) or 0)
+  return header+math.max(list,math.ceil(caption+editor+2*pad+text))
+end
+
 local function layoutRosterPanel(self,h,width,height,header,pad)
   -- Preserve search, filter geometry and scroll while the directory owns the body.
   if self.GuildInfoFullWidth and self:GuildInfoFullWidth() then
@@ -753,24 +789,23 @@ local function layoutRosterPanel(self,h,width,height,header,pad)
     label:SetHeight(size+4);label:SetWordWrap(false);label:SetJustifyH("LEFT");wm:ApplyMemberFont(label,size)
   end
   self.countLabel:SetJustifyH("RIGHT");self.guildLabel:SetTextColor(.58,.62,.68);self.countLabel:SetTextColor(theme():InterfaceAccent())
-  local searchTop=pad+size+8
+  local searchTop=rosterSearchTop(pad,size)
   local showSearch=not options.showSearch or options.showSearch(G)
   self.search:SetShown(showSearch)
   if not showSearch then
     self.search:ClearFocus()
     if self.query and self.query~=""then self.query="";self.search:SetText("")end
   end
-  local listTop=searchTop
+  local listTop=rosterListTop(self,searchTop,size,showSearch)
   if showSearch then
-    self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(size+10)
+    self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",pad,-searchTop);self.search:SetPoint("TOPRIGHT",-pad,-searchTop);self.search:SetHeight(rosterSearchHeight(size))
     local hint,hintWidth=self.searchPlaceholder,math.max(1,panelWidth-pad*2-26)
     wm:ApplyMemberFont(hint,size);wm:ApplyMemberFont(self.search,size)
     hint:SetWidth(hintWidth);hint:SetWordWrap(false);hint:SetJustifyH("LEFT")
     hint:SetText(L("Find a member…"))
     if Core.Components.WindowManager:TextWidth(hint,hint:GetText(),size)>hintWidth then hint:SetText(L("Find")) end
-    listTop=searchTop+size+10+6
   end
-  if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(showSearch and searchTop+size+10+3 or searchTop,panelWidth)end
+  if self.LayoutRosterFilters then listTop=self:LayoutRosterFilters(listTop,panelWidth)end
   local bottom=Core.Components.WindowManager:PeopleListBottomInset()
   self.scroll:ClearAllPoints();self.scroll:SetPoint("TOPLEFT",pad,-listTop);self.scroll:SetPoint("BOTTOMRIGHT",0,bottom)
   wm:ApplyMemberFont(self.empty,size)

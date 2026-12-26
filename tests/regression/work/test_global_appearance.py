@@ -997,6 +997,15 @@ do
   local previous=W.records
   W.records={[whisper.selected]={}}
   switch(function()W.records[whisper.selected]={} end)
+  -- With whisper management disabled, Blizzard can give the same
+  -- temporary frame and the same pooled UI window to the next recipient.
+  W.records={}
+  local get=ui.GetChatWindow
+  local frame,window={GetName=function()return "ChatFrame11" end},{temporary=true,searchIdentity={}}
+  whisper.selected=frame
+  function ui:GetChatWindow(selected)if selected==frame then return window end end
+  switch(function()window.searchIdentity={} end)
+  ui.GetChatWindow=get
   W.records=previous
   wm.activeRoomTab=nil
 end

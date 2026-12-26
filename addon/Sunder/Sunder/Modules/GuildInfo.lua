@@ -103,6 +103,7 @@ function G:ShowGuildFilterTip(button,tip)
   Core:GetModule("Fonts"):StyleTooltip(GameTooltip)
   GameTooltip:Show()
 end
+function G:RosterFilterHeight()return math.max(22,theme():ConversationFontSize()+6)end
 function G:LayoutRosterFilters(top,width)
   if not self.rosterFilters then
     local bar=CreateFrame("Frame",nil,self.panel);self.rosterFilters=bar;bar.buttons={}
@@ -126,7 +127,7 @@ function G:LayoutRosterFilters(top,width)
   end
   local bar=self.rosterFilters;local pad=theme():BodyPadding()
   local size=theme():ConversationFontSize()
-  local height=math.max(22,size+6)
+  local height=self:RosterFilterHeight()
   bar:SetShown(not self.compact)
   if self.compact then return top end
   local first,zone=bar.buttons[1],bar.buttons[2]
@@ -159,6 +160,14 @@ function G:LayoutRosterFilters(top,width)
   end
   return top+height+4
 end
+-- The scroll child already reserves both body insets. Extend only the
+-- viewport so the rail sits at the drawer edge without rewrapping rows.
+function G:LayoutGuildViewport(p,pad,top,bottom)
+  p.viewport:ClearAllPoints()
+  p.viewport:SetPoint("TOPLEFT",pad,-top)
+  p.viewport:SetPoint("BOTTOMRIGHT",0,bottom)
+end
+
 function G:EnsureGuildInfo()
   if self.infoDrawer then return end
   local panel=CreateFrame("Frame",nil,self.room.hubContent);self.infoDrawer=panel
@@ -462,7 +471,7 @@ local function layoutMember(self,p,width,pad,size)
   local top=pad+nameHeight+detailHeight+12
   p.memberRule:ClearAllPoints();p.memberRule:SetPoint("TOPLEFT",pad,-top+6)
   p.memberRule:SetPoint("TOPRIGHT",-pad,-top+6);p.memberRule:Show()
-  p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-top);p.viewport:SetPoint("BOTTOMRIGHT",-pad,footer)
+  self:LayoutGuildViewport(p,pad,top,footer)
   p.child:SetWidth(math.max(1,width-pad*2))
   p.body:ClearAllPoints();p.body:SetPoint("TOPLEFT");p.body:SetWidth(math.max(1,width-pad*2-wm():ScrollRightInset(0)))
   local available=math.max(1,width-pad-math.max(24,pad)-30)

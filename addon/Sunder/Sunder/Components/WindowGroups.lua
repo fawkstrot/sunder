@@ -443,6 +443,9 @@ end
 local function finish(active,passive,order)
   Manager.changingGroups=nil
   Manager:SaveWindowGroups(active and active.tabGroup,order)
+  -- A join can resize the incoming tab, the destination or the survivor
+  -- of its old group. Reconcile links once both sides have settled.
+  if not Manager.restoringGroups then Manager:WindowGeometryChanged() end
   if not passive then readMember(active) end
   Manager:RefreshMinimizedTabs()
   for _,group in ipairs(Manager.windowGroups) do refreshToasts(group) end

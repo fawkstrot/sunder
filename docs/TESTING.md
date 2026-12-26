@@ -42,6 +42,16 @@ Run `test --focus auctions auction_model auction_reader auction_refresh auction_
 
 In `settings094`, check pooled tabs, normal and disabled labels, the 24-unit sample with 32 units of padding, live resize and long choices on scaled menus. In the named Home suite also inspect the actual Ace tabs, release and ownership of both menu tooltips. In `global_appearance` resize until the lost margins equal a second digit, then add an unread message and require a one-unit gap. Hold Search while switching native tabs, mounted rooms and a reused whisper receiver. A new click should reach the current chat.
 
+## Compact rooms and the resize handle
+
+Keep General linked to Party at 26-unit member type and zero padding. Converting to Raid must preserve the matched height without a follow-up resize. Check the floating limits again while the room occupies a tab in General. Show and hide the list with and without a linked width. Repeat in a floating group where the incoming tab needs more width than the previous member.
+
+Use `guild_chat party_chat guild_overview guild_activity guild_return favorites095 global_appearance chat_spacing097 chat_input editors_bounds sunder_platform settings094`. Check the dedicated size update events and a linked follower, both attachment directions, offsets of ±9999, 100-unit draft type with maximum padding, constrained screens and unchanged player settings. Exercise a closed descriptor, the actual floating room with a two-line announcement and editor, a mounted room, session-only samples, a compact translated title and a switch from Party to Raid. Measure the member card and Overview against the rail hit area. The contract includes unmeasurable text and geometry, unequal frame scales, a mounted grip, focus, suffixes, explicit roster restoration and preserved sidebar preferences.
+
+Capture both frame styles at 900 × 530. Set the shared lower limits to 280 × 160, text to 18, padding to 8 and show the roster. Check that the sender, short message, More and a one-line draft fit simultaneously. Repeat at zero padding and at 24 with 32 padding. Check the 348 × 253 archive with the live roster hidden. Check the isolated Practice roster as well.
+
+Join a narrow tab to a wider one in both directions. Tear off the active one. Check both edges of a folded group following a new height. With whisper management disabled hold Search through a native slot reuse. Check the release and a new click. Compare similar local names with matching endings and full foreign realms. Try Practice beside Whispers at each edge from 1024 × 768 through 1600 × 900.
+
 ## General unread counts
 
 Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.

@@ -22,6 +22,33 @@ assert(wm:MatchWindowSize("main","guild","height",true))
 local config = Core:GetModule("Config")
 local refresh, changes = config.WindowGeometryChanged, 0
 function config:WindowGeometryChanged() changes=changes+1 end
+do
+ local savedWidth,minimumWidth,oldFont=p.frameWidth,p.windowMinWidth,p.messageFontSize
+ local oldW=cfg.hubWidth
+ p.windowMinWidth,p.messageFontSize=280,18
+ cfg.hubWidth=280
+ h.hub:SetWidth(280)
+ h.inMain=true
+ local start=wm:WindowSize("guild")
+ assert(wm:MatchWindowSize("main","guild","width",true))
+ assert(p.frameWidth==start)
+ local before=changes
+ G:SetRosterShown(true)
+ local after=wm:WindowSize("guild")
+ assert(after>start and p.frameWidth==after and changes>before,"docked roster failed to notify linked width")
+ G:SetRosterShown(false)
+ assert(p.frameWidth==start,"docked roster left the old minimum when hidden")
+ wm:UnlinkWindowSize("main","width")
+ -- Model the settled native width. This fixture does not apply the dispatch.
+ local original=ui.container:GetWidth()
+ ui.container:SetWidth(start)
+ G:SetRosterShown(true)
+ assert(p.frameWidth==start and cfg.hubWidth==280,"docked roster resized an unlinked window")
+ G:SetRosterShown(false)
+ h.inMain=nil
+ p.frameWidth,p.windowMinWidth,p.messageFontSize=savedWidth,minimumWidth,oldFont
+ cfg.hubWidth=oldW;h.hub:SetWidth(oldW);ui.container:SetWidth(original)
+end
 local prior=config.inspector
 config.inspector={id="guild",mode="position"}
 h.hubChrome:GetScript("OnDragStart")(h.hubChrome,"LeftButton")
@@ -33,6 +60,19 @@ changes=0
 G:ToggleRoster()
 assert(h.hub:GetHeight()==minimum and p.frameHeight==minimum and changes>0,
   "showing roster did not refresh linked geometry and inspector")
+-- The same deferred update as an editor-size setting must reach a linked follower.
+local savedFont=p.editBoxFontSize
+p.editBoxFontSize=24
+h:LayoutHub()
+wm:WindowGeometryChanged()
+local grown=wm:RosterExpandedHeight(h)
+assert(grown>minimum and h.hub:GetHeight()==grown and p.frameHeight==grown,"new draft size left a linked window behind")
+p.editBoxFontSize=savedFont
+h.hub:SetHeight(minimum)
+h:LayoutHub()
+h:SaveHubGeometry()
+wm:WindowGeometryChanged()
+assert(p.frameHeight==minimum)
 wm:UnlinkWindowSize("main","height")
 
 -- Changing membership display from settings and via a collapsed header

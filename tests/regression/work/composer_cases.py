@@ -94,7 +94,7 @@ def check_composer():
     editor.sunderHooks.hooks[editor]={SetTextInsets=function(b,l,r,t,h)
       b.left,b.right,b.top,b.bottom=l,r,t,h
       b.nInsets=(b.nInsets or 0)+1
-      assert(r==wm.pad and t==6 and h==6,"insets")
+      assert(r==(b.expectedRight or wm.pad) and t==6 and h==6,"unexpected right or vertical inset "..r)
     end}
     local function check(hidden,inset)
       editor:RefreshInputPrompt()
@@ -272,6 +272,46 @@ def check_composer():
     wm.pad=8
     check(false,102)
     assert(editor.header.width==95 and editor.headerSuffix.shown)
+    -- A bottom editor running all the way into the visible grip must
+    -- leave half of the remaining line for text, even with an address.
+    C.db.profile.editBoxAnchor={position="BELOW"}
+    local grip={shown=true}
+    function grip:IsVisible()return self.shown and not self.parked end
+    function grip:GetRect()return 194,2,24,24 end
+    function grip:GetEffectiveScale()return 1 end
+    local parent={windowResizeGrip=grip}
+    function parent:GetParent()return nil end
+    function editor:GetParent()return parent end
+    function editor:GetRect()return 0,0,self:GetWidth(),25 end
+    function editor:GetEffectiveScale()return 1 end
+    function editor:GetCursorPosition()error("presentation read protected cursor")end
+    function editor:SetCursorPosition()error("presentation moved the cursor")end
+    editor.expectedRight=28
+    check(false,92)
+    local writes=editor.nInsets
+    check(false,92)
+    assert(editor.nInsets==writes,"unchanged grip geometry reflowed the caret")
+    editor.languageHeader.shown=true
+    check(false,92)
+    editor.languageHeader.shown=false
+    general.room=room
+    check(true)
+    general.room=nil
+    wm.pad=0;check(false,96)
+    editor.expectedRight=nil
+    wm.pad=32;check(false,78)
+    grip.parked=true;wm.pad=8;check(false,102)
+    grip.parked=nil;grip.shown=false;check(false,102)
+    editor.languageHeader.shown=true;check(false,113)
+    editor.languageHeader.shown=false;check(false,102)
+    grip.shown=true
+    function grip:GetEffectiveScale()return "inaccessible" end
+    check(false,102)
+    function grip:GetEffectiveScale()return 1 end
+    function grip:GetRect()return "secret",2,24,24 end
+    check(false,102)
+    function grip:GetRect()return 194,2,24,24 end
+    grip.shown=false
     editor.kind="WHISPER";editor.target="Dara Vale"
     function editor:GetChatType()return self.kind end
     function editor:GetTellTarget()return self.target end
@@ -303,10 +343,47 @@ def check_composer():
     editor.target="secret"
     check(false,102)
     assert(not short.shown,"stale character label remained on a restricted target")
+    grip.shown=true
+    editor.expectedRight=28
+    editor.target="Tala Whiteriver"
+    editor:RefreshInputPrompt()
+    assert(short.shown and short.text=="Tala Wh…iver" and editor.left<=100 and editor.right==28)
+    grip.shown=false;editor.expectedRight=nil
     wm.pad=18
+    local home="Forever"
+    function W:LocalNameAlias(key)
+      if home=="Forever" then return key:match("^(.+)%-Forever$") end
+    end
+    local function address(target)
+      editor.target=target
+      editor:RefreshInputPrompt()
+      assert(short.shown and editor.left<=editor:GetWidth()/2 and editor.target==target,
+        "typing area or destination changed")
+      return short.text
+    end
+    for _,span in ipairs({220,206,192,178}) do
+      function editor:GetWidth()return span end
+      for _,realm in ipairs({"","-Forever"}) do
+        local river=address("Tala Whiteriver"..realm)
+        assert(river~=address("Tala Windriver"..realm),"identical recipient prompts "..river)
+        assert(river~=address("Tori Whiteriver"..realm),"lost given name "..river)
+        assert(river:sub(-1)=="r" and address("Tala Whiteridge"..realm):sub(-1)=="e",
+          "lost distinguishing suffix "..river)
+      end
+    end
+    function editor:GetWidth()return 220 end
+    assert(address("Tala-Forever")=="Tala-Forever","shortened a name that fit")
+    local qualified="Tala Whiteriver-Forever"
+    home="Elsewhere"
+    assert(address(qualified)=="Tala W…rever","lost foreign realm")
+    home=nil
+    assert(address(qualified)=="Tala W…rever","stripped unverified realm")
+    C.Whitelist={IsRegional=function()return true end}
+    assert(address(qualified)=="Tala Wh…iver","regional client with unnamed realm lost surname")
+    assert(address("Tala Whiteriver-Other")=="Tala W…Other","lost explicit foreign realm")
     for target,expected in pairs({
-      ["Tala Whiteriver"]="Tala W…river",
-      ["Tala Whiteridge"]="Tala W…ridge",
+      ["Tala Whiteriver"]="Tala Wh…iver",
+      ["Tala Whiteridge"]="Tala Wh…idge",
       ["Élodïë Grandpré"]="Élodïë…ndpré",
     }) do
       editor.target=target

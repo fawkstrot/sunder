@@ -321,7 +321,7 @@ function G:LayoutGuildDashboard(width,pad,size,top)
     top=layoutDirectory(self,p,inset,width-inset*2,top+2,size,height)
   end
   local bottom=math.max(0,math.min(pad,p:GetHeight()-top-32))
-  p.viewport:ClearAllPoints();p.viewport:SetPoint("TOPLEFT",pad,-top);p.viewport:SetPoint("BOTTOMRIGHT",-pad,bottom)
+  self:LayoutGuildViewport(p,pad,top,bottom)
 end
 -- Preserve the sorted snapshot across search edits and filter changes.
 local function sortedMembers(self)

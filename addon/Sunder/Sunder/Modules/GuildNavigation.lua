@@ -128,10 +128,12 @@ function G:RoomSurfaceLayout()
   return self.room:RoomSidebarWidth(),self.guildNavigation and self.guildNavigation:GetHeight() or 0
 end
 
+function G:GuildNavigationHeight()return math.max(26,wm:WindowTitleSize()+6) end
+
 function G:LayoutGuildNavigation(width,top)
   if not self.guildNavigation then createBar(self) end
   local bar=self.guildNavigation
-  local height=math.max(26,wm:WindowTitleSize()+6)
+  local height=self:GuildNavigationHeight()
   bar:SetFrameLevel(self.room.hubContent:GetFrameLevel()+12)
   bar:ClearAllPoints();bar:SetPoint("TOPLEFT",0,-top);bar:SetSize(width,height)
   for index,name in ipairs(routes) do

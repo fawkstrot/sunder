@@ -529,10 +529,10 @@ function Manager:WindowChoices(options)
   return groups,native,primary
 end
 
-local function fixedLabel(room)
-  if room.id=="trade" then return L("Trade"),L("Open Trade"),"Trade board" end
-  if room.id=="guild" then return L("Guild"),L("Open Guild Chat"),"Guild Chat" end
-  if room.controller.raid then return L("Raid"),L("Open Party Chat for your raid"),"Raid Chat" end
+function Manager:FixedRoomLabel(id,controller)
+  if id=="trade" then return L("Trade"),L("Open Trade"),"Trade board" end
+  if id=="guild" then return L("Guild"),L("Open Guild Chat"),"Guild Chat" end
+  if controller.raid then return L("Raid"),L("Open Party Chat for your raid"),"Raid Chat" end
   return L("Party"),L("Open Party Chat"),"Party Chat"
 end
 
@@ -547,7 +547,7 @@ local function namedRooms(manager,dock,includeOpen,used)
   end
   for _,room in ipairs(list) do
     if room.controller then
-      local label,hint,long=fixedLabel(room)
+      local label,hint,long=manager:FixedRoomLabel(room.id,room.controller)
       room.label=manager:UniqueWindowLabel(used[label:lower()] and L(long) or label,used)
       room.hint=hint
     end

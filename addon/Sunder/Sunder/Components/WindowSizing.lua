@@ -180,12 +180,26 @@ function Manager:WriteWindowSize(window, width, height, following)
       self:SaveWindowGroups()
       return
     end
-    if grouped.minimized then
+    -- A folded room restores its height from the shared rectangle.
+    -- Resize the header only and remeasure from the pinned edge.
+    if following and grouped.minimized and not grouped.nativeHeader then
+      group.rect.width,group.rect.height=width*factor,height*factor
+      grouped.hub:SetWidth(width)
+      self:GroupGeometryChanged(grouped)
+      self:GroupRefresh(grouped)
+      return
+    end
+    if grouped.minimized and not following then
       if grouped.nativeHeader then grouped.nativeHeader:SetDetachedMinimized(false,nil,true)
       else grouped:SetMinimized(false,true) end
     end
     local rect=group.restoreRect or group.rect
-    self:RestoreGroupGeometry(group,{left=rect.left,top=rect.top,width=width*factor,height=height*factor})
+    local top=rect.top
+    if following and grouped.minimized and grouped.collapsedEdge=="BOTTOM" then
+      -- Native tabs fold only their shell. Preserve the receiver's bottom.
+      top=top+height*factor-rect.height
+    end
+    self:RestoreGroupGeometry(group,{left=rect.left,top=top,width=width*factor,height=height*factor})
     return
   end
   stop(window)

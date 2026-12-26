@@ -1354,6 +1354,47 @@ local available=rail:GetHeight()
 refresh();assert(rail:GetHeight()==available)
 width=140;refresh();assert(rail:GetHeight()==192,"left member rail lost height")
 width=375;bottom=50;refresh();assert(rail:GetHeight()==192,"editor already clears the corner")
+local oldAnchor=Core.db.profile.editBoxAnchor
+Core.db.profile.editBoxAnchor={position="BELOW"}
+local oldFocus=GetCurrentKeyBoardFocus
+local editor=CreateFrame("EditBox",nil,pane)
+editor.sunderMixinInitialized=true
+function editor:GetRect()return 0,bottom,width,25 end
+function editor:GetEffectiveScale()return .8 end
+function editor:RefreshInputPrompt()self.inset=wm:EditorRightInset(self,8) end
+GetCurrentKeyBoardFocus=function()return editor end
+local function clearance(pad)return wm:EditorRightInset(editor,pad or 8) end
+assert(clearance()==8,"raised editor lost typing space")
+bottom=0;width=140
+assert(clearance()==8,"inset column inherited unrelated grip")
+width=375
+local left=grip:GetRect()
+local safe=width-left/.8+2
+assert(clearance()==safe and clearance(0)==safe,"nested editor crossed scaled grip")
+Core.db.profile.editBoxAnchor.position="ABOVE"
+assert(clearance()==8,"upper editor lost space")
+Core.db.profile.editBoxAnchor.position="BELOW"
+grip:Hide()
+assert(editor.inset==8,"locking General left an unused editor gap")
+grip:Show()
+assert(editor.inset==safe,"unlocking General covered a focused editor")
+local foreign=CreateFrame("Frame",nil,UIParent)
+local other=wm:CreateWindowResizer(foreign,{})
+editor.inset=nil;other:Hide()
+assert(editor.inset==nil,"an unrelated grip touched the focused editor")
+local inside=wm:CreateWindowResizer(pane,{})
+function inside:GetRect()return 280,2,24,24 end
+assert(clearance()==width-280/.8+2)
+inside:Hide()
+assert(clearance()==safe,"a mounted room hid General's active grip")
+function editor:IsForbidden()return true end
+editor.inset=nil;grip:Hide();grip:Show()
+assert(editor.inset==nil,"a forbidden focus received a prompt refresh")
+editor.IsForbidden=nil
+function grip:GetRect()return nil end
+assert(clearance()==8,"missing bounds caused a speculative inset")
+GetCurrentKeyBoardFocus=oldFocus
+Core.db.profile.editBoxAnchor=oldAnchor
 ''')
 
 lua.execute('''
