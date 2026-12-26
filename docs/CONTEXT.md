@@ -1,8 +1,8 @@
-# Room input and Alpha 9 · 2026-12-26
+# Room input and Alpha 10 · 2026-12-26
 
 [Plan and native references](superpowers/plans/2026-12-26-room-routing.md) · [Player controls](WINDOW_MANAGEMENT.md#room-reply-fields) · [Simulator procedure](SIMULATOR.md) · [Validation log](../HILLCLIMB_LOG.md)
 
-This candidate builds on combined local master `cfb891b`. It includes all eleven changes since `20fe077`, covering interface feedback, Guild charts and favorites, Trade routing and search, grouped tabs and collapse controls, visibility, whisper alerts, pinned offers, expanded posts, draft presentation and the two General counts. The current [changelog](../addon/Sunder/CHANGELOG.md) and both manifests identify 0.10.0-alpha.9 for Forever 1.60.1.
+This candidate builds on combined local master `cfb891b`. It includes all eleven changes since `20fe077`, covering interface feedback, Guild charts and favorites, Trade routing and search, grouped tabs and collapse controls, visibility, whisper alerts, pinned offers, expanded posts, draft presentation and the two General counts. The [Alpha 9 tag](RELEASING.md#0100-alpha9--tagged-only-on-2026-12-26) remains at `fc2d8aa` after a case-sensitive fixture failure on Linux. The next build corrects the fixture path and carries the same player changes. The current [changelog](../addon/Sunder/CHANGELOG.md) and both manifests identify 0.10.0-alpha.10 for Forever 1.60.1.
 
 A fresh Guild room can acquire the third receiver even though Forever disables its voice editor. The earlier test had already allocated that slot. Enter now chooses an eligible idle native editor for this case without changing the voice flag or taking General. Room commands use Blizzard’s confirmed chat type, preserve an explicit Party subgroup in Raid and return public channels to General. An addressed whisper requires a confirmed recipient. Selecting a Trade offer focuses the verified seller when safe. See [development notes](DEVELOPMENT.md#first-use-and-command-routing).
 

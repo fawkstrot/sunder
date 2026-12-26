@@ -1,6 +1,6 @@
 # What's new in Sunder
 
-## [0.10.0-alpha.9](CHANGELOG.md#0100-alpha9-2026-12-26) · WoW Forever 1.60.1
+## [0.10.0-alpha.10](CHANGELOG.md#0100-alpha10-2026-12-26) · WoW Forever 1.60.1
 
 - Select **Chat** in Guild and press Enter to type. Type `/g`, `/party` or `/raid` followed by a space to switch rooms. In a raid, `/party` still reaches only your subgroup. `/w` opens Whispers when WoW confirms the recipient.
 - Chat uses WoW’s own cursor. Hover over a link to highlight it. Look for the shaded fields to search chat, members or offers.

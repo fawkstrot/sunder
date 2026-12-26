@@ -4,7 +4,7 @@ Open `/sunder` or click the minimap emblem. Home opens chat rooms, favorites, se
 
 Sunder uses the game language for its settings, window menus, and feedback. Character names, chat titles you create, and profile names keep their original spelling. Type Sunder commands as shown, even when the surrounding help is translated. WoW recognizes its usual channel aliases.
 
-See [what’s new in 0.10.0-alpha.9](LATEST.md) for WoW Forever 1.60.1.
+See [what’s new in 0.10.0-alpha.10](LATEST.md) for WoW Forever 1.60.1.
 
 ## Find a setting
 

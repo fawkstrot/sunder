@@ -4,11 +4,11 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[Sunder on CurseForge](https://www.curseforge.com/wow/addons/sunder-forever)** · [Alpha 9 release notes](addon/Sunder/CHANGELOG.md#0100-alpha9-2026-12-26) · [Upload history](docs/RELEASING.md#upload-history)
+**[Sunder on CurseForge](https://www.curseforge.com/wow/addons/sunder-forever)** · [Alpha 10 release notes](addon/Sunder/CHANGELOG.md#0100-alpha10-2026-12-26) · [Upload history](docs/RELEASING.md#upload-history)
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted. In **Files**, enable **Show alpha files** to see prereleases. Other clients still require testing.
 
-## What’s new in Alpha 9
+## What’s new in Alpha 10
 
 **Type where you’re reading.** Select **Chat** in Guild and press Enter. From another room, type `/g`, `/party` or `/raid` followed by a space to [switch the conversation and start typing](docs/WINDOW_MANAGEMENT.md#room-reply-fields). A confirmed `/w` recipient opens in Whispers. In Raid, `/party` still addresses only your subgroup.
 

@@ -25,3 +25,7 @@ The first-slot tests restrict fallback to a free permanent Combat Log editor. Ne
 3. Activate confirmed Trade contacts with the offer still attached. Inspect compact and regular input, the native cursor, the Raid subgroup address and the seller pin after opening and on return. Compare standalone and Ellesmere images with independent review.
 4. Reconcile player and development guides, context, both manifests, news and curated notes with every local change since Alpha 8. Freeze the combined candidate. Require two focused and full runs, clean named simulator cases, baseline-matched smokes and independent code and image review.
 5. Fast-forward clean local master. Build both archives, dry-run, back up, install on Forever and compare every delivered file. Check the remote and release metadata before pushing the reviewed branch and annotated tag. Check CI, rehearse the draft, compare assets with the tag, then request one manual CurseForge Alpha upload. Record the result and public availability separately from in-game checks.
+
+## Release validation after the Linux check
+
+Preserve the pushed Alpha 9 tag and its failure record. Use the exact filename from Git in the composer fixture. Repeat both Windows and case-sensitive Linux suites on the combined source. Advance to the next unused Alpha with the same player changes, compare both packages with the prior candidate, and repeat step 5.

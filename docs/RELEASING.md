@@ -103,3 +103,7 @@ Both archives matched the tagged files byte for byte. The [release notes](../add
 | `Sunder-0.10.0-alpha.8-upgrade.zip` | 287 | `3fd6806126d6978393f7e3dfe9666eef286c26893744298062d52b036c353f63` |
 
 The signed-out browser initially showed 404. At 06:57 UTC the file page offered **Download** and **Install Via App** for Alpha 8 and showed the correct version and notes. See [CurseForge status](CURSEFORGE.md) and [context](CONTEXT.md) for the local installation and remaining in-game checks.
+
+### 0.10.0-alpha.9 · Tagged only on 2026-12-26
+
+[Tag v0.10.0-alpha.9](https://github.com/fawkstrot/sunder/tree/v0.10.0-alpha.9) stays at `fc2d8aa`. The [master check](https://github.com/fawkstrot/sunder/actions/runs/51899856508) and [tag check](https://github.com/fawkstrot/sunder/actions/runs/51899856217) failed because the composer test used the wrong filename case for `utils.lua`. A local installation passed on Windows. No release workflow ran for this tag and no file went to CurseForge. Use the next Alpha for these changes.

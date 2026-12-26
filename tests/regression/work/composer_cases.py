@@ -30,7 +30,7 @@ def check_composer():
     function issecretvalue(v) return v=="secret" end
     ctx={core,{ACTIONS={},EVENTS={}},{}}
     """)
-    for file in ("Utils", "Components/EditBox", "Components/EditBoxNative", "Modules/WhisperReply", "Modules/UIManager"):
+    for file in ("utils", "Components/EditBox", "Components/EditBoxNative", "Modules/WhisperReply", "Modules/UIManager"):
         lua.execute((root / (file + ".lua")).read_text(encoding="utf-8"), "Sunder", lua.globals().ctx)
     lua.execute("""
     local C,_,U=unpack(ctx)

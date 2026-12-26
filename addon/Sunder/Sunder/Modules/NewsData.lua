@@ -108,7 +108,7 @@ table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.8 (2026-12-25)", 
 - Large chat logs offer Review history in chat. You can also open /sunder history at any time.
 ]]}})
 
-table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.9 (2026-12-26)", items = {[[
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.10 (2026-12-26)", items = {[[
 - Select Chat in Guild and press Enter to type. Use /g, /party or /raid followed by a space to switch rooms. In a raid, /party still reaches only your subgroup.
 - /w opens Whispers when WoW confirms the name. /say, /yell and numbered channels take you to General.
 - Click a Trade offer to start a private reply in Whispers. The shop icon hides or restores the offer. Click a seller’s post count to see their other listings.

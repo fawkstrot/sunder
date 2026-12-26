@@ -362,7 +362,7 @@ for _, command in ipairs({"messages","favorites","raid","protect","fish options"
 end
 config:OnSlashCommand("raid"); assert(destination == "party")
 config:OnSlashCommand("auctions options"); assert(destination == "auctions")
-assert(core.NewsEntries[1].name=="Sunder 0.10.0-alpha.9 (2026-12-26)")
+assert(core.NewsEntries[1].name=="Sunder 0.10.0-alpha.10 (2026-12-26)")
 assert(core.NewsEntries[2].name=="Sunder 0.10.0-alpha.8 (2026-12-25)")
 assert(core.NewsEntries[3].name=="Sunder 0.10.0-alpha.7 (2026-12-24)")
 assert(core.NewsEntries[4].name=="Sunder 0.10.0-alpha.6 (2026-12-22)")

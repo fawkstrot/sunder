@@ -1,6 +1,6 @@
 # Sunder
 
-> **Listing draft for 0.10.0-alpha.9.** Remove this note before updating the listing.
+> **Listing draft for 0.10.0-alpha.10.** Remove this note before updating the listing.
 
 Sunder brings Whispers, Guild, Party/Raid and Trade together with searchable history and tools for WoW Forever 1.60.1.
 

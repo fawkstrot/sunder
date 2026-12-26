@@ -1,6 +1,6 @@
 # Unreleased
 
-# 0.10.0-alpha.9 (2026-12-26)
+# 0.10.0-alpha.10 (2026-12-26)
 
 For WoW Forever 1.60.1.
 
