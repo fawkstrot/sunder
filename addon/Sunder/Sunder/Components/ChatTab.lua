@@ -264,10 +264,20 @@ function ChatTabMixin:UpdateTextLayout()
   self:AnchorConversationIcon()
   self:UpdateTitleDecoration()
   self.Text:ClearAllPoints()
-  local countInset=leftPadding+pickerWidth(self)+self:GetIconWidth()
-  self.Text:SetPoint("LEFT", countInset+self:GetUnreadWidth(), 0)
+  -- General's bubbles can carry their own total. Keep the title between
+  -- the counts, even when the dock fits a shorter label or reorders tabs.
+  local trailing = Core.Components.WindowManager:HasRoomShortcut(self)
+  local inset = leftPadding + pickerWidth(self) + self:GetIconWidth()
+  self.Text:SetPoint("LEFT", trailing and inset or inset + self:GetUnreadWidth(), 0)
   self.Text:SetWordWrap(false)
-  if self.unreadText then self.unreadText:SetPoint("LEFT", self, "LEFT", countInset, 0) end
+  if self.unreadText then
+    self.unreadText:ClearAllPoints()
+    if trailing then
+      self.unreadText:SetPoint("RIGHT", self, "RIGHT", -Constants.TEXT_RIGHT_PADDING, 0)
+    else
+      self.unreadText:SetPoint("LEFT", self, "LEFT", inset, 0)
+    end
+  end
   -- Blizzard insets the alert glow for its own tab art; span Sunder's icon, name, and count instead.
   if self.glow then
     self.glow:ClearAllPoints()

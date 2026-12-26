@@ -2,6 +2,10 @@
 
 Use the simulator for repeatable addon startup, Lua-error discovery, screenshots and interactive experiments without controlling WoW. Its UI is an approximation; protected behavior, nameplate visibility, pointer geometry and combat behavior still need the real Forever client.
 
+## General unread counts
+
+The saved-order case in `12_room_access.lua` puts Combat Log before General, simulates 42 unread Trade offers and 105 lines in General and narrows the window until Trade moves into overflow. Check **42 General 99+**. Widening brings Trade back and clears the bubbles count. Selecting General clears its count. See [the visual checks](INTERFACE_REVIEW.md#general-unread-counts).
+
 ## Expanded Trade posts
 
 The offer and chatter case in `15_trade_board.lua` checks both post edges, consecutive rows, Whisper, the pitch and the order of two offers through a wide to narrow resize. [Compare actual captures](INTERFACE_REVIEW.md#expanded-trade-posts) at both widths. Check the return from Compare and verify that the bronze line ends before the next seller. Keep the named checks separate from live clicks.

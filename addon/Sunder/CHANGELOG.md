@@ -1,5 +1,9 @@
 # Unreleased
 
+## General unread counts
+
+- General’s own unread count now follows its name. The number beside the bubbles still counts updates in hidden rooms.
+
 ## Trade posts
 
 - Expand a seller to see their posts indented beneath one bronze line. The next seller starts back at the left edge. Short windows make more room for the first line of the offer.

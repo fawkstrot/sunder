@@ -317,7 +317,7 @@ Click the **bubbles** beside General to visit the next room with unread messages
 
 When the row fills up, click the **three vertical dots** for the tabs that don’t fit, in their original order. The number beside the dots tells you how many are hidden, even when only one is missing. Each entry shows its own unread count when there’s something to read. Select a name to bring it into view. You can choose a minimized room, a shortcut or a native tab such as Combat Log. The number includes quiet tabs. If even the selected name is too long, hover over it for the full name. Scroll a tall list with the wheel or its scrollbar. The menu disappears when every tab fits.
 
-The gold number beside the bubbles totals unread messages and new offers in hidden rooms. For example, **3** beside the dots and a gold **1** beside the bubbles means three tabs are out of view and one update is waiting. Click the **General** label to select it. Dragging, modified clicks and double-clicking the title work as before. No new keybindings are needed.
+The gold number beside the bubbles totals unread messages and new offers in hidden rooms. With **Show unread counts** enabled, General’s own unread count follows its name. For example, **42 General 99+** means 42 updates in hidden rooms and at least 100 unread lines in General. The number beside the dots counts hidden tabs. Click **General** to read its lines. Dragging, modified clicks and double-clicking the title work as before. No new keybindings are needed.
 
 Rooms without a receiver are skipped when cycling unless Guild can show a retained unread message. Within Whispers, each visit advances to another unread conversation. Your scroll position and unread state stay intact while you read older messages.
 

@@ -1,3 +1,9 @@
+# General unread counts — 2026-12-26
+
+The [approved arrangement](superpowers/plans/2026-12-26-general-unread.md) builds on `25be30d`. In docked General, the label separates the bubbles’ hidden-room total from General’s own count. `ChatTab.lua` reuses the reserved width. `RoomAccess.lua` retains the bubbles action and overflow total. See [the window guide](WINDOW_MANAGEMENT.md#minimize-to-general), [checks](TESTING.md#general-unread-counts) and [visual review](INTERFACE_REVIEW.md#general-unread-counts).
+
+The hillclimb entry records validation and review. The main checkout’s `.local/forever-build.json` records the verified local commit, archives and Forever backup after installation. Native fonts and pointer input await in-game observation. No publication.
+
 # Expanded Trade posts — 2026-12-26
 
 The player chose [the indented layout](superpowers/plans/2026-12-26-trade-posts.md) on top of e7053e1. TradeView reserves the indent before measuring each post. The expanded view makes room for the first line before stacking filters. Search, the 30-second arrival cue and the offer pinned in Whispers keep their existing owners.

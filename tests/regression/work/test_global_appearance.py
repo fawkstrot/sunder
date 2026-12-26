@@ -316,6 +316,23 @@ local function generalIcon()
 end
 generalIcon()
 do
+ -- The bubbles have their own count. General's count always follows its fitted title.
+ local start,width=tab.Text.points.LEFT.x,tab:GetWidth()
+ for _,n in ipairs({7,42,105}) do
+  tab:SetUnreadCount(n)
+  local count=tab.unreadText
+  local right=count.points.RIGHT
+  assert(right and not count.points.LEFT and right.relative==tab and right.rpoint=="RIGHT"
+   and right.x==-vars[2].TEXT_RIGHT_PADDING,"General unread must follow the title within its own tab")
+  assert(tab.Text.points.LEFT.x==start and tab:GetWidth()==width+tab:GetUnreadWidth())
+  local gap=tab:GetWidth()+right.x-count:GetStringWidth()-start-tab.Text:GetWidth()
+  assert(gap==wm.HEADER_TITLE_GAP and count:GetText()==(n>99 and "99+" or tostring(n)))
+  generalIcon()
+ end
+ tab:SetUnreadCount(0)
+ assert(tab:GetWidth()==width and tab.Text.points.LEFT.x==start and not tab.unreadText:IsShown())
+end
+do
  local order,selected=Core.db.profile.tabOrder,GENERAL_CHAT_DOCK.selected
  Core.db.profile.tabOrder={"ChatFrame2","ChatFrame1"}
  GENERAL_CHAT_DOCK.selected=ChatFrame1

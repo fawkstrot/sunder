@@ -1,5 +1,9 @@
 # Testing Sunder
 
+## General unread counts
+
+Run `test --focus global_appearance party_chat`. The native tab test checks one digit, two digits, 99+ and a cleared count against the measured title, gap, right padding and separate bubbles hit area. Keep the icon-first layout on tabs without a room shortcut. Recheck the [simulator case](SIMULATOR.md#general-unread-counts) after changing tab admission or title fitting.
+
 ## Expanded Trade posts
 
 Run the Trade search command below with `sunder_platform` added. In `trade_view`, check a 20-unit inset, its 12-unit compact alternative, right edges, a pooled resize, linked item controls, the next seller and the first line at 346 × 206. `15_trade_board.lua` exercises both widths with the real scroll child. Inspect [seller grouping](INTERFACE_REVIEW.md#expanded-trade-posts) in both themes.

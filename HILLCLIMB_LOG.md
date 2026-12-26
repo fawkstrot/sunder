@@ -763,3 +763,20 @@ Repeat the 20 focused roots and 49 full roots, named Forever simulator tests, sm
 | --- | --- | --- | --- | --- | --- |
 | 0 | 2 / 5 | PASS | - | BASELINE | All 20 focused and 49 full roots pass. Order and actions work. At both reference widths posts start flush with the next seller. Both 346 × 206 captures show the age and only a sliver of the pitch. Inset the post before measuring and reserve a readable first line on disclosure. |
 | 1 | 5 / 5 | PASS | PASS | KEPT | Measured the post after indenting by 20 or 12. The compact toolbar revealed the first full line at 346 × 206. The normal and narrow three-post views matched the chosen preview in both themes except for a one-pixel adjustment to center each branch on the timestamp. Two 20-focused and 49-full passes and 72 named simulator cases. Six smokes without new diagnostics. Independent code and visual approval on b01a49e3 with 14 image pairs. Native clicks pending. |
+
+## 2026-12-26 · General unread placement
+
+At 25be30d on codex/overnight, separate the two counts in General’s slot. Score one point per complete case. Use synthetic 42 hidden and 105 General arrivals, one-digit values and zeroes. Include 506 and 365 widths, reordered and large titles, with at most 0.5 unit of tolerance on edges.
+
+1. With both counts visible, the title separates the bubbles total from General’s own capped count.
+2. When all room tabs fit or have no unread, General’s number still follows its name.
+3. Hidden-only and zero states leave no empty count space. Selecting General clears its own count.
+4. Reordering and refitting keep the native count after the title, inside General. The shortcut still targets rooms.
+5. Unrelated tabs retain their metrics and behavior. Preserve native order, overflow, click ownership, count rules, fonts and glow.
+
+Require two passes of 12 focused and 49 full roots, named Forever cases, baseline-matched smokes, images in both hosts and independent review. No live chat input.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 2 / 5 | PASS | - | BASELINE | 12 focused and 49 full roots pass. Both themes show 42 then 99+ before General, and 99+ remains on the left even alone. Reordering moves both together. Hidden-only and existing click behavior work. Reuse the space already reserved inside General. |
+| 1 | 5 / 5 | PASS | PASS | KEPT | Placing General’s number inside the right edge separates 42 and 99+ without changing tab width. The new harness and simulator checks failed on the old order. The revised order passed 12 focused and 49 full roots twice, plus 72 named cases. Both themes show the three-unit title gap. Six smoke scenarios added no errors. 32 image comparisons plus 120 counter changes per theme. Independent code and visual approval on 7cb3f8b4. Native input pending. |

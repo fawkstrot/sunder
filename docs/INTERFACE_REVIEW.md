@@ -2,6 +2,12 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## General unread counts
+
+With Whispers selected at 506 units, both the standalone and Ellesmere headers previously showed **42 99+ General**. The same captures now show **42 General 99+**. The title separates the two gold glows. The bubbles end at the start of the title and three units separate the title from its count. Combat Log, Whispers and the overflow button keep their places.
+
+Check both counts independently, the clear state, saved order, narrow widths and 18-unit titles. If General moves into overflow, its bubbles must go with it. Verify native fonts and clicks separately in Forever.
+
 ## Expanded Trade posts
 
 At 564 and 352 units, the original posts started close to the following seller’s name. In the selected layout, the purchase and sale sit under one thin guide. The next name moves back to the list edge. The smaller indent leaves room for Whisper and Hide. Check both themes with three posts, multiple item links, an older timestamp and a hover on the second post.

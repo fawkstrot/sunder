@@ -596,6 +596,8 @@ test("More preserves saved native order across resize and excludes disabled Comb
     local enabled, docked, shown, locked = visible.get(), ChatFrame2.isDocked, ChatFrame2:IsShown(), ChatFrame2.isLocked
     local previous, selected = SELECTED_CHAT_FRAME, FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     local viewport, more = ui.dock.scrollFrame, ui.dock.overflowButton
+    local general, counts = ChatFrame1Tab, profile.tabUnreadCount
+    local priorCount = general.sunderUnreadCount or 0
     local function inside(tab)
         if not tab:IsVisible() then return false end
         local x = tab:GetLeft() - viewport.child:GetLeft() - viewport:GetHorizontalScroll()
@@ -674,7 +676,31 @@ test("More preserves saved native order across resize and excludes disabled Comb
         end
         visible.set(nil, true)
         checkWide()
+
+        -- Keep Combat Log selected so General and a hidden Trade tab can both be unread.
+        ChatFrame2Tab:Click("LeftButton")
+        profile.tabUnreadCount = true
+        general:SetUnreadCount(105)
+        trade.unread = 42
+        trade:UpdateUnread()
+        local badge, count = wm.roomShortcut.badge, general.unreadText
+        for n = 540, 300, -10 do
+            resize(n)
+            if not trade.room.minimizedTab:IsVisible() then break end
+        end
+        assert(inside(general) and badge:IsVisible() and count:IsVisible(), "Missing simultaneous counts")
+        assertEquals("42", badge:GetText())
+        assertEquals("99+", count:GetText())
+        assert(badge:GetRight() < general.Text:GetLeft() and general.Text:GetRight() < count:GetLeft()
+            and count:GetRight() <= general:GetRight() + .5, "Expected bubbles, hidden count, General, native count")
+        resize(900)
+        assert(trade.room.minimizedTab:IsVisible() and not badge:IsVisible(), "Visible Trade still counted on bubbles")
+        assert(count:IsVisible() and count:GetText() == "99+", "Showing Trade cleared General")
+        general:Click("LeftButton")
+        assertFalse(count:IsVisible(), "Selecting General retained its count")
     end)
+    profile.tabUnreadCount = counts
+    general:SetUnreadCount(priorCount)
     more.list:Hide()
     trade:CloseRoom()
     core.db.char.tradeChat, profile.tabOrder = saved, order
