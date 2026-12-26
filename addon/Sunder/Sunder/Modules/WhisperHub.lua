@@ -651,9 +651,12 @@ function W:LayoutWindow(window)
   host:EnsureHub()
   local smf, editBox = window.slidingMessageFrame, Core:GetModule("UIManager"):GetLayoutEditBox(window)
   window.tab:SetParent(host.parking)
-  if editBox then editBox:SetSunderParent(host.hubContent, true) end
   smf.whisperFullSurface = true
   smf.whisperDock = host.IsConversationList and host:IsConversationList() and host.hubChrome or host.tabScroll
+  if editBox then
+    local inset=math.max(Constants.DOCK_HEIGHT,smf.whisperDock:GetHeight())
+    editBox:SetSunderParent(host.hubContent,true,inset)
+  end
   local width, height = host.hubContent:GetWidth(), host.hubContent:GetHeight()
   if smf:GetParent() ~= host.hubContent or smf.layoutWidth ~= width or smf.layoutHeight ~= height
     or smf.layoutEditBox ~= (editBox or false) then

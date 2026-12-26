@@ -75,6 +75,7 @@ Sunder\Components\DetachedChatDock.lua
 Sunder\Components\ChatTab.lua
 Sunder\Components\CombatLogBar.lua
 Sunder\Components\EditBox.lua
+Sunder\Components\EditBoxCaret.lua
 Sunder\Components\EditBoxNative.lua
 Sunder\Components\FadingFrame.lua
 Sunder\Components\MainContainerFrame.lua

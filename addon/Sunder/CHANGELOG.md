@@ -1,5 +1,12 @@
 # Unreleased
 
+## Room replies
+
+- Start typing directly in Whispers, Guild, Party and Raid. General and changes of audience still show where your message will go. A whisper name returns when the list no longer shows the recipient.
+- A small gold accent follows the typing cursor. Reduced motion keeps it steady. Off leaves the native cursor on its own.
+- Moving between tabs preserves the address on an unsent whisper. A parked General draft takes priority over a fresh slash command.
+- The top input position keeps filters, announcements and pinned offers clear.
+
 ## Trade filters and new offers
 
 - **Selling** and **Buying** recognize more ads, including `[Selling]`, `WTBx5`, decorated actions and “Anyone selling?” Each side finds the player’s latest matching offer. Empty results identify a limiting search or the five-minute view.

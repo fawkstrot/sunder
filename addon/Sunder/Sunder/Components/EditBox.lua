@@ -40,10 +40,16 @@ Core.Components.EditBoxHelpers = {
   getVerticalPadding = getVerticalPadding,
   hasVisibleBackground = hasVisibleBackground,
 }
+function EditBoxMixin:UpdatePromptAlpha()
+  local alpha=self.sunderImplicitDestination and 0 or self:GetBackgroundAlpha()
+  if self.header then self.header:SetAlpha(self.sunderCompactPrompt and 0 or alpha) end
+  if self.sunderShortAddress then self.sunderShortAddress:SetAlpha(alpha) end
+  if self.headerSuffix then self.headerSuffix:SetAlpha(alpha) end
+end
+
 function EditBoxMixin:SetBackgroundAlpha(alpha)
   self.sunderBackgroundAlpha = math.max(0, math.min(1, alpha))
-  if self.header then self.header:SetAlpha(self.sunderBackgroundAlpha) end
-  if self.headerSuffix then self.headerSuffix:SetAlpha(self.sunderBackgroundAlpha) end
+  self:UpdatePromptAlpha()
   self:UpdateSunderBackground()
 end
 
@@ -169,6 +175,7 @@ end
 function EditBoxMixin:ShowEntry(continueTransition)
   local whispers=Core:GetModule("Whispers",true)
   if whispers and whispers.RouteReplyEditor then whispers:RouteReplyEditor(self) end
+  self:RefreshInputPrompt()
   if self.sunderEntryVisible and self.editBoxBackgroundAlphaTarget ~= 0 then
     return
   end
@@ -237,18 +244,24 @@ function EditBoxMixin:UpdateAnchor()
       self:SetPoint("BOTTOMLEFT",self.sunderParent,"BOTTOMLEFT",0,0)
     end
   elseif Core.db.profile.editBoxAnchor.position == "ABOVE" then
-    self:SetPoint("BOTTOMLEFT", self.sunderParent, "TOPLEFT", 0, Core.db.profile.editBoxAnchor.yOfs)
+    -- Room renderers reserve their dock inside the parent. Put the
+    -- editor after that strip and immediately above the transcript.
+    self:SetPoint("BOTTOMLEFT", self.sunderParent, "TOPLEFT", 0,
+      Core.db.profile.editBoxAnchor.yOfs - (self.sunderAboveInset or 0))
   else
     self:SetPoint("TOPLEFT", self.sunderParent, "BOTTOMLEFT", 0, Core.db.profile.editBoxAnchor.yOfs)
   end
 end
 
-function EditBoxMixin:SetSunderParent(parent, useParentWidth)
+function EditBoxMixin:SetSunderParent(parent, useParentWidth, aboveInset)
+  if self.sunderParent~=parent then self:StopCaretAccent() end
   self.sunderParent = parent
   self.sunderUseParentWidth = useParentWidth == true
+  self.sunderAboveInset = aboveInset
   self:SetParent(parent)
   self:UpdateAnchor()
   self:SetWidth(self:GetLayoutWidth())
+  if self:HasFocus() then self:RefreshInputPrompt() end
 
   if self.dynamicMessageArea then
     self.dynamicMessageArea:SetParent(parent)

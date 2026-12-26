@@ -427,7 +427,7 @@ function FCF_DockFrame(frame) assert(frame==f) frame.isDocked=true end
 function FCF_SetLocked() end
 """)
 ui_source = base.joinpath('Modules/UIManager.lua').read_text()
-groups.execute(ui_source[ui_source.index('local function saveDraft(input)'):
+groups.execute(ui_source[ui_source.index('local function readable(value)'):
                          ui_source.index('-- Keep the native receiver and selected dock frame intact.')])
 groups.execute(ui_source[ui_source.index('function UIManager:DockWindow('):
                          ui_source.index('function UIManager:CreateChatWindow(')])

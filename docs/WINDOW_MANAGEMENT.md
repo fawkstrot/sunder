@@ -1,5 +1,13 @@
 # Shared window management
 
+## Room reply fields
+
+Select a conversation or a room and press Enter. The input starts at the usual text inset in the selected whisper, Guild, Party, Raid or instance chat. The name reappears if you filter the selected person out or scroll past them. General, a new whisper to someone else and a subgroup message in Raid retain their destination. Narrow fields can show just the character name, shortened if necessary.
+
+A small gold mark beneath the native cursor brightens on movement and settles in 0.2 seconds. Reduced motion uses a steady mark. Off removes it. This also applies to the native reply field beside a pinned Trade offer. Trade itself is a board. Choose an offer to reply privately in Whispers.
+
+The slash binding opens General. If that field already holds a draft, Sunder resumes it so the slash cannot overwrite your text. The top input position sits below room controls and above the transcript or pinned offer.
+
 ## Selection and hover
 
 A short vertical accent identifies the selected person. Unread rows keep their count and lighter tint. Hover and press change the emphasis without resizing the target. Moving off a control or hiding the window clears its pressed state and dismisses its tooltip.

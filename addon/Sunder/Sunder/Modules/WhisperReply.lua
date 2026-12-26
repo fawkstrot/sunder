@@ -1,10 +1,68 @@
 local Core, _, Utils = unpack(select(2, ...))
 local W = Core:GetModule("Whispers")
-local function accessible(v) return not _G.canaccessvalue or _G.canaccessvalue(v) end
+local function accessible(v)
+  return (not _G.issecretvalue or not issecretvalue(v)) and (not _G.canaccessvalue or canaccessvalue(v))
+end
 local function read(box,method,attribute)
   if box[method] then return box[method](box) end
   return box.GetAttribute and box:GetAttribute(attribute)
 end
+-- A filter or a scrolled people list can remove the only visible name
+-- without closing the transcript. Keep the address in that case.
+local function coordinate(n)
+  return accessible(n) and type(n)=="number" and math.abs(n)<math.huge
+end
+local function within(offset,size,position,extent)
+  if not (coordinate(offset) and coordinate(size) and coordinate(position) and coordinate(extent)) then return false end
+  return size>0 and offset>=position and offset+size<=position+extent
+end
+
+-- The scroll child can report unscrolled screen bounds. Read the same
+-- child-relative offsets used to position the row, in either layout.
+local function inView(host,frame)
+  local tab,scroll=host.hubTabs and host.hubTabs[frame],host.tabScroll
+  if not tab or not tab:IsVisible() or not scroll or not scroll:IsVisible() then return false end
+  local point,child,relative,x,y=tab:GetPoint(1)
+  if point~="TOPLEFT" or child~=host.tabChild or relative~="TOPLEFT" then return false end
+  -- Detail text, badges or actions may be the only part left in view.
+  -- Require the name itself, whether top-aligned, centered or in a tab.
+  local name=tab:GetFontString()
+  if not name or not name:IsVisible() then return false end
+  local anchor,parent,edge,dx,dy=name:GetPoint(1)
+  if parent~=tab or anchor~=edge then return false end
+  if host:IsConversationList() then
+    local height=name:GetHeight()
+    if not (coordinate(y) and coordinate(dy) and coordinate(height)) then return false end
+    local top=-y-dy
+    if anchor=="LEFT" then
+      local rowHeight=tab:GetHeight()
+      if not coordinate(rowHeight) then return false end
+      top=top+(rowHeight-height)/2
+    elseif anchor~="TOPLEFT" then return false end
+    return within(top,height,scroll:GetVerticalScroll(),scroll:GetHeight())
+  end
+  return anchor=="LEFT" and coordinate(x) and coordinate(dx)
+    and within(x+dx,name:GetWidth(),scroll:GetHorizontalScroll(),scroll:GetWidth())
+end
+
+function W:VisibleReplyDestination(frame)
+  local record=self.records and self.records[frame]
+  if not self.ready or not self:Settings().enabled or not record or not record.placement
+    or not self:IsConversationDisplayed(frame,true) then return end
+  if self:IsGrouped(frame) and not inView(self:HubFor(frame),frame) then return end
+  return self:GetInputDestination(frame)
+end
+
+local navigation=W.RefreshConversationNavigation
+function W:RefreshConversationNavigation(preview)
+  navigation(self,preview)
+  if preview or not self.selected then return end
+  local ui=Core:GetModule("UIManager")
+  local window=ui:GetChatWindow(self.selected)
+  local box=window and ui:GetLayoutEditBox(window)
+  if box and box.RefreshInputPrompt and box:HasFocus() then box:RefreshInputPrompt(true) end
+end
+
 -- Native reply shortcuts can activate the main editor. Move that editor's
 -- presentation, keeping its draft, recipient, and secure send path untouched.
 function W:ReplyWindow(box)

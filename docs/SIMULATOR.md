@@ -2,6 +2,10 @@
 
 Use the simulator for repeatable addon startup, Lua-error discovery, screenshots and interactive experiments without controlling WoW. Its UI is an approximation; protected behavior, nameplate visibility, pointer geometry and combat behavior still need the real Forever client.
 
+## Room reply fields
+
+The seller conversation case in `19_trade_whispers.lua` checks a matching name, a different recipient, a filter that hides the name, a borrowed box and the top editor above a pinned offer. Compare list and tab layouts, short and wide windows, a large editor font, an empty field, General, Guild, Party and a subgroup override in Raid. Capture both themes with the same synthetic messages. Include a 32-unit selected row with the name scrolled 16 units above the viewport, then bring the name back. Inspect the cursor itself and the line of text. A visible edit box alone does not prove the caret fits. Use native Forever checks for actual sending, IME behavior, protected input and blink timing.
+
 ## Current validation
 
 Run `python tools/simulator.py tests --wsl --timeout 300` under the project environment. For [shared windows](WINDOW_MANAGEMENT.md#share-a-floating-window), `18_window_groups.lua` exercises room transfers, the native Combat Log, failure and retry, restored geometry and input. Repeat the scenarios with each member in front. Drag both folded edges and switch directly to a different tab. Check that the visible room can still provide its coordinates until the transition finishes. Check the surviving title, one grip, the rear member’s draft and the order beside General. `11_chat_feedback.lua` also checks a 315 × 201 empty Whispers window through expansion and return. The title covers part of the transcript area in list view.

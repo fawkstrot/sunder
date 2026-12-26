@@ -66,6 +66,9 @@ function ui.state.windows.SellerWindow.slidingMessageFrame:SetTyping(v) self.typ
 W:RouteReplyEditor(box)
 assert(W.replyEditors[box] and group.selected==friend)
 assert(ui:GetLayoutEditBox(ui:GetChatWindow(frame))==false)
+W:SelectConversation(frame,false)
+assert(box:GetTellTarget()=="Friend Person" and box:GetText()=="keep","Selecting the source stole a borrowed reply")
+assert(not ui:OpenMessageInput(frame),"Opening the source activated a loaned reply")
 for _,global in ipairs({true,false}) do
  box.focus=true
  focus=global and box or nil
@@ -76,6 +79,8 @@ end
 focus=nil
 box.focus=false
 W:ReleaseReplyEditor(box,true)
+W:SelectConversation(frame,false)
+assert(box:GetTellTarget()=="Friend Person" and box:GetText()=="keep","Plain selection redirected a parked reply")
 assert(T:WhisperTradeSeller(s,p))
 assert(box:GetTellTarget()=="Friend Person","Trade redirected a parked draft")
 box:SetTellTarget(frame.chatTarget)

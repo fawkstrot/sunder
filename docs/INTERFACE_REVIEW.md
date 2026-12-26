@@ -2,6 +2,17 @@
 
 This guide records the December 2026 reviews and checks to repeat when a feature changes. See [the test map](TESTING.md) for focused commands and [the session record](CONTEXT.md) for delivery evidence.
 
+## Room reply fields
+
+| Simulator view | Before | Revised |
+| --- | --- | --- |
+| Selected whisper | The Mira Dawn prefix reserved about 96 units in a 448-unit field. | The caret starts at the same eight-unit inset as the transcript. Filtering or scrolling Mira out restores the address, even if her class and level are still visible. |
+| Narrow window, 18-unit text | The name could truncate the draft while a scrolled list still showed the selected row. | A visible selection frees the field. If the name leaves view, the short address fits beside the reply. |
+| Manual whisper in Guild | Narrowing the field to 260 units could leave the cursor outside its right edge. | The name uses up to half the padded line and the native cursor stays inside. |
+| Editor at the top | The field could cover filters, the MOTD or group details. | The room strip remains above the input. The pinned offer and transcript begin below it. |
+
+Compare the normal gold accent with Reduced and Off. A capture can confirm its position and color. Use the lifecycle checks for settling and cancellation. A simulator frame cannot establish native blinking or live recipient delivery. The validation record identifies the reviewed build and any outstanding live observations.
+
 ## Trade filters and freshness
 
 On December 26 we compared the same synthetic Trade channel posts at fb54115 and with the [filter changes](superpowers/plans/2026-12-26-trade-filters.md) in standalone and Ellesmere. The captures use controlled clock offsets. The simulator substitutes boxes for a decorative star inside one sender’s typed text. Preserve the original text. The board’s own watch star is a separate working icon.

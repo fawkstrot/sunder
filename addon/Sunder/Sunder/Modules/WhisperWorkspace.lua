@@ -1298,8 +1298,10 @@ function W:LayoutConversationStrip(preview)
     scroll:SetPoint("TOPLEFT", self.previewFrame, "TOPLEFT")
     scroll:SetPoint("TOPRIGHT", self.previewFrame, "TOPRIGHT")
   else
-    scroll:SetPoint("TOPLEFT", self.hubContent, "TOPLEFT")
-    scroll:SetPoint("TOPRIGHT", self.hubContent, "TOPRIGHT")
+    -- An editor above the transcript must leave this row beside its
+    -- owning header, including when a reply temporarily borrows a box.
+    scroll:SetPoint("TOPLEFT", self.hub, "TOPLEFT", 0, -self:ContentTop())
+    scroll:SetPoint("TOPRIGHT", self.hub, "TOPRIGHT", 0, -self:ContentTop())
   end
 end
 

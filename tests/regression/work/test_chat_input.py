@@ -79,8 +79,10 @@ Core.db = {profile = {}}
 Core.Components.SlidingMessageFrameHelpers = {}
 Core.Components.SlidingMessageFrameMixin = {}
 """)
-namespace = lua.table_from([lua.globals().Core, lua.globals().Constants])
+namespace = lua.table_from([lua.globals().Core, lua.globals().Constants, lua.table()])
+lua.execute((addon / "Sunder" / "utils.lua").read_text(encoding="utf-8"), "Sunder", namespace)
 components = addon / "Sunder" / "Components"
+lua.execute((components / "RosterRoom.lua").read_text(encoding="utf-8"), "Sunder", namespace)
 lua.execute((components / "SlidingMessageFrameLayout.lua").read_text(encoding="utf-8"), "Sunder", namespace)
 for name, mixin in (("NativeCombatLog", "Adapter"), ("CombatLogBar", "CombatLogBarMixin")):
     component = (components / (name + ".lua")).read_text(encoding="utf-8")
@@ -285,10 +287,9 @@ local general, generalBox = chat("ChatFrame1")
 local party, partyBox = chat("PartyChat")
 local room = {channel = "PARTY", send = true, room = {hub = {IsShown = function() return true end}}}
 function room:CanSend() return self.send end
-function room:ApplyInputChannel(box)
-  box:SetChatType(self.channel)
-  box:SetStickyType(self.channel)
-end
+room.frame=party
+Core.Components.InstallRosterRoom(room,{isolated=true,title=function()return "Party" end,
+    inputChannel=function(controller) return controller.channel end})
 function Core.Components.WindowManager:GetChatRoom(frame)
   if frame == party then return room end
 end
@@ -320,6 +321,130 @@ for attempt, channel in ipairs({"PARTY", "PARTY", "RAID", "INSTANCE_CHAT"}) do
   ChatFrameUtil.DeactivateChat(partyBox)
 end
 
+do
+  local secret = {}
+  function canaccessvalue(value) return value ~= secret end
+  function BNet_GetBNetIDAccount(name) if name=="Fixture" then return 72 end end
+  function partyBox:GetTellTarget() return self.target end
+  for _,kind in ipairs({"WHISPER","BN_WHISPER","GUILD"}) do
+    partyBox:SetText("manual override")
+    partyBox:SetChatType(kind)
+    partyBox.target = kind=="BN_WHISPER" and "Fixture" or "Other Person"
+    assert(ui:SelectMessageInput(party))
+    assert(partyBox.chatType==kind, "room selection overwrote parked destination")
+    press("ENTER")
+    assert(partyBox:HasFocus() and partyBox.chatType==kind and partyBox:GetText()=="manual override")
+    ChatFrameUtil.DeactivateChat(partyBox)
+  end
+  partyBox:SetChatType("WHISPER")
+  partyBox.target="Other Person"
+  assert(ui:InputMatchesDestination(partyBox,"WHISPER","other person"))
+  assert(not ui:InputMatchesDestination(partyBox,"WHISPER","Other Person-Elsewhere"))
+  partyBox:SetFocus()
+  ui:SelectMessageInput(party)
+  assert(partyBox.chatType=="WHISPER","focused manual /w was lost before typing")
+  partyBox:ClearFocus()
+  partyBox:SetText("keep")
+  for _,field in ipairs({"textValue","target","chatType"}) do
+    local previous=partyBox[field]
+    partyBox[field]=secret
+    assert(not ui:ClaimMessageInput(party) and not ui:OpenMessageInput(party))
+    assert(partyBox[field]==secret and not partyBox:HasFocus())
+    partyBox[field]=previous
+  end
+  partyBox:SetText("")
+  assert(ui:ClaimMessageInput(party) and partyBox.chatType==room.channel)
+  local activate=ChatFrameUtil.ActivateChat
+  ChatFrameUtil.ActivateChat=function(box)
+    activate(box)
+    box:SetChatType("SAY")
+  end
+  press("ENTER")
+  assert(partyBox:HasFocus() and partyBox.chatType==room.channel,"native activation reset the room address")
+  ChatFrameUtil.DeactivateChat(partyBox)
+  ChatFrameUtil.ActivateChat=activate
+  activate(generalBox)
+  generalBox:SetText("active draft")
+  assert(not ui:OpenMessageInput(party) and generalBox:HasFocus() and generalBox:GetText()=="active draft",
+    "direct room reply displaced an active draft")
+  ChatFrameUtil.DeactivateChat(generalBox)
+  -- Real instant-message deactivation resets the audience to sticky.
+  local deactivate=partyBox.Deactivate
+  function partyBox:SetTellTarget(name) self.target=name end
+  function partyBox:Deactivate()
+    deactivate(self)
+    self:SetChatType(self.stickyType)
+    self:SetTellTarget(nil)
+  end
+  for _,channel in ipairs({"WHISPER","BN_WHISPER","GUILD","PARTY","SAY"}) do
+    local recipient=channel=="BN_WHISPER" and "Fixture" or "Mira Dawn"
+    partyBox:SetStickyType("RAID")
+    partyBox:SetChatType(channel)
+    partyBox:SetTellTarget(recipient)
+    activate(partyBox)
+    partyBox:SetText("still private")
+    ui:ParkWindowEditor(ui:GetChatWindow(party))
+    assert(partyBox:GetText()=="still private" and partyBox:GetChatType()==channel,
+      "parking restored text into the wrong audience")
+    if channel=="WHISPER" or channel=="BN_WHISPER" then
+      assert(partyBox:GetTellTarget()==recipient,"parking lost private addressee")
+    end
+    assert(ui:SelectMessageInput(party))
+    press("ENTER")
+    assert(partyBox:GetChatType()==channel and partyBox:GetText()=="still private",
+      "reactivating sent a manual draft to the room instead of "..channel)
+    ChatFrameUtil.DeactivateChat(partyBox)
+  end
+  partyBox.Deactivate=deactivate
+  partyBox:SetChatType(room.channel)
+  local setLast=ChatFrameUtil.SetLastActiveWindow
+  ui.chatInputBindingsInstalled=false
+  ChatFrameUtil.SetLastActiveWindow=function(box)
+    setLast(box)
+    box:SetChatType("SAY")
+  end
+  partyBox:SetText("room draft")
+  assert(ui:ClaimMessageInput(party) and partyBox.chatType==room.channel and partyBox:GetText()=="room draft")
+  partyBox:SetChatType("WHISPER")
+  ui:ClaimMessageInput(party)
+  assert(partyBox.chatType=="WHISPER" and partyBox:GetText()=="room draft")
+  room:ApplyInputChannel(partyBox)
+  assert(partyBox.chatType=="WHISPER","reconfiguration replaced a private draft")
+  partyBox:SetText("")
+  ChatFrameUtil.SetLastActiveWindow=setLast
+  ui.chatInputBindingsInstalled=true
+  local attrs={chatType="BN_WHISPER",tellTarget="Fixture"}
+  function attrs:GetAttribute(key) return self[key] end
+  assert(ui:InputMatchesDestination(attrs,"BN_WHISPER",72))
+  assert(not ui:InputMatchesDestination(attrs,"BN_WHISPER",73))
+  for _,value in ipairs({"","Unknown","|Kopaque|k",secret}) do
+    attrs.tellTarget=value
+    assert(not ui:InputMatchesDestination(attrs,"BN_WHISPER",value))
+  end
+  BNet_GetBNetIDAccount,canaccessvalue=nil,nil
+  function issecretvalue(value) return value==secret end
+  attrs.chatType="WHISPER"
+  attrs.tellTarget,partyBox.target=secret,secret
+  partyBox:SetText("restricted destination")
+  assert(not ui:ClaimMessageInput(party) and not ui:InputMatchesDestination(attrs,"WHISPER",secret))
+  partyBox:SetText("")
+  assert(not ui:ClaimMessageInput(party),"claimed a restricted native target")
+  issecretvalue=nil
+  partyBox.target="Other Person"
+end
+
+ChatFrameUtil.ActivateChat(generalBox)
+function generalBox:GetTellTarget()return self.target end
+generalBox:SetChatType("WHISPER")
+generalBox.target="Mira Dawn"
+generalBox:SetText("Unsent private draft")
+ui:ParkWindowEditor(ui:GetChatWindow(general))
+assert(ui:SelectMessageInput(party))
+press("/")
+assert(generalBox:HasFocus() and not generalBox.setText and generalBox:GetText()=="Unsent private draft"
+  and generalBox:GetChatType()=="WHISPER" and generalBox.target=="Mira Dawn",
+  "slash would replace an existing General draft")
+ChatFrameUtil.DeactivateChat(generalBox)
 press("/")
 assert(ChatFrameUtil.GetActiveWindow() == generalBox and generalBox.text == "/" and generalBox.setText == 1)
 ChatFrameUtil.DeactivateChat(generalBox)

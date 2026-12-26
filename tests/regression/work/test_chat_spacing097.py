@@ -1,5 +1,10 @@
+from work.caret_cases import check_caret
+from work.composer_cases import check_composer
 from work.guild_firstnew_cases import guild_firstnew_cases
 from work.whisper_fixture import create_whispers, root
+
+check_caret()
+check_composer()
 
 lua = create_whispers()
 lua.execute("""

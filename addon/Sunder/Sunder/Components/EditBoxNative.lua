@@ -21,8 +21,6 @@ local IsAltKeyDown = IsAltKeyDown
 local IsControlKeyDown = IsControlKeyDown
 -- luacheck: pop
 
-local EDIT_BOX_RIGHT_PADDING = 8
-
 local function isChatMessagingLocked()
   return C_ChatInfo and
     C_ChatInfo.InChatMessagingLockdown and
@@ -41,6 +39,120 @@ local function getLeftTextPadding()
   return Core.Components.WindowManager:BodyPadding()
 end
 
+
+local function readable(value)
+  return (not issecretvalue or not issecretvalue(value)) and (not canaccessvalue or canaccessvalue(value))
+end
+local function measurable(value)
+  return readable(value) and type(value)=="number" and math.abs(value)<math.huge
+end
+
+-- The native owner can loan its editor to a different conversation. Match
+-- the visible body and its actual send target, never the rendered label.
+local function impliedDestination(box)
+  local ui=Core:GetModule("UIManager",true)
+  if not ui or not ui.state or not ui.InputMatchesDestination then return false end
+  local whispers=Core:GetModule("Whispers",true)
+  local route=whispers and whispers.replyEditors and whispers.replyEditors[box]
+  local owner=ui:GetChatWindow(box.sunderChatFrame)
+  if not owner or owner.editBox~=box or route and route.source~=owner then return false end
+  local window=route and route.target or owner
+  local frame=window.chatFrame
+  if not frame or frame==_G.ChatFrame1 or ui:GetChatWindow(frame)~=window or ui:GetLayoutEditBox(window)~=box then return false end
+  if route and window.replyEditBox~=box then return false end
+
+  local room=Core.Components.WindowManager:GetChatRoom(frame)
+  if room then
+    return room.frame==frame and room.GetInputChannel and room:IsRoomConversationVisible()
+      and ui:IsMessageInputAvailable(frame) and ui:InputMatchesDestination(box,room:GetInputChannel())
+  end
+  if not whispers or not whispers.VisibleReplyDestination then return false end
+  local kind,target=whispers:VisibleReplyDestination(frame)
+  return kind and ui:InputMatchesDestination(box,kind,target)
+end
+
+local function shownWidth(region)
+  if not region or not region:IsShown() then return 0 end
+  local width=region:GetWidth()
+  if measurable(width) then return width end
+end
+
+-- Prefer showing the name to clipping it mid-character after "Tell".
+-- Keep Battle.net, protected data and decorated labels entirely native.
+local function compactName(box,limit)
+  if not box.GetChatType or not box.GetTellTarget then return end
+  local kind=box:GetChatType()
+  if not readable(kind) or kind~="WHISPER" then return end
+  local name=box:GetTellTarget()
+  if not readable(name) or type(name)~="string" or name=="" or name:find("[|%c]") then return end
+  local short=box.sunderShortAddress
+  if not short then
+    short=box:CreateFontString(nil,"OVERLAY","SunderEditBoxFont")
+    short:SetPoint("LEFT",box.header,"LEFT")
+    short:SetWordWrap(false)
+    box.sunderShortAddress=short
+  end
+  short:SetTextColor(box.header:GetTextColor())
+  Core.Components.WindowManager:FitPlainLabel(short,name,limit)
+  local width=short:GetWidth()
+  if measurable(width) and width>0 and width<=limit then return width end
+end
+
+-- Blizzard measures once when the address changes. A room can then
+-- shrink around the focused field. Fit its existing label and suffix
+-- together, leaving at least half of the padded line available to type.
+local function fitAddress(box,pad)
+  local label,suffix=box.header,box.headerSuffix
+  if not suffix or not label:IsShown() or not label.GetUnboundedStringWidth then return end
+  local width,natural,tail=box:GetWidth(),label:GetUnboundedStringWidth(),suffix:GetWidth()
+  if not measurable(width) or not measurable(natural) or not measurable(tail) or width<=2*pad then return end
+  local limit=(width-2*pad)/2
+  local clipped=natural>limit
+  if clipped then
+    local cap=math.max(1,limit-tail)
+    local nameWidth=compactName(box,cap)
+    if nameWidth then
+      box.sunderCompactPrompt=true
+      cap=nameWidth
+    end
+    local current=label:GetWidth()
+    if measurable(current) and math.abs(current-cap)>.01 then label:SetWidth(cap) end
+  elseif suffix:IsShown() then
+    label:SetWidth(0)
+  end
+  if clipped~=suffix:IsShown() then suffix:SetShown(clipped) end
+end
+
+function EditBoxMixin:RefreshInputPrompt(checkVisibilityOnly)
+  local hooks=self.sunderHooks and self.sunderHooks.hooks[self]
+  if not hooks or not hooks.SetTextInsets then return end
+  local language=self.languageHeader
+  local implicit=not (language and language:IsShown()) and impliedDestination(self) or false
+  if checkVisibilityOnly and implicit==self.sunderImplicitDestination then return end
+  self.sunderImplicitDestination=implicit
+  local pad=getLeftTextPadding()
+  self.sunderCompactPrompt=false
+  if not self.sunderImplicitDestination then fitAddress(self,pad) end
+  if self.sunderShortAddress then
+    self.sunderShortAddress:SetShown(self.sunderCompactPrompt)
+    if not self.sunderCompactPrompt then self.sunderShortAddress:SetText("") end
+  end
+  self:UpdatePromptAlpha()
+  local prefix=0
+  if not self.sunderImplicitDestination then
+    local label,suffix,extra=shownWidth(self.header),shownWidth(self.headerSuffix),shownWidth(language)
+    if not label or not suffix or not extra then return end
+    prefix=label+suffix+extra
+  end
+  local y=self.header:GetLineHeight()*getVerticalPadding()
+  -- Scrolling the people list also refreshes the prompt. Leave native
+  -- cursor geometry alone while the same recipient stays in view.
+  local left,right,top,bottom=self:GetTextInsets()
+  if measurable(left) and measurable(right) and measurable(top) and measurable(bottom)
+    and math.abs(left-pad-prefix)<.01 and math.abs(right-pad)<.01
+    and math.abs(top-y)<.01 and math.abs(bottom-y)<.01 then return end
+  hooks.SetTextInsets(self,pad+prefix,pad,y,y)
+end
 
 local function hideExternalBackgrounds(editBox)
   local name = editBox:GetName()
@@ -160,6 +272,8 @@ function EditBoxMixin:Init(parent, useParentWidth)
   self:SetFontObject("SunderEditBoxFont")
   self:SetWidth(self:GetLayoutWidth())
   self.header:SetFontObject("SunderEditBoxFont")
+  self.header:SetWordWrap(false)
+  if self.headerSuffix then self.headerSuffix:SetFontObject("SunderEditBoxFont") end
 
   local function updateHeaderAnchor()
     self.header:ClearAllPoints()
@@ -179,12 +293,7 @@ function EditBoxMixin:Init(parent, useParentWidth)
   self:SetHeight(self.header:GetLineHeight() + Ypadding * 2)
 
   local function applyTextInsets()
-    Ypadding = self.header:GetLineHeight() * getVerticalPadding()
-    self.sunderHooks.hooks[self].SetTextInsets(
-      self,
-      self.header:GetStringWidth() + getLeftTextPadding(),
-      getLeftTextPadding(), Ypadding, Ypadding
-    )
+    self:RefreshInputPrompt()
   end
   Utils.hookPresentation(self.sunderHooks, self, "SetTextInsets", applyTextInsets, true)
   applyTextInsets()
@@ -203,13 +312,21 @@ function EditBoxMixin:Init(parent, useParentWidth)
     else self:ShowEntry(false) end
   end)
 
+  super(self).HookScript(self,"OnSizeChanged",function ()
+    if self:HasFocus() then self:RefreshInputPrompt() end
+  end)
+  super(self).HookScript(self,"OnCursorChanged",EditBoxMixin.UpdateCaretAccent)
+  super(self).HookScript(self,"OnEditFocusLost",EditBoxMixin.StopCaretAccent)
   super(self).HookScript(self,"OnAttributeChanged",function (_,attribute)
-    if (attribute=="chatType" or attribute=="tellTarget") and self:HasFocus() and not self.sunderReplyRoutePending then
+    if (attribute=="chatType" or attribute=="tellTarget") and self:HasFocus() then
+      self:RefreshInputPrompt()
+      if self.sunderReplyRoutePending then return end
       self.sunderReplyRoutePending=true
       C_Timer.After(0,function ()
         self.sunderReplyRoutePending=nil
         local whispers=Core:GetModule("Whispers",true)
         if whispers and whispers.RouteReplyEditor then whispers:RouteReplyEditor(self) end
+        if self:HasFocus() then self:RefreshInputPrompt() end
       end)
     end
   end)
@@ -286,6 +403,7 @@ function EditBoxMixin:Init(parent, useParentWidth)
   end)
 
   super(self).HookScript(self, "OnHide", function ()
+    self:StopCaretAccent()
     -- Retail closes the box when Alt-key bindings take focus; the Hide post-hook reopens it.
     if self.sunderClearingFocus then return end
     local whispers=Core:GetModule("Whispers",true)
@@ -325,6 +443,7 @@ function EditBoxMixin:Init(parent, useParentWidth)
   end
 
   Core:Subscribe(UPDATE_CONFIG, function (key)
+    if key=="chatMotion" then self:StopCaretAccent() end
     if key == "font" or key == "editBoxFontSize" or key == "editBoxVerticalPadding" then
       Ypadding = self.header:GetLineHeight() * getVerticalPadding()
       self:SetHeight(self.header:GetLineHeight() + Ypadding * 2)

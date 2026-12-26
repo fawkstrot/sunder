@@ -22,6 +22,7 @@ async_test("Trade row keeps the native draft and reading position through pin, r
     for key, value in pairs(changes) do old[key], settings[key] = settings[key], value end
     local previous, wasOpen = w.peopleFilter, w.hub and w.hub:IsShown()
     local savedMotion = core.db.profile.chatMotion
+    local savedAnchor = core.db.profile.editBoxAnchor
     local controls = ui.mainControls:HubSettings()
     local edge, folded = controls.minimizeEdge, controls.minimized
     core.db.profile.chatMotion = "off"
@@ -35,6 +36,7 @@ async_test("Trade row keeps the native draft and reading position through pin, r
             ui:SetMainMinimized(not not folded,true,edge)
             controls.minimizeEdge, controls.minimized = edge, folded
             core.db.profile.chatMotion = savedMotion
+            core.db.profile.editBoxAnchor = savedAnchor
             if sender then
                 local box = ui:GetChatWindow(sender).editBox
                 box:ClearFocus()
@@ -65,7 +67,8 @@ async_test("Trade row keeps the native draft and reading position through pin, r
         trade:CloseRoom()
         assert(not trade.tradeView:IsVisible(), "Trade stayed open before Back")
         assertTrue(ui:OpenMessageInput(sender))
-        for _, size in ipairs({{640, 340}, {400, 225}}) do
+        for _, size in ipairs({{640, 340}, {400, 225}, {400, 225, "ABOVE"}}) do
+            core.db.profile.editBoxAnchor = size[3] and {position="ABOVE",yOfs=2} or savedAnchor
             w.hub:SetSize(size[1], size[2])
             w:LayoutHub()
             local strip = checkStrip(window, post.raw)
@@ -75,6 +78,11 @@ async_test("Trade row keeps the native draft and reading position through pin, r
             assert(box:IsVisible() and box:HasFocus() and box:GetText() == draft, "Lost native draft")
             assert(box:GetTop() <= viewport:GetBottom() + 1 or box:GetBottom() >= strip:GetTop() - 1,
                 "Editor overlaps offer or reply")
+            if size[3] then
+                assert(w.peopleFilters:IsVisible() and box:GetTop() <= w.peopleFilters:GetBottom() + 1,
+                    "Reply editor covers the people filters")
+                assert(box:GetBottom() >= strip:GetTop() - 1, "Top reply overlaps pinned terms")
+            end
             strip.collapse:Click()
             assert(not strip:IsVisible() and viewport:GetHeight() > available + 1, "Strip left a blank row")
             local mark = w.hubTabs[sender].tradeMark
@@ -86,6 +94,8 @@ async_test("Trade row keeps the native draft and reading position through pin, r
                 "Toggling the pinned offer rewrote saved room dimensions")
             assertEquals(draft, box:GetText())
         end
+        core.db.profile.editBoxAnchor = savedAnchor
+        w:LayoutHub()
         -- The owner of a native edit box can differ from its current /w target.
         -- Restore from another person's row without retargeting the live draft.
         local box = window.editBox
@@ -96,10 +106,36 @@ async_test("Trade row keeps the native draft and reading position through pin, r
             if box.SetTellTarget then box:SetTellTarget(name) else box:SetAttribute("tellTarget",name) end
             box:UpdateHeader()
         end
+        local header = _G[box:GetName().."Header"]
+        local padding = core.Components.WindowManager:BodyPadding()
+        local function checkAddress(name, visible)
+            assert(w.selected == sender and box:HasFocus() and recipient() == name and box:GetText() == draft,
+                "Address refresh changed the selection, focus, recipient or draft")
+            local left = box:GetTextInsets()
+            if visible then
+                assert(header:IsVisible() and header:GetAlpha() > 0 and header:GetText():find(name,1,true)
+                    and left > padding, "Missing explicit whisper address or its inset")
+            else
+                assert(left == padding, "Selected whisper still reserves the address inset")
+                assert(header:GetAlpha() == 0 and box.headerSuffix:GetAlpha() == 0, "Repeated whisper address")
+            end
+        end
+        -- Finish the opening fade before checking the label's own opacity.
+        box:StopBackgroundAlphaTransition()
+        box:SetBackgroundAlpha(1)
+        checkAddress(seller.name, false)
+        target("Mira Vale")
+        checkAddress("Mira Vale", true)
+        target(seller.name)
+        checkAddress(seller.name, false)
+        w:SetPeopleFilter("favorites")
+        assert(not w.hubTabs[sender]:IsShown(), "Expected the filter to hide the seller")
+        checkAddress(seller.name, true)
+        w:SetPeopleFilter("all")
+        checkAddress(seller.name, false)
         target(other.chatTarget)
         w:RouteReplyEditor(box)
         assert(w.replyEditors[box] and w.selected == other, "Expected a live reply to another player")
-        local header = _G[box:GetName().."Header"]
         assert(header:GetText():find(other.chatTarget,1,true), "Reply header disagrees with recipient")
         assert(box:HasFocus() and recipient() == other.chatTarget and box:GetText() == draft,
             "Changing to the reply recipient hid its borrowed editor or cleared its draft")

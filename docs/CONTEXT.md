@@ -1,3 +1,9 @@
+# Replies in chat rooms — 2026-12-26
+
+The [room reply plan](superpowers/plans/2026-12-26-room-composer.md) continues from Trade commit `034fe4b`. The selected conversation or room supplies the default audience. Sunder now omits the prompt only when that destination is clear. A changed audience, a filtered or scrolled-away name and General keep a label. The native input and cursor stay in use. Parking an unsent whisper preserves its address along with the draft. Opening slash entry in General resumes a parked draft if one exists.
+
+The [interface review](INTERFACE_REVIEW.md#room-reply-fields) covers narrow names, top input placement, two visual styles and motion settings. The [test map](TESTING.md#room-reply-fields) covers destination changes, links, scroll, resize and retained drafts. Use the corresponding hillclimb row for verification. The next local handoff also includes expanded Trade posts and clearer search. See the main checkout’s `.local/forever-build.json` for the verified installed revision, ZIPs and backup after delivery. Live typing, input restrictions and native cursor timing remain unverified. No remote release.
+
 # Trade filters and freshness — 2026-12-26
 
 The [filter plan](superpowers/plans/2026-12-26-trade-filters.md) starts at fb54115. In the 12-message fixture the old Selling and Buying views each found one of five. Each now finds all five and selects the right post when a person is on both sides. [Trade](TRADE.md#find-an-offer) covers the cues. Plain prices and barter can still lack direction. No change to subscriptions or General suppression. Use the session-only direction counts in `/sunder debug` to separate accepted ads from search and time limits.

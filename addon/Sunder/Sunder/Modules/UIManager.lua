@@ -57,17 +57,44 @@ function UIManager:GetVisibleSlidingMessageFrame(preferredChatFrame)
   end
 end
 
--- IM deactivation can clear the draft in either the previous or next box.
+local function readable(value)
+  return (not _G.issecretvalue or not issecretvalue(value))
+    and (not _G.canaccessvalue or canaccessvalue(value))
+end
+
+local function inputValue(input,method,key)
+  if input[method] then return input[method](input) end
+  if input.GetAttribute then return input:GetAttribute(key) end
+end
+
+-- IM deactivation clears the draft and can reset a manual /w to the room.
 -- Restore only a cleared field. Never put text into another editor.
 local function saveDraft(input)
   local text=input:GetText()
-  if (_G.canaccessvalue and not canaccessvalue(text)) or not text or text=="" then return end
+  if not readable(text) or not text or text=="" then return end
+  local kind=inputValue(input,"GetChatType","chatType")
+  if not readable(kind) then return end
+  local private=kind=="WHISPER" or kind=="BN_WHISPER"
+  local target=private and inputValue(input,"GetTellTarget","tellTarget")
+  if not readable(target) then return end
   local cursor=input.GetCursorPosition and input:GetCursorPosition()
   return function()
     local now=input:GetText()
-    if (_G.canaccessvalue and not canaccessvalue(now)) or now~="" then return end
+    if not readable(now) or now~="" then return end
+    local current=inputValue(input,"GetChatType","chatType")
+    if not readable(current) then return end
+    if private and target then
+      local actual=inputValue(input,"GetTellTarget","tellTarget")
+      if not readable(actual) then return end
+      if actual~=target then
+        if input.SetTellTarget then input:SetTellTarget(target) else input:SetAttribute("tellTarget",target) end
+      end
+    end
+    if kind and current~=kind then
+      if input.SetChatType then input:SetChatType(kind) else input:SetAttribute("chatType",kind) end
+    end
     input:SetText(text)
-    if (not _G.canaccessvalue or canaccessvalue(cursor)) and cursor and input.SetCursorPosition then
+    if readable(cursor) and cursor and input.SetCursorPosition then
       input:SetCursorPosition(cursor)
     end
   end
@@ -77,11 +104,19 @@ end
 local function parkEditor(input)
   if not input or (InCombatLockdown() and input:IsProtected()) then return end
   local util=_G.ChatFrameUtil
-  if util and util.GetActiveWindow and util.GetActiveWindow()==input and util.DeactivateChat then
+  -- SAY is also Blizzard's initial placeholder. Remember an intentional
+  -- /say across parking without storing the message or the recipient.
+  local active=util and util.GetActiveWindow and util.GetActiveWindow()==input and util.DeactivateChat
+  local focused=active or input:HasFocus()
+  if focused then
+    local kind=inputValue(input,"GetChatType","chatType")
+    input.sunderParkedChannel=readable(kind) and kind or nil
+  end
+  if active then
     local restore=saveDraft(input)
     util.DeactivateChat(input)
     if restore then restore() end
-  elseif input:HasFocus() then
+  elseif focused then
     input:ClearFocus()
   end
   if input:IsShown() then input:Hide() end
@@ -214,16 +249,74 @@ function UIManager:DeferredNativeInput(frame)
   end
 end
 
-function UIManager:ApplyMessageInputDestination(frame,input)
+-- An account label can be shared by several people. Only the current
+-- account ID establishes a match, even for two identical labels.
+local function matches(kind,target,actual)
+  if not readable(target) or not readable(actual) then return false end
+  if kind=="BN_WHISPER" then
+    if type(actual)=="string" and actual:find("|K",1,true)
+      or type(target)=="string" and target:find("|K",1,true) then return false end
+    local id=Utils.battleNetAccountID(target)
+    return id~=nil and id==Utils.battleNetAccountID(actual)
+  end
+  return type(target)=="string" and target~="" and not target:find("|K",1,true)
+    and Utils.sameWhisperTarget(kind,target,actual)
+end
+
+function UIManager:InputMatchesDestination(input,kind,target)
+  local current=inputValue(input,"GetChatType","chatType")
+  if not readable(current) or not readable(kind) or not kind or current~=kind then return false end
+  if kind~="WHISPER" and kind~="BN_WHISPER" then return true end
+  return matches(kind,target,inputValue(input,"GetTellTarget","tellTarget"))
+end
+
+-- A native box may keep another recipient after a temporary reply layout
+-- is released. Preserve that address along with the draft. An unfocused
+-- empty field can safely resume its room default.
+function UIManager:InputChannelPolicy(input,kind,target,activating)
+  if not readable(kind) or not kind or not readable(target) then return end
+  local text=input:GetText()
+  if not readable(text) then return end
+  if not input.GetChatType and not input.GetAttribute then return "default" end
+  local current=inputValue(input,"GetChatType","chatType")
+  if not readable(current) then return end
+  local private=current=="WHISPER" or current=="BN_WHISPER"
+  local actual
+  if private then
+    actual=inputValue(input,"GetTellTarget","tellTarget")
+    if not readable(actual) then return end
+  end
+  local focused=not activating and input:HasFocus()
+  if not text or text=="" then
+    input.sunderParkedChannel=nil
+    if not focused then return "default" end
+  elseif input.sunderParkedChannel~=current then
+    input.sunderParkedChannel=nil
+  end
+  if private then
+    if not actual or actual=="" then return end
+    if kind~=current or not matches(kind,target,actual) then return "preserve" end
+  elseif current and current~=kind and (focused or current~="SAY" or input.sunderParkedChannel) then
+    return "preserve"
+  end
+  return "default"
+end
+
+function UIManager:ApplyMessageInputDestination(frame,input,phase)
   local room=Core.Components.WindowManager:GetChatRoom(frame)
   if room then
     if room.CanSend and not room:CanSend() then return false end
-    room:ApplyInputChannel(input)
+    local policy=room:ApplyInputChannel(input,phase=="activated")
+    if policy=="preserve" or policy==false then return policy=="preserve",policy end
   else
     local whispers=Core:GetModule("Whispers",true)
     if not whispers or not whispers.GetInputDestination or not whispers:IsWhisper(frame) then return true end
     local kind,target=whispers:GetInputDestination(frame)
-    if not kind then return false end
+    if not readable(kind) or not kind or not readable(target) or not target or target=="" then return false end
+    if phase or input.sunderChatFrame then
+      local policy=self:InputChannelPolicy(input,kind,target,phase=="activated")
+      if policy~="default" then return policy=="preserve",policy end
+    end
     if input.SetChatType then input:SetChatType(kind) else input:SetAttribute("chatType",kind) end
     if input.SetStickyType then input:SetStickyType(kind) else input:SetAttribute("stickyType",kind) end
     if input.SetTellTarget then input:SetTellTarget(target) else input:SetAttribute("tellTarget",target) end
@@ -234,23 +327,24 @@ end
 
 function UIManager:ClaimMessageInput(frame)
   local window=self:GetChatWindow(frame)
-  local input=window and (window.replyEditBox or window.editBox)
+  local input=window and self:GetLayoutEditBox(window)
   if not input or input.disableActivate or not self:CanSelectMessageInput()
     or (InCombatLockdown() and input:IsProtected()) then return false end
-  if not self:ApplyMessageInputDestination(frame,input) then
+  local applied,policy=self:ApplyMessageInputDestination(frame,input,"claim")
+  if not applied then
     if frame.chatType=="BN_WHISPER" then self.inputFrame=frame end
     return false
   end
   self.inputFrame=frame
   _G.SELECTED_CHAT_FRAME=frame
-  if not self.chatInputBindingsInstalled then
+  if not self.chatInputBindingsInstalled and policy~="preserve" then
     local util=_G.ChatFrameUtil
     local setLast=util and util.SetLastActiveWindow or _G.ChatEdit_SetLastActiveWindow
     if setLast then
       local restore=saveDraft(input)
       setLast(input)
       if restore then restore() end
-      self:ApplyMessageInputDestination(frame,input)
+      if self:GetLayoutEditBox(window)==input then self:ApplyMessageInputDestination(frame,input,"claim") end
     end
   end
   return true
@@ -279,32 +373,50 @@ function UIManager:OpenMessageInput(frame,command)
   local window=self:GetChatWindow(frame)
   local input=window and window.editBox
   if not input or input.disableActivate or (InCombatLockdown() and input:IsProtected()) then return false end
+  -- ActivateChat deactivates the previous editor, which clears IM drafts.
+  local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if focus and focus~=self:GetLayoutEditBox(window) then return false end
+  local whispers=Core:GetModule("Whispers",true)
+  if not self:GetLayoutEditBox(window) then
+    -- A just-sent General reply can be waiting for the focus-loss fade.
+    -- Release only the idle, empty loan before reclaiming slash entry.
+    local text=input:GetText()
+    if frame~=_G.ChatFrame1 or input:HasFocus() or not readable(text) or text~="" then return false end
+    whispers:ReleaseReplyEditor(input,true)
+    if input.ResetChatTypeToSticky then input:ResetChatTypeToSticky() end
+  end
   local wm=Core.Components.WindowManager
   if frame==_G.ChatFrame1 and wm.activeRoomTab then
     wm:LeaveRoomTab()
     if wm.activeRoomTab then return false end
   end
-  local util=_G.ChatFrameUtil
-  local activate=util and util.ActivateChat or _G.ChatEdit_ActivateChat
-  if not activate then
-    local open=util and util.OpenChat or _G.ChatEdit_OpenChat
-    if not open then return false end
-    open(command and "/" or "",frame)
-    return true
-  end
-  local whispers=Core:GetModule("Whispers",true)
   if window.replyEditBox then
     if window.replyEditBox:HasFocus() then return true end
     whispers:ReleaseReplyEditor(window.replyEditBox,true)
-  elseif frame==_G.ChatFrame1 then
-    if whispers and whispers.replyEditors and whispers.replyEditors[input] then
-      whispers:ReleaseReplyEditor(input,true)
-      if input.ResetChatTypeToSticky then input:ResetChatTypeToSticky() end
-    end
+  end
+  if self:GetLayoutEditBox(window)~=input then return false end
+  local util=_G.ChatFrameUtil
+  local activate=util and util.ActivateChat or _G.ChatEdit_ActivateChat
+  local open=util and util.OpenChat or _G.ChatEdit_OpenChat
+  if not activate and not open then return false end
+  if command then
+    -- A pending slash replaces the entire field on Blizzard's next
+    -- update. Resume a parked General draft instead of overwriting it.
+    local text=input:GetText()
+    if not readable(text) then return false end
+    command=text==""
+  end
+  local applied,policy=self:ApplyMessageInputDestination(frame,input,"claim")
+  if not applied then return false end
+  if not activate then
+    open(command and "/" or nil,frame)
+    return true
   end
   _G.SELECTED_CHAT_FRAME=frame
   activate(input)
-  self:ApplyMessageInputDestination(frame,input)
+  if policy~="preserve" and self:GetLayoutEditBox(window)==input then
+    self:ApplyMessageInputDestination(frame,input,"activated")
+  end
   if command then
     -- Use the same pending text path as Blizzard's slash binding.
     input.text="/"
@@ -438,6 +550,7 @@ function UIManager:CreateChatEditBox(window)
 
   local editBox = CreateEditBox(self.container, nativeEditBox, false)
   window.editBox = editBox
+  editBox.sunderChatFrame = window.chatFrame
   if self.moverFrame and window.chatFrame ~= _G.ChatFrame1 then
     self.moverFrame:AddBoundsRegion(editBox, function ()
       return window.active and window.chatFrame.isDocked and editBox.sunderEntryVisible

@@ -372,9 +372,20 @@ function Core.Components.InstallRosterRoom(G,options)
     return false
   end
   local ROOM_FIELDS={"panel","rows","column","surface","toggle","guildLabel","countLabel","countHelp","countLight","search","searchIcon","scroll","child","empty","conversationLabel","motdLabel","captionHelp"}
-  function G:ApplyInputChannel(input)
-    local channel=options.inputChannel and options.inputChannel(self)
-    if not input or not channel then return end
+  function G:GetInputChannel()
+    return options.inputChannel and options.inputChannel(self)
+  end
+  function G:ApplyInputChannel(input,activating)
+    local channel=self:GetInputChannel()
+    if not input or not channel then return false end
+    local ui=Core:GetModule("UIManager")
+    local window=self.frame and ui:GetChatWindow(self.frame)
+    if window and ui:GetLayoutEditBox(window)~=input then return false end
+    local policy=ui:InputChannelPolicy(input,channel,nil,activating)
+    if policy~="default" then
+      if policy=="preserve" and input.RefreshInputPrompt then input:RefreshInputPrompt() end
+      return policy or false
+    end
     if input.SetChatType then input:SetChatType(channel)else input:SetAttribute("chatType",channel)end
     if input.SetStickyType then input:SetStickyType(channel)else input:SetAttribute("stickyType",channel)end
   end
@@ -828,7 +839,7 @@ function G:LayoutWindow(window)
   self.column:ClearAllPoints();self.column:SetPoint("TOPLEFT",h.hubContent,"TOPLEFT",panelWidth,-top)
   self.column:SetPoint("BOTTOMRIGHT",h.hubContent,"BOTTOMRIGHT",-drawerWidth,anchor.position=="BELOW" and extent or 0)
   window.tab:SetParent(h.parking)
-  if input then input:SetSunderParent(self.column,true)end
+  if input then input:SetSunderParent(self.column,true,Constants.DOCK_HEIGHT)end
   local smf=window.slidingMessageFrame
   if smf then smf.sharedFullSurface=true;smf.keepRoomMessages=true end
   if window.readOnlyTranscript then

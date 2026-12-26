@@ -707,3 +707,26 @@ Keep search, Compare, counts, suppression, privacy, replies and scroll anchoring
 | 2 | 7 / 8 | FAIL | REJECT | REVERTED | Review reproduced a purchase lost when someone added “if nobody wants to trade”, a “buy now” false match after LF buyers, and a fullwidth question mark treated as an offer. The latter fails case 4. Preserved the 9/49 twice, 72 simulator and 14 image pair evidence. Restored the base. Keep sentence meaning during normalization and resolve payment negation locally. |
 | 3 | 7 / 8 | FAIL | REJECT | REVERTED | Price questions with pictographs and a bracketed phrase gained an unintended offer signal. Confirmed case 4 still fails outside the original set. Preserved 9/49 twice, 72 simulator cases and 14 paired captures. Rechecked log and restored the base. Replace the broad sequential symbol scrubs with a semantic pass and validate each family before the next review. |
 | 4 | 8 / 8 | PASS | PASS | KEPT | One pass maps only known symbols, preserves questions and handles paired labels before intent scoring. Rechecked all three prior failures plus 14 bracket pairs and 10 question forms. Baseline restored 9/49, new 9/49 twice and 72 simulator cases passed. Reviewed 14 fresh image pairs. Both filters find all five people. New survives at 25s and clears by 32s. Independent whole-change and visual approval on patch 12ecfab5. Live phrasing and glyph coverage pending. Deliver with room replies. |
+
+## 2026-12-26 · Room replies and cursor
+
+Make Enter belong to the visible conversation. Reclaim redundant native prompt space, preserve explicit destinations and show a quiet caret accent. Start at 034fe4b on codex/overnight after the Trade gain. Use synthetic native destination changes, reused editors, active conversations and drafts. Award one point per observed case. Require exact audiences, preserved draft text and no hidden active override. Allow 0.5 UI unit for native width rounding.
+
+1. Ordinary Enter selects the intended whisper, Guild or group. General and explicit channel changes keep a visible destination.
+2. A selected visible character whisper starts at body padding with no prefix or suffix, including narrow windows.
+3. A confirmed Battle.net whisper follows that rule. Conflict, private and stale matches cannot hide a different destination.
+4. Guild, Party, Raid and instance room defaults use just the field. A subgroup override in a raid stays identifiable.
+5. A focused reply routed from another native editor follows its actual conversation. Ownership changes restore the correct presentation.
+6. Existing private drafts stay addressed to their recipients across unrelated claims, reconfiguration and parking.
+7. Unclear destinations remain legible without allocating a long label's full unclipped width. Preserve language and manual commands.
+8. Show, fade, reparent, filter and reuse refresh both prefix and inset together.
+9. A gold detail follows real cursor coordinates within the focused editor and settles without idle animation or text changes.
+10. Reduced motion stays steady. Off, invalid coordinates, focus loss and hidden editors leave no lingering effect.
+
+Preserve native activation, links, history, input routing, typography and the Trade gain. Require focused and complete regressions, Forever simulator cases, visual checks in standalone and Ellesmere, independent review and a single verified local handoff.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 10 | PASS | - | BASELINE | Default audiences and visible overrides work. At 034fe4b all 13 focused and 49 full roots pass. Both styles currently spend 96 extra units on the selected whisper and 190 on a clipped override. A borrowed box can carry another private draft and the input has no shared caret accent. Derive visibility from the current editor, room and exact target. |
+| 1 | 9 / 10 | FAIL | REJECT | REVERTED | Row-center visibility passed two 13/49 runs, 72 cases, six smokes and 22 visual pairs. Independent review found a 32-unit row scrolled by 16 units hides its entire 15-unit name while leaving the editor unaddressed. Restored only this trial. Check the label itself on both axes. |
+| 2 | 10 / 10 | PASS | PASS | KEPT | Check the name’s own bounds on each axis, including centered names. The selected whisper reclaimed 96 units, 133 at large text. Scrolling a 32-unit row by 16 restores the address without altering the draft. Corrected top placement clears filters and announcements. Repeated 13 focused and 49 total roots, 72 simulator cases, six smokes without added diagnostics and 24 image pairs. Independent code and visual approval on e22cb120. Live input pending. |
