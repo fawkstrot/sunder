@@ -148,14 +148,10 @@ function ChatTabMixin:UpdateTitleDecoration()
     manager:StyleTitleIcon(icon,hovered)
     icon:SetShown(enabled)
   end
-  if not self.hoverWash then
-    self.hoverWash = self:CreateTexture(nil, "BACKGROUND"); self.hoverWash:SetAllPoints()
-  end
   local multiple = self.chatFrame.isDocked and not (self.sunderDock and self.sunderDock.singleTitle)
   Core.Components.WindowManager:StyleTitleLine(self, selected and multiple, leftPadding(self),
     rightPadding(self), accent.r, accent.g, accent.b)
-  self.hoverWash:SetColorTexture(accent.r, accent.g, accent.b, 0.045)
-  self.hoverWash:SetShown(profile.chatHoverWash and hovered or false)
+  Core.Components.WindowManager:StyleTabFeedback(self, hovered, self.sunderPressed, accent)
 end
 
 function ChatTabMixin:GetLayoutWidth()
@@ -238,6 +234,7 @@ local function fitTab(self)
       manager:FitPlainLabel(label, text, available)
       local color = Core:GetThemeColor("tabHighlightTextColor") or Colors.apache
       label:SetTextColor(color.r, color.g, color.b, color.a or 1)
+      label:SetAlpha(self.sunderPressed and manager.TAB_PRESSED_ALPHA or 1)
       compact = true
     end
   end
@@ -363,6 +360,8 @@ function ChatTabMixin:UpdateVisualState()
 end
 
 function ChatTabMixin:StyleTabText()
+  local alpha = self.sunderPressed and Core.Components.WindowManager.TAB_PRESSED_ALPHA or 1
+  if self.sunderShortTitle then self.sunderShortTitle:SetAlpha(alpha) end
   local hooks=self.sunderHooks.hooks[self.Text]
   local paint=hooks and hooks.SetTextColor or self.Text.SetTextColor
   if self.chatFrame.isTemporary and self.unreadText and self.unreadText:IsShown() and not self.sunderTemporaryColor and self.Text.GetTextColor then
@@ -392,7 +391,7 @@ function ChatTabMixin:StyleTabText()
     color.b,
     1
   )
-  self.Text:SetAlpha(color.a or 1)
+  self.Text:SetAlpha((color.a or 1) * alpha)
 end
 
 function ChatTabMixin:ClearBackgroundTextures()
@@ -408,7 +407,32 @@ function ChatTabMixin:ClearBackgroundTextures()
   end
 end
 
+-- Painting a press must not select a tab, mark it read or replace Blizzard's
+-- scripts. These hooks survive reuse of the native button.
+local function pressTab(tab, button)
+  if button ~= "LeftButton" or (tab.IsEnabled and not tab:IsEnabled()) then return end
+  tab.sunderPressed = true
+  tab:UpdateTitleDecoration()
+  tab:StyleTabText()
+end
+
+local function releaseTab(tab, button)
+  if button ~= "LeftButton" or not tab.sunderPressed then return end
+  tab.sunderPressed = nil
+  tab:UpdateTitleDecoration()
+  tab:StyleTabText()
+end
+
+local function clearTabFeedback(tab)
+  if not tab.sunderHovered and not tab.sunderPressed then return end
+  tab.sunderHovered, tab.sunderPressed = nil, nil
+  tab:UpdateTitleDecoration()
+  tab:StyleTabText()
+  Core.Components.WindowManager:HideOwnedTooltip(tab)
+end
+
 function ChatTabMixin:Init(slidingMessageFrame, dock)
+  clearTabFeedback(self)
   self.sunderGroupHost,self.sunderSoloHidden = nil,nil
   self.sunderWhisperManaged, self.sunderWhisperBadge = false, nil
   if self.unreadText then self:SetUnreadCount(0) end
@@ -471,7 +495,12 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
 
   if not self.sunderOnEnterInstalled then
     self.sunderOnEnterInstalled = true
+    self:HookScript("OnMouseDown", pressTab)
+    self:HookScript("OnMouseUp", releaseTab)
+    self:HookScript("OnDisable", clearTabFeedback)
+    self:HookScript("OnHide", clearTabFeedback)
     self:SetScript("OnEnter", function ()
+      if self.IsEnabled and not self:IsEnabled() then return end
       self.sunderHovered = true
       self:UpdateVisualState()
       if Core.db.profile.chatTabTooltips then
@@ -481,11 +510,7 @@ function ChatTabMixin:Init(slidingMessageFrame, dock)
     end)
   end
   if not self.sunderHooks:IsHooked(self, "OnLeave") then
-    self.sunderHooks:SecureHookScript(self, "OnLeave", function ()
-      self.sunderHovered = false
-      self:UpdateVisualState()
-      Core.Components.WindowManager:HideOwnedTooltip(self)
-    end)
+    self.sunderHooks:SecureHookScript(self, "OnLeave", clearTabFeedback)
   end
 
   -- Don't highlight when frame is already visible

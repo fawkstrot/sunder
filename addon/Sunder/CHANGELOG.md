@@ -2,6 +2,7 @@
 
 - General, Combat Log and room tabs now share even spacing. They tighten together to keep more whole tabs visible before you need **More**.
 - Long names in detached chat windows shorten before the header buttons and return to full length when you widen the window.
+- Chat tabs respond as you press them, even with hover shading off. A smaller, softer glow keeps unread numbers distinct from the title.
 
 # 0.10.0-alpha.10 (2026-12-26)
 

@@ -158,9 +158,12 @@ for _,mode in ipairs({"off","reduced"}) do
  local width=wm:UpdateUnreadBadge(badge,4,13,true,tab)
  local glow=badge.unreadGlow
  local ordinary=glow:GetAlpha()
+ local side,height,tint=glow.points.RIGHT.x,glow:GetHeight(),glow.tint[1]
  assert(wm:StyleUnreadTab(badge,title))
  assert(glow:GetAlpha()>=.4 and glow:GetAlpha()>ordinary and glow.tint[1]>glow.tint[2],
   "steady unread tab lacks a warm halo behind the number")
+ assert(glow.points.RIGHT.x<=4 and glow.points.LEFT.x==-glow.points.RIGHT.x and glow:GetHeight()<=22
+   and glow.tint[1]<=.65,"tab light spills onto the mark or overpowers the gold number")
  assert(glow.points.LEFT.relative==badge and glow.points.RIGHT.relative==badge and
   badge:GetAlpha()==1 and badge:GetWidth()==width and not badge.unreadPulse)
  wm:UpdateUnreadBadge(badge,12,13,true,tab)
@@ -169,6 +172,8 @@ for _,mode in ipairs({"off","reduced"}) do
  wm:StyleUnreadText(badge,0)
  assert(not wm:StyleUnreadTab(badge,title) and not glow:IsShown() and glow:GetAlpha()==ordinary,
   "read or recycled tab kept its halo")
+ assert(glow.points.RIGHT.x==side and glow:GetHeight()==height and glow.tint[1]==tint,
+   "reusing a tab changed the ordinary arrival light")
 end
 Core.GetChatMotion=motion
 tab:Hide()

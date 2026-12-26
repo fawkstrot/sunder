@@ -150,6 +150,10 @@ end)
 local function sampleRoomPulse(tab, refresh, finish)
     local title, badge = tab:GetFontString(), tab.badge
     local glow, back, pulse = badge.unreadGlow, badge.unreadTitleGlow, badge.unreadPulse
+    assertTrue(glow:GetWidth() <= badge:GetWidth() + 8.1 and glow:GetHeight() <= 22,
+        "Tab count light extends beyond the title gap")
+    local red, green = glow:GetVertexColor()
+    assertTrue(red > green and red <= .65, "Warm tab halo overpowers its digits")
     local width, elapsed, peak, trough = tab:GetWidth(), 0, 0, 1
     local steady, synced = true, true
     local lowTitle, highTitle, lowBack, highBack = 1, 0, 1, 0

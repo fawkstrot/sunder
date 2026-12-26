@@ -517,7 +517,47 @@ function Core:GetThemeColor(key)
  if key=="tabTextColor" then return {r=.31,g=.4,b=.5,a=1} end
  return priorTheme(self,key)
 end
+Core.db.profile.chatHoverWash=true
 combat:GetScript("OnEnter")(combat);assert(combat.Text.textColor[1]==.6,"hover lost the title accent")
+do
+ local down,up=combat:GetScript("OnMouseDown"),combat:GetScript("OnMouseUp")
+ assert(down and up,"native tab has no press feedback")
+ local hover,alpha,width=combat.hoverWash.color[4],combat.Text.alpha,combat:GetWidth()
+ down(combat,"RightButton")
+ assert(combat.Text.alpha==alpha and combat.hoverWash.color[4]==hover)
+ down(combat,"LeftButton")
+ assert(combat.Text.alpha<alpha and combat.Text.alpha>=alpha*.8 and combat.hoverWash.color[4]>hover
+   and combat:GetWidth()==width and not combat.selectionLine:IsShown(),"held tab looked hovered or shifted")
+ up(combat,"RightButton");assert(combat.Text.alpha<alpha)
+ up(combat,"LeftButton")
+ assert(combat.Text.alpha==alpha and combat.hoverWash.color[4]==hover)
+ down(combat,"LeftButton");combat:Hide();combat:Show()
+ assert(not combat.sunderHovered and not combat.hoverWash:IsShown() and combat.Text.textColor[1]==.31,
+   "hiding a held tab left the highlight behind")
+ local enabled=combat.IsEnabled
+ combat.IsEnabled=function()return false end
+ combat:GetScript("OnEnter")(combat);down(combat,"LeftButton")
+ assert(not combat.hoverWash:IsShown() and combat.Text.textColor[1]==.31)
+ combat.IsEnabled=enabled
+ Core.db.profile.chatHoverWash=false
+ tab:UpdateVisualState()
+ local normal=tab.Text.alpha
+ tab:GetScript("OnEnter")(tab)
+ assert(not tab.hoverWash:IsShown())
+ tab:GetScript("OnMouseDown")(tab,"LeftButton")
+ assert(tab.hoverWash:IsShown() and tab.selectionLine:IsShown() and tab.Text.alpha<normal,
+   "press lost selection or depended on hover preference")
+ tab:GetScript("OnLeave")(tab)
+ assert(not tab.hoverWash:IsShown() and tab.selectionLine:IsShown() and tab.Text.alpha==normal)
+ combat:SetUnreadCount(42)
+ combat:GetScript("OnEnter")(combat);down(combat,"LeftButton")
+ assert(combat.hoverWash:IsShown() and combat.unreadText.alpha==1 and combat.unreadText:GetText()=="42")
+ combat:GetScript("OnDisable")(combat)
+ assert(not combat.hoverWash:IsShown() and not combat.sunderHovered)
+ combat:SetUnreadCount(0)
+ Core.db.profile.chatHoverWash=true
+ combat:GetScript("OnEnter")(combat)
+end
 combat:GetScript("OnLeave")(combat);assert(combat.Text.textColor[1]==.31,"hover retained the title accent")
 Core.GetThemeColor=priorTheme
 Core.db.profile.chatTabIconOverrides.ChatFrame1="favorite";tab:UpdateTextLayout()
@@ -740,6 +780,15 @@ for i=1,4 do
  local span=dock:GetWidth()-dock.windowActionWidth-overflow:GetWidth()+viewport.points.RIGHT.x-viewport.points.LEFT.x
  assert(trailing:GetWidth()<=span and trailing.Text:GetText()=="Expedition logistics",
    "Oversized active tab crosses the available viewport or lost its native title")
+end
+do
+ local press=trailing:GetScript("OnMouseDown")
+ trailing:GetScript("OnEnter")(trailing);press(trailing,"LeftButton")
+ local compact=assert(trailing.sunderShortTitle)
+ assert(compact:IsShown() and compact.alpha<1 and trailing.hoverWash:IsShown())
+ trailing:Init({chatFrame=trailingFrame},dock)
+ assert(trailing:GetScript("OnMouseDown")==press and compact.alpha==1 and not trailing.hoverWash:IsShown(),
+   "native slot reuse accumulated press hooks or retained a held title")
 end
 Core.db.profile.combatLogHidden=true;dock:UpdateTabOrder()
 assert(not combat:IsShown() and trailing.points.LEFT.x==tab:GetWidth()+1,"hidden Combat Log reserved a slot")

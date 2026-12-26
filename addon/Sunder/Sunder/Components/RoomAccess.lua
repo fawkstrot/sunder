@@ -747,7 +747,7 @@ local function styleTab(button)
   local padding=button.compactPadding or Manager.MINIMIZED_TAB_PADDING
   Manager:StyleTitleLine(button,active and not button.singleTitle,padding,padding,
     accent and accent.r or 1,accent and accent.g or .8,accent and accent.b or .4)
-  button.hoverWash:SetShown(Core.db.profile.chatHoverWash and hover or false)
+  Manager:StyleTabFeedback(button,hover,button.pressed,accent)
   if Manager:StyleUnreadTab(button.badge,label) then return end
   if quiet then
     if hover then label:SetTextColor(.81,.84,.88) else label:SetTextColor(.45,.48,.52) end
@@ -758,15 +758,13 @@ local function styleTab(button)
   else
     label:SetTextColor(1,.88,.67)
   end
-  label:SetAlpha(button.pressed and .72 or quiet and not hover and .9 or 1)
+  label:SetAlpha(button.pressed and Manager.TAB_PRESSED_ALPHA or quiet and not hover and .9 or 1)
 end
 
 local function newTab(parent,launcher)
   local button=CreateFrame("Button",nil,parent)
   button.launcher=launcher
   Manager:BindTitleButtonFont(button)
-  button.hoverWash=button:CreateTexture(nil,"BACKGROUND")
-  button.hoverWash:SetAllPoints();button.hoverWash:SetColorTexture(1,.84,.62,.05)
   button.badge=button:CreateFontString(nil,"OVERLAY","SunderWindowTitleFont")
   button.badge:SetPoint("RIGHT",-Manager.MINIMIZED_TAB_PADDING,0)
   button:SetScript("OnClick",function(b)

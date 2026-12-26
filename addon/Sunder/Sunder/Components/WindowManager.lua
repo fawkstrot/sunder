@@ -1122,6 +1122,20 @@ end
 -- lit, including while the warm light rises and falls behind them.
 local UNREAD_ATLAS="BonusChest-CircleGlow"
 local UNREAD_REST=.15
+local TAB_REST=.55
+-- A tab already lights its title. Give the digits a smaller pool of light
+-- so the two highlights do not merge in the three-unit title gap.
+local function styleCountLight(label,tab)
+  local glow=label.unreadGlow
+  if not glow then return end
+  local side=tab and 4 or 7
+  glow:ClearAllPoints()
+  glow:SetPoint("LEFT",label,"LEFT",-side,0)
+  glow:SetPoint("RIGHT",label,"RIGHT",side,0)
+  glow:SetHeight(tab and 20 or 24)
+  if tab then glow:SetVertexColor(.60,.29,.025) else glow:SetVertexColor(.57,.345,.02) end
+  glow:SetAlpha(tab and TAB_REST or UNREAD_REST)
+end
 local function forgetPulse(pulse)
   if Core.chatTransitions then Core.chatTransitions[pulse]=nil end
 end
@@ -1152,12 +1166,7 @@ local function styleUnreadGlow(label,shown)
     glow=label:GetParent():CreateTexture(nil,"BORDER")
     label.unreadGlow=glow
     glow:SetAtlas(UNREAD_ATLAS,false)
-    -- Temper the center of the atlas so small gold digits stay distinct at peak.
-    glow:SetVertexColor(.57,.345,.02)
-    glow:SetPoint("LEFT",label,"LEFT",-7,0)
-    glow:SetPoint("RIGHT",label,"RIGHT",7,0)
-    glow:SetHeight(24)
-    glow:SetAlpha(UNREAD_REST)
+    styleCountLight(label,false)
   end
   glow:Show()
 end
@@ -1658,9 +1667,6 @@ end
 
 local litTabs={}
 local watchingMotion
--- Keep the number legible against its own warm pool of light even with
--- motion off. The existing atlas follows the digits without reserving space.
-local TAB_REST=.55
 local function refreshTabPulse(label)
   local title=label.unreadTitle
   local parent=label:GetParent()
@@ -1699,10 +1705,7 @@ end
 local function clearTabPulse(label)
   if not litTabs[label] then return end
   stopPulse(label.tabPulse)
-  if label.unreadGlow then
-    label.unreadGlow:SetVertexColor(.57,.345,.02)
-    label.unreadGlow:SetAlpha(UNREAD_REST)
-  end
+  styleCountLight(label,false)
   if label.unreadTitleGlow then label.unreadTitleGlow:Hide() end
   litTabs[label],label.unreadTitle,label.unreadPulse=nil,nil,label.arrivalPulse
 end
@@ -1733,10 +1736,7 @@ function Manager:StyleUnreadTab(label,title,setColor)
   end
   if not litTabs[label] then
     stopPulse(label.arrivalPulse)
-    if label.unreadGlow then
-      label.unreadGlow:SetVertexColor(.88,.33,.025)
-      label.unreadGlow:SetAlpha(TAB_REST)
-    end
+    styleCountLight(label,true)
     litTabs[label],label.unreadTitle=true,title
     if not label.tabPulseHooks then
       label.tabPulseHooks=true
@@ -2291,6 +2291,25 @@ function Manager:LayoutTitleLead(parent,indicator,mark)
     +(width>0 and width+self.HEADER_TITLE_GAP or 0)
   return start+lead,start
 end
+
+Manager.TAB_PRESSED_ALPHA=.82
+
+function Manager:StyleTabFeedback(button,hovered,pressed,accent)
+  local wash=button.hoverWash
+  if not wash then
+    wash=button:CreateTexture(nil,"BACKGROUND")
+    wash:SetAllPoints()
+    button.hoverWash=wash
+  end
+  if pressed or (hovered and Core.db.profile.chatHoverWash) then
+    wash:SetColorTexture(accent and accent.r or 1,accent and accent.g or .84,accent and accent.b or .62,
+      pressed and .07 or .045)
+    wash:Show()
+  else
+    wash:Hide()
+  end
+end
+
 function Manager:StyleTitleLine(parent,selected,left,right,r,g,b)
   local line=parent.selectionLine
   if not line then

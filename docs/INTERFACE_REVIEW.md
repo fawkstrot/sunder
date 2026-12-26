@@ -15,6 +15,8 @@ Also swap General and Combat Log, select Combat Log and give General and a hidde
 
 In a detached window with 18-unit titles, shrink **Expedition Dispatch** from 650 to 280. The original label crossed Search and the menu. Both simulator styles now show **Expedition…** starting at the same inset as Combat Log. Check that the original name comes back when widening and that a group can still share this window.
 
+Compare a press on General, Combat Log, a shortened detached label and a grouped room. Check with hover shading on and off. Keep the underline on the selected tab. Hide a tab while held and bring it back. The earlier highlight could linger. In the 385-unit reversed dock the light behind **99+** measured about 39 × 24 units. It now measures 33 × 20, with the same opaque digits. Check the restored ordinary count on a reused button. Try rapid click, drag and release in Forever.
+
 ## Native editor and input review · 2026-12-26
 
 Use identical synthetic names and messages on standalone bronze and the Ellesmere style. Keep the full before and after captures private. See the [input plan](superpowers/plans/2026-12-26-room-routing.md) for sources and the [validation record](../HILLCLIMB_LOG.md) for completed checks.

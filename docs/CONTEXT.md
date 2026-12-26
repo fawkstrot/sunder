@@ -6,6 +6,8 @@ Native tabs previously reserved 15 units on the right. The regression fixture su
 
 The first dock experiment carried an extra four units into some floating headers. The detached adapter now refits only its current native tab after action layout. It uses the same short plain label as the dock and leaves the original input to Blizzard intact. Mixed rows compare eligible members even when an earlier saved identity is unavailable.
 
+WindowManager now paints press and hover feedback for native and room tabs. Native press hooks attach once, leave selection and unread state alone, and reset on leave, disable, hide or reuse. The tab count uses a smaller light. Recycling restores the ordinary badge shape and finite arrival cue. Neither the pulse cycle nor the motion preferences changed.
+
 This work follows Alpha 10 and is local only. The validation log records automated checks. Simulator observations are separate from installation and live results. The last installed build predates this pass. Installation and live verification are pending.
 
 # Room input and Alpha 10 · 2026-12-26
