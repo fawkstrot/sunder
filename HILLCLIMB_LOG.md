@@ -866,3 +866,12 @@ One point each for the eight fixed cases in the [plan](docs/superpowers/plans/20
 | 3 | 7 / 8 | FAIL | REJECT | REVERTED | Cases 5–8 after `a15b17d`. Party session and Guild key checks passed known, changed and departed recipients, 15 focused, 49 full, 89 named and both visual styles. Review found an unresolved initial audience could bypass the submission guard in case 8. Withdrew the trial. Require a verified matching audience even if the roster was loading when the command started. |
 | 4 | 7 / 8 | FAIL | REJECT | REVERTED | Cases 5–8 after `a15b17d`. The initial missing group identity test failed then passed with one matching rule. 15 focused, 49 full, 89 named and 22 views passed. Review reproduced a shard change visible only in a secondary channel name. The editor dropped that evidence in case 7. Withdrew the trial. Replan around a complete channel identity across all three native sources. |
 | 5 | 8 / 8 | PASS | PASS | KEPT | Cases 5–8 after `a15b17d`. One value snapshot for regular Trade and manual channels. Reproduced a shard-only change and automatic Party to Instance switch before fixing both. 15 focused, 49 full, 89 named, 54 translation lookups and 810 comparisons passed. 22 exact-build views including a successful retry after one simulator timeout. Seven, two and one offers fit at 655, 466 and 280 units. Native caret scrolling, phase and delivery await Forever. |
+
+## 2026-12-27 · Forever Alpha 11
+
+[Four checks](docs/superpowers/plans/2026-12-27-alpha11.md) from `1692e9f`, one point each. Require exact version, contents, branch and asset matches. Keep the current features. Compare News in both simulator styles, run the focused release checks and full suite. Separate the signed-out result from CurseForge acceptance.
+
+| Iter | Score / target | Checks | Review | Decision | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 / 4 | PASS | - | BASELINE | Three clean checkouts and both branches included. 5 focused and 49 full roots passed. The local build still carries Alpha 10. Remote tags and drafts end there. |
+| 1 | 3 / 4 | PASS | PASS | KEPT | Cases 2 and 3. New first-entry test failed on Alpha 10. Both TOCs and the player notes now agree. 5 focused, 49 full and 89 named passed. Checked all 299 clean and 300 upgrade files and both note sets. Inspected 12 captures. News fits both sizes and skins. Startup line still needs a live check. |

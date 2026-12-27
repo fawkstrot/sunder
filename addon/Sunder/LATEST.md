@@ -1,12 +1,11 @@
 # What's new in Sunder
 
-## [0.10.0-alpha.10](CHANGELOG.md#0100-alpha10-2026-12-26) · WoW Forever 1.60.1
+## [0.10.0-alpha.11](CHANGELOG.md#0100-alpha11-2026-12-27) · WoW Forever 1.60.1
 
-- Select **Chat** in Guild and press Enter to type. Type `/g`, `/party` or `/raid` followed by a space to switch rooms. In a raid, `/party` still reaches only your subgroup. `/w` opens Whispers when WoW confirms the recipient.
-- Chat uses WoW’s own cursor. Hover over a link to highlight it. Look for the shaded fields to search chat, members or offers.
-- Click a **Trade** offer to start a private reply in Whispers with the terms pinned above your messages. Use the shop icon to hide or restore them. Choose **Trade** to return to the board. Click the post count to see the seller’s other listings.
-- Drag a **floating tab** onto another floating header to share the window. The rightmost minus returns the whole group to General. **Pop out room** brings back just one room.
-- The **bubbles** count unread messages in hidden rooms. General’s own count follows its name. Floating whisper alerts have a glowing gold edge and show the total when space allows.
-- In **Guild Overview**, compare classes, levels or ranks in a location. Switch **Locations** to **Favorites** to see who’s online without leaving the chart.
+- Select **Trade** outside combat and press Enter to write below the listings. Check the channel number beside **Trade**. If it changes while you type, press Enter again and review the destination. Click a seller’s offer to reply privately.
+- Unread tabs brighten together every 2.4 seconds. Prefer a steady glow? Open `/sunder opacity` and choose **Reduced** or **Off**.
+- Tabs share even spacing. Narrow lists stack the star above the pin. When two names shorten to the same beginning, Whispers keeps the recipient beside your draft.
+- Turn pages in **Previous groups** beside **Back to live chat**. Resize linked tabs or reverse a collapse without losing your place.
+- Standalone settings have an opaque background. Whitelist and profile imports explain errors near your entry. The Auctions Trade log brings rejected entries into view.
 
 Open `/sunder news` for version history or `/sunder` for chat, search and settings. See [the player guide](README.md) for installation and controls.

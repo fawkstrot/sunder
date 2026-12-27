@@ -1,3 +1,15 @@
+# Alpha 11 candidate · 2026-12-27
+
+[Release plan](superpowers/plans/2026-12-27-alpha11.md) · [Player notes](../addon/Sunder/CHANGELOG.md#0100-alpha11-2026-12-27) · [Verification log](../HILLCLIMB_LOG.md#2026-12-27--forever-alpha-11)
+
+The release packages the work through `1692e9f`, including the overnight interface changes, shared 2.4-second unread timing and the addressed Trade field. Both manifests, the first News entry and the packaged overview use 0.10.0-alpha.11. No feature or database changes in this release step. The previous preview was verified on disk at that commit with 300 matching files.
+
+**Checks.** The new first-entry assertion failed against Alpha 10, then passed with the new entry. Five focused and all 49 regression roots passed. The Forever simulator passed 89 named cases with no Sunder errors. Local preparation produced 299 clean files and 300 with the data-only loader. The release manifest and curated notes matched the packages.
+
+**Visual review.** Compared startup, 800 × 600 and 480 × 400 News frames against the prior build in standalone and Ellesmere. Both sizes show all six new notes clear of the footer and rail, with Alpha 10 immediately below. The startup views show empty Whispers and General, without a visible notice. The synthetic link, slash command and version checkpoint worked. The simulator still reports the known Blizzard SocialToast and optional LibSpecialization diagnostics.
+
+**Live status.** Verify the actual startup line, native Trade input and draft handling, staggered lights, migration and the smoke checks in [Releasing](RELEASING.md#cut-a-release) separately. Do not infer in-game behavior from the simulator. Use the delivery and upload receipt for the tagged version and client installation.
+
 # Unread timing and Trade entry · 2026-12-26
 
 [Plan and evidence](superpowers/plans/2026-12-26-chat-polish.md) · [Validation log](../HILLCLIMB_LOG.md#2026-12-26--shared-unread-timing-and-trade-entry) · [Timing checks](TESTING.md#unread-timing)

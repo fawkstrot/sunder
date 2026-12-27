@@ -119,3 +119,13 @@ table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.10 (2026-12-26)",
 - Chat uses WoW’s own cursor. Links light up behind the text on hover. Search fields share a subtle background.
 - In Guild Overview, switch between Classes, Levels and Ranks. Open Favorites beside the chart to see who’s online.
 ]]}})
+
+table.insert(Core.NewsEntries, 1, {name = "Sunder 0.10.0-alpha.11 (2026-12-27)", items = {[[
+- Select Trade outside combat and press Enter to write below the offers. Check the channel number before sending. Click an offer for a private reply.
+- If the channel changes while you type, press Enter again to review the draft and destination.
+- Unread titles brighten together every 2.4 seconds. Choose Reduced or Off in Chat > Visibility for a steady glow.
+]], [[
+- Chat tabs share even spacing. Narrow lists stack the star and pin to leave more room for names.
+- Whispers keeps the recipient beside your draft when two names start alike. New arrivals keep the current preview readable.
+- Turn pages in Previous groups beside Back to live chat. Linked windows follow changes as you group and separate tabs.
+]]}})

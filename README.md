@@ -4,21 +4,21 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[Download Alpha 10 for Forever](https://www.curseforge.com/wow/addons/sunder-forever/files/10615679)** · [Alpha 10 release notes](addon/Sunder/CHANGELOG.md#0100-alpha10-2026-12-26) · [Upload history](docs/RELEASING.md#upload-history)
+**[Download Alpha 10 for Forever](https://www.curseforge.com/wow/addons/sunder-forever/files/10615679)** · [Alpha 11 release notes](addon/Sunder/CHANGELOG.md#0100-alpha11-2026-12-27) · [Upload history](docs/RELEASING.md#upload-history)
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted. In **Files**, enable **Show alpha files** to see prereleases. Other clients still require testing.
 
-## What’s new in Alpha 10
+## What’s new in Alpha 11
 
-**Type where you’re reading.** Select **Chat** in Guild and press Enter. From another room, type `/g`, `/party` or `/raid` followed by a space to [switch the conversation and start typing](docs/WINDOW_MANAGEMENT.md#room-reply-fields). A confirmed `/w` recipient opens in Whispers. In Raid, `/party` still addresses only your subgroup.
+**Post to the board.** Select **Trade** outside combat and press Enter. The [Trade field](docs/TRADE.md#post-to-trade) opens underneath the offers with the current channel number. Review the draft and destination if that number changes. Click an offer to reply privately in Whispers.
 
-**Reply to an offer in Whispers.** Click an offer outside combat to start a private reply with the listing pinned above your messages. You can keep typing a draft for that seller. Click the post count to compare their other offers. **Selling** and **Buying** each show that player’s latest matching post. The **New** label stays for 30 seconds.
+**Follow unread messages.** Tab lights brighten together every 2.4 seconds. Names get more room in narrow lists. When two names shorten to the same beginning, Whispers shows the recipient beside your draft.
 
-**Share a window.** Drag a tab onto another floating header. For example, Guild and Whispers can share one window while Trade stays beside General. The rightmost minus moves the whole group back to General. **Pop out room** brings back just one room.
+**Keep rooms usable at smaller sizes.** Tabs tighten together, linked windows follow changes as you group them and bottom drafts clear the resize handle. In **Previous groups**, turn pages beside **Back to live chat**.
 
 ## Chat essentials
 
-The number beside General’s bubbles counts unread messages in hidden rooms. General’s own count follows its name. The number beside the three dots counts hidden tabs. Open that menu to see each tab’s unread count. Unread titles and counts pulse gold until you catch up. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. Choose **First new** to resume at the first new message still available or **Jump to latest** to go straight to the bottom.
+The number beside General’s bubbles counts unread messages in hidden rooms. General’s own count follows its name. The number beside the three dots counts hidden tabs. Open that menu to see each tab’s unread count. Unread titles and the glow behind each count pulse together. The digits stay solid. For a steady glow, set **Motion** to **Reduced** or **Off** under **Chat → Visibility**. Choose **First new** to resume at the first new message still available or **Jump to latest** to go straight to the bottom.
 
 In search, choose **Show context** to read nearby messages without opening the conversation. Click a web address in chat and press **Ctrl+C** to copy it.
 

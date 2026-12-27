@@ -1,32 +1,28 @@
 # Unreleased
 
-- Select Trade and press Enter to write to regular Trade below the offers. WoW shows the current channel number. If it changes while you type, reopen the field to review your draft.
+# 0.10.0-alpha.11 (2026-12-27)
 
-- Unread tabs and floating room titles now brighten together every 2.4 seconds, even when messages arrive at different times. Unread numbers stay solid.
+For WoW Forever 1.60.1.
 
-- General, Combat Log and room tabs now share even spacing. They tighten together to keep more whole tabs visible before you need **More**.
-- Long names in detached chat windows shorten before the header buttons and return to full length when you widen the window. An unread Whisper keeps its cue on the visible name.
-- Chat tabs respond as you press them, even with hover shading off. A smaller, softer glow keeps unread numbers distinct from the title.
-- **Previous groups** keeps page arrows beside Back to live chat and shows your page on long conversations. An empty archive shows one clear message.
-- Other windows no longer show through the toolbar in Chat practice.
-- Small Trade windows show a shorter message when the full explanation would clip. Settings now explain how to whisper or expand a seller’s posts.
-- The lure countdown and application prompt clear the default General header on short screens.
-- Friendly health bars show their full length against dark terrain. Narrow enemy stun bars leave more room for the spell beside the timer.
-- Reverse a collapse smoothly from either edge. Whispers keeps its filters inside the moving window and new previews stay readable during bursts.
-- Keep the catch-up arrow and label together when scrolling. Hiding and reopening a chat window clears any unfinished slide.
-- Whispers, Guild and group rosters show more of each name in the default sidebar. The star sits above the pin when space is tight.
-- Chat practice marks unread senders in the list and reserves space beside centered lessons for the detached sample when both windows fit.
-- A folded native tab stays folded when its group is restored during play. The people divider stays out of the title as a window opens.
-- Read the complete Unread filter beside 99+ at 315 units with 18-unit titles. Hints move clear of stacked controls and open below buttons near the top edge.
-- Whispers shows the recipient beside your draft when two visible names shorten to the same beginning. You can read the conversation picker over busy text. Moving a sample clears its unread count once you see it.
-- Windows and Read are easier to distinguish on small tabs. The Return to General arrow is clearer on floating headers.
-- Auctions gives short watchlist rows more room to click. The Trade log brings rejected entries into view and keeps your selections during background updates.
-- Settings tabs use the same text size as form labels. Long font hints clear the menu, and the chat sample wraps at larger sizes.
-- Search stays with the chat you pressed it on. A growing unread count keeps its place after a resize.
-- Kept roster filters, search, messages and the reply field usable together in small Guild and group windows with large text. Narrow room titles shorten when needed. Bottom drafts leave room for the resize handle.
-- Linked windows follow room changes when tabs join or separate. Chat practice leaves space for the detached sample in more layouts. Short whisper prompts show more of a surname when space allows.
-- Stopped underlying text from showing through standalone settings. Invalid character names and profile imports now explain the problem beside the field when space allows. Corrected the translated Enter hint on Whitelist.
-- Fixed a one-resize delay when a window follows a background tab whose active neighbor also follows another window.
+## Write to Trade while reading offers
+
+- Select **Trade** outside combat and press Enter to write below the listings. Check the number beside **Trade**. Sunder uses the regular Trade channel you joined, even when it moves from /2.
+- If regular Trade is unavailable, the board explains why the field could not open. If the channel changes while you type, press Enter again to review the saved draft and destination.
+- Click an offer to reply privately in Whispers. Use the arrow beside a seller to expand their posts. Small boards now shorten their guidance to fit.
+
+## Read messages and find people
+
+- Unread tabs and floating room titles brighten together on a slower, 2.4-second cycle. The numbers stay solid. For a steady glow, set **Motion** to **Reduced** or **Off** in **Chat → Visibility**.
+- General, Combat Log and room tabs share even spacing and tighten together before moving tabs into **More**. Tabs respond when pressed. Detached names shorten clear of the controls and expand again as space returns.
+- Narrow lists stack the star above the pin to give names more room. Whispers keeps the recipient beside your draft when two names start alike. A new message no longer interrupts a preview you are reading.
+- In **Previous groups**, turn pages beside **Back to live chat**. The page number stays visible in long conversations. Search follows the chat you selected even if you switch tabs during the click.
+
+## Resize windows and adjust settings
+
+- Reverse a collapse from either edge without the window jumping. Linked windows keep up as tabs join or separate. A folded tab stays folded when you restore its group.
+- Small Guild and group windows leave room for the roster, messages and a reply. Bottom drafts clear the resize handle. Chat practice keeps its toolbar readable over other windows.
+- Settings have clearer tabs, tooltips and larger chat samples. Whitelist and profile import explain invalid entries near the field.
+- Auctions keeps your selection during background updates and brings rejected Trade log entries into view. Friendly health bars are easier to see, compact stun timers leave more room for spell names, and the lure prompt clears General on short screens.
 
 # 0.10.0-alpha.10 (2026-12-26)
 
