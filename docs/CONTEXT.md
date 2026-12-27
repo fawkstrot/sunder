@@ -1,3 +1,13 @@
+# Forever Alpha 11 · 2026-12-27
+
+[CurseForge file 10638194](https://www.curseforge.com/wow/addons/sunder-forever/files/10638194) · [Verification and checksums](RELEASING.md#0100-alpha11--2026-12-27) · [Release plan](superpowers/plans/2026-12-27-alpha11.md)
+
+**Release.** Both checks passed for the annotated tag `v0.10.0-alpha.11` and master at `0bd9703`. The rehearsal and publication jobs produced identical packages and release notes. CurseForge accepted one clean Alpha upload for Forever 1.60.1. The GitHub prerelease remains a draft. Confirmed the signed-out download page at 00:42 UTC.
+
+**Installation.** Packaged from clean local master, checked the dry run and installed with backup `20261227T002657012701Z`. All 300 files in the prior preview matched the backup. The clean ZIP had 299 files. The 300 upgrade paths and hashes matched the installation exactly, including the data-only companion. GitHub’s build uses different line endings in 72 files. No other content differed. The tag retains the full feature set at release time.
+
+**In game.** No gameplay was automated. Check startup, Trade, unread timing and native behavior in the client. Automated and screenshot results follow below.
+
 # Alpha 11 candidate · 2026-12-27
 
 [Release plan](superpowers/plans/2026-12-27-alpha11.md) · [Player notes](../addon/Sunder/CHANGELOG.md#0100-alpha11-2026-12-27) · [Verification log](../HILLCLIMB_LOG.md#2026-12-27--forever-alpha-11)

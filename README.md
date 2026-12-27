@@ -4,7 +4,7 @@ Sunder brings smooth chat, unified Whispers, Guild and Party/Raid rooms, a [Trad
 
 ![Sunder emblem](assets/branding/Sunder-project-icon.png)
 
-**[Download Alpha 10 for Forever](https://www.curseforge.com/wow/addons/sunder-forever/files/10615679)** · [Alpha 11 release notes](addon/Sunder/CHANGELOG.md#0100-alpha11-2026-12-27) · [Upload history](docs/RELEASING.md#upload-history)
+**[Download Alpha 11 for Forever](https://www.curseforge.com/wow/addons/sunder-forever/files/10638194)** · [Alpha 11 release notes](addon/Sunder/CHANGELOG.md#0100-alpha11-2026-12-27) · [Upload history](docs/RELEASING.md#upload-history)
 
 Sunder targets WoW Forever 1.60.1. The CurseForge project is unlisted. In **Files**, enable **Show alpha files** to see prereleases. Other clients still require testing.
 
